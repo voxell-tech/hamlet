@@ -177,6 +177,9 @@ const TERMINAL_EXCEPT: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
+/// The grounds code is read on.
+const CODE_GROUNDS: [&str; 3] = ["surface", "card", "code"];
+
 /// A colour as the report shows it: opaque, on the 8-bit grid a
 /// checker reads.
 #[derive(Clone, Debug)]
@@ -434,6 +437,18 @@ impl Report {
                 ));
             }
         }
+        for (name, ink) in theme.palette.syntax.named() {
+            for (ground, _) in &grounds {
+                if CODE_GROUNDS.contains(&ground.name.as_str()) {
+                    report.pairs.push(Pair::new(
+                        Named::new(format!("code {name}"), ink),
+                        ground.clone(),
+                        Need::Text,
+                        Gate::Fail,
+                    ));
+                }
+            }
+        }
         for mark in of(Part::Mark) {
             for panel in of(Part::Panel) {
                 report.pairs.push(Pair::new(
@@ -607,6 +622,7 @@ impl fmt::Display for Report {
 
 #[cfg(test)]
 mod tests {
+    use bevy::color::Oklaba;
     use hamlet_assets::Tuning;
 
     use super::*;
@@ -659,6 +675,24 @@ mod tests {
                         contrast(colour, ground),
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn comments_stand_apart_from_the_words_of_code() {
+        let apart = |one: Color, other: Color| {
+            let (one, other) =
+                (Oklaba::from(one), Oklaba::from(other));
+            (one.lightness - other.lightness)
+                .hypot(one.a - other.a)
+                .hypot(one.b - other.b)
+        };
+        for theme in Themes::shipped().iter() {
+            for (_, variant) in theme.variants.iter() {
+                let palette = &variant.palette;
+                let by = apart(palette.syntax.comment, palette.text);
+                assert!(by >= 0.08, "{}: {by:.3}", variant.name);
             }
         }
     }

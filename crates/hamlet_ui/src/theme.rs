@@ -298,6 +298,46 @@ pub struct Palette {
     /// them.
     #[serde(skip)]
     pub terminal: Ansi,
+    /// What each kind of word in code is drawn in.
+    #[serde(skip)]
+    pub syntax: Syntax,
+}
+
+/// The inks of code, one hue of the theme for each kind of word,
+/// each moved until it reads on the code's grounds. Plain words take
+/// the body text.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Syntax {
+    /// `fn`, `if`, `return`: purple.
+    pub keyword: Color,
+    /// Strings: green.
+    pub string: Color,
+    /// Numbers and constants: orange.
+    pub number: Color,
+    /// Functions and methods: blue.
+    pub function: Color,
+    /// Types and classes: yellow.
+    pub kind: Color,
+    /// Tags and what is invalid: red.
+    pub tag: Color,
+    /// Comments: the ramp's mark, quieter than dim text, which over
+    /// paper is all but the body once it reads on every fill.
+    pub comment: Color,
+}
+
+impl Syntax {
+    /// Each ink by name.
+    pub fn named(&self) -> [(&'static str, Color); 7] {
+        [
+            ("keyword", self.keyword),
+            ("string", self.string),
+            ("number", self.number),
+            ("function", self.function),
+            ("kind", self.kind),
+            ("tag", self.tag),
+            ("comment", self.comment),
+        ]
+    }
 }
 
 /// How one status is drawn: its mark for icons, dots and bars, its
@@ -439,10 +479,11 @@ impl Palette {
             green,
             green_deep,
             shadow,
-            // Checked by its own pairs in `contrast::Report`.
+            // Checked by their own pairs in `contrast::Report`.
             status: _,
             // Checked by its own test in `contrast`.
             terminal: _,
+            syntax: _,
         } = *self;
         [
             ("surface", Part::Panel, surface),
