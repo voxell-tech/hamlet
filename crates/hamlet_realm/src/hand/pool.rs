@@ -119,10 +119,7 @@ pub(super) fn readouts(
             hamlets.get(meter.hamlet).ok().and_then(|treasury| {
                 let report = &treasury.0;
                 let left = report.remains.as_deref()?;
-                Some(format!(
-                    "{left} LEFT {}",
-                    report.period_words.to_uppercase()
-                ))
+                Some(format!("{left} left {}", report.period_words))
             });
         let far = view.translation().distance(top);
         let point = words
