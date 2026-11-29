@@ -19,9 +19,6 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::settings::{
-    SettingsAppExt, SettingsPage, SettingsPane, alone, field, shown,
-};
 use hamlet_core::ui::kinds::card;
 use hamlet_core::ui::styles::{
     bad_action, bare, beside, good_action, heading, note, parts,
@@ -31,6 +28,10 @@ use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::secret::secret_field;
 use hamlet_core::ui::{AnyView, View};
+
+use crate::pages::{
+    SettingsAppExt, SettingsPage, SettingsPane, alone, field, shown,
+};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Draft>()
@@ -353,12 +354,12 @@ mod tests {
     };
     use hamlet_core::client::outbox::Outbox;
     use hamlet_core::protocol::client as protocol;
-    use hamlet_core::settings::SettingsPane;
     use hamlet_core::testing::{
         control, press, requests, settle, words_and_spans,
     };
 
     use super::WORKSPACE;
+    use crate::pages::SettingsPane;
     use crate::testing::settings_page;
 
     fn received(

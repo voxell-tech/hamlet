@@ -18,20 +18,20 @@ use bevy::ecs::schedule::common_conditions::{
 use bevy::ecs::schedule::{IntoScheduleConfigs, SystemCondition};
 use bevy::ecs::system::{Commands, ResMut};
 use bevy::ecs::world::World;
-use hamlet_client::Connection;
-use hamlet_client::connection::Contact;
-use hamlet_client::messages::{Reconnected, Response};
-use hamlet_client::outbox::Outbox;
-use hamlet_client::realm::{Account, Providers};
-use hamlet_protocol::client as protocol;
+use hamlet_core::client::Connection;
+use hamlet_core::client::connection::Contact;
+use hamlet_core::client::messages::{Reconnected, Response};
+use hamlet_core::client::outbox::Outbox;
+use hamlet_core::client::realm::{Account, Providers};
+use hamlet_core::panels::PanelSystems;
+use hamlet_core::protocol::client as protocol;
 
 pub use self::choice::{efforts, of_hamlet};
 pub use self::home::{endpoints, narrowed, shelf};
 pub use self::row::{
     Detail, ModelRow, legend, mark, model_row, over_rows, tag,
 };
-use crate::panels::PanelSystems;
-use crate::settings::{MODELS, SettingsPane};
+use crate::pages::{MODELS, SettingsPane};
 
 /// How many models a page of the catalogue shows.
 const SHOWN: usize = 10;
@@ -227,15 +227,15 @@ fn forget(world: &mut World, provider: String) {
     shelf.removing = None;
 }
 
-fn problem() -> impl hamlet_ui::View {
-    hamlet_ui::styles::note(
-        bevy_fynix::derived(|world: &World| {
+fn problem() -> impl hamlet_core::ui::View {
+    hamlet_core::ui::styles::note(
+        hamlet_core::fynix::derived(|world: &World| {
             world
                 .get_resource::<Shelf>()
                 .and_then(|shelf| shelf.problem.clone())
                 .unwrap_or_default()
         })
-        .when(crate::roll::moved::<Shelf>()),
+        .when(hamlet_core::roll::moved::<Shelf>()),
     )
 }
 
@@ -312,20 +312,20 @@ mod tests {
     use bevy::ecs::entity::Entity;
     use bevy::input_focus::{FocusCause, InputFocus};
     use bevy::text::EditableText;
-    use bevy_fynix::mount;
-    use hamlet_ui::theme::HamletTheme;
+    use hamlet_core::fynix::mount;
+    use hamlet_core::testing::{
+        all_words, connect, incoming, press_and_update, sent,
+    };
+    use hamlet_core::ui::theme::HamletTheme;
     use serde_json::json;
 
     use super::*;
-    use crate::testing::{
-        all_words, connect, incoming, press_and_update, sent,
-    };
 
     /// The shared panels with the secret fields, and a browser that
     /// fails the test if opened.
     fn welcome_app() -> App {
-        let mut app = crate::testing::app();
-        app.add_plugins(hamlet_ui::widgets::secret::plugin);
+        let mut app = hamlet_core::testing::app();
+        app.add_plugins(hamlet_core::ui::widgets::secret::plugin);
         app
     }
 
@@ -356,7 +356,7 @@ mod tests {
     }
     fn with_catalogue() -> App {
         let mut app = welcome_app();
-        app.add_plugins((plugin, crate::roll::plugin));
+        app.add_plugins((plugin, hamlet_core::roll::plugin));
         connect(&mut app, false);
         let read = sent(&mut app).remove(0);
         incoming(
@@ -446,10 +446,11 @@ mod tests {
      {
         let mut app = with_catalogue();
         let lead =
-            hamlet_client::realm::first_lead(app.world()).unwrap();
+            hamlet_core::client::realm::first_lead(app.world())
+                .unwrap();
         let hamlet = app
             .world()
-            .get::<hamlet_client::realm::LivesIn>(lead)
+            .get::<hamlet_core::client::realm::LivesIn>(lead)
             .unwrap()
             .0;
         mount::<HamletTheme>(app.world_mut(), of_hamlet(hamlet));

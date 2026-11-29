@@ -67,11 +67,11 @@ impl Plugin for GalleryPlugin {
             })
             .init_resource::<Roll>()
             .init_resource::<SoundSettings>()
-            .init_resource::<hamlet_core::limits::Book>()
-            .init_resource::<hamlet_core::models::Shelf>()
-            .init_resource::<hamlet_core::models::Draft>()
+            .init_resource::<hamlet_settings::limits::Book>()
+            .init_resource::<hamlet_settings::models::Shelf>()
+            .init_resource::<hamlet_settings::models::Draft>()
             .init_resource::<hamlet_settings::mcp::McpPage>()
-            .init_resource::<hamlet_core::limits::Part>()
+            .init_resource::<hamlet_settings::limits::Part>()
             .init_resource::<menu::OpenMenu>()
             .insert_resource(first_run(self.0))
             .init_resource::<chrome::ChromeSettings>()
@@ -111,7 +111,7 @@ impl Plugin for GalleryPlugin {
                 world_menu::plugin,
                 menu::plugin,
                 hamlet_app::toasts::plugin,
-                hamlet_core::plans::plugin,
+                hamlet_settings::plans::plugin,
                 hamlet_app::desk_still,
                 hamlet_welcome::key_plugin,
                 hamlet_ui::widgets::plugin,

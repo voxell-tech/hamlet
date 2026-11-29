@@ -558,18 +558,19 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         ])
         .boxed();
         // The meter is pressed to change the budget it shows.
-        let spending =
-            button(budget(facts.account.clone(), facts.spent))
-                .padding(UiRect::all(px(0.0)))
-                .justify(JustifyContent::FlexStart)
-                .rules(views::tint)
-                .tooltip(|| note("Change the budget"))
-                .on_activate(move |world| {
-                    turn_to(world, hub, Page::Limits);
-                    *world
-                        .resource_mut::<hamlet_core::limits::Part>(
-                        ) = hamlet_core::limits::Part::Budget;
-                });
+        let spending = button(budget(
+            facts.account.clone(),
+            facts.spent,
+        ))
+        .padding(UiRect::all(px(0.0)))
+        .justify(JustifyContent::FlexStart)
+        .rules(views::tint)
+        .tooltip(|| note("Change the budget"))
+        .on_activate(move |world| {
+            turn_to(world, hub, Page::Limits);
+            *world.resource_mut::<hamlet_settings::limits::Part>() =
+                hamlet_settings::limits::Part::Budget;
+        });
         let mut top = vec![path, spending.boxed()];
         // The forms open only from these buttons.
         if !actions.is_empty() {
@@ -600,7 +601,7 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         move |page| match page {
             Page::Agents => list_of(hub, hamlet).boxed(),
             Page::Limits => {
-                hamlet_core::limits::panel(hamlet, |hamlet| {
+                hamlet_settings::limits::panel(hamlet, |hamlet| {
                     crate::folder::section(hamlet).boxed()
                 })
             }

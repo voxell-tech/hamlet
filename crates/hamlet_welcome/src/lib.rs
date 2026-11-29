@@ -422,7 +422,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     world.resource::<Welcome>().step == Step::Local;
                 // The rows read prices from the newest catalogue.
                 if let Some(mut shelf) = world
-                    .get_resource_mut::<hamlet_core::models::Shelf>(
+                    .get_resource_mut::<hamlet_settings::models::Shelf>(
                 ) {
                     shelf.models.clone_from(&models);
                 }
@@ -459,9 +459,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     });
                 } else if welcome.adding {
                     if let Some(mut pane) = world.get_resource_mut::<
-                        hamlet_core::settings::SettingsPane,
+                        hamlet_settings::pages::SettingsPane,
                     >() {
-                        pane.0 = Some(hamlet_core::settings::MODELS);
+                        pane.0 = Some(hamlet_settings::pages::MODELS);
                     }
                     close(world);
                 } else {

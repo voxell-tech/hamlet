@@ -17,10 +17,10 @@ use bevy_fynix::{
     Prop, ScopedExt, ViewExt, derived, keyed, resource,
 };
 use hamlet_core::roll::{either, moved};
-use hamlet_core::settings::{
+use hamlet_desktop::color_scheme::ColorScheme;
+use hamlet_settings::pages::{
     SettingsAppExt, SettingsPage, field, shown,
 };
-use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_ui::styles::{
     ICON, bare, card_choice, card_name, group, note, parts,
     segmented_words,

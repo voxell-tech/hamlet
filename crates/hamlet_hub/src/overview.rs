@@ -59,8 +59,8 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((record::plugin, crate::naming::plugin))
         .init_resource::<Erasing>()
         // Its plans part reads them, filled by
-        // `hamlet_core::plans::plugin`.
-        .init_resource::<hamlet_core::plans::Plans>()
+        // `hamlet_settings::plans::plugin`.
+        .init_resource::<hamlet_settings::plans::Plans>()
         // The realm's page lists what waits.
         .init_resource::<Queue>()
         .add_observer(disarm)
@@ -117,7 +117,7 @@ pub fn overview(hub: Entity) -> impl View {
                 .boxed(),
             ]),
             scroll_area((column((
-                hamlet_core::plans::part(),
+                hamlet_settings::plans::part(),
                 needs(),
                 hamlets(hub),
                 closed(hub),

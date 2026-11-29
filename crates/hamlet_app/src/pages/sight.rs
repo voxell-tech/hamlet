@@ -17,14 +17,14 @@ use bevy_fynix::{
     Binding, Prop, ViewExt, derived, every_frame, resource,
 };
 use hamlet_core::roll::moved;
-use hamlet_core::settings::{
-    SettingsAppExt, SettingsPage, alone, field, shown,
-};
 use hamlet_realm::pick::Orbit;
 use hamlet_realm::sky::{
     DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
 };
 use hamlet_realm::{North, Sky};
+use hamlet_settings::pages::{
+    SettingsAppExt, SettingsPage, alone, field, shown,
+};
 use hamlet_ui::styles::{action, close, note, parts};
 use hamlet_ui::widgets::dial::{Face, dial};
 use hamlet_ui::widgets::disclosure::disclosure;

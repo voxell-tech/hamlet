@@ -18,32 +18,32 @@ use bevy::ui::{
     AlignItems, JustifyContent, PositionType, UiRect, Val, percent,
     px,
 };
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::client::Connection;
+use hamlet_core::client::connection::Contact;
+use hamlet_core::client::messages::{Reconnected, Response};
+use hamlet_core::client::outbox::{Outbox, RequestId};
+use hamlet_core::client::realm::Providers;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, frame,
     label, row,
 };
-use bevy_fynix::{ViewExt, keyed, resource};
-use hamlet_client::Connection;
-use hamlet_client::connection::Contact;
-use hamlet_client::messages::{Reconnected, Response};
-use hamlet_client::outbox::{Outbox, RequestId};
-use hamlet_client::realm::Providers;
-use hamlet_protocol::client as protocol;
-use hamlet_ui::styles::{
+use hamlet_core::fynix::{ViewExt, keyed, resource};
+use hamlet_core::panels::PanelSystems;
+use hamlet_core::protocol::client as protocol;
+use hamlet_core::toasts::Toast;
+use hamlet_core::ui::styles::{
     ICON, action, bare, close, icon_button, note, pill,
 };
-use hamlet_ui::theme::StatusKind;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::{AnyView, with_cx};
+use hamlet_core::ui::theme::StatusKind;
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::{AnyView, with_cx};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 pub use self::reading::{CHATGPT_USAGE, Mood, Reading, Row};
 use crate::models::mark;
-use crate::panels::PanelSystems;
-use crate::settings::{ENDPOINTS, OpenSettings, SettingsPane};
-use crate::toasts::Toast;
+use crate::pages::{ENDPOINTS, OpenSettings, SettingsPane};
 
 /// The width of a window's name before its bar, of what it used after
 /// it, and the gap between them.
@@ -419,7 +419,7 @@ fn detail(plan: &Plan) -> AnyView {
     if plan.provider == "chatgpt" && unknown {
         foot.push(
             action(Glyph::Into, "Open ChatGPT Usage", |_| {
-                hamlet_desktop::open::browse(CHATGPT_USAGE);
+                hamlet_core::desktop::open::browse(CHATGPT_USAGE);
             })
             .boxed(),
         );
@@ -578,7 +578,7 @@ pub fn part() -> AnyView {
                 .boxed();
         with_cx(move |cx| {
             let mut title = vec![
-                hamlet_ui::styles::part_title(
+                hamlet_core::ui::styles::part_title(
                     "Plans".into(),
                     Tone::Faint,
                 )

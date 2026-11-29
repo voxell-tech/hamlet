@@ -10,26 +10,29 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, px};
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::client::messages::Response;
+use hamlet_core::client::outbox::Outbox;
+use hamlet_core::client::realm::{Bylaws, HamletId, RealmBylaws};
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, label, number_field, row,
 };
-use bevy_fynix::{Binding, ScopedExt, ViewExt, keyed, resource};
-use hamlet_client::messages::Response;
-use hamlet_client::outbox::Outbox;
-use hamlet_client::realm::{Bylaws, HamletId, RealmBylaws};
-use hamlet_protocol::client::{self as protocol, Limits, Period};
-use hamlet_ui::styles::{
+use hamlet_core::fynix::{
+    Binding, ScopedExt, ViewExt, keyed, resource,
+};
+use hamlet_core::panels::PanelSystems;
+use hamlet_core::protocol::client::{
+    self as protocol, Limits, Period,
+};
+use hamlet_core::ui::styles::{
     Fills, action, bare, beside, breadcrumb, close, description,
     group, heading, nav_list, nav_row, note, parts, segmented_words,
     text_input,
 };
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::widgets::switch::switch as toggle;
-use hamlet_ui::{AnyView, View, with_cx};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::widgets::switch::switch as toggle;
+use hamlet_core::ui::{AnyView, View, with_cx};
 use serde_json::Value;
-
-use crate::panels::PanelSystems;
 
 const CONTROLS: f32 = 150.0;
 
@@ -413,7 +416,7 @@ fn budget(hamlet: Entity) -> impl View {
                 Glyph::Restore,
                 "Start It Again Now",
                 move |world| {
-                    crate::orders::decree_for(
+                    hamlet_core::orders::decree_for(
                         world,
                         hamlet,
                         "/reset-budget".into(),
@@ -422,7 +425,7 @@ fn budget(hamlet: Entity) -> impl View {
             ),
             note("What was spent stays in the history."),
         ))
-        .tagged(hamlet_ui::widgets::platform::Wraps)
+        .tagged(hamlet_core::ui::widgets::platform::Wraps)
         .boxed(),
     ))
 }
@@ -566,7 +569,7 @@ pub fn panel(
         keyed(resource::<Part, _>(|part| *part), move |part| {
             if *part == Part::Front {
                 return AnyView::new(
-                    move |cx: &mut hamlet_ui::Cx| {
+                    move |cx: &mut hamlet_core::ui::Cx| {
                         let space = &cx.theme().space;
                         let padded = |part: AnyView| {
                             column((part,))
@@ -638,7 +641,7 @@ pub fn panel(
             .boxed()
         })
         .within(bare());
-    AnyView::new(move |cx: &mut hamlet_ui::Cx| {
+    AnyView::new(move |cx: &mut hamlet_core::ui::Cx| {
         let limits = cx
             .world
             .get::<Bylaws>(hamlet)
@@ -764,11 +767,11 @@ mod tests {
     };
     use bevy::text::EditableText;
     use bevy::window::{PrimaryWindow, Window};
-    use hamlet_client::outbox::Outbox;
+    use hamlet_core::client::outbox::Outbox;
+    use hamlet_core::testing::panel_app;
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::testing::panel_app;
 
     fn page(part: Part) -> (App, Entity) {
         let mut app = panel_app();
@@ -787,9 +790,10 @@ mod tests {
             .unwrap()
             .0;
         *app.world_mut().resource_mut::<Part>() = part;
-        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
-            app.world_mut(),
-            panel(hamlet, |_| column(()).boxed()),
+        hamlet_core::fynix::mount::<
+            hamlet_core::ui::theme::HamletTheme,
+        >(
+            app.world_mut(), panel(hamlet, |_| column(()).boxed())
         );
         app.update();
         (app, hamlet)
@@ -845,14 +849,14 @@ mod tests {
     #[test]
     fn a_rejected_edit_restores_the_received_value_beside_its_words()
     {
-        use hamlet_protocol::client as protocol;
+        use hamlet_core::protocol::client as protocol;
+        use hamlet_core::testing::words;
 
-        use crate::testing::words;
         let (mut app, _) = page(Part::Budget);
         enter(&mut app, "May spend, in dollars", "2");
         let to =
             edits(&app)[0]["id"].as_str().unwrap().parse().unwrap();
-        hamlet_client::receive(
+        hamlet_core::client::receive(
             app.world_mut(),
             protocol::ServerMessage::Reply(protocol::Reply {
                 to,
@@ -876,9 +880,10 @@ mod tests {
             app.world().get::<EditableText>(field).unwrap().value(),
             "5.00"
         );
-        let mut hamlet = hamlet_testing::realm::hamlet("home", 2);
+        let mut hamlet =
+            hamlet_core::testing::realm::hamlet("home", 2);
         hamlet.limits.budget.cost = Some(3.5);
-        hamlet_client::receive(
+        hamlet_core::client::receive(
             app.world_mut(),
             protocol::ServerMessage::Change(protocol::Changes {
                 epoch: 1,
@@ -900,7 +905,7 @@ mod tests {
         let (mut app, _) = page(Part::Parents);
         enter(&mut app, "Days of decisions each agent is told", "8");
         let mut expected = serde_json::to_value(
-            hamlet_testing::realm::hamlet("home", 2).limits,
+            hamlet_core::testing::realm::hamlet("home", 2).limits,
         )
         .unwrap();
         expected["toldDays"] = json!(8);

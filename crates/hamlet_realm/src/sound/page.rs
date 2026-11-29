@@ -5,13 +5,13 @@ use bevy::app::App;
 use bevy::ui::{AlignItems, percent};
 use hamlet_core::fynix::views::{FrameProps, row, slider};
 use hamlet_core::fynix::{Binding, Prop, ViewExt, resource};
-use hamlet_core::settings::{
-    SettingsAppExt, SettingsPage, alone, field, shown,
-};
 use hamlet_core::ui::styles::parts;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{View, with_cx};
+use hamlet_settings::pages::{
+    SettingsAppExt, SettingsPage, alone, field, shown,
+};
 
 use super::SoundSettings;
 

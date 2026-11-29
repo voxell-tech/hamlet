@@ -146,7 +146,7 @@ pub fn ask_limits(
     let moved = connection.is_changed() || !turned.is_empty();
     if moved && hubs.iter().any(|showing| *showing == Showing::Realm)
     {
-        commands.queue(hamlet_core::plans::check);
+        commands.queue(hamlet_settings::plans::check);
     }
 }
 
@@ -700,10 +700,10 @@ mod tests {
     use hamlet_core::client::connection::Contact;
     use hamlet_core::client::realm::Providers;
     use hamlet_core::fynix::mount;
-    use hamlet_core::plans::{part, plugin};
     use hamlet_core::protocol::client as protocol;
     use hamlet_core::testing::{all_words, sent, settle};
     use hamlet_core::toasts::Toast;
+    use hamlet_settings::plans::{part, plugin};
     use jiff::Timestamp;
     use serde_json::json;
 

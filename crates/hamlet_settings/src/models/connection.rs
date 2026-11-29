@@ -7,14 +7,14 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::ResMut;
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, px};
-use bevy_fynix::resource;
-use bevy_fynix::views::{FrameProps, row};
-use hamlet_client::messages::Response;
-use hamlet_client::outbox::Outbox;
-use hamlet_protocol::client as protocol;
-use hamlet_ui::styles::{action, note};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{View, built};
+use hamlet_core::client::messages::Response;
+use hamlet_core::client::outbox::Outbox;
+use hamlet_core::fynix::resource;
+use hamlet_core::fynix::views::{FrameProps, row};
+use hamlet_core::protocol::client as protocol;
+use hamlet_core::ui::styles::{action, note};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{View, built};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ConnectionTest>().add_observer(checked);

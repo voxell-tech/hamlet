@@ -36,7 +36,6 @@ use hamlet_client::realm::{
     Shown, name_of,
 };
 use hamlet_client::waits::{Choice, RaisedBy, Waiting};
-use hamlet_core::models::{Shelf, model_title};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::{PanelSystems, is_in_front};
 use hamlet_core::toasts::WatchRequest;
@@ -49,6 +48,7 @@ use hamlet_protocol::client::{
     AgentKind, Arrival, LeftHow, ProfileId, ReplyKind, ServerMessage,
     Setup, SetupCause, WaitDetail,
 };
+use hamlet_settings::models::{Shelf, model_title};
 use hamlet_ui::styles::{
     ICON, action, buttons, card_name, close_button, note, quoted,
     status_mark,

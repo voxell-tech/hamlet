@@ -2,35 +2,35 @@
 
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, px};
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::client::outbox::Outbox;
+use hamlet_core::client::realm::{Providers, Settings};
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     self, BehaviorExt, FrameProps, TooltipExt, column, label,
     number_field, row,
 };
-use bevy_fynix::{
+use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, keyed, resource,
 };
-use hamlet_client::outbox::Outbox;
-use hamlet_client::realm::{Providers, Settings};
-use hamlet_protocol::client as protocol;
-use hamlet_ui::styles::{
+use hamlet_core::protocol::client as protocol;
+use hamlet_core::roll::{either, moved};
+use hamlet_core::ui::styles::{
     Fills, ICON, Tipped, action, bad_action, bare, beside, close,
     description, good_action, group, link_row, list, note,
     note_rules, radio, section, small_rules, text_input,
 };
-use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::ellipsis::one_line;
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::widgets::switch::labelled_switch;
-use hamlet_ui::{AnyView, View, built, with_cx};
+use hamlet_core::ui::widgets::effects::Variant;
+use hamlet_core::ui::widgets::ellipsis::one_line;
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::widgets::switch::labelled_switch;
+use hamlet_core::ui::{AnyView, View, built, with_cx};
+use hamlet_core::welcome::OpenWelcome;
 
 use super::choice::home_default;
 use super::{
     Asked, Draft, SHOWN, Shelf, catalogue, context_words, edit, mark,
     provider_name, provider_of, read_models, title_of,
 };
-use crate::roll::{either, moved};
-use crate::welcome::OpenWelcome;
 
 fn remove(world: &mut World, name: &str) {
     let endpoints = world
@@ -141,7 +141,7 @@ fn source(
                         "Remove {named}? {warning} Agents on its \
                          models stop until you add it again."
                     )),
-                    hamlet_ui::styles::buttons(vec![
+                    hamlet_core::ui::styles::buttons(vec![
                         bad_action(
                             Glyph::Gone,
                             "Yes, remove",
@@ -725,7 +725,7 @@ pub fn shelf() -> AnyView {
             row((built(|cx| {
                 let narrow =
                     cx.world.resource::<Draft>().narrow.clone();
-                cx.build(hamlet_ui::widgets::search::search(
+                cx.build(hamlet_core::ui::widgets::search::search(
                     "Search models",
                     narrow,
                     |world, text| {

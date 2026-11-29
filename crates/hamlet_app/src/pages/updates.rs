@@ -6,7 +6,7 @@ use bevy::ecs::world::World;
 use bevy_fynix::views::label;
 use bevy_fynix::{Prop, ViewExt, derived, keyed};
 use hamlet_core::roll::{either, moved};
-use hamlet_core::settings::{
+use hamlet_settings::pages::{
     SettingsAppExt, SettingsPage, alone, field, shown, told,
 };
 use hamlet_ui::styles::{description, parts, segmented_words};

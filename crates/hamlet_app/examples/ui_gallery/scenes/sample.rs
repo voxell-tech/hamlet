@@ -122,8 +122,9 @@ pub(super) fn setup(world: &mut World) {
         protocol::ServerMessage::State(state),
     );
     if scene.first_run().is_some() {
-        world.resource_mut::<hamlet_core::models::Shelf>().models =
-            welcome::catalogue();
+        world
+            .resource_mut::<hamlet_settings::models::Shelf>()
+            .models = welcome::catalogue();
     }
     // The key that was not accepted, still in its field.
     if scene.first_run() == Some(hamlet_welcome::Step::Key) {

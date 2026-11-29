@@ -53,7 +53,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_app` | `hamlet_app`, the window: the dock, desks, menu bar, chief and toasts, and the examples |
 | `hamlet_core` | What the window's parts are built on: Bevy, fynix, the widget kit and the client as one crate, the panels' steps and the counts of what changed (`roll.rs`) |
 | `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, and the menu over the world's things |
-| `hamlet_settings` | The Settings panel and its pages: endpoints, models, MCP servers, agents, workspace, charter and realm limits |
+| `hamlet_settings` | The Settings panel and its pages: endpoints, models, MCP servers, agents, workspace, charter and realm limits; the registry other parts add pages to (`pages.rs`) and the models, plans and limits state (`models.rs`, `plans.rs`, `limits.rs`) |
 | `hamlet_terminal` | The Terminal panel: terminals of the realm's machines and agents' command logs |
 | `hamlet_welcome` | Welcome: first-run setup through the server's settings, models and logins, and the projects to bring in |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |

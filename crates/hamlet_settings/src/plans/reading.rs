@@ -2,7 +2,7 @@
 //! is left and how that stands, when it resets, where the pace so far
 //! takes it, and a sentence when something needs the chief.
 
-use hamlet_protocol::client as protocol;
+use hamlet_core::protocol::client as protocol;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 

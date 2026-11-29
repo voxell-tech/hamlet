@@ -2,9 +2,10 @@
 
 use bevy::app::App;
 use hamlet_core::desktop::awake::KeepAwake;
-use hamlet_core::settings::SettingsPane;
 use hamlet_core::testing::settle;
 use hamlet_core::ui::theme::HamletTheme;
+
+use crate::pages::SettingsPane;
 
 /// The Settings panel open on `pane`, over the shared panels.
 pub(crate) fn settings_page(pane: Option<&'static str>) -> App {

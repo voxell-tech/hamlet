@@ -3,16 +3,18 @@
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
 use bevy::ui::percent;
-use bevy_fynix::views::{FrameProps, column, dropdown};
-use bevy_fynix::{Binding, ViewExt, keyed};
-use hamlet_client::realm::{Bylaws, Settings};
-use hamlet_protocol::{Effort, client as protocol};
-use hamlet_ui::styles::{bare, close, description, group, section};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{View, built};
+use hamlet_core::client::realm::{Bylaws, Settings};
+use hamlet_core::fynix::views::{FrameProps, column, dropdown};
+use hamlet_core::fynix::{Binding, ViewExt, keyed};
+use hamlet_core::protocol::{Effort, client as protocol};
+use hamlet_core::roll::{agents_moved, either, hamlets_moved, moved};
+use hamlet_core::ui::styles::{
+    bare, close, description, group, section,
+};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{View, built};
 
 use super::{Shelf, edit, model_name};
-use crate::roll::{agents_moved, either, hamlets_moved, moved};
 
 pub(super) fn home_default(world: &World) -> String {
     world
@@ -42,20 +44,21 @@ fn chooser(
     read: impl Fn(&World) -> String + Send + Sync + 'static,
     write: impl Fn(&mut World, &str) + Send + Sync + Clone + 'static,
 ) -> impl View {
-    let options = bevy_fynix::derived(move |world: &World| {
-        let now = read(world);
-        let names = world
-            .get_resource::<Shelf>()
-            .map(|shelf| {
-                offered(&shelf.models, &home_default(world), &now)
-            })
-            .unwrap_or_default();
-        (names, now)
-    })
-    .when(either(
-        either(agents_moved(), hamlets_moved()),
-        either(moved::<Shelf>(), moved::<Settings>()),
-    ));
+    let options =
+        hamlet_core::fynix::derived(move |world: &World| {
+            let now = read(world);
+            let names = world
+                .get_resource::<Shelf>()
+                .map(|shelf| {
+                    offered(&shelf.models, &home_default(world), &now)
+                })
+                .unwrap_or_default();
+            (names, now)
+        })
+        .when(either(
+            either(agents_moved(), hamlets_moved()),
+            either(moved::<Shelf>(), moved::<Settings>()),
+        ));
     keyed(options, move |(names, now)| {
         let at = names
             .iter()
@@ -75,7 +78,7 @@ fn chooser(
                     write(world, picked);
                 }
             }),
-            Glyph::Chevron.image(hamlet_ui::styles::ICON),
+            Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
         )
         .width(percent(100.0))
         .max_width(percent(100.0))
@@ -95,7 +98,7 @@ fn whole(
         return;
     };
     let Some(place) = world
-        .get::<hamlet_client::realm::HamletId>(hamlet)
+        .get::<hamlet_core::client::realm::HamletId>(hamlet)
         .map(|place| place.0.clone())
     else {
         return;
@@ -148,7 +151,7 @@ pub fn of_hamlet(hamlet: Entity) -> impl View {
             },
         );
         cx.build(group((
-            hamlet_ui::styles::heading(
+            hamlet_core::ui::styles::heading(
                 Glyph::Chip,
                 "Model this hamlet runs",
             ),

@@ -219,7 +219,7 @@ pub(super) fn agent_rows(
                 let account = account
                     .map(|account| {
                         let model = own.map(|_| {
-                            hamlet_core::models::model_name(
+                            hamlet_settings::models::model_name(
                                 &account.model,
                             )
                         });

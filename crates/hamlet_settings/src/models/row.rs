@@ -2,27 +2,29 @@
 
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
-use bevy_fynix::tokens::{MotionTokens, Tone};
-use bevy_fynix::views::{
+use hamlet_core::client::realm::Providers;
+use hamlet_core::fynix::tokens::{MotionTokens, Tone};
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, icon, label, menu_item,
     row,
 };
-use bevy_fynix::{Focused, ScopedExt, ViewExt, derived, style};
-use hamlet_client::realm::Providers;
-use hamlet_protocol::client as protocol;
-use hamlet_ui::kinds::chip;
-use hamlet_ui::styles::{ICON, note, note_rules, small_rules};
-use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::ellipsis::one_line;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::providers::provider_mark;
-use hamlet_ui::{AnyView, Cx, with_cx};
+use hamlet_core::fynix::{
+    Focused, ScopedExt, ViewExt, derived, style,
+};
+use hamlet_core::protocol::client as protocol;
+use hamlet_core::roll::moved;
+use hamlet_core::ui::kinds::chip;
+use hamlet_core::ui::styles::{ICON, note, note_rules, small_rules};
+use hamlet_core::ui::theme::HamletTheme;
+use hamlet_core::ui::widgets::ellipsis::one_line;
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::providers::provider_mark;
+use hamlet_core::ui::{AnyView, Cx, with_cx};
 
 use super::{
     Shelf, context_words, model_name, model_title, provider_of,
     source_of,
 };
-use crate::roll::moved;
 
 /// The side of a provider's mark in a row.
 const MARK: f32 = 16.0;

@@ -23,7 +23,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, keyed, resource,
 };
-use hamlet_core::models::mark;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::AnyView;
@@ -36,6 +35,7 @@ use hamlet_core::ui::widgets::ellipsis::one_line;
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::secret::secret_field;
+use hamlet_settings::models::mark;
 
 use super::pages::{card, footed, linked, news, said, to_providers};
 use super::{Pick, Step, Welcome, commit, go, read_models};

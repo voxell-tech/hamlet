@@ -1,9 +1,14 @@
 //! The Settings panel and the pages it has of its own: endpoints,
 //! models, MCP servers, agent behaviour, workspace, charter and
 //! realm limits. The window's other parts add their own pages with
-//! [`hamlet_core::settings::SettingsAppExt::add_settings_page`].
+//! [`pages::SettingsAppExt::add_settings_page`]. It also owns the
+//! models, plans and limits those pages show.
 
+pub mod limits;
 pub mod mcp;
+pub mod models;
+pub mod pages;
+pub mod plans;
 #[cfg(test)]
 mod testing;
 mod visits;
@@ -44,10 +49,6 @@ use hamlet_core::panels::{PanelAppExt, ShowPanel, panel};
 use hamlet_core::protocol::{Effort, client as protocol};
 use hamlet_core::roll::{either, moved};
 use hamlet_core::saving::Saving;
-use hamlet_core::settings::{
-    ENDPOINTS, MODELS, PANEL, SettingsAppExt, SettingsPage,
-    SettingsPages, SettingsPane, field, shown, told,
-};
 use hamlet_core::ui::styles::{
     Fills, ICON, action, bad_action, bare, beside, breadcrumb,
     buttons, close, description, filling, list, nav_list, note,
@@ -62,11 +63,22 @@ use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_core::welcome::{OpenProjects, OpenWelcome};
 
+use crate::pages::{
+    ENDPOINTS, MODELS, PANEL, SettingsAppExt, SettingsPage,
+    SettingsPages, SettingsPane, field, shown, told,
+};
+
 /// The keys that bring Settings forward.
 const KEYS: Chord = Keys::new(KeyCode::Comma).primary().chord();
 
 pub fn plugin(app: &mut App) {
-    app.add_panel(
+    app.add_plugins((
+        limits::plugin,
+        models::plugin,
+        pages::plugin,
+        plans::plugin,
+    ))
+    .add_panel(
         PANEL,
         DockWindowKind::new("Settings", || panel(screen()))
             .icon(Glyph::Sliders.image(ICON)),
@@ -89,10 +101,6 @@ pub fn plugin(app: &mut App) {
         .keys(KEYS),
     )
     .add_plugins((mcp::plugin, visits::plugin, workspace::plugin))
-    // Each provider's limits are under it, filled by
-    // `hamlet_core::plans::plugin`.
-    .init_resource::<hamlet_core::plans::Plans>()
-    .init_resource::<SettingsPane>()
     .init_resource::<Charter>()
     .init_resource::<CharterRequests>()
     .add_observer(charter_received)
@@ -116,7 +124,7 @@ pub fn plugin(app: &mut App) {
             "Endpoints",
             Glyph::Signal,
             10,
-            || hamlet_core::models::endpoints().boxed(),
+            || models::endpoints().boxed(),
         )
         .now(endpoints_now),
     )
@@ -126,7 +134,7 @@ pub fn plugin(app: &mut App) {
             "Models",
             Glyph::Chip,
             20,
-            hamlet_core::models::shelf,
+            models::shelf,
         )
         .now(models_now)
         .wide(),
@@ -172,7 +180,7 @@ pub fn plugin(app: &mut App) {
         "Realm Limits",
         Glyph::Globe,
         70,
-        hamlet_core::limits::realm,
+        limits::realm,
     ));
 }
 
@@ -210,9 +218,7 @@ fn endpoints_now() -> Prop<String> {
 }
 
 fn models_now() -> Prop<String> {
-    shown::<Settings>(|s| {
-        hamlet_core::models::model_name(&s.0.model).to_string()
-    })
+    shown::<Settings>(|s| models::model_name(&s.0.model).to_string())
 }
 
 fn mcp_now() -> Prop<String> {
@@ -263,7 +269,7 @@ fn not_enforced() -> AnyView {
 }
 
 const EFFORTS: [(Option<Effort>, &str); 8] =
-    hamlet_core::models::efforts("Model's own");
+    models::efforts("Model's own");
 
 /// Who can let a profile into the city, as the pick shows them.
 const NEWCOMERS: [(protocol::Newcomers, &str); 3] = [

@@ -26,7 +26,7 @@ use crate::{chrome, desk, menu};
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Startup,
-        (open, hamlet_core::models::test_connection),
+        (open, hamlet_settings::models::test_connection),
     )
     // Before anything queues work on the panels it despawns.
     .add_systems(First, rebuild.run_if(on_message::<ThemeChanged>));

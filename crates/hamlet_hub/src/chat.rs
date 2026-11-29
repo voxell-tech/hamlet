@@ -93,8 +93,8 @@ const MOST_LINES: usize = 8;
 
 pub fn plugin(app: &mut App) {
     // A reply its plan refused reads them, filled by
-    // `hamlet_core::plans::plugin`.
-    app.init_resource::<hamlet_core::plans::Plans>()
+    // `hamlet_settings::plans::plugin`.
+    app.init_resource::<hamlet_settings::plans::Plans>()
         .init_resource::<Requests>()
         .init_resource::<ChatSettings>()
         .init_resource::<Changes>()

@@ -5,13 +5,13 @@ use bevy::ecs::world::World;
 use hamlet_app::pages;
 use hamlet_assets::Tuning;
 use hamlet_client::realm::Settings;
-use hamlet_core::settings::{ENDPOINTS, MODELS, SettingsPane};
 use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::sky::{
     DistanceFogSettings, SkySettings, VolumetricFogSettings,
 };
 use hamlet_realm::{North, Sky};
+use hamlet_settings::pages::{ENDPOINTS, MODELS, SettingsPane};
 use hamlet_ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
 };
@@ -55,8 +55,9 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         )));
     }
     if scene == Scene::SettingsModels {
-        world.resource_mut::<hamlet_core::models::Shelf>().models =
-            super::hub::catalogue();
+        world
+            .resource_mut::<hamlet_settings::models::Shelf>()
+            .models = super::hub::catalogue();
         world.insert_resource(SettingsPane(Some(MODELS)));
     }
     if scene == Scene::SettingsEndpoints {

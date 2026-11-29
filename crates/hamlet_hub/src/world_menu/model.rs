@@ -38,11 +38,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Focused, ScopedExt, ViewExt, derived, every_frame, keyed, style,
 };
-use hamlet_core::models::{
-    Detail, ModelRow, Shelf, legend, mark, model_name, model_row,
-    model_title, over_rows, provider_name, provider_of, tag,
-    title_of,
-};
 use hamlet_core::protocol::{Effort, client as protocol};
 use hamlet_core::ui::styles::{
     ICON, RailRow, description, hairline, note, radio, rail_item,
@@ -55,6 +50,11 @@ use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::widgets::switch::labelled_switch;
 use hamlet_core::ui::{AnyView, Cx, View, kinds, with_cx};
+use hamlet_settings::models::{
+    Detail, ModelRow, Shelf, legend, mark, model_name, model_row,
+    model_title, over_rows, provider_name, provider_of, tag,
+    title_of,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{Open, close};
@@ -715,7 +715,7 @@ fn rail() -> impl View {
             let picking = world.resource::<Picking>();
             let searching = !picking.search.trim().is_empty();
             let plans =
-                world.get_resource::<hamlet_core::plans::Plans>();
+                world.get_resource::<hamlet_settings::plans::Plans>();
             // A plan that refuses or runs short says so beside its
             // provider.
             let providers = providers(world)
@@ -724,7 +724,7 @@ fn rail() -> impl View {
                     let warns = plans
                         .and_then(|plans| plans.of(&id))
                         .and_then(|plan| {
-                            hamlet_core::plans::alert_of(
+                            hamlet_settings::plans::alert_of(
                                 plan.reading.mood,
                             )
                             .map(
