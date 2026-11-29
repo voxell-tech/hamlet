@@ -94,17 +94,19 @@ in `hamlet_core/src/panels.rs`. Panels live in `hamlet_hub`,
 `hamlet_core`, as a plugin does, and may use another part;
 `hamlet_core/tests/layers.rs` fails when one names a crate under core.
 
-The parts stand in this order, each using only those before it:
+Every part uses `hamlet_core`, and `hamlet_app` adds them all. Beyond
+that, a part uses another only for what it names here; no part uses
+`hamlet_realm`, `hamlet_hub`, `hamlet_terminal` or `hamlet_welcome`.
 
-```
-hamlet_core
-  hamlet_society    what the realm and the Hub both show
-    hamlet_settings
-      hamlet_window   the frame the parts plug into
-        hamlet_realm · hamlet_hub   side by side
-          hamlet_terminal · hamlet_welcome
-            hamlet_app   main.rs and the plugins added
-```
+| Part | Uses besides core |
+|---|---|
+| `hamlet_society` | nothing |
+| `hamlet_settings` | `hamlet_society`, to send the chief's orders |
+| `hamlet_window` | `hamlet_society`, to hold the world's Escape; `hamlet_settings`, to add its pages |
+| `hamlet_realm` | `hamlet_society`; `hamlet_settings`, to add its pages; `hamlet_window`, for whether the world's panel is shown and the frame rate |
+| `hamlet_hub` | `hamlet_society`; `hamlet_settings`, for models, plans and limits |
+| `hamlet_terminal` | `hamlet_society`, for picks and a thing's menu items |
+| `hamlet_welcome` | `hamlet_settings`, for models and its pages |
 
 A part keeps its own section of the view with `RememberAppExt`
 (`hamlet_core/src/remember.rs`), and says where its panel starts with
