@@ -15,9 +15,10 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use bevy::prelude::*;
 use hamlet_core::client::ViewFolder;
+use hamlet_core::remember::unparsed;
 use hamlet_society::chief::Chief;
 
 pub use self::look::{Cloak, Hat, Holds, Light, Look};
@@ -291,14 +292,6 @@ fn place(file: &Path) -> Result<Option<Stands>> {
             })
         })
         .transpose()
-}
-
-/// The error of a kept file that does not parse.
-pub fn unparsed(file: &Path, why: &str) -> anyhow::Error {
-    anyhow!(
-        "{} does not parse: {why}. Fix it or remove it.",
-        file.display()
-    )
 }
 
 /// On a chief whose place and mascot are in the world.

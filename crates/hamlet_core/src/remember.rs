@@ -26,6 +26,14 @@ const SETTLE: f32 = 0.8;
 /// again.
 const RETRY: f32 = 5.0;
 
+/// The error of a file the window keeps that does not parse.
+pub fn unparsed(file: &Path, why: &str) -> anyhow::Error {
+    anyhow!(
+        "{} does not parse: {why}. Fix it or remove it.",
+        file.display()
+    )
+}
+
 /// The view kept in the window's folder, as read at launch; empty
 /// before the first launch.
 #[derive(Resource, Clone, Debug, Default)]
@@ -47,13 +55,9 @@ impl Remembered {
                 });
             }
         };
-        text.parse::<Table>().map(Self).map_err(|e| {
-            anyhow!(
-                "{} does not parse: {}. Fix it or remove it.",
-                file.display(),
-                e.message()
-            )
-        })
+        text.parse::<Table>()
+            .map(Self)
+            .map_err(|e| unparsed(&file, e.message()))
     }
 
     /// The section `key` as kept; none when it is missing or no

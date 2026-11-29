@@ -28,7 +28,7 @@ use bevy::winit::{
 };
 use hamlet_client::ViewFolder;
 use hamlet_client::connection::Wake;
-use hamlet_realm::chief;
+use hamlet_core::remember::unparsed;
 
 use crate::chrome;
 
@@ -270,10 +270,7 @@ fn saved_size(view: &Path) -> Result<(u32, u32)> {
         ))
     };
     parse(&text).ok_or_else(|| {
-        chief::unparsed(
-            &file,
-            "it does not hold a size such as 1920x1080",
-        )
+        unparsed(&file, "it does not hold a size such as 1920x1080")
     })
 }
 
