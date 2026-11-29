@@ -42,13 +42,13 @@ use hamlet_core::toasts::WatchRequest;
 use hamlet_core::welcome::OpenWelcome;
 use hamlet_hub::chat;
 use hamlet_hub::hub::{Hub, Sheet, Showing};
-use hamlet_hub::standing::Standing;
 use hamlet_hub::wait::{self, ChatWaits, Need, answers};
 use hamlet_protocol::client::{
     AgentKind, Arrival, LeftHow, ProfileId, ReplyKind, ServerMessage,
     Setup, SetupCause, WaitDetail,
 };
 use hamlet_settings::models::{Shelf, model_title};
+use hamlet_society::standing::Standing;
 use hamlet_ui::styles::{
     ICON, action, buttons, card_name, close_button, note, quoted,
     status_mark,

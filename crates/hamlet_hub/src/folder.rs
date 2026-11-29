@@ -14,8 +14,6 @@ use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
 };
 use hamlet_core::fynix::{ScopedExt, ViewExt, derived, keyed};
-use hamlet_core::orders::decree_for;
-use hamlet_core::pick::{Switched, Thing, select};
 use hamlet_core::roll::hamlets_moved;
 use hamlet_core::ui::styles::{
     ICON, Looks, action, bare, buttons, description,
@@ -24,6 +22,8 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::orders::decree_for;
+use hamlet_society::pick::{Switched, Thing, select};
 
 /// The most earlier folders offered again.
 const EARLIER: usize = 3;

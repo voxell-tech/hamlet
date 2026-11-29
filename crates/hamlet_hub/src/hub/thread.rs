@@ -27,7 +27,6 @@ use hamlet_core::fynix::{
     ScopedExt, Signal, ViewExt, component, derived, every_frame,
     keyed, style,
 };
-use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::roll::rolled;
 use hamlet_core::ui::kinds::card;
@@ -46,13 +45,15 @@ use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, built, with_cx};
 use hamlet_core::welcome::OpenWelcome;
+use hamlet_society::pick::Thing;
+use hamlet_society::standing::Standing;
+use hamlet_society::words;
 
 use super::{Showing, details, look_at, show};
 use crate::convo::Convo;
 use crate::profile_tag::{ProfileTag, learned_mark, learned_words};
-use crate::standing::Standing;
 use crate::world_menu::ChipName;
-use crate::{chat, wait, words, world_menu};
+use crate::{chat, wait, world_menu};
 
 /// The tabs between the chat and the details of `hub`'s thread.
 fn sheets_of(
@@ -1218,7 +1219,7 @@ mod tests {
     fn ada_app() -> (App, Entity) {
         let mut app = hub_app();
         let ada = crate::testing::seat_ada(&mut app);
-        app.insert_resource(hamlet_core::pick::Selected(Some(
+        app.insert_resource(hamlet_society::pick::Selected(Some(
             Thing::Agent(ada),
         )));
         let hub = crate::testing::hub(&mut app);

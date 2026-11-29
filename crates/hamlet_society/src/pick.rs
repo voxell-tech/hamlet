@@ -11,7 +11,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use bevy::math::Vec2;
-use hamlet_client::realm::{
+use hamlet_core::client::realm::{
     AgentName, Identity, Lead, Left, Lodging, Shown,
 };
 

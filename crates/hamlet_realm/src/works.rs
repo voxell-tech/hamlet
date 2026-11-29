@@ -8,7 +8,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
 use hamlet_core::client::realm::{Mode, Works};
-use hamlet_core::pick::{Switched, Thing};
+use hamlet_society::pick::{Switched, Thing};
 use hamlet_vfx::inlay;
 
 use crate::generator::Common;

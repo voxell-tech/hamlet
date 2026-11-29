@@ -204,7 +204,7 @@ fn changed(from: &str, to: &str) -> String {
 
 /// Who made a change: "you" for the chief at this window.
 fn who(world: &World, by: &str) -> String {
-    match by == crate::convo::chief_name(world) {
+    match by == hamlet_society::chief::chief_name(world) {
         true => "you".to_string(),
         false => by.to_string(),
     }

@@ -20,11 +20,11 @@ use hamlet_core::fynix::views::{
     row,
 };
 use hamlet_core::fynix::{ScopedExt, ViewExt};
-use hamlet_core::orders;
 use hamlet_core::ui::styles::{Looks, button, lettered};
 use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::{View, built};
+use hamlet_society::orders;
 
 use super::close;
 use crate::chat;

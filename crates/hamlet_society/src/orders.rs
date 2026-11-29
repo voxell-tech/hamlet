@@ -5,7 +5,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::event::Event;
 use bevy::ecs::name::Name;
 use bevy::ecs::world::World;
-use hamlet_client::realm::{self as agents, Actions, HamletId};
+use hamlet_core::client::realm::{self as agents, Actions, HamletId};
 
 /// A chief's command for the hamlet `hamlet`, or for the Hand when
 /// there is none, as the chief would type it.

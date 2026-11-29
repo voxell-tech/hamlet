@@ -6,8 +6,8 @@ use std::f32::consts::TAU;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use hamlet_core::assets::tint;
-use hamlet_core::orders::{CarryHearth, CarryLibrary};
-use hamlet_core::pick::Taken;
+use hamlet_society::orders::{CarryHearth, CarryLibrary};
+use hamlet_society::pick::Taken;
 
 use super::generator::land::{Land, Unfit};
 use super::generator::layout::plot;

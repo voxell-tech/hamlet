@@ -32,10 +32,10 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
-use hamlet_core::orders::Decree;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{bare, crumb_here, note, text_input};
 use hamlet_core::ui::{AnyView, built};
+use hamlet_society::orders::Decree;
 
 use crate::chat;
 

@@ -4462,6 +4462,7 @@ dependencies = [
  "hamlet_protocol",
  "hamlet_realm",
  "hamlet_settings",
+ "hamlet_society",
  "hamlet_terminal",
  "hamlet_testing",
  "hamlet_ui",
@@ -4598,6 +4599,7 @@ dependencies = [
  "bevy",
  "hamlet_core",
  "hamlet_settings",
+ "hamlet_society",
  "image",
  "jiff",
  "parley",
@@ -4655,6 +4657,7 @@ dependencies = [
  "bevy",
  "hamlet_core",
  "hamlet_settings",
+ "hamlet_society",
  "hamlet_vfx",
  "jiff",
  "serde",
@@ -4732,8 +4735,18 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "hamlet_society",
  "jiff",
  "serde_json",
+]
+
+[[package]]
+name = "hamlet_society"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "serde",
 ]
 
 [[package]]
@@ -4757,6 +4770,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "hamlet_society",
  "serde_json",
  "vt100",
 ]

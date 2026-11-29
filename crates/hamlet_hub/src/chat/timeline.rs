@@ -13,9 +13,9 @@ use hamlet_core::client::realm::{
     HamletAgent, Kind as AgentKind, Lead, LivesIn, Purpose, Roster,
     Shown,
 };
-use hamlet_core::paints::Paints;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::theme::Themed;
+use hamlet_society::paints::Paints;
 
 use super::lines::{Row, rows};
 

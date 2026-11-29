@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use bevy::prelude::*;
 use hamlet_core::client::ViewFolder;
+use hamlet_society::chief::Chief;
 
 pub use self::look::{Cloak, Hat, Holds, Light, Look};
 pub use self::wickstep::{Mascot, Phase, Stay};
@@ -134,12 +135,6 @@ pub struct ChiefSettings {
     /// height of the room the house takes.
     pub mascot_box: Vec3,
     pub house: (f32, f32),
-}
-
-/// A human the world knows, by the name they sign in with.
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct Chief {
-    pub name: String,
 }
 
 /// On the chief this app belongs to: the one whose place the hand
@@ -360,15 +355,6 @@ fn keep_place(
             kept.keep_place(&chief.name, *stands);
         }
     }
-}
-
-/// The chief called `name`, if the world knows one.
-pub fn named(world: &mut World, name: &str) -> Option<Entity> {
-    world
-        .query::<(Entity, &Chief)>()
-        .iter(world)
-        .find(|(_, chief)| chief.name == name)
-        .map(|(entity, _)| entity)
 }
 
 #[cfg(test)]

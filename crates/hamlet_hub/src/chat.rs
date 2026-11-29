@@ -35,7 +35,6 @@ use bevy::input::InputSystems;
 use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
-use hamlet_core::chief::Spoke;
 use hamlet_core::client::chats::Chat;
 use hamlet_core::client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
@@ -51,7 +50,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     ScopedExt, ViewExt, component, derived, every_frame, style,
 };
-use hamlet_core::orders::{Decree, Tell};
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::toasts::WatchRequest;
@@ -64,6 +62,8 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::chief::Spoke;
+use hamlet_society::orders::{Decree, Tell};
 
 pub(crate) use self::change::change_view;
 pub use self::change::{Changes, ChatSettings};

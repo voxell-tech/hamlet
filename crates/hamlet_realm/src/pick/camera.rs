@@ -3,7 +3,7 @@
 
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::prelude::*;
-use hamlet_core::pick::{
+use hamlet_society::pick::{
     BringIntoView, FocusOn, Following, Selected, Taken, Thing, select,
 };
 

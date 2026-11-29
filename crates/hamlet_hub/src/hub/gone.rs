@@ -7,8 +7,6 @@ use hamlet_core::client::realm::{LivesIn, MergedInto, Purpose};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, row,
 };
-use hamlet_core::orders::CarryLibrary;
-use hamlet_core::pick::{Thing, select};
 use hamlet_core::ui::styles::{
     Fills, action, bad_action, breadcrumb, buttons, scroll_area,
     status_pill, tinted_action,
@@ -17,6 +15,8 @@ use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::{View, built, with_cx};
+use hamlet_society::orders::CarryLibrary;
+use hamlet_society::pick::{Thing, select};
 
 use super::thread::dim;
 use super::{Showing, look_at, show};

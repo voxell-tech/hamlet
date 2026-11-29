@@ -44,12 +44,12 @@ use hamlet_core::fynix::{
     keyed, resource,
 };
 use hamlet_core::menus::{MenuAppExt, MenuItem};
-use hamlet_core::orders;
 use hamlet_core::overlays::OverlayAppExt;
-use hamlet_core::pick::{Asked, AskedGround, Thing};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::orders;
+use hamlet_society::pick::{Asked, AskedGround, Thing};
 
 pub(crate) use self::access::{glyph_of, label_of};
 pub(crate) use self::action::{Action, question};

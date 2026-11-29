@@ -4,13 +4,14 @@
 use bevy::light::NotShadowCaster;
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
-use hamlet_core::pick::Thing;
+use hamlet_society::chief::Chief;
+use hamlet_society::pick::Thing;
 use hamlet_vfx::leaves::Leaves;
 
 use super::dress::lit;
 use super::mascot::Rig;
 use super::{
-    Chief, ChiefSettings, Look, Mascot, Place, Settled, Stands, place,
+    ChiefSettings, Look, Mascot, Place, Settled, Stands, place,
 };
 use crate::city::{self, Level};
 use crate::generator::land::{IslandId, Land};

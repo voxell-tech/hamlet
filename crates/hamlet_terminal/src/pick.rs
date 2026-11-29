@@ -29,8 +29,6 @@ use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
     resource,
 };
-use hamlet_core::menus::{ThingItem, ThingMenuAppExt};
-use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client::{AgentKind, TerminalKind};
 use hamlet_core::ui::styles::{
     ICON, guides, link_row, note, text_input,
@@ -38,6 +36,8 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::pick::Thing;
+use hamlet_society::thing_items::{ThingItem, ThingMenuAppExt};
 
 use super::list::{Branch, Group, Listed, Row, What};
 use super::{PanelId, Pins, open};

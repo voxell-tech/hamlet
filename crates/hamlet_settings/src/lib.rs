@@ -44,7 +44,6 @@ use hamlet_core::fynix::{
     Binding, Prop, ScopedExt, ViewExt, derived, keyed, resource,
 };
 use hamlet_core::menus::{MenuAppExt, MenuItem};
-use hamlet_core::orders::Decree;
 use hamlet_core::panels::{PanelAppExt, ShowPanel, panel};
 use hamlet_core::protocol::{Effort, client as protocol};
 use hamlet_core::remember::RememberAppExt;
@@ -63,6 +62,7 @@ use hamlet_core::ui::widgets::lasting::Lasting;
 use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_core::welcome::{OpenProjects, OpenWelcome};
+use hamlet_society::orders::Decree;
 
 use crate::pages::{
     ENDPOINTS, MODELS, PANEL, SettingsAppExt, SettingsPage,

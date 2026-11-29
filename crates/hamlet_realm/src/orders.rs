@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use hamlet_core::client::ViewFolder;
 use hamlet_core::client::realm::{Actions, HamletId, Profile};
-use hamlet_core::orders::{
+use hamlet_society::orders::{
     Carry, CarryHouse, Decree, Introduce, channel,
 };
 

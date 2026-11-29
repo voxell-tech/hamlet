@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use hamlet_core::client::realm::{Busy, Identity, Profile};
-use hamlet_core::pick::Thing;
+use hamlet_society::pick::Thing;
 
 use super::houses::{self, DOOR_OUT};
 use crate::generator::land::Land;

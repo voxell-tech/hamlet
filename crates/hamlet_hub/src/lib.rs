@@ -17,12 +17,10 @@ pub mod pictures;
 mod profile_tag;
 mod reference;
 pub mod select;
-pub mod standing;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod viewer;
 pub mod wait;
-pub mod words;
 pub mod world_menu;
 
 use bevy::app::{App, PreUpdate};
@@ -30,7 +28,7 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use hamlet_core::assets::TuningPlugin;
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::Selected;
+use hamlet_society::pick::Selected;
 
 /// Everything the Hub is made of.
 pub fn plugin(app: &mut App) {

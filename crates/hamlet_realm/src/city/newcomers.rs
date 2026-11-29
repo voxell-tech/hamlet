@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use hamlet_core::client::realm::Profile;
-use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client::Arrival;
+use hamlet_society::pick::Thing;
 
 use super::houses;
 use crate::Clock;

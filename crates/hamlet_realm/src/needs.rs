@@ -12,7 +12,7 @@ use hamlet_core::client::realm::Lead;
 use hamlet_core::client::waits::{
     Choice, ChoiceExt, RaisedBy, Waiting,
 };
-use hamlet_core::pick::{TagAnswered, TagOpened, Thing};
+use hamlet_society::pick::{TagAnswered, TagOpened, Thing};
 
 use super::label::{self, Lens};
 use super::pick::{Footprint, Named, Pressable};

@@ -22,9 +22,9 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::words;
 
 use super::{close, model};
-use crate::words;
 
 /// The width of the popup.
 const WIDE: f32 = 300.0;

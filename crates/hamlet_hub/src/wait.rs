@@ -25,7 +25,6 @@ use hamlet_core::fynix::views::{
 };
 use hamlet_core::fynix::{ViewExt, component, derived, each, keyed};
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::{TagAnswered, TagOpened};
 use hamlet_core::protocol::client::{
     Change, Lasting, Questions, RequestId, WaitDanger, WaitDetail,
 };
@@ -40,11 +39,12 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::platform::MonoText;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::pick::{TagAnswered, TagOpened};
+use hamlet_society::standing::Standing;
 
 use crate::age::Age;
 use crate::convo::{Convo, talk_at};
 use crate::hub::{Sheet, Showing};
-use crate::standing::Standing;
 use crate::{asking, chat};
 
 /// Seconds between two refreshes of the time each has waited.

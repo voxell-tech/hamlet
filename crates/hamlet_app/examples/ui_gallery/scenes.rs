@@ -104,8 +104,8 @@ impl Plugin for GalleryPlugin {
                 ),
             )
             // The menus, and what the world asks of them.
-            .init_resource::<hamlet_core::pick::Asked>()
-            .init_resource::<hamlet_core::pick::AskedGround>()
+            .init_resource::<hamlet_society::pick::Asked>()
+            .init_resource::<hamlet_society::pick::AskedGround>()
             .init_resource::<hamlet_welcome::projects::Projects>()
             .add_plugins((
                 world_menu::plugin,

@@ -18,7 +18,6 @@ use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
     keyed,
 };
-use hamlet_core::orders::CarryHouse;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     Fills, ICON, Looks, action, bad_action, bare, beside, buttons,
@@ -28,13 +27,14 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::orders::CarryHouse;
+use hamlet_society::standing::Standing;
 
 use super::details::{section, section_line};
 use super::thread::dim;
 use super::{Showing, memory, open_hamlet, rail, show};
 use crate::convo::talk_to;
 use crate::profile_tag::{learned_mark, learned_words};
-use crate::standing::Standing;
 use crate::{chat, world_menu};
 
 /// The server's names of the actions a profile's page offers.

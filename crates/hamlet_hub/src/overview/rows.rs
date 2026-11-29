@@ -14,7 +14,6 @@ use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, button, column, row,
 };
-use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client::{AgentId, AgentKind};
 use hamlet_core::roll::Roll;
 use hamlet_core::ui::styles::{
@@ -24,10 +23,11 @@ use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::pick::Thing;
+use hamlet_society::standing::{Standing, need_you};
 
 use crate::naming::Naming;
 use crate::profile_tag::ProfileTag;
-use crate::standing::{Standing, need_you};
 use crate::world_menu;
 
 /// A check that fires when the agents, hamlets or waits changed.

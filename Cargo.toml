@@ -21,6 +21,7 @@ hamlet_client = { version = "0.1.0", path = "crates/hamlet_client" }
 hamlet_core = { version = "0.1.0", path = "crates/hamlet_core" }
 hamlet_hub = { version = "0.1.0", path = "crates/hamlet_hub" }
 hamlet_settings = { version = "0.1.0", path = "crates/hamlet_settings" }
+hamlet_society = { version = "0.1.0", path = "crates/hamlet_society" }
 hamlet_terminal = { version = "0.1.0", path = "crates/hamlet_terminal" }
 hamlet_welcome = { version = "0.1.0", path = "crates/hamlet_welcome" }
 hamlet_protocol = { version = "0.1.0", path = "crates/hamlet_protocol" }

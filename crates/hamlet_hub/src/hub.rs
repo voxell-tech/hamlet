@@ -30,7 +30,6 @@ use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::PointerPress;
 use bevy::ui::{percent, px};
-use hamlet_core::chief::ChiefPage;
 use hamlet_core::client::Connection;
 use hamlet_core::client::realm::{HamletId, Left, Seen};
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
@@ -43,7 +42,6 @@ use hamlet_core::panels::{
     DeskCapture, FollowingHub, OnDesks, PanelAppExt, PanelSystems,
     ShowPanel, highlight_panel, number, on_a_desk,
 };
-use hamlet_core::pick::{BringIntoView, Selected, Thing, select};
 use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{Fills, ICON, filling};
 use hamlet_core::ui::theme::HamletTheme;
@@ -51,6 +49,8 @@ use hamlet_core::ui::widgets::effects::{Highlight, Updated};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{View, built, with_cx};
+use hamlet_society::chief::ChiefPage;
+use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
 pub use self::memory::Opened;
 pub use self::papers::{Papers, keep_papers};

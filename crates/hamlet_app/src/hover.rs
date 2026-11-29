@@ -32,15 +32,15 @@ use hamlet_client::realm::{
 };
 use hamlet_client::waits::Waiting;
 use hamlet_core::overlays::OverlayAppExt;
-use hamlet_core::pick::{Following, Hovered, Thing};
 use hamlet_core::roll::Roll;
 use hamlet_hub::hub::thread::PURPOSE_SHOWN;
 use hamlet_hub::overview::standing;
-use hamlet_hub::standing::Standing;
-use hamlet_hub::words;
 use hamlet_hub::world_menu::Open;
 use hamlet_realm::chief::{Beside, Look};
 use hamlet_realm::hand::Proud;
+use hamlet_society::pick::{Following, Hovered, Thing};
+use hamlet_society::standing::Standing;
+use hamlet_society::words;
 use hamlet_ui::styles::small_rules;
 use hamlet_ui::theme::Themed;
 use hamlet_ui::widgets::effects::{EffectSettings, Tuned};

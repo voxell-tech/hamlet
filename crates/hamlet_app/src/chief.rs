@@ -28,17 +28,19 @@ use bevy_fynix::{
 };
 use hamlet_client::ViewFolder;
 use hamlet_client::realm::Chief as SignedIn;
-use hamlet_core::chief::{ChiefPage, GoHome, Spoke};
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::{BringIntoView, Selected, Thing, select};
 use hamlet_core::roll::{agents_moved, either, moved};
 use hamlet_hub::convo::Convo;
 use hamlet_hub::hub::Following;
 use hamlet_realm::chief::{
-    self, Beside, Chief, Cloak, Hat, Holds, Kept, Light, Look, Player,
+    self, Beside, Cloak, Hat, Holds, Kept, Light, Look, Player,
 };
 use hamlet_realm::library::{Library, Stood};
 use hamlet_realm::palette::Palette;
+use hamlet_society::chief::{
+    Chief, ChiefPage, GoHome, Spoke, chief_name, named,
+};
+use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 use hamlet_ui::styles::{
     Fills, breadcrumb, choice, filling, group, scroll_area, section,
     segmented_words, status_label,
@@ -76,11 +78,11 @@ pub(crate) fn plugin(app: &mut App) {
 /// Brings the chief this window belongs to into the world, with the
 /// look that was kept for them.
 pub(crate) fn enter(world: &mut World) {
-    let name = hamlet_hub::convo::chief_name(world);
+    let name = chief_name(world);
     if name.is_empty() {
         return;
     }
-    if let Some(chief) = chief::named(world, &name) {
+    if let Some(chief) = named(world, &name) {
         world.entity_mut(chief).insert(Player);
         return;
     }
@@ -101,8 +103,8 @@ pub(crate) fn enter(world: &mut World) {
 /// Selects the place of the chief this window belongs to, and
 /// brings it into view.
 fn go_home(world: &mut World) {
-    let name = hamlet_hub::convo::chief_name(world);
-    let Some(chief) = chief::named(world, &name) else {
+    let name = chief_name(world);
+    let Some(chief) = named(world, &name) else {
         return;
     };
     let thing = Thing::ChiefPlace(chief);
@@ -498,7 +500,7 @@ mod tests {
             .init_resource::<Stood>()
             .add_plugins(plugin);
         app.update();
-        assert!(chief::named(app.world_mut(), "").is_none());
+        assert!(named(app.world_mut(), "").is_none());
         let mut state = hamlet_testing::realm::state();
         state.chief = "wren".into();
         hamlet_client::receive(
@@ -506,7 +508,7 @@ mod tests {
             protocol::ServerMessage::State(state),
         );
         app.update();
-        let chief = chief::named(app.world_mut(), "wren").unwrap();
+        let chief = named(app.world_mut(), "wren").unwrap();
         assert!(app.world().get::<Player>(chief).is_some());
     }
 
@@ -535,7 +537,7 @@ mod tests {
         let mut app = make();
         app.update();
         assert!(!dir.join("view/chiefs/wren.toml").exists());
-        let chief = chief::named(app.world_mut(), "wren").unwrap();
+        let chief = named(app.world_mut(), "wren").unwrap();
         let look = app
             .world_mut()
             .get_mut::<Look>(chief)
@@ -549,8 +551,7 @@ mod tests {
 
         let mut relaunched = make();
         relaunched.update();
-        let chief =
-            chief::named(relaunched.world_mut(), "wren").unwrap();
+        let chief = named(relaunched.world_mut(), "wren").unwrap();
         assert_eq!(
             relaunched.world().get::<Stands>(chief),
             Some(&stands)

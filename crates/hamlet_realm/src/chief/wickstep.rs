@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
-use hamlet_core::pick::{Hovered, Thing};
+use hamlet_society::pick::{Hovered, Thing};
 use hamlet_vfx::magic::chance;
 use hamlet_vfx::mark::{MarkMaterial, Marks};
 

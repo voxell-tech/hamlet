@@ -16,7 +16,7 @@ use bevy::window::RequestRedraw;
 use hamlet_core::client::realm::{
     Busy, HandId, Identity, Left, Profile,
 };
-use hamlet_core::pick::Thing;
+use hamlet_society::pick::Thing;
 
 use crate::generator::land::{IslandId, Land};
 use crate::generator::society::{Claim, Ground, Society};

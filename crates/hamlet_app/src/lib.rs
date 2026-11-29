@@ -11,7 +11,6 @@ pub mod menu;
 pub mod pages;
 mod root;
 mod saving;
-mod selection;
 mod sounds;
 #[cfg(test)]
 mod testing;
@@ -41,6 +40,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             hamlet_core::plugin,
+            hamlet_society::plugin,
             FynixPlugin::<HamletTheme>::default(),
             DockPlugin::<HamletTheme>::default(),
             (
@@ -50,7 +50,6 @@ impl Plugin for UiPlugin {
                 saving::plugin,
                 chrome::plugin,
                 menu::plugin,
-                selection::plugin,
                 desk::plugin,
             ),
             (

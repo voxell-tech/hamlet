@@ -729,7 +729,7 @@ pub(crate) fn entry_view(
             .get::<Transcript>(chat)
             .and_then(|t| t.item(&id).map(|item| &item.entry))
             .cloned();
-        let me = crate::convo::chief_name(cx.world);
+        let me = hamlet_society::chief::chief_name(cx.world);
         let chief = match &kind {
             Some(Entry::Chief { name, .. }) if *name == me => {
                 "You".to_string()

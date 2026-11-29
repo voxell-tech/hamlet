@@ -13,13 +13,14 @@ use bevy::ecs::schedule::{IntoScheduleConfigs, SystemCondition};
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::time::{Real, Time};
-use hamlet_client::realm::{HamletAgent, HamletId, Left};
+use hamlet_core::client::realm::{HamletAgent, HamletId, Left};
 use hamlet_core::panels::{DeskCapture, PanelSystems};
-use hamlet_core::pick::{Selected, Thing, select};
 use hamlet_core::remember::RememberAppExt;
 use hamlet_core::roll::Roll;
-use hamlet_realm::chief;
 use serde::{Deserialize, Serialize};
+
+use crate::chief::{chief_name, named};
+use crate::pick::{Selected, Thing, select};
 
 /// The time a remembered selection is looked for before it is given
 /// up: an agent removed since never comes. Longer than the first
@@ -151,11 +152,11 @@ impl Chosen {
                 Thing::Ruin(agent(world, name, true)?)
             }
             Chosen::Hamlet(name) => Thing::Common(
-                hamlet_client::realm::hamlet(world, name)?,
+                hamlet_core::client::realm::hamlet(world, name)?,
             ),
             Chosen::Chief | Chosen::Hearth => {
-                let name = hamlet_hub::convo::chief_name(world);
-                let chief = chief::named(world, &name)?;
+                let name = chief_name(world);
+                let chief = named(world, &name)?;
                 match self {
                     Chosen::Chief => Thing::Chief(chief),
                     _ => Thing::ChiefPlace(chief),
@@ -221,7 +222,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<Time<Real>>();
         world.init_resource::<Selected>();
-        world.init_resource::<hamlet_core::pick::Also>();
+        world.init_resource::<crate::pick::Also>();
         world.init_resource::<Kept>();
         world.insert_resource(Pending {
             chosen: Some(Chosen::House("scout".into())),

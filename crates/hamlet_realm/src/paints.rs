@@ -3,11 +3,12 @@
 
 use bevy::prelude::*;
 use hamlet_core::client::realm::{HamletAgent, Identity, Kind, Lead};
-use hamlet_core::paints::Paints;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::client::AgentKind;
+use hamlet_society::chief::Chief;
+use hamlet_society::paints::Paints;
 
-use crate::chief::{Chief, Look};
+use crate::chief::Look;
 use crate::hamlet::Housed;
 use crate::keeper::Who;
 use crate::palette::Palette;

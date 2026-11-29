@@ -6,15 +6,11 @@
 //! this one, as a plugin does.
 
 pub mod browser;
-pub mod chief;
 pub mod confirm;
 pub mod drops;
 pub mod menus;
-pub mod orders;
 pub mod overlays;
-pub mod paints;
 pub mod panels;
-pub mod pick;
 pub mod remember;
 pub mod roll;
 pub mod saving;
@@ -40,9 +36,7 @@ pub fn plugin(app: &mut App) {
         drops::plugin,
         menus::plugin,
         overlays::plugin,
-        paints::plugin,
         panels::plugin,
-        pick::plugin,
         roll::plugin,
         sound::plugin,
     ));

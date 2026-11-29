@@ -16,7 +16,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
-use hamlet_core::orders;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     self, ICON, Looks, choice, description, lettered, note,
@@ -25,9 +24,9 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, built};
+use hamlet_society::{orders, words};
 
 use super::{TakesFocus, close, optional};
-use crate::words;
 
 /// How tall the list of profiles grows before it scrolls.
 const LIST: f32 = 220.0;
@@ -359,8 +358,8 @@ mod tests {
         let mut app = panel_app();
         app.add_plugins(super::super::plugin)
             .add_observer(crate::chat::decreed)
-            .init_resource::<hamlet_core::pick::Asked>()
-            .init_resource::<hamlet_core::pick::AskedGround>();
+            .init_resource::<hamlet_society::pick::Asked>()
+            .init_resource::<hamlet_society::pick::AskedGround>();
         let mut state = realm::state();
         state.actions = realm::actions(&["add-agent"]);
         hamlet_core::client::receive(

@@ -42,7 +42,6 @@ use hamlet_core::fynix::{
     Signal, ViewExt, component, derived, each, every_frame, keyed,
     resource, style,
 };
-use hamlet_core::pick::{BringIntoView, Selected, Thing};
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     CHEVRON, ICON, STATUS_PAD, STEP_IN, note, scroll_area,
@@ -56,14 +55,15 @@ use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::switch::labelled_switch;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::pick::{BringIntoView, Selected, Thing};
+use hamlet_society::standing::{Standing, need_you};
+use hamlet_society::words;
 
 use super::{RailState, Showing, look_at, show};
 use crate::age::Age;
 use crate::clock::now_ms;
 use crate::convo::{Convo, seat, talk_to_hand};
 use crate::profile_tag::{self, ProfileTag};
-use crate::standing::{Standing, need_you};
-use crate::words;
 use crate::world_menu::Asks;
 
 /// The width of the rail at first, the least and the most.
