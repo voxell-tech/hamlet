@@ -20,9 +20,11 @@ use bevy::window::{
     CursorIcon, CustomCursor, CustomCursorImage, PrimaryWindow,
     SystemCursorIcon, WindowTheme,
 };
-use bevy_fynix::Theme;
+use hamlet_core::fynix::Theme;
 use hamlet_core::pointer::{Busy, Pointing, WorldPointer};
-use hamlet_ui::theme::{HamletTheme, Palette, ThemeChanged, Themes};
+use hamlet_core::ui::theme::{
+    HamletTheme, Palette, ThemeChanged, Themes,
+};
 
 pub use self::art::{Inks, face, frames, hot, side};
 use crate::appearance::Appearance;

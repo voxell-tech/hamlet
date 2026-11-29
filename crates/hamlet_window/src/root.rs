@@ -10,16 +10,16 @@ use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::ui::{AlignItems, IsDefaultUiCamera, UiRect, percent, px};
-use bevy_fynix::dock::dock;
-use bevy_fynix::views::{
+use hamlet_core::fynix::dock::dock;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
 };
-use bevy_fynix::{ViewExt, derived, every_frame, keyed};
+use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
 use hamlet_core::overlays::{desks_hidden, overlays, screens};
-use hamlet_ui::styles::{Fills, hairline};
-use hamlet_ui::theme::{HamletTheme, ThemeChanged};
-use hamlet_ui::widgets::platform::Glow;
-use hamlet_ui::{Cx, View, built};
+use hamlet_core::ui::styles::{Fills, hairline};
+use hamlet_core::ui::theme::{HamletTheme, ThemeChanged};
+use hamlet_core::ui::widgets::platform::Glow;
+use hamlet_core::ui::{Cx, View, built};
 
 use crate::{chrome, desk, menu};
 
@@ -38,7 +38,7 @@ struct Panels(Entity);
 
 /// Mounts the views as one tab group.
 pub(crate) fn mount(world: &mut World) {
-    let root = hamlet_ui::rules::mount(world, root());
+    let root = hamlet_core::ui::rules::mount(world, root());
     world.entity_mut(root).insert(TabGroup::default());
     world.insert_resource(Panels(root));
 }

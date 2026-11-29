@@ -15,12 +15,12 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Commands, Res, ResMut};
 use bevy::ecs::world::World;
-use hamlet_client::Tokio;
+use hamlet_core::client::Tokio;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::remember::RememberAppExt;
 use hamlet_core::toasts::{self, Take, Toast, Withdraw};
-use hamlet_ui::theme::StatusKind;
-use hamlet_ui::widgets::icons::Glyph;
+use hamlet_core::ui::theme::StatusKind;
+use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_update::{Channel, Feed, Install, Version};
 use tokio::sync::mpsc::{
     UnboundedReceiver, UnboundedSender, unbounded_channel,
@@ -356,8 +356,8 @@ fn take(world: &mut World, offer: &Offer) {
             restart(world, offer.version.clone(), file.clone());
         }
         Ready::Page(page) => {
-            if hamlet_desktop::open::browse(page)
-                == hamlet_desktop::open::Launch::Failed
+            if hamlet_core::desktop::open::browse(page)
+                == hamlet_core::desktop::open::Launch::Failed
             {
                 toasts::unopened(world, page);
             }

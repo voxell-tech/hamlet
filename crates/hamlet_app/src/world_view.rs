@@ -48,8 +48,7 @@ use hamlet_realm::{
 use hamlet_ui::styles::{Fills, ICON};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{View, built};
-
-use crate::window::WorldShown;
+use hamlet_window::window::WorldShown;
 
 type WorldCameras<'w, 's> = Query<
     'w,
@@ -437,7 +436,7 @@ pub(crate) fn pace(
     let mode = if moving {
         UpdateMode::Continuous
     } else {
-        crate::window::winit_settings().focused_mode
+        hamlet_window::window::winit_settings().focused_mode
     };
     if winit.focused_mode != mode {
         winit.focused_mode = mode;

@@ -12,26 +12,26 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::Rect;
 use bevy::ui::{AlignItems, UiRect, UiScale, percent, px};
 use bevy::window::Window;
-use bevy_fynix::shortcut::{
+use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, Scope, ShortcutAppExt,
 };
-use bevy_fynix::tokens::{MotionTokens, Tone};
-use bevy_fynix::views::{
+use hamlet_core::fynix::tokens::{MotionTokens, Tone};
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, POPUP, button, frame, label, menu_item,
     overlay, popup, row,
 };
-use bevy_fynix::{ScopedExt, ViewExt, keyed, style};
+use hamlet_core::fynix::{ScopedExt, ViewExt, keyed, style};
 use hamlet_core::menus::{MenuItem, MenuItems};
 use hamlet_core::overlays::{OverlayAppExt, covered};
+use hamlet_core::ui::styles::{ICON, hairline, transparent};
+use hamlet_core::ui::theme::HamletTheme;
+use hamlet_core::ui::widgets::effects::Underglow;
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::keys::Keys;
+use hamlet_core::ui::widgets::platform::DisplayText;
+use hamlet_core::ui::widgets::rect_of;
+use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 use hamlet_society::pick::Taken;
-use hamlet_ui::styles::{ICON, hairline, transparent};
-use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::effects::Underglow;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::keys::Keys;
-use hamlet_ui::widgets::platform::DisplayText;
-use hamlet_ui::widgets::rect_of;
-use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 use crate::updates::{self, Updates};
 use crate::window;
@@ -354,7 +354,7 @@ fn items(
 /// The open menu's list, or nothing while none is open.
 pub fn open_menu() -> impl View {
     keyed(
-        bevy_fynix::derived(|world: &World| {
+        hamlet_core::fynix::derived(|world: &World| {
             (
                 world.resource::<OpenMenu>().0,
                 world
@@ -371,7 +371,7 @@ pub fn open_menu() -> impl View {
             hamlet_core::roll::either(
                 hamlet_core::roll::moved::<OpenMenu>(),
                 hamlet_core::roll::moved::<
-                    hamlet_client::realm::Actions,
+                    hamlet_core::client::realm::Actions,
                 >(),
             ),
             hamlet_core::roll::moved::<Updates>(),

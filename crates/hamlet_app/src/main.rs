@@ -6,7 +6,7 @@ use anyhow::{Result, bail};
 use bevy::DefaultPlugins;
 use bevy::app::PluginGroup;
 use bevy_app::{App, AppExit};
-use hamlet_app::{UiPlugin, window_plugin};
+use hamlet_app::UiPlugin;
 use hamlet_client::connection::LocalServer;
 use hamlet_client::{ClientPlugin, Connection, Tokio, ViewFolder};
 use hamlet_core::remember::Remembered;
@@ -75,7 +75,7 @@ fn main() -> Result<()> {
 
     let view =
         view_dir(std::env::consts::OS, |key| std::env::var_os(key))?;
-    let window = window_plugin(&view)?;
+    let window = hamlet_window::window::window_plugin(&view)?;
     let remembered = Remembered::read(&view)?;
     let kept = Kept::read(&view)?;
     let rt = tokio::runtime::Runtime::new()?;

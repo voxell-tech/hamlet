@@ -13,13 +13,13 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Res, ResMut};
 use bevy::platform::collections::HashMap;
-use bevy_fynix::dock::{
+use hamlet_core::fynix::dock::{
     DockAreaStyle, DockLeaf, DockNode, DockRegistry, DockSplit,
     DockTree, NodeId, SplitAxis,
 };
 use hamlet_core::panels::{DeskCapture, FollowingHub, Starts};
 use hamlet_core::remember::RememberAppExt;
-use hamlet_ui::theme::HamletTheme;
+use hamlet_core::ui::theme::HamletTheme;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use self::switcher::switcher;

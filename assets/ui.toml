@@ -1,6 +1,6 @@
 # The panels' sizes and limits. What each value means is written beside
 # its field, in the module its section tunes.
-# crates/hamlet_app/src/tuning.rs names the struct of each. The widgets'
+# crates/hamlet_window/src/tuning.rs names the struct of each. The widgets'
 # effects are in effects.toml, the chat's in chat.toml.
 
 [chrome]

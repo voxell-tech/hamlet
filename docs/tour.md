@@ -50,7 +50,8 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
 | `hamlet_sandbox` | What confines a command: the bubblewrap and Seatbelt policies and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
-| `hamlet_app` | `hamlet_app`, the window: the dock, desks, menu bar, chief and toasts, and the examples |
+| `hamlet_app` | `hamlet_app`, the window: what still names the realm or the Hub (the chief, hover, toasts, the world's view and the Sight page), and the examples |
+| `hamlet_window` | The window's frame the parts plug into: the dock, desks, top bar and menus, pointer, appearance, closing, updates and the Appearance and Updates pages |
 | `hamlet_core` | What the window's parts are built on: Bevy, fynix, the widget kit and the client as one crate, the panels' steps and the counts of what changed (`roll.rs`) |
 | `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, and the menu over the world's things |
 | `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, each agent's paint and standing, the chief, the items of a thing's menu and the words for them |
@@ -175,10 +176,10 @@ Search the module names above first. The ones that are not obvious:
 | Terminals | `hamlet_server/src/terminals/`; [`sandbox.md`](sandbox.md#terminals) |
 | CLI process discovery | `hamlet_cli/src/process.rs`; [`cli.md`](cli.md) |
 | Installers and archives | `.github/scripts/package.sh`, `.github/workflows/release.yml`; [`releases.md`](releases.md) |
-| Updates | `hamlet_update`, `hamlet_app/src/updates.rs`; [`releases.md`](releases.md#updates) |
+| Updates | `hamlet_update`, `hamlet_window/src/updates.rs`; [`releases.md`](releases.md#updates) |
 | Client protocol | `hamlet_protocol/src/client/`, then `cargo test -p hamlet_protocol`; [`protocol.md`](protocol.md) |
 | Runtime protocol | `hamlet_protocol/src/runtime/`, then `cargo test -p hamlet_protocol`; [`harness.md`](harness.md) |
-| The Hubs and desks | `hamlet_hub/src/hub.rs`, `hamlet_app/src/desk.rs` |
+| The Hubs and desks | `hamlet_hub/src/hub.rs`, `hamlet_window/src/desk.rs` |
 | The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |

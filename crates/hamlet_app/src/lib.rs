@@ -1,37 +1,16 @@
 //! The window (I4): the world and the panels around it.
 
-pub mod appearance;
 mod chief;
-pub mod chrome;
-pub mod cursor;
-pub mod desk;
-mod dock;
 mod hover;
-pub mod menu;
 pub mod pages;
-mod root;
-mod saving;
-mod sounds;
-#[cfg(test)]
-mod testing;
 pub mod toasts;
-mod tuning;
-mod updates;
-mod window;
 mod world_view;
 
 use bevy::app::{App, Plugin, PreUpdate};
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::state::state::OnEnter;
-use bevy_fynix::FynixPlugin;
-use bevy_fynix::dock::DockPlugin;
 use hamlet_core::panels::PanelSystems;
-use hamlet_ui::theme::{HamletTheme, ThemeState};
-
-pub use self::desk::still as desk_still;
-pub use self::dock::register_numbered;
-pub use self::root::layout;
-pub use self::window::window_plugin;
+use hamlet_core::ui::theme::ThemeState;
 
 /// The app's panels.
 pub struct UiPlugin;
@@ -41,17 +20,7 @@ impl Plugin for UiPlugin {
         app.add_plugins((
             hamlet_core::plugin,
             hamlet_society::plugin,
-            FynixPlugin::<HamletTheme>::default(),
-            DockPlugin::<HamletTheme>::default(),
-            (
-                root::plugin,
-                dock::plugin,
-                window::plugin,
-                saving::plugin,
-                chrome::plugin,
-                menu::plugin,
-                desk::plugin,
-            ),
+            hamlet_window::plugin,
             (
                 hamlet_hub::plugin,
                 hamlet_terminal::plugin,
@@ -60,22 +29,13 @@ impl Plugin for UiPlugin {
                 pages::plugin,
                 hamlet_welcome::plugin,
                 toasts::plugin,
-                updates::plugin,
             ),
-            (
-                world_view::plugin,
-                appearance::plugin,
-                hover::plugin,
-                hamlet_ui::plugin,
-                tuning::plugin,
-                cursor::plugin,
-                sounds::plugin,
-            ),
+            (world_view::plugin, hover::plugin),
         ))
         // The world has spawned its camera by now.
         .add_systems(
             OnEnter(ThemeState::Ready),
-            (world_view::attach, dock::seed, root::mount).chain(),
+            world_view::attach.before(hamlet_window::Mount),
         )
         .add_systems(
             PreUpdate,
@@ -93,25 +53,29 @@ mod tests {
     use bevy::render::settings::WgpuSettings;
     use bevy::winit::WinitPlugin;
     use hamlet_client::{ClientPlugin, ViewFolder};
+    use hamlet_core::fynix::FynixPlugin;
     use hamlet_testing::Scratch;
-    use hamlet_ui::theme;
+    use hamlet_ui::theme::{self, HamletTheme};
 
     use super::*;
 
     #[test]
     fn the_windows_files_leave_the_servers_home_empty() {
         let home = Scratch::new("view-untouched-home");
-        for test in [
-            "window::tests::resizing_is_kept_in_the_view_folder_and_read_at_launch",
-            "chief::tests::the_chiefs_look_returns_from_the_view_folder_at_launch",
-        ] {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", test])
-                .env("HAMLET_HOME", home.as_os_str())
-                .output().unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            assert!(output.status.success() && stdout.contains("1 passed"), "{test}: {stdout}{}", String::from_utf8_lossy(&output.stderr));
-        }
+        let test = "chief::tests::the_chiefs_look_returns_from_the_view_folder_at_launch";
+        let output = std::process::Command::new(
+            std::env::current_exe().unwrap(),
+        )
+        .args(["--exact", test])
+        .env("HAMLET_HOME", home.as_os_str())
+        .output()
+        .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{test}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         assert_eq!(std::fs::read_dir(&*home).unwrap().count(), 0);
     }
 

@@ -8,9 +8,9 @@ use bevy::ecs::query::{Added, With};
 use bevy::ecs::system::{Local, Query, Res};
 use bevy::ecs::world::World;
 use bevy::time::Time;
-use bevy_fynix::dock::{ActiveTab, DockDrag, DockTab};
+use hamlet_core::fynix::dock::{ActiveTab, DockDrag, DockTab};
 use hamlet_core::sound::{Cue, Sound};
-use hamlet_ui::widgets::effects::ControlSound;
+use hamlet_core::ui::widgets::effects::ControlSound;
 
 use crate::menu::OpenMenu;
 

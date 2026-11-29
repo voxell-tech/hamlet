@@ -26,8 +26,8 @@ use bevy::window::{
 use bevy::winit::{
     EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent,
 };
-use hamlet_client::ViewFolder;
-use hamlet_client::connection::Wake;
+use hamlet_core::client::ViewFolder;
+use hamlet_core::client::connection::Wake;
 use hamlet_core::remember::unparsed;
 
 use crate::chrome;
@@ -67,7 +67,7 @@ pub fn plugin(app: &mut App) {
 /// Whether the realm panel is in front in a window that can be seen,
 /// so that the window draws the world.
 #[derive(States, Clone, PartialEq, Eq, Hash, Debug, Default)]
-pub(crate) enum WorldShown {
+pub enum WorldShown {
     #[default]
     Shown,
     Hidden,
@@ -77,7 +77,7 @@ pub(crate) enum WorldShown {
 /// frame, so that no frame shows torn. On unless the chief turned it
 /// off, which the view folder keeps.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Vsync(pub(crate) bool);
+pub struct Vsync(pub bool);
 
 fn size_file(view: &Path) -> PathBuf {
     view.join("window")
@@ -107,7 +107,7 @@ fn read_vsync(mut commands: Commands, view: Res<ViewFolder>) {
 }
 
 /// Turns vsync on or off, on the window and in the view folder.
-pub(crate) fn set_vsync(world: &mut World, on: bool) {
+pub fn set_vsync(world: &mut World, on: bool) {
     world.insert_resource(Vsync(on));
     let mut windows =
         world.query_filtered::<&mut Window, With<PrimaryWindow>>();
@@ -127,7 +127,7 @@ pub(crate) fn set_vsync(world: &mut World, on: bool) {
 /// The most frames a second the window draws, which the view folder
 /// keeps.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) enum FrameCap {
+pub enum FrameCap {
     /// As fast as the screen and the work allow.
     #[default]
     Display,
@@ -136,10 +136,10 @@ pub(crate) enum FrameCap {
 }
 
 impl FrameCap {
-    pub(crate) const ALL: [Self; 3] =
+    pub const ALL: [Self; 3] =
         [Self::Display, Self::Sixty, Self::Thirty];
 
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Display => "Display",
             Self::Sixty => "60 fps",
@@ -186,7 +186,7 @@ fn read_frame_cap(mut commands: Commands, view: Res<ViewFolder>) {
 }
 
 /// Sets the cap, in the world and in the view folder.
-pub(crate) fn set_frame_cap(world: &mut World, cap: FrameCap) {
+pub fn set_frame_cap(world: &mut World, cap: FrameCap) {
     world.insert_resource(cap);
     if let Some(view) = world.get_resource::<ViewFolder>()
         && std::fs::create_dir_all(&view.0).is_ok()
@@ -329,7 +329,7 @@ fn settle_after_input(
     }
 }
 
-pub(crate) fn winit_settings() -> WinitSettings {
+pub fn winit_settings() -> WinitSettings {
     WinitSettings {
         focused_mode: UpdateMode::reactive(Duration::from_millis(50)),
         unfocused_mode: UpdateMode::reactive_low_power(
@@ -370,7 +370,7 @@ mod tests {
     use bevy::ecs::query::With;
     use bevy::state::app::StatesPlugin;
     use bevy::window::PrimaryWindow;
-    use hamlet_testing::Scratch;
+    use hamlet_core::testing::Scratch;
 
     use super::*;
 

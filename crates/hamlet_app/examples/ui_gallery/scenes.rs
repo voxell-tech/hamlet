@@ -18,8 +18,6 @@ use bevy::picking::PickingSettings;
 use bevy::window::WindowTheme;
 use bevy_fynix::dock::DockPlugin;
 use bevy_fynix::{AnyView, Bevy, FynixPlugin};
-use hamlet_app::appearance::{Appearance, Zoom};
-use hamlet_app::{chrome, menu};
 use hamlet_assets::Tuning;
 use hamlet_core::roll::Roll;
 use hamlet_core::sound::Cue;
@@ -30,6 +28,8 @@ use hamlet_hub::{
 };
 use hamlet_realm::sound::SoundSettings;
 use hamlet_ui::theme::{self, HamletTheme, Measures, Theme, Themes};
+use hamlet_window::appearance::{Appearance, Zoom};
+use hamlet_window::{chrome, menu};
 
 use self::dock::{open_settings, panels, seed_dock};
 use self::sample::{first_run, print, setup};
@@ -112,7 +112,7 @@ impl Plugin for GalleryPlugin {
                 menu::plugin,
                 hamlet_app::toasts::plugin,
                 hamlet_settings::plans::plugin,
-                hamlet_app::desk_still,
+                hamlet_window::desk::still,
                 hamlet_welcome::key_plugin,
                 hamlet_ui::widgets::plugin,
                 hamlet_ui::markdown::plugin,

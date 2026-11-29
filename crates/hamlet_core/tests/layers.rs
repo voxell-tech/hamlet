@@ -12,8 +12,10 @@ const START: &str = "hamlet_app";
 
 /// The Hamlet crates a part may use besides core and the parts, each
 /// a helper of that part alone.
-const OWN_HELPERS: &[(&str, &str)] =
-    &[("hamlet_realm", "hamlet_vfx")];
+const OWN_HELPERS: &[(&str, &str)] = &[
+    ("hamlet_realm", "hamlet_vfx"),
+    ("hamlet_window", "hamlet_update"),
+];
 
 /// The Hamlet crates a manifest's `section` names.
 fn hamlet_crates(manifest: &Table, section: &str) -> Vec<String> {

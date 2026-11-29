@@ -32,16 +32,16 @@ use bevy::ui_widgets::Button as ButtonBehavior;
 use bevy::window::{
     PrimaryWindow, SystemCursorIcon, Window, WindowCloseRequested,
 };
-use bevy_fynix::tokens::MotionTokens;
-use bevy_fynix::views::{
+use hamlet_core::desktop::title_bar::TitleBarDrag;
+use hamlet_core::fynix::tokens::MotionTokens;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, RichField, button, frame, icon, row,
 };
-use bevy_fynix::{OverrideCursor, ScopedExt, style};
-use hamlet_desktop::title_bar::TitleBarDrag;
-use hamlet_ui::styles::transparent;
-use hamlet_ui::theme::{HamletTheme, Palette};
-use hamlet_ui::widgets::spoken::Spoken;
-use hamlet_ui::{Cx, View, built};
+use hamlet_core::fynix::{OverrideCursor, ScopedExt, style};
+use hamlet_core::ui::styles::transparent;
+use hamlet_core::ui::theme::{HamletTheme, Palette};
+use hamlet_core::ui::widgets::spoken::Spoken;
+use hamlet_core::ui::{Cx, View, built};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<ChromeSettings>()

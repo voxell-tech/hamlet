@@ -10,15 +10,15 @@ use bevy::ecs::world::World;
 use bevy::input::keyboard::KeyCode;
 use bevy::ui::UiScale;
 use bevy::window::WindowTheme;
-use bevy_fynix::shortcut::{
+use hamlet_core::desktop::color_scheme::ColorScheme;
+use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, ShortcutAppExt,
 };
 use hamlet_core::remember::RememberAppExt;
-use hamlet_desktop::color_scheme::ColorScheme;
-use hamlet_ui::theme::{
+use hamlet_core::ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
 };
-use hamlet_ui::widgets::keys::Keys;
+use hamlet_core::ui::widgets::keys::Keys;
 use serde::{Deserialize, Serialize};
 
 /// The sizes the panels can be drawn at, as a share of their
@@ -252,8 +252,8 @@ mod tests {
     use bevy::image::Image;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimePlugin;
-    use bevy_fynix::Theme;
-    use hamlet_ui::theme::Variants;
+    use hamlet_core::fynix::Theme;
+    use hamlet_core::ui::theme::Variants;
 
     use super::*;
     use crate::cursor::{self, Cursors};

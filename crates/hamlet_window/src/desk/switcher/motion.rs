@@ -25,10 +25,10 @@ use bevy::ui::{
     ZIndex, px,
 };
 use bevy::window::SystemCursorIcon;
-use bevy_fynix::scroll::{ScrollGoal, wheel};
-use bevy_fynix::{Dragging, OverrideCursor, ReducedMotion};
-use hamlet_ui::theme::Themed;
-use hamlet_ui::widgets::effects::EffectSettings;
+use hamlet_core::fynix::scroll::{ScrollGoal, wheel};
+use hamlet_core::fynix::{Dragging, OverrideCursor, ReducedMotion};
+use hamlet_core::ui::theme::Themed;
+use hamlet_core::ui::widgets::effects::EffectSettings;
 
 use super::{DeskTab, Indicator, Renaming, TabRow, TabStrip};
 use crate::desk::{DeskSettings, Desks};

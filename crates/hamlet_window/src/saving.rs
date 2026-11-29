@@ -4,16 +4,16 @@ use std::collections::HashMap;
 
 use bevy::app::{App, AppExit, Update};
 use bevy::ecs::prelude::*;
-use bevy_fynix::views::{FrameProps, column};
-use bevy_fynix::{ViewExt, keyed, resource};
-use hamlet_client::messages::{Reconnected, Response};
+use hamlet_core::client::messages::{Reconnected, Response};
+use hamlet_core::desktop::editor;
+use hamlet_core::fynix::views::{FrameProps, column};
+use hamlet_core::fynix::{ViewExt, keyed, resource};
 use hamlet_core::overlays::OverlayAppExt;
+use hamlet_core::protocol::client as protocol;
 use hamlet_core::saving::Saving;
-use hamlet_desktop::editor;
-use hamlet_protocol::client as protocol;
-use hamlet_ui::styles::{action, bad_action, note};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{AnyView, View};
+use hamlet_core::ui::styles::{action, bad_action, note};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{AnyView, View};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Saves>()
@@ -129,7 +129,7 @@ pub(crate) fn screen() -> impl View {
             } else {
                 errors
             };
-            AnyView::new(move |cx: &mut hamlet_ui::Cx| {
+            AnyView::new(move |cx: &mut hamlet_core::ui::Cx| {
                 let copies = editor::copies(cx.world)
                     .iter()
                     .map(|p| p.display().to_string())
@@ -180,10 +180,10 @@ mod tests {
     use bevy::app::AppExit;
     use bevy::ecs::prelude::*;
     use bevy::ecs::system::In;
-    use hamlet_client::outbox::Outbox;
-    use hamlet_desktop::editor::{Edit, Opener};
-    use hamlet_desktop::open::Launch;
-    use hamlet_protocol::client as protocol;
+    use hamlet_core::client::outbox::Outbox;
+    use hamlet_core::desktop::editor::{Edit, Opener};
+    use hamlet_core::desktop::open::Launch;
+    use hamlet_core::protocol::client as protocol;
 
     #[derive(Resource, Default)]
     struct Opened(Vec<std::path::PathBuf>);
@@ -193,7 +193,7 @@ mod tests {
      {
         let mut app = crate::testing::panel_app();
         app.add_plugins((
-            hamlet_desktop::DesktopPlugin { window: false },
+            hamlet_core::desktop::DesktopPlugin { window: false },
             super::plugin,
             hamlet_settings::plugin,
         ));
@@ -229,7 +229,7 @@ mod tests {
                 _ => None,
             })
             .expect("the final poll queues the edit before closing");
-        hamlet_client::receive(
+        hamlet_core::client::receive(
             app.world_mut(),
             protocol::ServerMessage::Reply(protocol::Reply {
                 to: id,
@@ -265,7 +265,7 @@ mod tests {
         use hamlet_core::testing::press;
         let mut app = crate::testing::panel_app();
         app.add_plugins((
-            hamlet_desktop::DesktopPlugin { window: false },
+            hamlet_core::desktop::DesktopPlugin { window: false },
             super::plugin,
             hamlet_settings::plugin,
         ));
@@ -285,11 +285,10 @@ mod tests {
         app.update();
         let file = app.world().resource::<Opened>().0[0].clone();
         std::fs::write(&file, "Unconfirmed").unwrap();
-        hamlet_desktop::editor::poll(app.world_mut());
-        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
-            app.world_mut(),
-            super::screen(),
-        );
+        hamlet_core::desktop::editor::poll(app.world_mut());
+        hamlet_core::fynix::mount::<
+            hamlet_core::ui::theme::HamletTheme,
+        >(app.world_mut(), super::screen());
 
         super::close_then(app.world_mut(), Some(step));
         app.update();
@@ -326,7 +325,7 @@ mod tests {
         use hamlet_core::testing::{all_words, press};
         let mut app = crate::testing::panel_app();
         app.add_plugins((
-            hamlet_desktop::DesktopPlugin { window: false },
+            hamlet_core::desktop::DesktopPlugin { window: false },
             super::plugin,
             hamlet_settings::plugin,
         ));
@@ -346,7 +345,7 @@ mod tests {
         app.update();
         let file = app.world().resource::<Opened>().0[0].clone();
         std::fs::write(&file, "Offline save").unwrap();
-        hamlet_desktop::editor::poll(app.world_mut());
+        hamlet_core::desktop::editor::poll(app.world_mut());
         app.world_mut()
             .resource_mut::<Outbox>()
             .drain()
@@ -354,11 +353,10 @@ mod tests {
         crate::window::quit(app.world_mut());
         assert_eq!(app.should_exit(), None);
         app.world_mut()
-            .trigger(hamlet_client::messages::Reconnected);
-        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
-            app.world_mut(),
-            super::screen(),
-        );
+            .trigger(hamlet_core::client::messages::Reconnected);
+        hamlet_core::fynix::mount::<
+            hamlet_core::ui::theme::HamletTheme,
+        >(app.world_mut(), super::screen());
         app.update();
         let shown = all_words(&mut app);
         assert!(shown.contains("Inspect the server document"));

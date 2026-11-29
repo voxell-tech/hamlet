@@ -33,8 +33,8 @@ use hamlet_ui::widgets::range::range;
 use hamlet_ui::widgets::switch::labelled_switch;
 use hamlet_ui::{AnyView, View, built, with_cx};
 use hamlet_vfx::wind::WindChoice;
+use hamlet_window::window::{self, FrameCap, Vsync};
 
-use crate::window::{self, FrameCap, Vsync};
 use crate::world_view::{NorthTarget, TimeOfDay};
 
 pub(super) fn plugin(app: &mut App) {

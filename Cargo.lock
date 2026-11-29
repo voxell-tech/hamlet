@@ -4469,6 +4469,7 @@ dependencies = [
  "hamlet_update",
  "hamlet_vfx",
  "hamlet_welcome",
+ "hamlet_window",
  "image",
  "jiff",
  "pulldown-cmark",
@@ -4476,7 +4477,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "toml",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -4842,6 +4842,24 @@ dependencies = [
  "hamlet_settings",
  "jiff",
  "serde_json",
+]
+
+[[package]]
+name = "hamlet_window"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy",
+ "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
+ "hamlet_update",
+ "image",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

@@ -5,7 +5,9 @@ use bevy::app::App;
 use bevy::asset::Asset;
 use bevy::ecs::world::World;
 use bevy::reflect::TypePath;
-use hamlet_assets::{File, Tuning, TuningPlugin, designed, follow};
+use hamlet_core::assets::{
+    File, Tuning, TuningPlugin, designed, follow,
+};
 
 use crate::chrome::ChromeSettings;
 use crate::desk::DeskSettings;
@@ -24,7 +26,7 @@ pub(crate) struct UiTuning {
 }
 
 impl Tuning for UiTuning {
-    const FILE: File = hamlet_assets::UI;
+    const FILE: File = hamlet_core::assets::UI;
 
     fn apply(&self, was: &Self, world: &mut World) {
         follow(world, &was.chrome, &self.chrome);

@@ -16,6 +16,7 @@ use hamlet_ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
 };
 use hamlet_vfx::wind::WindChoice;
+use hamlet_window::pages::appearance;
 
 use crate::scenes::Scene;
 
@@ -112,7 +113,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
             HamletTheme::new(palette, &Measures::designed()),
         );
         world.insert_resource(SettingsPane(Some(
-            pages::appearance::APPEARANCE,
+            appearance::APPEARANCE,
         )));
     }
 }

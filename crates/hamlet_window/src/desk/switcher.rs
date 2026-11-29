@@ -36,33 +36,33 @@ use bevy::ui::{
     UiRect, UiTransform, Val, percent, px,
 };
 use bevy::window::SystemCursorIcon;
-use bevy_fynix::scroll::{
+use hamlet_core::fynix::scroll::{
     OwnScrollbar, ScrollbarStyle, ScrollbarVisibility,
 };
-use bevy_fynix::shortcut::{
+use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, Invoke, ShortcutAppExt,
 };
-use bevy_fynix::tokens::{MotionTokens, Tone};
-use bevy_fynix::views::{
+use hamlet_core::fynix::tokens::{MotionTokens, Tone};
+use hamlet_core::fynix::views::{
     BehaviorExt, ContextMenuExt, FrameProps, TooltipExt, button,
     column, frame, label, menu_item, overlay, popup, row, scroll,
     text_field,
 };
-use bevy_fynix::{
+use hamlet_core::fynix::{
     Binding, EntityCursor, ModifierExt, ScopedExt, ViewExt, keyed,
     resource, style,
 };
 use hamlet_core::overlays::OverlayAppExt;
-use hamlet_ui::styles::{
+use hamlet_core::ui::styles::{
     ICON, Tipped, action, bad_action, close_button, description,
     note, text_input,
 };
-use hamlet_ui::theme::{HamletTheme, Themed};
-use hamlet_ui::widgets::effects::{Edge, EffectSettings, wash};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::keys::Keys;
-use hamlet_ui::widgets::rect_of;
-use hamlet_ui::{AnyView, Cx, View, with_cx};
+use hamlet_core::ui::theme::{HamletTheme, Themed};
+use hamlet_core::ui::widgets::effects::{Edge, EffectSettings, wash};
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::keys::Keys;
+use hamlet_core::ui::widgets::rect_of;
+use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 
 use self::motion::TabDrag;
 use crate::desk::{DeskSettings, Desks, Turn};

@@ -3,15 +3,15 @@
 
 use bevy::app::App;
 use bevy::ecs::world::World;
-use bevy_fynix::views::label;
-use bevy_fynix::{Prop, ViewExt, derived, keyed};
+use hamlet_core::fynix::views::label;
+use hamlet_core::fynix::{Prop, ViewExt, derived, keyed};
 use hamlet_core::roll::{either, moved};
+use hamlet_core::ui::styles::{description, parts, segmented_words};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{AnyView, View};
 use hamlet_settings::pages::{
     SettingsAppExt, SettingsPage, alone, field, shown, told,
 };
-use hamlet_ui::styles::{description, parts, segmented_words};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{AnyView, View};
 use hamlet_update::Channel;
 
 use crate::updates::{UpdateChannel, Updates};

@@ -9,27 +9,27 @@ use bevy::ui::{
     px,
 };
 use bevy::window::WindowTheme;
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::desktop::color_scheme::ColorScheme;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, button, column, frame, row,
 };
-use bevy_fynix::{
+use hamlet_core::fynix::{
     Prop, ScopedExt, ViewExt, derived, keyed, resource,
 };
 use hamlet_core::roll::{either, moved};
-use hamlet_desktop::color_scheme::ColorScheme;
-use hamlet_settings::pages::{
-    SettingsAppExt, SettingsPage, field, shown,
-};
-use hamlet_ui::styles::{
+use hamlet_core::ui::styles::{
     ICON, bare, card_choice, card_name, group, note, parts,
     segmented_words,
 };
-use hamlet_ui::theme::{Palette, Theme, Themes};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::lasting::Lasting;
-use hamlet_ui::widgets::platform::Wraps;
-use hamlet_ui::{AnyView, View, with_cx};
+use hamlet_core::ui::theme::{Palette, Theme, Themes};
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::lasting::Lasting;
+use hamlet_core::ui::widgets::platform::Wraps;
+use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_settings::pages::{
+    SettingsAppExt, SettingsPage, field, shown,
+};
 
 use crate::appearance::{Appearance, Mode, ZOOMS, Zoom};
 
@@ -365,17 +365,18 @@ mod tests {
     use std::time::Duration;
 
     use bevy::time::{Time, TimeUpdateStrategy, Virtual};
-    use hamlet_assets::Tuning;
-    use hamlet_client::ViewFolder;
+    use hamlet_core::assets::Tuning;
+    use hamlet_core::client::ViewFolder;
     use hamlet_core::testing::press_and_update;
-    use hamlet_ui::theme::{HamletTheme, Measures, ThemeId};
+    use hamlet_core::ui::theme::{HamletTheme, Measures, ThemeId};
 
     use super::*;
     use crate::testing::settings_page;
 
     #[test]
     fn picking_light_shows_parchment_and_keeps_the_pick() {
-        let dir = hamlet_testing::Scratch::new("appearance-light");
+        let dir =
+            hamlet_core::testing::Scratch::new("appearance-light");
         let mut app = settings_page(None);
         app.insert_resource(Themes::shipped())
             .insert_resource(Measures::designed())
@@ -403,7 +404,7 @@ mod tests {
             .surface;
         let shown = app
             .world()
-            .resource::<bevy_fynix::Theme<HamletTheme>>()
+            .resource::<hamlet_core::fynix::Theme<HamletTheme>>()
             .0
             .palette
             .surface;

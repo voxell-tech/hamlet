@@ -10,17 +10,17 @@ use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::ui::ComputedNode;
-use bevy_fynix::dock::{
+use hamlet_core::client::waits::Waiting;
+use hamlet_core::fynix::dock::{
     DockArea, DockAreaStyle, DockLeaf, DockNode, DockRegistry,
     DockTree, Edge, NodeId, SplitAxis,
 };
-use hamlet_client::waits::Waiting;
 use hamlet_core::panels::{
     self, DeskCapture, Numbered, OnDesks, PanelSystems, Start,
     Starts, free_copy, number,
 };
-use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::effects::Attention;
+use hamlet_core::ui::theme::HamletTheme;
+use hamlet_core::ui::widgets::effects::Attention;
 
 use crate::desk;
 use crate::desk::{Desks, Part};
@@ -283,10 +283,10 @@ pub(crate) fn is_stale(
 #[cfg(test)]
 mod tests {
     use bevy::app::App;
-    use bevy_fynix::dock::{
+    use hamlet_core::fynix::dock::{
         DockAreaStyle, DockLeaf, DockWindowKind, DropTarget,
     };
-    use bevy_fynix::views::frame;
+    use hamlet_core::fynix::views::frame;
     use hamlet_core::panels::{
         PanelAppExt, flush_panel, open_numbered,
     };
