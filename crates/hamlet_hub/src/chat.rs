@@ -41,6 +41,7 @@ use hamlet_core::client::messages::{
     Withdraw,
 };
 use hamlet_core::client::realm as agents;
+use hamlet_core::decree::Decree;
 use hamlet_core::drops::FileDrop;
 use hamlet_core::fynix::scroll::ScrollGoal;
 use hamlet_core::fynix::views::{
@@ -63,7 +64,7 @@ use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 use hamlet_society::chief::Spoke;
-use hamlet_society::orders::{Decree, Tell};
+use hamlet_society::orders::Tell;
 
 pub(crate) use self::change::change_view;
 pub use self::change::{Changes, ChatSettings};

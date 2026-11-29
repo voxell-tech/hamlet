@@ -416,7 +416,7 @@ fn budget(hamlet: Entity) -> impl View {
                 Glyph::Restore,
                 "Start It Again Now",
                 move |world| {
-                    hamlet_society::orders::decree_for(
+                    hamlet_core::decree::decree_for(
                         world,
                         hamlet,
                         "/reset-budget".into(),

@@ -7,6 +7,7 @@
 
 pub mod browser;
 pub mod confirm;
+pub mod decree;
 pub mod drops;
 pub mod menus;
 pub mod overlays;

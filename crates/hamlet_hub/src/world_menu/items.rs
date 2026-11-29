@@ -8,6 +8,7 @@ use hamlet_core::client::realm::{
     self as agents, Actions, Busy, HamletId, Kind, Lead, Left,
     LivesIn,
 };
+use hamlet_core::decree::decree;
 use hamlet_core::fynix::ViewExt;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
@@ -18,9 +19,7 @@ use hamlet_core::toasts::WatchRequest;
 use hamlet_core::ui::styles::ICON;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
-use hamlet_society::orders::{
-    self, CarryHearth, CarryHouse, CarryLibrary,
-};
+use hamlet_society::orders::{CarryHearth, CarryHouse, CarryLibrary};
 use hamlet_society::pick::{Also, FocusOn, Selected, Thing, select};
 use hamlet_society::thing_items::ThingItems;
 
@@ -168,7 +167,7 @@ fn make_profile(world: &World, agent: Entity) -> Option<AnyView> {
                     "/make-profile {}",
                     agents::name_of(world, agent)
                 );
-                orders::decree(world, agent, text);
+                decree(world, agent, text);
             },
         )
     })

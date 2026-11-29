@@ -8,6 +8,7 @@ use bevy::ecs::world::World;
 use bevy::math::{Rect, Vec2};
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use hamlet_core::client::realm::{self as agents, Actions, Profile};
+use hamlet_core::decree::decree;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
@@ -24,7 +25,7 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, built};
-use hamlet_society::{orders, words};
+use hamlet_society::words;
 
 use super::{TakesFocus, close, optional};
 
@@ -256,7 +257,7 @@ pub(super) fn submit(world: &mut World, parent: Entity) {
     let command = command(world, parent);
     close(world);
     *world.resource_mut::<AgentForm>() = AgentForm::default();
-    orders::decree(world, parent, command);
+    decree(world, parent, command);
 }
 
 /// The form an agent is added under `parent` with.

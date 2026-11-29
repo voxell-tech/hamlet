@@ -9,6 +9,7 @@ use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, percent, px};
 use hamlet_core::client::realm::Works;
+use hamlet_core::decree::decree_for;
 use hamlet_core::desktop::folder::{ChooseFolder, FolderChosen};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
@@ -22,7 +23,6 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
-use hamlet_society::orders::decree_for;
 use hamlet_society::pick::{Switched, Thing, select};
 
 /// The most earlier folders offered again.

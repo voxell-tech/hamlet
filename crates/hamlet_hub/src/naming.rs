@@ -26,6 +26,7 @@ use hamlet_core::client::realm::{
     self as agents, Actions, HamletId, Kind, Left, Profile,
     profile_address,
 };
+use hamlet_core::decree::Decree;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, text_field,
 };
@@ -35,7 +36,6 @@ use hamlet_core::fynix::{
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{bare, crumb_here, note, text_input};
 use hamlet_core::ui::{AnyView, built};
-use hamlet_society::orders::Decree;
 
 use crate::chat;
 

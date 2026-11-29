@@ -29,6 +29,7 @@ use hamlet_core::client::realm::{
     Confinement, Grants, Providers, Settings,
 };
 use hamlet_core::confirm::Confirm;
+use hamlet_core::decree::Decree;
 use hamlet_core::desktop::awake::KeepAwake;
 use hamlet_core::desktop::editor::{Edit, Edited};
 use hamlet_core::fynix::dock::DockWindowKind;
@@ -62,7 +63,6 @@ use hamlet_core::ui::widgets::lasting::Lasting;
 use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_core::welcome::{OpenProjects, OpenWelcome};
-use hamlet_society::orders::Decree;
 
 use crate::pages::{
     ENDPOINTS, MODELS, PANEL, SettingsAppExt, SettingsPage,

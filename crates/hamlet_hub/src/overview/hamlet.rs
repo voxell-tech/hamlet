@@ -11,6 +11,7 @@ use bevy::ui::{
     JustifyContent, PositionType, UiPosition, UiRect, Val, px,
 };
 use hamlet_core::client::realm::{Actions, Works};
+use hamlet_core::decree::Decree;
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     self, BehaviorExt, FrameProps, TooltipExt, button, column,
@@ -35,7 +36,7 @@ use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::widgets::rainbow::rainbow_bar;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_society::orders::{Carry, Decree};
+use hamlet_society::orders::Carry;
 use hamlet_society::pick::{Thing, select};
 use hamlet_society::words;
 

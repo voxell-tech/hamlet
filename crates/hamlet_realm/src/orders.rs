@@ -4,9 +4,8 @@
 use bevy::prelude::*;
 use hamlet_core::client::ViewFolder;
 use hamlet_core::client::realm::{Actions, HamletId, Profile};
-use hamlet_society::orders::{
-    Carry, CarryHouse, Decree, Introduce, channel,
-};
+use hamlet_core::decree::Decree;
+use hamlet_society::orders::{Carry, CarryHouse, Introduce, channel};
 
 use crate::chief::{Kept, Player, Stands};
 use crate::generator::land::{IslandId, Land};

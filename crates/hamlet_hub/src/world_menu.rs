@@ -31,6 +31,7 @@ use hamlet_core::client::messages::Veto;
 use hamlet_core::client::outbox::RequestId;
 use hamlet_core::client::realm::{self as agents, Actions};
 use hamlet_core::confirm::Confirm;
+use hamlet_core::decree::decree;
 use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, ShortcutAppExt,
 };
@@ -48,7 +49,6 @@ use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_society::orders;
 use hamlet_society::pick::{Asked, AskedGround, Thing};
 
 pub(crate) use self::access::{glyph_of, label_of};
@@ -510,7 +510,7 @@ pub(super) fn restore(world: &mut World, agent: Entity) {
         return;
     }
     let text = format!("/restore {}", agents::name_of(world, agent));
-    orders::decree(world, agent, text);
+    decree(world, agent, text);
 }
 
 /// A menu of `items` at `at`.
