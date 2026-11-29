@@ -2465,112 +2465,14 @@ fn full(hub: Entity) -> impl View {
     })
 }
 
-/// The row a hamlet's header stands as in the collapsed rail, which
-/// opens its page.
-fn header_line(section: &Section) -> Option<Line> {
-    let target @ Target::Hamlet(_) = section.opens? else {
-        return None;
-    };
-    Some(Line {
-        target,
-        glyph: Glyph::Hamlet,
-        name: section.title.clone(),
-        tag: None,
-        detail: String::new(),
-        since: 0,
-        mark: section.mark,
-        address: String::new(),
-        depth: 0,
-        level: 0,
-        last: true,
-        rails: Vec::new(),
-        current: section.current,
-        fold: None,
-        worker: false,
-    })
-}
-
-/// The rows of `section` in the collapsed rail: its header's, then
-/// those not folded away. A folded group stays while one in it waits.
-fn strip_lines(section: &Section) -> Vec<Line> {
-    let mut lines = Vec::from_iter(header_line(section));
-    if !section.folded {
-        lines.extend(
-            section
-                .lines
-                .iter()
-                .filter(|line| {
-                    !matches!(line.target, Target::Fold(_))
-                        || line.mark == Some(Standing::Waits)
-                })
-                .cloned(),
-        );
-    }
-    lines
-}
-
-/// The collapsed rail: its tools over an icon for each row.
+/// The collapsed rail: only the press that expands it.
 fn strip(hub: Entity) -> impl View {
-    let rows = each(
-        parts(hub, |parts| {
-            parts
-                .over
-                .iter()
-                .chain(&parts.under)
-                .chain(&parts.left)
-                .filter(|section| section.group != Group::Needs)
-                .flat_map(strip_lines)
-                .collect::<Vec<_>>()
-        }),
-        Line::clone,
-        move |line| strip_row(hub, line),
-    )
-    .within(column(()).gap(2.0).align(AlignItems::Center));
-    with_cx(move |cx| {
-        column((
-            column((fold(hub), follow_toggle(hub)))
-                .gap(2.0)
-                .align(AlignItems::Center),
-            scroll_area((rows,)),
-        ))
-        .gap(cx.theme().space.gap)
+    column((fold(hub),))
+        .align(AlignItems::Center)
         .width(px(STRIP))
         .shrink(0.0)
         .height(percent(100.0))
         .min_height(px(0.0))
-    })
-}
-
-/// A row of the collapsed rail: its icon, or its mark while it waits.
-fn strip_row(hub: Entity, line: &Line) -> AnyView {
-    let target = line.target;
-    let icon = match line.mark {
-        Some(standing @ Standing::Waits) => status_icon_at(
-            standing.glyph(),
-            standing.word(),
-            standing.kind(),
-            ICON,
-        )
-        .boxed(),
-        _ => glyph(line.glyph, ICON)
-            .tone(if line.current {
-                Tone::Accent
-            } else {
-                Tone::Dim
-            })
-            .boxed(),
-    };
-    let name = line.name.clone();
-    let pressed = button(icon)
-        .padding(UiRect::all(px(4.0)))
-        .rules(views::tint)
-        .tooltip(move || note(name.clone()))
-        .on_activate(move |world| go(world, hub, target));
-    let pressed = match target.thing() {
-        Some(thing) => pressed.tagged(Asks(thing)).boxed(),
-        None => pressed.boxed(),
-    };
-    column((pressed,)).tagged(RailRow { hub, target }).boxed()
 }
 
 /// The press that collapses `hub`'s rail, or expands it.
