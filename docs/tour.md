@@ -87,15 +87,28 @@ in `hamlet_realm/src/stage.rs`, and [`bevy.md`](bevy.md#order) says what
 goes in each. The panels' steps before fynix mounts are `PanelSystems`
 in `hamlet_core/src/panels.rs`. Panels live in `hamlet_hub`,
 `hamlet_settings`, `hamlet_terminal`, `hamlet_welcome` and
-`hamlet_realm` (`panels.rs`) and register their dock window with `PanelAppExt`
-from `hamlet_core/src/panels.rs`; they are built from `hamlet_ui`,
-which reads no client state. A part other than `hamlet_app` reaches
-the Hamlet crates under it only through `hamlet_core`, as a plugin
-does, and may use another part; `hamlet_core/tests/layers.rs` fails
-when one names a crate under core. The realm and the Hub sit side by
-side on `hamlet_society`, which holds what both show: what is picked,
-the chief's orders, each agent's paint and standing, the chief and
-the words for them.
+`hamlet_realm` (`panels.rs`) and register their dock window with
+`PanelAppExt` from `hamlet_core/src/panels.rs`; they are built from
+`hamlet_ui`, which reads no client state. A part other than
+`hamlet_app` reaches the Hamlet crates under it only through
+`hamlet_core`, as a plugin does, and may use another part;
+`hamlet_core/tests/layers.rs` fails when one names a crate under core.
+
+The parts stand in this order, each using only those before it:
+
+```
+hamlet_core
+  hamlet_society    what the realm and the Hub both show
+    hamlet_settings
+      hamlet_window   the frame the parts plug into
+        hamlet_realm · hamlet_hub   side by side
+          hamlet_terminal · hamlet_welcome
+            hamlet_app   main.rs and the plugins added
+```
+
+A part keeps its own section of the view with `RememberAppExt`
+(`hamlet_core/src/remember.rs`), and says where its panel starts with
+`PanelAppExt::start_panel`.
 
 ## The store and the repositories
 
