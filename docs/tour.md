@@ -50,11 +50,11 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
 | `hamlet_sandbox` | What confines a command: the bubblewrap and Seatbelt policies and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
-| `hamlet_app` | `hamlet_app`, the window: what still names the realm or the Hub (the chief, hover, toasts, the world's view and the Sight page), and the examples |
+| `hamlet_app` | `hamlet_app`, the window: `main.rs`, a `lib.rs` that only adds the parts' plugins, and the examples |
 | `hamlet_window` | The window's frame the parts plug into: the dock, desks, top bar and menus, pointer, appearance, closing, updates and the Appearance and Updates pages |
 | `hamlet_core` | What the window's parts are built on: Bevy, fynix, the widget kit and the client as one crate, the panels' steps and the counts of what changed (`roll.rs`) |
-| `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, and the menu over the world's things |
-| `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, each agent's paint and standing, the chief, the items of a thing's menu and the words for them |
+| `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, the menu over the world's things and the toasts |
+| `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, who the chat is with, each agent's paint and standing (a hamlet's too), the chief, the items of a thing's menu and the words for them |
 | `hamlet_settings` | The Settings panel and its pages: endpoints, models, MCP servers, agents, workspace, charter and realm limits; the registry other parts add pages to (`pages.rs`) and the models, plans and limits state (`models.rs`, `plans.rs`, `limits.rs`) |
 | `hamlet_terminal` | The Terminal panel: terminals of the realm's machines and agents' command logs |
 | `hamlet_welcome` | Welcome: first-run setup through the server's settings, models and logins, and the projects to bring in |
@@ -66,7 +66,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera |
+| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera; in the window, the world's panel, the card over its things, the chief's page and the Sight page (`panels.rs`) |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -87,7 +87,7 @@ in `hamlet_realm/src/stage.rs`, and [`bevy.md`](bevy.md#order) says what
 goes in each. The panels' steps before fynix mounts are `PanelSystems`
 in `hamlet_core/src/panels.rs`. Panels live in `hamlet_hub`,
 `hamlet_settings`, `hamlet_terminal`, `hamlet_welcome` and
-`hamlet_app/src/` and register their dock window with `PanelAppExt`
+`hamlet_realm` (`panels.rs`) and register their dock window with `PanelAppExt`
 from `hamlet_core/src/panels.rs`; they are built from `hamlet_ui`,
 which reads no client state. A part other than `hamlet_app` reaches
 the Hamlet crates under it only through `hamlet_core`, as a plugin

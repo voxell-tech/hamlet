@@ -9,35 +9,35 @@ use bevy::ecs::component::Mutable;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, percent, px};
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     FrameProps, TooltipExt, column, dropdown, label, row, slider,
 };
-use bevy_fynix::{
+use hamlet_core::fynix::{
     Binding, Prop, ViewExt, derived, every_frame, resource,
 };
 use hamlet_core::roll::moved;
-use hamlet_realm::pick::Orbit;
-use hamlet_realm::sky::{
-    DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
-};
-use hamlet_realm::{North, Sky};
+use hamlet_core::ui::styles::{action, close, note, parts};
+use hamlet_core::ui::widgets::dial::{Face, dial};
+use hamlet_core::ui::widgets::disclosure::disclosure;
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::range::range;
+use hamlet_core::ui::widgets::switch::labelled_switch;
+use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_settings::pages::{
     SettingsAppExt, SettingsPage, alone, field, shown,
 };
-use hamlet_ui::styles::{action, close, note, parts};
-use hamlet_ui::widgets::dial::{Face, dial};
-use hamlet_ui::widgets::disclosure::disclosure;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::range::range;
-use hamlet_ui::widgets::switch::labelled_switch;
-use hamlet_ui::{AnyView, View, built, with_cx};
 use hamlet_vfx::wind::WindChoice;
 use hamlet_window::window::{self, FrameCap, Vsync};
 
+use super::{
+    DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
+};
+use crate::pick::Orbit;
 use crate::world_view::{NorthTarget, TimeOfDay};
+use crate::{North, Sky};
 
-pub(super) fn plugin(app: &mut App) {
+pub fn plugin(app: &mut App) {
     app.init_resource::<FogOpen>()
         .init_resource::<TimeOfDay>()
         .init_resource::<NorthTarget>()
@@ -78,7 +78,7 @@ fn quality() -> impl View {
                             Quality::ALL[at];
                     },
                 ),
-                Glyph::Chevron.image(hamlet_ui::styles::ICON),
+                Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),
@@ -106,7 +106,7 @@ fn frame_cap() -> impl View {
                         );
                     },
                 ),
-                Glyph::Chevron.image(hamlet_ui::styles::ICON),
+                Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),

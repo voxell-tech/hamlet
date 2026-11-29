@@ -45,13 +45,12 @@ use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{AnyView, Cx, View, kinds, rules, with_cx};
 use hamlet_society::chief::GoHome;
 use hamlet_society::pick::{CrossHarbor, Thing};
-use hamlet_society::standing::{Standing, need_you};
+use hamlet_society::standing::{Standing, need_you, of_hamlet};
 use hamlet_society::words;
 
 use self::hamlet::budget;
 pub use self::hamlet::{Page, hamlet};
 pub use self::record::Annals;
-pub use self::rows::standing;
 use self::rows::{agent_rows, hamlet_rows, pressable, stale};
 use crate::wait::Queue;
 use crate::{chat, world_menu};
@@ -437,7 +436,7 @@ fn hamlet_cards(world: &World) -> Vec<HamletCard> {
             HamletCard {
                 hamlet: facts.hamlet,
                 title: facts.title,
-                standing: standing(
+                standing: of_hamlet(
                     living.len(),
                     how_many(Standing::Works),
                     how_many(Standing::Waits),

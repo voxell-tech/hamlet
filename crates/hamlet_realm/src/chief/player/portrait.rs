@@ -30,7 +30,8 @@ use bevy::pbr::{MeshMaterial3d, StandardMaterial};
 use bevy::render::render_resource::TextureFormat;
 use bevy::transform::TransformSystems;
 use bevy::transform::components::{GlobalTransform, Transform};
-use hamlet_realm::chief::{ChiefSettings, Mascot};
+
+use crate::chief::{ChiefSettings, Mascot};
 
 /// The layer only the portrait's camera and light see.
 const LAYER: usize = 6;

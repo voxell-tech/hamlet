@@ -30,25 +30,26 @@ use bevy::ui::widget::ViewportNode;
 use bevy::ui::{Display, Node, Overflow, UiSystems, px};
 use bevy::window::{PrimaryWindow, Window, WindowOccluded};
 use bevy::winit::{UpdateMode, WinitSettings};
-use bevy_fynix::ViewExt;
-use bevy_fynix::dock::{DockTree, DockWindowKind};
-use bevy_fynix::views::{BehaviorExt, FrameProps, column, frame};
-use hamlet_client::realm::Busy;
-use hamlet_client::waits::Waiting;
+use hamlet_core::client::realm::Busy;
+use hamlet_core::client::waits::Waiting;
+use hamlet_core::fynix::ViewExt;
+use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
+use hamlet_core::fynix::views::{
+    BehaviorExt, FrameProps, column, frame,
+};
 use hamlet_core::panels::{PanelAppExt, Start, is_in_front};
 use hamlet_core::remember::RememberAppExt;
-use hamlet_realm::bubble::Bubble;
-use hamlet_realm::hand::Readout;
-use hamlet_realm::needs::NeedTag;
-use hamlet_realm::pick::{NameTag, Sign, WorldSurface};
-use hamlet_realm::sky::SkySettings;
-use hamlet_realm::{
-    Hour, North, RealmSystems, Sky, Stage, WorldCamera,
-};
-use hamlet_ui::styles::{Fills, ICON};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{View, built};
+use hamlet_core::ui::styles::{Fills, ICON};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{View, built};
 use hamlet_window::window::WorldShown;
+
+use crate::bubble::Bubble;
+use crate::hand::Readout;
+use crate::needs::NeedTag;
+use crate::pick::{NameTag, Sign, WorldSurface};
+use crate::sky::SkySettings;
+use crate::{Hour, North, RealmSystems, Sky, Stage, WorldCamera};
 
 type WorldCameras<'w, 's> = Query<
     'w,
@@ -78,7 +79,7 @@ pub(crate) fn plugin(app: &mut App) {
     )
     .init_resource::<Gliding>()
     .add_systems(Startup, start_north)
-    .insert_resource(hamlet_realm::pick::NoNameTag)
+    .insert_resource(crate::pick::NoNameTag)
     .add_systems(
         Update,
         (

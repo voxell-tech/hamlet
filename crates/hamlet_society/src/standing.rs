@@ -127,3 +127,24 @@ pub fn waits(world: &World, agent: Entity) -> usize {
             .count()
     })
 }
+
+/// A hamlet's standing from its agents living, at work and waiting.
+pub fn of_hamlet(
+    living: usize,
+    working: usize,
+    waiting: usize,
+) -> (Glyph, String, StatusKind) {
+    let count = match living {
+        1 => "1 agent".to_string(),
+        n => format!("{n} agents"),
+    };
+    let (state, words) = match (waiting, working) {
+        (0, 0) => (Standing::Rests, format!("{count}, all at rest")),
+        (0, n) => (Standing::Works, format!("{count}, {n} at work")),
+        (w, _) => {
+            let words = format!("{count}, {w} {}", need_you(w));
+            (Standing::Waits, words)
+        }
+    };
+    (state.glyph(), words, state.kind())
+}

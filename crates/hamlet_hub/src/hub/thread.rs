@@ -48,6 +48,7 @@ use hamlet_core::welcome::OpenWelcome;
 use hamlet_society::pick::Thing;
 use hamlet_society::standing::Standing;
 use hamlet_society::words;
+use hamlet_society::words::PURPOSE_SHOWN;
 
 use super::{Showing, details, look_at, show};
 use crate::convo::Convo;
@@ -99,10 +100,6 @@ impl Briefing {
             .join("\n\n")
     }
 }
-
-/// The most of an agent's purpose shown before the pointer is over
-/// it, in letters.
-pub const PURPOSE_SHOWN: usize = 96;
 
 /// An agent's purpose cut short, whole under the pointer.
 pub(super) fn said(purpose: String) -> AnyView {

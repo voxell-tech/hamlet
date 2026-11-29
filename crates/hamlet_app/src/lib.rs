@@ -1,16 +1,6 @@
 //! The window (I4): the world and the panels around it.
 
-mod chief;
-mod hover;
-pub mod pages;
-pub mod toasts;
-mod world_view;
-
-use bevy::app::{App, Plugin, PreUpdate};
-use bevy::ecs::schedule::IntoScheduleConfigs;
-use bevy::state::state::OnEnter;
-use hamlet_core::panels::PanelSystems;
-use hamlet_core::ui::theme::ThemeState;
+use bevy::app::{App, Plugin};
 
 /// The app's panels.
 pub struct UiPlugin;
@@ -21,28 +11,12 @@ impl Plugin for UiPlugin {
             hamlet_core::plugin,
             hamlet_society::plugin,
             hamlet_window::plugin,
-            (
-                hamlet_hub::plugin,
-                hamlet_terminal::plugin,
-                chief::plugin,
-                hamlet_settings::plugin,
-                pages::plugin,
-                hamlet_welcome::plugin,
-                toasts::plugin,
-            ),
-            (world_view::plugin, hover::plugin),
-        ))
-        // The world has spawned its camera by now.
-        .add_systems(
-            OnEnter(ThemeState::Ready),
-            world_view::attach.before(hamlet_window::Mount),
-        )
-        .add_systems(
-            PreUpdate,
-            chief::accompany
-                .after(hamlet_hub::hub::tell_page)
-                .in_set(PanelSystems::Follow),
-        );
+            hamlet_settings::plugin,
+            hamlet_realm::panels::plugin,
+            hamlet_hub::plugin,
+            hamlet_terminal::plugin,
+            hamlet_welcome::plugin,
+        ));
     }
 }
 
@@ -58,26 +32,6 @@ mod tests {
     use hamlet_ui::theme::{self, HamletTheme};
 
     use super::*;
-
-    #[test]
-    fn the_windows_files_leave_the_servers_home_empty() {
-        let home = Scratch::new("view-untouched-home");
-        let test = "chief::tests::the_chiefs_look_returns_from_the_view_folder_at_launch";
-        let output = std::process::Command::new(
-            std::env::current_exe().unwrap(),
-        )
-        .args(["--exact", test])
-        .env("HAMLET_HOME", home.as_os_str())
-        .output()
-        .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{test}: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(std::fs::read_dir(&*home).unwrap().count(), 0);
-    }
 
     #[test]
     fn the_panels_build_with_only_a_view_folder_and_the_client() {

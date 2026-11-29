@@ -19,42 +19,43 @@ use bevy::ui::{
     AlignItems, ComputedNode, Display, JustifyContent, Overflow,
     PositionType, UiRect, Val, px,
 };
-use bevy_fynix::dock::DockTree;
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
-    BehaviorExt, FrameProps, button, column, row,
-};
-use bevy_fynix::{
-    Prop, ReducedMotion, ScopedExt, Signal, ViewExt, Visual, derived,
-    each, resource, style,
-};
-use hamlet_client::messages::{Answer, Response, ServerFault};
-use hamlet_client::outbox::RequestId;
-use hamlet_client::realm::{
+use hamlet_core::client::messages::{Answer, Response, ServerFault};
+use hamlet_core::client::outbox::RequestId;
+use hamlet_core::client::realm::{
     Departure, Faulted, Kind, Lead, Left, LivesIn, Profile, Seen,
     Shown, name_of,
 };
-use hamlet_client::waits::{Choice, RaisedBy, Waiting};
+use hamlet_core::client::waits::{Choice, RaisedBy, Waiting};
+use hamlet_core::fynix::dock::DockTree;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
+    BehaviorExt, FrameProps, button, column, row,
+};
+use hamlet_core::fynix::{
+    Prop, ReducedMotion, ScopedExt, Signal, ViewExt, Visual, derived,
+    each, resource, style,
+};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::{PanelSystems, is_in_front};
-use hamlet_core::toasts::{Offer, WatchRequest, Withdraw};
-use hamlet_core::welcome::OpenWelcome;
-use hamlet_hub::chat;
-use hamlet_hub::hub::{Hub, Sheet, Showing};
-use hamlet_hub::wait::{self, ChatWaits, Need, answers};
-use hamlet_protocol::client::{
+use hamlet_core::protocol::client::{
     AgentKind, Arrival, LeftHow, ProfileId, ReplyKind, ServerMessage,
     Setup, SetupCause, WaitDetail,
 };
-use hamlet_settings::models::{Shelf, model_title};
-use hamlet_society::standing::Standing;
-use hamlet_ui::styles::{
+use hamlet_core::toasts::{Offer, WatchRequest, Withdraw};
+use hamlet_core::ui::styles::{
     ICON, action, buttons, card_name, close_button, note, quoted,
     status_mark,
 };
-use hamlet_ui::theme::{HamletTheme, StatusKind};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{AnyView, Cx, View, kinds, rules, with_cx};
+use hamlet_core::ui::theme::{HamletTheme, StatusKind};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{AnyView, Cx, View, kinds, rules, with_cx};
+use hamlet_core::welcome::OpenWelcome;
+use hamlet_settings::models::{Shelf, model_title};
+use hamlet_society::standing::Standing;
+
+use crate::chat;
+use crate::hub::{Hub, Sheet, Showing};
+use crate::wait::{self, ChatWaits, Need, answers};
 
 /// The most toasts kept at once.
 const MOST: usize = 5;
@@ -413,7 +414,8 @@ fn judged(
 
 /// The command that takes back the Hand's verdict on `profile`.
 fn undo_of(profile: ProfileId, housed: bool) -> String {
-    let address = hamlet_client::realm::profile_address(profile);
+    let address =
+        hamlet_core::client::realm::profile_address(profile);
     match housed {
         true => format!("/turn-away {address}"),
         false => format!("/welcome {address}"),
@@ -574,7 +576,7 @@ fn keep(
 /// Eases each toast towards its place and notes its height.
 fn settle(
     time: Res<Time>,
-    theme: Option<Res<bevy_fynix::Theme<HamletTheme>>>,
+    theme: Option<Res<hamlet_core::fynix::Theme<HamletTheme>>>,
     reduced: Option<Res<ReducedMotion>>,
     insides: Query<(&Inside, &ComputedNode)>,
     mut toasts: ResMut<Toasts>,
@@ -692,7 +694,7 @@ fn origin(world: &World, need: &Need, by: &str) -> String {
     if let WaitDetail::Newcomer { .. } = need.detail {
         return format!("· harbor · {age}");
     }
-    match hamlet_client::realm::named(world, by)
+    match hamlet_core::client::realm::named(world, by)
         .and_then(|agent| world.get::<LivesIn>(agent))
     {
         Some(lives) => {
@@ -986,7 +988,7 @@ fn setup_head(world: &World, id: u64) -> String {
         .map(|by| by.0)
         .collect::<Vec<_>>();
     let who = match agents.as_slice() {
-        [one] => hamlet_client::realm::shown_of(world, *one),
+        [one] => hamlet_core::client::realm::shown_of(world, *one),
         all if all
             .iter()
             .all(|agent| world.get::<Lead>(*agent).is_some()) =>
@@ -1092,29 +1094,32 @@ mod tests {
     use std::time::Duration;
 
     use bevy::time::{TimeUpdateStrategy, Virtual};
-    use hamlet_hub::testing::panel_app;
 
     use super::*;
+    use crate::testing::panel_app;
 
     fn app_with_a_wait() -> App {
         let mut app = panel_app();
         app.add_plugins(plugin);
         // What waits at the first state is not new.
-        let mut state = hamlet_testing::realm::state();
-        state.waits.push(hamlet_testing::realm::wait("old"));
-        hamlet_client::receive(
+        let mut state = hamlet_core::testing::realm::state();
+        state.waits.push(hamlet_core::testing::realm::wait("old"));
+        hamlet_core::client::receive(
             app.world_mut(),
             ServerMessage::State(state.clone()),
         );
         app.update();
         state.revision += 1;
-        state.waits.push(hamlet_testing::realm::wait("new"));
-        hamlet_client::receive(
+        state.waits.push(hamlet_core::testing::realm::wait("new"));
+        hamlet_core::client::receive(
             app.world_mut(),
             ServerMessage::State(state),
         );
         app.update();
-        bevy_fynix::mount::<HamletTheme>(app.world_mut(), stack());
+        hamlet_core::fynix::mount::<HamletTheme>(
+            app.world_mut(),
+            stack(),
+        );
         app.update();
         app
     }
@@ -1170,7 +1175,10 @@ mod tests {
         app.world_mut()
             .resource_mut::<Time<Virtual>>()
             .set_max_delta(step);
-        bevy_fynix::mount::<HamletTheme>(app.world_mut(), stack());
+        hamlet_core::fynix::mount::<HamletTheme>(
+            app.world_mut(),
+            stack(),
+        );
         app.update();
         app
     }

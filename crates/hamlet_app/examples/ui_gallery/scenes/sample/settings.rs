@@ -2,11 +2,11 @@
 //! appearance gallery scenes.
 
 use bevy::ecs::world::World;
-use hamlet_app::pages;
 use hamlet_assets::Tuning;
 use hamlet_client::realm::Settings;
 use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client as protocol;
+use hamlet_realm::sky::page::SIGHT;
 use hamlet_realm::sky::{
     DistanceFogSettings, SkySettings, VolumetricFogSettings,
 };
@@ -94,8 +94,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
             ..Sky::default()
         });
         world.insert_resource(North::default());
-        world
-            .insert_resource(SettingsPane(Some(pages::sight::SIGHT)));
+        world.insert_resource(SettingsPane(Some(SIGHT)));
     }
     if let Scene::Appearance(shade) = scene {
         // The computer's, which the panels follow by default.

@@ -128,7 +128,7 @@ pub(super) fn panels() -> Ui {
 fn shown(cx: &Cx) -> impl View {
     column((
         layout(cx),
-        hamlet_app::toasts::stack(),
+        hamlet_hub::toasts::stack(),
         menu::open_menu(),
         hamlet_terminal::open_menu(),
     ))

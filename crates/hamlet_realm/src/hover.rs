@@ -23,30 +23,30 @@ use bevy::ui::{
     PositionType, UiRect, UiScale, UiTransform, Val, px,
 };
 use bevy::window::{PrimaryWindow, Window};
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{BehaviorExt, FrameProps, label, overlay};
-use bevy_fynix::{ScopedExt, ViewExt, resource};
-use hamlet_client::realm::{
+use hamlet_core::client::realm::{
     Account, Activity, Busy, HamletAgent, Lead, Left, LivesIn,
     MergedInto, Mode, Purpose, Roster, Shown, Treasury, Works,
 };
-use hamlet_client::waits::Waiting;
+use hamlet_core::client::waits::Waiting;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
+    BehaviorExt, FrameProps, label, overlay,
+};
+use hamlet_core::fynix::{ScopedExt, ViewExt, resource};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::roll::Roll;
-use hamlet_hub::hub::thread::PURPOSE_SHOWN;
-use hamlet_hub::overview::standing;
-use hamlet_hub::world_menu::Open;
-use hamlet_realm::chief::{Beside, Look};
-use hamlet_realm::hand::Proud;
-use hamlet_society::pick::{Following, Hovered, Thing};
-use hamlet_society::standing::Standing;
-use hamlet_society::words;
-use hamlet_ui::styles::small_rules;
-use hamlet_ui::theme::Themed;
-use hamlet_ui::widgets::effects::{EffectSettings, Tuned};
-use hamlet_ui::widgets::ellipsis::short;
-use hamlet_ui::widgets::platform::show;
-use hamlet_ui::{View, built, kinds, rules};
+use hamlet_core::ui::styles::small_rules;
+use hamlet_core::ui::theme::Themed;
+use hamlet_core::ui::widgets::effects::{EffectSettings, Tuned};
+use hamlet_core::ui::widgets::ellipsis::short;
+use hamlet_core::ui::widgets::platform::show;
+use hamlet_core::ui::{View, built, kinds, rules};
+use hamlet_society::pick::{Following, Hovered, Taken, Thing};
+use hamlet_society::standing::{Standing, of_hamlet};
+use hamlet_society::words::{self, PURPOSE_SHOWN};
+
+use crate::chief::{Beside, Look};
+use crate::hand::Proud;
 
 /// The layer of the card in the window's stack: over the panels,
 /// under the menus.
@@ -180,7 +180,7 @@ impl Told<'_, '_> {
             .filter(|w| people.iter().any(|(_, n, ..)| *n == w.by))
             .count();
         let (_, state, kind) =
-            standing(people.len(), at_work, waiting);
+            of_hamlet(people.len(), at_work, waiting);
         let tone = kind.words();
         let lead = people
             .iter()
@@ -403,13 +403,13 @@ pub(crate) struct Resting {
 }
 
 /// Fills the card from what the pointer has rested on for a while,
-/// and again when that changed. There is no card while a menu is
-/// open over the world.
+/// and again when that changed. There is no card while a menu or a
+/// part's cover is open over the world.
 pub(crate) fn describe(
     hovered: Res<Hovered>,
     time: Res<Time>,
     set: Res<EffectSettings>,
-    open: Res<Open>,
+    taken: Res<Taken>,
     roll: Res<Roll>,
     told: Told,
     mut resting: ResMut<Resting>,
@@ -422,8 +422,8 @@ pub(crate) fn describe(
         resting.since = clock;
     }
     let rested = clock - resting.since >= set.hover_wait;
-    let menu = *open != Open::Nothing;
-    let Some(thing) = hovered.0.filter(|_| rested && !menu) else {
+    let Some(thing) = hovered.0.filter(|_| rested && !taken.over)
+    else {
         *made = None;
         // It goes out with the words it had.
         if card.shown {

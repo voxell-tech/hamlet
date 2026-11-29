@@ -15,7 +15,7 @@ use bevy::app::App;
 
 /// What the realm and the Hub need before they are added.
 pub fn plugin(app: &mut App) {
-    app.add_plugins((
+    app.init_resource::<chief::Talking>().add_plugins((
         paints::plugin,
         pick::plugin,
         selection::plugin,

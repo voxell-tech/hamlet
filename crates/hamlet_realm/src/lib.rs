@@ -18,6 +18,7 @@ pub mod moving;
 pub mod needs;
 pub mod orders;
 pub mod palette;
+pub mod panels;
 pub mod pick;
 pub mod play;
 pub mod scene;
@@ -28,11 +29,13 @@ pub mod stage;
 pub mod stock;
 pub mod works;
 
+mod hover;
 mod label;
 mod paints;
 mod pointer;
 #[cfg(test)]
 mod testing;
+mod world_view;
 
 use bevy::prelude::*;
 

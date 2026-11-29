@@ -19,38 +19,36 @@ use bevy::ui::{
     AlignItems, BackgroundGradient, ColorStop, RadialGradient,
     RadialGradientShape, UiPosition, UiRect, percent, px,
 };
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::client::ViewFolder;
+use hamlet_core::client::realm::Chief as SignedIn;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, button, column, frame, label, row,
 };
-use bevy_fynix::{
+use hamlet_core::fynix::{
     ScopedExt, ViewExt, component, derived, keyed, style,
 };
-use hamlet_client::ViewFolder;
-use hamlet_client::realm::Chief as SignedIn;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::roll::{agents_moved, either, moved};
-use hamlet_hub::convo::Convo;
-use hamlet_hub::hub::Following;
-use hamlet_realm::chief::{
-    self, Beside, Cloak, Hat, Holds, Kept, Light, Look, Player,
-};
-use hamlet_realm::library::{Library, Stood};
-use hamlet_realm::palette::Palette;
-use hamlet_society::chief::{
-    Chief, ChiefPage, GoHome, Spoke, chief_name, named,
-};
-use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
-use hamlet_ui::styles::{
+use hamlet_core::ui::styles::{
     Fills, breadcrumb, choice, filling, group, scroll_area, section,
     segmented_words, status_label,
 };
-use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::widgets::platform::Wraps;
-use hamlet_ui::{AnyView, Cx, View, with_cx};
+use hamlet_core::ui::theme::HamletTheme;
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::widgets::platform::Wraps;
+use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::chief::{
+    Chief, ChiefPage, GoHome, Spoke, Talking, chief_name, named,
+};
+use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
 use self::portrait::{Portrait, Sitter};
+use crate::chief::{
+    self, Beside, Cloak, Hat, Holds, Kept, Light, Look, Player,
+};
+use crate::library::{Library, Stood};
+use crate::palette::Palette;
 
 mod portrait;
 
@@ -69,10 +67,9 @@ pub(crate) fn plugin(app: &mut App) {
             PreUpdate,
             enter
                 .run_if(resource_exists_and_changed::<SignedIn>)
-                .before(accompany)
                 .in_set(PanelSystems::Follow),
         )
-        .add_systems(Update, keep);
+        .add_systems(Update, (accompany, keep));
 }
 
 /// Brings the chief this window belongs to into the world, with the
@@ -131,25 +128,25 @@ fn company(selected: Option<Thing>, agent: Entity) -> Option<Entity> {
 /// Sends the mascot to whoever the following Hub's chat is pointed
 /// at, and home when nobody is selected.
 pub(crate) fn accompany(
-    convo: Query<Ref<Convo>, With<Following>>,
+    talking: Res<Talking>,
     me: Option<Res<SignedIn>>,
     selected: Res<Selected>,
     libraries: Query<Entity, With<Library>>,
     mut chiefs: Query<(&Chief, &mut Beside)>,
 ) {
-    let (Some(convo), Some(me)) = (convo.iter().next(), me) else {
+    let (Some(agent), Some(me)) = (talking.0, me) else {
         return;
     };
     // A chief who just signed in joins the selection; with nothing
     // selected, the mascot stays where a message sent it.
     let arrived = me.is_changed() && selected.0.is_some();
-    if !convo.is_changed() && !selected.is_changed() && !arrived {
+    if !talking.is_changed() && !selected.is_changed() && !arrived {
         return;
     }
     // To the library when that is what was chosen.
     let with = match selected.0 {
         Some(Thing::Library) => libraries.iter().next(),
-        chosen => company(chosen, convo.agent),
+        chosen => company(chosen, agent),
     };
     for (chief, mut beside) in &mut chiefs {
         if chief.name == me.0 && beside.0 != with {
@@ -206,7 +203,9 @@ fn facts(world: &World, chief: Entity) -> Option<Facts> {
     let with = world
         .get::<Beside>(chief)
         .and_then(|beside| beside.0)
-        .map(|agent| hamlet_client::realm::shown_of(world, agent));
+        .map(|agent| {
+            hamlet_core::client::realm::shown_of(world, agent)
+        });
     let own;
     let pal = match world.get_resource::<Palette>() {
         Some(pal) => pal,
@@ -482,15 +481,15 @@ pub fn panel(chief: Entity) -> AnyView {
 #[cfg(test)]
 mod tests {
     use bevy::app::App;
-    use hamlet_protocol::client as protocol;
+    use hamlet_core::protocol::client as protocol;
 
     use super::*;
 
     #[test]
     fn the_chief_arrives_with_the_servers_name_after_the_window_opens()
      {
-        use hamlet_client::{ClientPlugin, ViewFolder};
-        use hamlet_testing::Scratch;
+        use hamlet_core::client::{ClientPlugin, ViewFolder};
+        use hamlet_core::testing::Scratch;
 
         let view = Scratch::new("chief-late-name");
         let mut app = App::new();
@@ -498,12 +497,14 @@ mod tests {
             .insert_resource(ViewFolder(view.to_path_buf()))
             .init_resource::<Kept>()
             .init_resource::<Stood>()
+            .init_resource::<Selected>()
+            .init_resource::<Talking>()
             .add_plugins(plugin);
         app.update();
         assert!(named(app.world_mut(), "").is_none());
-        let mut state = hamlet_testing::realm::state();
+        let mut state = hamlet_core::testing::realm::state();
         state.chief = "wren".into();
-        hamlet_client::receive(
+        hamlet_core::client::receive(
             app.world_mut(),
             protocol::ServerMessage::State(state),
         );
@@ -514,9 +515,10 @@ mod tests {
 
     #[test]
     fn the_chiefs_look_returns_from_the_view_folder_at_launch() {
-        use hamlet_client::ViewFolder;
-        use hamlet_realm::chief::Stands;
-        use hamlet_testing::Scratch;
+        use hamlet_core::client::ViewFolder;
+        use hamlet_core::testing::Scratch;
+
+        use crate::chief::Stands;
 
         let dir = Scratch::new("chief-look");
         let stands = Stands(bevy::math::Vec2::new(123.5, -96.0));
@@ -531,6 +533,8 @@ mod tests {
                 )
                 .insert_resource(SignedIn("wren".into()))
                 .init_resource::<Stood>()
+                .init_resource::<Selected>()
+                .init_resource::<Talking>()
                 .add_plugins(plugin);
             app
         };

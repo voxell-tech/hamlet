@@ -90,3 +90,7 @@ pub const PERMISSIONS: &str = "What this agent may do in the \
 
 pub const HISTORY: &str =
     "What happened in the hamlet: who came and went, and why.";
+
+/// The most of an agent's purpose shown before the pointer is over
+/// it, in letters.
+pub const PURPOSE_SHOWN: usize = 96;

@@ -6,6 +6,7 @@ mod dress;
 pub mod look;
 pub mod mascot;
 pub mod place;
+pub mod player;
 mod settle;
 #[cfg(test)]
 mod tests;

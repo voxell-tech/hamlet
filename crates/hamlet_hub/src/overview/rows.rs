@@ -24,7 +24,7 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
 use hamlet_society::pick::Thing;
-use hamlet_society::standing::{Standing, need_you};
+use hamlet_society::standing::Standing;
 
 use crate::naming::Naming;
 use crate::profile_tag::ProfileTag;
@@ -63,27 +63,6 @@ pub(crate) enum Meter {
     Share(f32),
     /// It may spend without a limit.
     Unlimited,
-}
-
-/// The state of a hamlet in a word.
-pub fn standing(
-    living: usize,
-    working: usize,
-    waiting: usize,
-) -> (Glyph, String, StatusKind) {
-    let count = match living {
-        1 => "1 agent".to_string(),
-        n => format!("{n} agents"),
-    };
-    let (state, words) = match (waiting, working) {
-        (0, 0) => (Standing::Rests, format!("{count}, all at rest")),
-        (0, n) => (Standing::Works, format!("{count}, {n} at work")),
-        (w, _) => {
-            let words = format!("{count}, {w} {}", need_you(w));
-            (Standing::Waits, words)
-        }
-    };
-    (state.glyph(), words, state.kind())
 }
 
 /// Someone of a hamlet, living or gone: an agent, or a worker.

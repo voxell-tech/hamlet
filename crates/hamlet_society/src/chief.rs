@@ -25,6 +25,11 @@ pub struct GoHome;
 #[derive(Event, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spoke(pub Entity);
 
+/// The one the chat of the Hub that follows the selection is with: an
+/// agent, or a hamlet's lead.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+pub struct Talking(pub Option<Entity>);
+
 /// The page a Hub shows for a chief, set by the part that draws the
 /// chiefs. A Hub shows nothing for one without it.
 #[derive(Resource, Clone, Copy)]

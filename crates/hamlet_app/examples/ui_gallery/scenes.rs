@@ -110,7 +110,7 @@ impl Plugin for GalleryPlugin {
             .add_plugins((
                 world_menu::plugin,
                 menu::plugin,
-                hamlet_app::toasts::plugin,
+                hamlet_hub::toasts::plugin,
                 hamlet_settings::plans::plugin,
                 hamlet_window::desk::still,
                 hamlet_welcome::key_plugin,

@@ -49,7 +49,7 @@ use hamlet_core::ui::widgets::effects::{Highlight, Updated};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{View, built, with_cx};
-use hamlet_society::chief::ChiefPage;
+use hamlet_society::chief::{ChiefPage, Talking};
 use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
 pub use self::memory::Opened;
@@ -699,6 +699,15 @@ pub fn tell_page(
     {
         world.write_message(Updated);
     }
+}
+
+/// Writes who the following Hub's chat is with.
+pub fn tell_talking(
+    convo: Query<&Convo, With<Following>>,
+    mut talking: ResMut<Talking>,
+) {
+    let with = convo.single().ok().map(|convo| convo.agent);
+    talking.set_if_neq(Talking(with));
 }
 
 #[cfg(test)]

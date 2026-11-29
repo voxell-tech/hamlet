@@ -1,6 +1,8 @@
 //! The camera, the two lights and the look of the hour: the same in
 //! every world.
 
+pub mod page;
+
 use std::f32::consts::PI;
 
 use bevy::anti_alias::smaa::Smaa;
