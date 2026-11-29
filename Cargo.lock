@@ -4539,6 +4539,7 @@ dependencies = [
 name = "hamlet_core"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "bevy",
  "bevy_fynix",
  "hamlet_assets",
@@ -4548,6 +4549,7 @@ dependencies = [
  "hamlet_testing",
  "hamlet_ui",
  "reqwest",
+ "serde",
  "serde_json",
  "toml",
 ]

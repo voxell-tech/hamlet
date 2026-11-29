@@ -15,6 +15,7 @@ pub mod overlays;
 pub mod paints;
 pub mod panels;
 pub mod pick;
+pub mod remember;
 pub mod roll;
 pub mod saving;
 pub mod sound;
