@@ -35,7 +35,7 @@ use bevy_fynix::dock::{DockTree, DockWindowKind};
 use bevy_fynix::views::{BehaviorExt, FrameProps, column, frame};
 use hamlet_client::realm::Busy;
 use hamlet_client::waits::Waiting;
-use hamlet_core::panels::{PanelAppExt, is_in_front};
+use hamlet_core::panels::{PanelAppExt, Start, is_in_front};
 use hamlet_core::remember::RememberAppExt;
 use hamlet_realm::bubble::Bubble;
 use hamlet_realm::hand::Readout;
@@ -70,6 +70,7 @@ pub(crate) fn plugin(app: &mut App) {
         })
         .icon(Glyph::Globe.image(ICON)),
     )
+    .start_panel("world", Start::Centre)
     .remember::<TimeOfDay>("sky")
     .remember_as::<NorthTarget, _>(
         "north",

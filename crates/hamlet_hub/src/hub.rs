@@ -40,7 +40,7 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
 use hamlet_core::panels::{
     DeskCapture, FollowingHub, OnDesks, PanelAppExt, PanelSystems,
-    ShowPanel, highlight_panel, number, on_a_desk,
+    ShowPanel, Start, highlight_panel, number, on_a_desk,
 };
 use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{Fills, ICON, filling};
@@ -65,6 +65,7 @@ pub const HUB: &str = "hub";
 
 pub fn plugin(app: &mut App) {
     app.add_numbered_panel(HUB, window)
+        .start_panel(HUB, Start::Right)
         .add_plugins((
             rail::plugin,
             visits::plugin,

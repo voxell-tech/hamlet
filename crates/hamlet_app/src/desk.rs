@@ -17,7 +17,7 @@ use bevy_fynix::dock::{
     DockAreaStyle, DockLeaf, DockNode, DockRegistry, DockSplit,
     DockTree, NodeId, SplitAxis,
 };
-use hamlet_core::panels::{DeskCapture, FollowingHub};
+use hamlet_core::panels::{DeskCapture, FollowingHub, Starts};
 use hamlet_core::remember::RememberAppExt;
 use hamlet_ui::theme::HamletTheme;
 use serde::{Deserialize, Serialize};
@@ -328,6 +328,7 @@ pub(crate) struct Shown {
 pub(crate) fn show(
     mut desks: ResMut<Desks>,
     registry: Res<DockRegistry<HamletTheme>>,
+    starts: Option<Res<Starts>>,
     mut tree: ResMut<DockTree>,
     mut shown: ResMut<Shown>,
 ) {
@@ -340,7 +341,8 @@ pub(crate) fn show(
     }
     let known = |id: &str| registry.get(id).is_some();
     if !lay_out(&mut tree, &desk.dock, &known) {
-        dock::designed(&mut tree);
+        let starts = starts.map(|starts| starts.clone());
+        dock::designed(&mut tree, &starts.unwrap_or_default());
         desks.list[at].dock = noted(&tree);
     }
     *shown = Shown {
@@ -633,8 +635,14 @@ mod tests {
     use super::*;
 
     fn dock() -> DockTree {
+        use hamlet_core::panels::Start;
+
         let mut tree = DockTree::new();
-        dock::designed(&mut tree);
+        let starts = Starts(vec![
+            ("world".into(), Start::Centre),
+            ("hub".into(), Start::Right),
+        ]);
+        dock::designed(&mut tree, &starts);
         let side = tree.find_leaf_with_window("hub").unwrap();
         let hub = tree.active(side).unwrap();
         tree.add_tab(side, "settings");

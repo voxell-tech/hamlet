@@ -70,7 +70,23 @@ pub trait PanelAppExt {
         id: &str,
         make: MakePanel,
     ) -> &mut Self;
+
+    /// Puts the panel `id` in the dock the window first opens with.
+    fn start_panel(&mut self, id: &str, start: Start) -> &mut Self;
 }
+
+/// Where a panel stands in the dock the window first opens with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// In the middle, where the realm is.
+    Centre,
+    /// On the right of the middle.
+    Right,
+}
+
+/// The panels the window first opens with, in the order added.
+#[derive(Resource, Default, Clone, Debug, PartialEq)]
+pub struct Starts(pub Vec<(String, Start)>);
 
 impl PanelAppExt for App {
     fn add_panel(
@@ -96,6 +112,15 @@ impl PanelAppExt for App {
             .resource_mut::<Numbered>()
             .0
             .push((id.to_owned(), make));
+        self
+    }
+
+    fn start_panel(&mut self, id: &str, start: Start) -> &mut Self {
+        self.init_resource::<Starts>();
+        self.world_mut()
+            .resource_mut::<Starts>()
+            .0
+            .push((id.to_owned(), start));
         self
     }
 }

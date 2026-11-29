@@ -16,10 +16,9 @@ use bevy_fynix::dock::{
 };
 use hamlet_client::waits::Waiting;
 use hamlet_core::panels::{
-    self, DeskCapture, Numbered, OnDesks, PanelSystems, free_copy,
-    number,
+    self, DeskCapture, Numbered, OnDesks, PanelSystems, Start,
+    Starts, free_copy, number,
 };
-use hamlet_hub::hub::HUB;
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Attention;
 
@@ -250,18 +249,27 @@ pub(crate) fn seed(world: &mut World) {
     let _ = world.run_system_cached(desk::show);
 }
 
-/// The dock the window starts with: the realm on the left, and the
-/// Hub on the right.
-pub(crate) fn designed(tree: &mut DockTree) {
+/// The dock the window first opens with: the panels that start in
+/// the middle as its tabs, and each that starts on the right beside
+/// them.
+pub(crate) fn designed(tree: &mut DockTree, starts: &Starts) {
+    let at = |start: Start| {
+        starts
+            .0
+            .iter()
+            .filter(move |(_, stands)| *stands == start)
+            .map(|(id, _)| id.clone())
+    };
     let centre = tree.set_root_leaf(
         DockLeaf::new("centre", DockAreaStyle::TabBar)
-            .with_windows(vec!["world".into()]),
+            .with_windows(at(Start::Centre).collect()),
     );
-    if let Some((side, _)) =
-        tree.split(centre, Edge::Right, HUB.into())
-        && let Some(parent) = tree.parent_of(side)
-    {
-        tree.set_fraction(parent, REALM_SHARE);
+    for id in at(Start::Right) {
+        if let Some((side, _)) = tree.split(centre, Edge::Right, id)
+            && let Some(parent) = tree.parent_of(side)
+        {
+            tree.set_fraction(parent, REALM_SHARE);
+        }
     }
 }
 
@@ -368,7 +376,7 @@ mod tests {
     #[test]
     fn a_desk_that_names_an_old_panel_starts_again() {
         assert!(is_stale(["world".into(), "agent".into()]));
-        assert!(is_stale([HUB.into(), "needs".into()]));
-        assert!(!is_stale(["world".into(), HUB.into()]));
+        assert!(is_stale(["hub".into(), "needs".into()]));
+        assert!(!is_stale(["world".into(), "hub".into()]));
     }
 }
