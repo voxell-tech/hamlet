@@ -15,18 +15,20 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Commands, Res, ResMut};
 use bevy::ecs::world::World;
-use bevy::time::Time;
 use hamlet_client::Tokio;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::remember::RememberAppExt;
+use hamlet_core::toasts::{self, Take, Toast, Withdraw};
 use hamlet_ui::theme::StatusKind;
+use hamlet_ui::widgets::icons::Glyph;
 use hamlet_update::{Channel, Feed, Install, Version};
 use tokio::sync::mpsc::{
     UnboundedReceiver, UnboundedSender, unbounded_channel,
 };
 use tokio::sync::watch;
 
-use crate::toasts::Toasts;
+/// The key of the toast that offers an update.
+const OFFER: &str = "update";
 
 /// The wait after the window opens before the first look, which
 /// leaves the start to itself.
@@ -116,24 +118,19 @@ fn begin(
     mut updates: ResMut<Updates>,
     channel: Res<UpdateChannel>,
     tokio: Option<Res<Tokio>>,
-    time: Res<Time>,
-    toasts: Option<ResMut<Toasts>>,
 ) {
     if !hamlet_update::is_enabled() {
         return;
     }
-    if let (Some(version), Some(mut toasts)) =
-        (hamlet_update::missed(), toasts)
-    {
-        toasts.note(
-            StatusKind::Danger,
-            "Hamlet did not update".into(),
-            format!(
+    if let Some(version) = hamlet_update::missed() {
+        commands.trigger(Toast {
+            kind: StatusKind::Danger,
+            head: "Hamlet did not update".into(),
+            line: format!(
                 "The update to {version} did not install. Hamlet \
                  offers it again."
             ),
-            time.elapsed_secs(),
-        );
+        });
     }
     let Some(tokio) = tokio else {
         return;
@@ -230,16 +227,14 @@ async fn look(
 /// declined, and for a look the chief asked for, also that Hamlet is
 /// up to date or why it could not look.
 fn hear(
-    time: Res<Time>,
+    mut commands: Commands,
     looks: Option<ResMut<Looks>>,
     channel: Res<UpdateChannel>,
     mut updates: ResMut<Updates>,
-    mut toasts: ResMut<Toasts>,
 ) {
     let Some(mut looks) = looks else {
         return;
     };
-    let now = time.elapsed_secs();
     while let Ok(Look {
         found,
         channel: looked_in,
@@ -263,26 +258,56 @@ fn hear(
                     updates.declined = None;
                 }
                 if updates.declined.as_ref() != Some(&offer.version) {
-                    toasts.offer(offer.clone(), now);
+                    commands.trigger(offer.toast());
                 }
                 updates.offer = Some(offer);
             }
-            Ok(None) if asked => toasts.note(
-                StatusKind::Success,
-                "Hamlet is up to date".into(),
-                format!(
+            Ok(None) if asked => commands.trigger(Toast {
+                kind: StatusKind::Success,
+                head: "Hamlet is up to date".into(),
+                line: format!(
                     "{} is the newest Hamlet.",
                     hamlet_update::current()
                 ),
-                now,
-            ),
-            Err(error) if asked => toasts.note(
-                StatusKind::Danger,
-                "Hamlet could not look for updates".into(),
-                error,
-                now,
-            ),
+            }),
+            Err(error) if asked => commands.trigger(Toast {
+                kind: StatusKind::Danger,
+                head: "Hamlet could not look for updates".into(),
+                line: error,
+            }),
             Ok(None) | Err(_) => {}
+        }
+    }
+}
+
+impl Offer {
+    /// The toast that offers it, until it is taken or closed.
+    fn toast(&self) -> toasts::Offer {
+        let (line, glyph, word) = match &self.ready {
+            Ready::File(_) => (
+                "Restart to update. Agents pause while Hamlet \
+                 restarts, and carry on after.",
+                Glyph::Restore,
+                "Restart",
+            ),
+            Ready::Page(_) => (
+                "This copy cannot update itself. Download the new \
+                 one from its page.",
+                Glyph::Globe,
+                "Download",
+            ),
+        };
+        toasts::Offer {
+            key: OFFER,
+            glyph: Glyph::Hamlet,
+            head: format!("Hamlet {} is out", self.version),
+            line: line.into(),
+            take: Take {
+                glyph,
+                word,
+                run: update,
+            },
+            closed: decline_offered,
         }
     }
 }
@@ -291,10 +316,10 @@ fn hear(
 /// the one before, its toasts too. A copy newer than the new
 /// channel's newest release waits for one newer still.
 fn follow(
+    mut commands: Commands,
     channel: Res<UpdateChannel>,
     looks: Option<Res<Looks>>,
     mut updates: ResMut<Updates>,
-    mut toasts: ResMut<Toasts>,
 ) {
     let Some(looks) = looks else {
         return;
@@ -308,7 +333,7 @@ fn follow(
     if moved {
         updates.offer = None;
         updates.declined = None;
-        toasts.withdraw_offers();
+        commands.trigger(Withdraw(OFFER));
     }
 }
 
@@ -325,7 +350,7 @@ pub(crate) fn check(world: &mut World) {
 }
 
 /// Takes `offer`: restarts into its file, or opens its page.
-pub(crate) fn take(world: &mut World, offer: &Offer) {
+fn take(world: &mut World, offer: &Offer) {
     match &offer.ready {
         Ready::File(file) => {
             restart(world, offer.version.clone(), file.clone());
@@ -334,13 +359,14 @@ pub(crate) fn take(world: &mut World, offer: &Offer) {
             if hamlet_desktop::open::browse(page)
                 == hamlet_desktop::open::Launch::Failed
             {
-                crate::toasts::unopened(world, page);
+                toasts::unopened(world, page);
             }
         }
     }
 }
 
-/// Takes the newest release found, for the Hamlet menu.
+/// Takes the newest release found, for its toast and the Hamlet
+/// menu.
 pub(crate) fn update(world: &mut World) {
     let offer = world
         .get_resource::<Updates>()
@@ -351,9 +377,21 @@ pub(crate) fn update(world: &mut World) {
 }
 
 /// Closes the offer of `version` for as long as the window is open.
-pub(crate) fn decline(world: &mut World, version: Version) {
+fn decline(world: &mut World, version: Version) {
     if let Some(mut updates) = world.get_resource_mut::<Updates>() {
         updates.declined = Some(version);
+    }
+}
+
+/// Closes the offer of the newest release found, as its toast is
+/// closed.
+fn decline_offered(world: &mut World) {
+    let offered = world
+        .get_resource::<Updates>()
+        .and_then(|updates| updates.offer.as_ref())
+        .map(|offer| offer.version.clone());
+    if let Some(version) = offered {
+        decline(world, version);
     }
 }
 
@@ -388,13 +426,11 @@ fn hand(world: &mut World) -> bool {
     let Err(error) = hand_over(version, &file) else {
         return true;
     };
-    let now = world.resource::<Time>().elapsed_secs();
-    world.resource_mut::<Toasts>().note(
-        StatusKind::Danger,
-        "Hamlet could not restart".into(),
-        format!("{error:#}"),
-        now,
-    );
+    world.trigger(Toast {
+        kind: StatusKind::Danger,
+        head: "Hamlet could not restart".into(),
+        line: format!("{error:#}"),
+    });
     false
 }
 
@@ -427,26 +463,62 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use hamlet_core::testing::all_words;
-    use hamlet_hub::testing::panel_app;
+    use std::collections::BTreeMap;
+
+    use bevy::ecs::observer::On;
 
     use super::*;
 
-    /// The window with toasts and a way to the looks, the end of it
-    /// the looks would send on, and the end the asks arrive at.
+    /// The heads of the toasts raised and the offers on show.
+    #[derive(Resource, Default)]
+    struct Heard {
+        toasts: Vec<String>,
+        offers: BTreeMap<&'static str, String>,
+    }
+
+    impl Heard {
+        fn has(&self, head: &str) -> bool {
+            self.toasts
+                .iter()
+                .chain(self.offers.values())
+                .any(|said| said == head)
+        }
+    }
+
+    fn heard(app: &App, head: &str) -> bool {
+        app.world().resource::<Heard>().has(head)
+    }
+
+    /// The window and a way to the looks, the end of it the looks
+    /// would send on, and the end the asks arrive at.
     fn looking() -> (App, UnboundedSender<Look>, UnboundedReceiver<()>)
     {
-        let mut app = panel_app();
-        app.add_plugins((crate::toasts::plugin, plugin));
+        let mut app = App::new();
+        app.add_plugins((bevy::time::TimePlugin, plugin))
+            .init_resource::<Heard>()
+            .add_observer(
+                |toast: On<Toast>, mut heard: ResMut<Heard>| {
+                    heard.toasts.push(toast.head.clone());
+                },
+            )
+            .add_observer(
+                |offer: On<toasts::Offer>,
+                 mut heard: ResMut<Heard>| {
+                    heard
+                        .offers
+                        .insert(offer.key, offer.head.clone());
+                },
+            )
+            .add_observer(
+                |withdraw: On<Withdraw>, mut heard: ResMut<Heard>| {
+                    heard.offers.remove(withdraw.0);
+                },
+            );
         let (tx, rx) = unbounded_channel();
         let (asks, asked) = unbounded_channel();
         let (channel, _) = watch::channel(Channel::built());
         app.insert_resource(Looks { rx, asks, channel });
         app.world_mut().resource_mut::<Updates>().looking = true;
-        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
-            app.world_mut(),
-            crate::toasts::stack(),
-        );
         app.update();
         (app, tx, asked)
     }
@@ -481,18 +553,15 @@ mod tests {
         send(Ok(None), false);
         send(Err("offline".into()), false);
         app.update();
-        assert!(!all_words(&mut app).contains("Hamlet"));
+        assert!(app.world().resource::<Heard>().toasts.is_empty());
         assert!(app.world().resource::<Updates>().checking);
         send(Ok(None), true);
         app.update();
-        assert!(all_words(&mut app).contains("Hamlet is up to date"));
+        assert!(heard(&app, "Hamlet is up to date"));
         assert!(!app.world().resource::<Updates>().checking);
         send(Err("offline".into()), true);
         app.update();
-        assert!(
-            all_words(&mut app)
-                .contains("Hamlet could not look for updates")
-        );
+        assert!(heard(&app, "Hamlet could not look for updates"));
     }
 
     #[test]
@@ -506,11 +575,10 @@ mod tests {
             app.world().resource::<Updates>().offer,
             Some(offer())
         );
-        assert!(!all_words(&mut app).contains("Hamlet 0.2.0 is out"));
+        assert!(!heard(&app, "Hamlet 0.2.0 is out"));
         tx.send(look(Ok(Some(offer())), true)).unwrap();
         app.update();
-        app.update();
-        assert!(all_words(&mut app).contains("Hamlet 0.2.0 is out"));
+        assert!(heard(&app, "Hamlet 0.2.0 is out"));
     }
 
     #[test]
@@ -518,8 +586,7 @@ mod tests {
         let (mut app, tx, mut asked) = looking();
         tx.send(look(Ok(Some(offer())), false)).unwrap();
         app.update();
-        app.update();
-        assert!(all_words(&mut app).contains("Hamlet 0.2.0 is out"));
+        assert!(heard(&app, "Hamlet 0.2.0 is out"));
         let other = Channel::ALL
             .into_iter()
             .find(|channel| *channel != Channel::built())
@@ -536,7 +603,7 @@ mod tests {
         let updates = app.world().resource::<Updates>();
         assert_eq!(updates.offer, None);
         assert!(updates.checking);
-        assert!(!all_words(&mut app).contains("Hamlet 0.2.0 is out"));
+        assert!(!heard(&app, "Hamlet 0.2.0 is out"));
         assert!(asked.try_recv().is_ok());
         assert!(asked.try_recv().is_err());
     }

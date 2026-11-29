@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use bevy::app::{App, PreUpdate};
-use bevy::clipboard::Clipboard;
 use bevy::color::Color;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
@@ -38,7 +37,7 @@ use hamlet_client::realm::{
 use hamlet_client::waits::{Choice, RaisedBy, Waiting};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::{PanelSystems, is_in_front};
-use hamlet_core::toasts::WatchRequest;
+use hamlet_core::toasts::{Offer, WatchRequest, Withdraw};
 use hamlet_core::welcome::OpenWelcome;
 use hamlet_hub::chat;
 use hamlet_hub::hub::{Hub, Sheet, Showing};
@@ -56,8 +55,6 @@ use hamlet_ui::styles::{
 use hamlet_ui::theme::{HamletTheme, StatusKind};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, Cx, View, kinds, rules, with_cx};
-
-use crate::updates::{self, Offer, Ready};
 
 /// The most toasts kept at once.
 const MOST: usize = 5;
@@ -89,6 +86,8 @@ pub fn plugin(app: &mut App) {
         .add_observer(responded)
         .add_observer(watched)
         .add_observer(toasted)
+        .add_observer(offered)
+        .add_observer(withdrawn)
         .add_systems(
             PreUpdate,
             (raise, judged, keep.after(wait::follow), settle)
@@ -182,8 +181,8 @@ enum What {
         name: String,
         housed: bool,
     },
-    /// A newer Hamlet, which stays until it is taken or closed.
-    Update(Offer),
+    /// An offer, which stays until it is taken or closed.
+    Offer(Offer),
 }
 
 /// The stack's node, whose hover opens it and keeps its toasts.
@@ -208,13 +207,13 @@ impl Toasts {
             },
             tall: None,
         });
-        // An update stays, so the oldest other makes way.
+        // An offer stays, so the oldest other makes way.
         while self.shown.len() > MOST {
             let oldest = self
                 .shown
                 .iter()
                 .position(|toast| {
-                    !matches!(toast.what, What::Update(_))
+                    !matches!(toast.what, What::Offer(_))
                 })
                 .unwrap_or(0);
             self.shown.remove(oldest);
@@ -257,11 +256,15 @@ impl Toasts {
         self.push(What::Notice { kind, head, line }, now);
     }
 
-    /// Offers `offer` in a toast that does not fade.
-    pub(crate) fn offer(&mut self, offer: Offer, now: f32) {
-        let what = What::Update(offer);
+    /// Offers `offer` in a toast that does not fade, in place of the
+    /// one under its key.
+    fn offer(&mut self, offer: Offer, now: f32) {
+        let what = What::Offer(offer);
         if self.shown.iter().any(|toast| toast.what == what) {
             return;
+        }
+        if let What::Offer(offer) = &what {
+            self.withdraw(offer.key);
         }
         self.push(what, now);
         if let Some(toast) = self.shown.last_mut() {
@@ -269,11 +272,11 @@ impl Toasts {
         }
     }
 
-    /// Takes away every update offered, as when another channel is
-    /// followed.
-    pub(crate) fn withdraw_offers(&mut self) {
-        self.shown
-            .retain(|toast| !matches!(toast.what, What::Update(_)));
+    /// Takes away the offer under `key`.
+    fn withdraw(&mut self, key: &str) {
+        self.shown.retain(|toast| {
+            !matches!(&toast.what, What::Offer(offer) if offer.key == key)
+        });
     }
 
     /// The [`Place`] of toast `id` in the stack.
@@ -455,6 +458,20 @@ fn toasted(
     );
 }
 
+/// Shows an offer a part raised.
+fn offered(
+    offer: On<Offer>,
+    time: Res<Time>,
+    mut toasts: ResMut<Toasts>,
+) {
+    toasts.offer(offer.clone(), time.elapsed_secs());
+}
+
+/// Takes away an offer a part withdrew.
+fn withdrawn(withdraw: On<Withdraw>, mut toasts: ResMut<Toasts>) {
+    toasts.withdraw(withdraw.0);
+}
+
 /// Toasts the response to a watched command.
 fn responded(
     response: On<Response>,
@@ -546,7 +563,7 @@ fn keep(
                 What::Setup { waits, .. } => !waits.is_empty(),
                 What::Notice { .. }
                 | What::Verdict { .. }
-                | What::Update(_) => true,
+                | What::Offer(_) => true,
             }
     });
     if next != toasts.shown {
@@ -799,32 +816,18 @@ fn card(toast: &Toast) -> AnyView {
                     .boxed(),
                 )
             }
-            What::Update(offer) => {
-                let version = &offer.version;
-                let (line, which, word) = match &offer.ready {
-                    Ready::File(_) => (
-                        "Restart to update. Agents pause while \
-                         Hamlet restarts, and carry on after.",
-                        Glyph::Restore,
-                        "Restart",
-                    ),
-                    Ready::Page(_) => (
-                        "This copy cannot update itself. Download \
-                         the new one from its page.",
-                        Glyph::Globe,
-                        "Download",
-                    ),
-                };
-                let (line, offer) = (line.to_string(), offer.clone());
-                let button = action(which, word, move |world| {
-                    updates::take(world, &offer);
-                });
+            What::Offer(offer) => {
+                let take = offer.take;
+                let button =
+                    action(take.glyph, take.word, move |world| {
+                        (take.run)(world);
+                    });
                 (
-                    Glyph::Hamlet,
-                    Prop::from(format!("Hamlet {version} is out")),
+                    offer.glyph,
+                    Prop::from(offer.head.clone()),
                     String::new(),
                     StatusKind::Info,
-                    line,
+                    offer.line.clone(),
                     buttons(vec![button]).boxed(),
                 )
             }
@@ -1050,57 +1053,38 @@ fn dismiss_group(world: &mut World, id: u64) {
 
 /// Takes every toast away.
 fn dismiss_all(world: &mut World) {
-    let update =
-        world.resource::<Toasts>().shown.iter().find_map(|toast| {
-            match &toast.what {
-                What::Update(offer) => Some(offer.version.clone()),
-                _ => None,
-            }
-        });
-    if let Some(version) = update {
-        updates::decline(world, version);
-    }
+    let closed = world
+        .resource::<Toasts>()
+        .shown
+        .iter()
+        .filter_map(|toast| match &toast.what {
+            What::Offer(offer) => Some(offer.closed),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
     world.resource_mut::<Toasts>().shown.clear();
-}
-
-/// Says that the page at `address` did not open.
-pub(crate) fn unopened(world: &mut World, address: &str) {
-    let copied = world.get_resource_mut::<Clipboard>().is_some_and(
-        |mut clipboard| {
-            clipboard.set_text(address.to_owned()).is_ok()
-        },
-    );
-    let line = if copied {
-        format!("Its address is copied: {address}")
-    } else {
-        format!("Open {address} in a browser.")
-    };
-    let now = world.resource::<Time>().elapsed_secs();
-    world.resource_mut::<Toasts>().note(
-        StatusKind::Danger,
-        "The page did not open".into(),
-        line,
-        now,
-    );
+    for closed in closed {
+        closed(world);
+    }
 }
 
 fn dismiss(world: &mut World, id: u64) {
-    let version = world
+    let closed = world
         .resource::<Toasts>()
         .shown
         .iter()
         .find(|toast| toast.id == id)
         .and_then(|toast| match &toast.what {
-            What::Update(offer) => Some(offer.version.clone()),
+            What::Offer(offer) => Some(offer.closed),
             _ => None,
         });
-    if let Some(version) = version {
-        updates::decline(world, version);
-    }
     world
         .resource_mut::<Toasts>()
         .shown
         .retain(|toast| toast.id != id);
+    if let Some(closed) = closed {
+        closed(world);
+    }
 }
 
 #[cfg(test)]
