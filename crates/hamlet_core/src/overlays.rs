@@ -1,4 +1,5 @@
-//! The views a part lays over the whole window, such as its popups.
+//! The views a part lays over the whole window, such as its popups,
+//! and the screens it lays over the dock, such as first-run setup.
 
 use bevy::app::App;
 use bevy::ecs::resource::Resource;
@@ -6,7 +7,40 @@ use bevy::ecs::world::World;
 use hamlet_ui::{AnyView, Cx};
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Overlays>().init_resource::<Covers>();
+    app.init_resource::<Overlays>()
+        .init_resource::<Covers>()
+        .init_resource::<Screens>();
+}
+
+/// A view laid over the dock but under the window's bar, and whether
+/// it hides the desks now.
+#[derive(Clone, Copy)]
+pub struct Screen {
+    pub view: fn() -> AnyView,
+    pub hides_desks: fn(&World) -> bool,
+}
+
+/// The screens laid over the dock, in the order added.
+#[derive(Resource, Default)]
+pub struct Screens(Vec<Screen>);
+
+/// The screens built, to lay after the dock.
+pub fn screens(cx: &Cx) -> Vec<AnyView> {
+    let made = cx
+        .world
+        .resource::<Screens>()
+        .0
+        .iter()
+        .map(|screen| screen.view)
+        .collect::<Vec<_>>();
+    made.into_iter().map(|view| view()).collect()
+}
+
+/// Whether a screen over the dock hides the desks now.
+pub fn desks_hidden(world: &World) -> bool {
+    world.get_resource::<Screens>().is_some_and(|screens| {
+        screens.0.iter().any(|screen| (screen.hides_desks)(world))
+    })
 }
 
 /// The checks of whether a part has something open over the panels,
@@ -50,6 +84,13 @@ pub trait OverlayAppExt {
     /// Adds the check of whether the part has something open over
     /// the panels.
     fn add_cover(&mut self, open: fn(&World) -> bool) -> &mut Self;
+
+    /// Lays `view` over the dock, under the window's bar.
+    fn add_screen(
+        &mut self,
+        view: fn() -> AnyView,
+        hides_desks: fn(&World) -> bool,
+    ) -> &mut Self;
 }
 
 impl OverlayAppExt for App {
@@ -70,6 +111,19 @@ impl OverlayAppExt for App {
     fn add_cover(&mut self, open: fn(&World) -> bool) -> &mut Self {
         self.init_resource::<Covers>();
         self.world_mut().resource_mut::<Covers>().0.push(open);
+        self
+    }
+
+    fn add_screen(
+        &mut self,
+        view: fn() -> AnyView,
+        hides_desks: fn(&World) -> bool,
+    ) -> &mut Self {
+        self.init_resource::<Screens>();
+        self.world_mut()
+            .resource_mut::<Screens>()
+            .0
+            .push(Screen { view, hides_desks });
         self
     }
 }

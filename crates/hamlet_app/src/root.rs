@@ -14,8 +14,8 @@ use bevy_fynix::dock::dock;
 use bevy_fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
 };
-use bevy_fynix::{ViewExt, keyed, resource};
-use hamlet_core::overlays::overlays;
+use bevy_fynix::{ViewExt, derived, every_frame, keyed};
+use hamlet_core::overlays::{desks_hidden, overlays, screens};
 use hamlet_ui::styles::{Fills, hairline};
 use hamlet_ui::theme::{HamletTheme, ThemeChanged};
 use hamlet_ui::widgets::platform::Glow;
@@ -70,21 +70,13 @@ fn root() -> impl View {
     })
 }
 
-/// The window's bars and dock, with first-run setup over them.
+/// The window's bars and dock, with the parts' screens over the dock.
 pub fn layout(cx: &Cx) -> impl View {
-    column((
-        toolbar(cx),
-        // First run covers the panels but not the window's buttons.
-        column((
-            dock::<HamletTheme>(),
-            hamlet_welcome::view(),
-            hamlet_welcome::projects::view(),
-        ))
+    let mut over_dock = vec![dock::<HamletTheme>().boxed()];
+    over_dock.extend(screens(cx));
+    column((toolbar(cx), column(over_dock).fills_height().gap(0.0)))
         .fills_height()
-        .gap(0.0),
-    ))
-    .fills_height()
-    .gap(0.0)
+        .gap(0.0)
 }
 
 /// The bar across the top: the menus and the desks.
@@ -94,11 +86,8 @@ fn toolbar(cx: &Cx) -> impl View {
         row((
             chrome::system_room(),
             menu::titles(),
-            // No desk under first-run setup; adding models keeps it.
             keyed(
-                resource::<hamlet_welcome::Welcome, _>(|welcome| {
-                    welcome.is_shown() && !welcome.adding
-                }),
+                derived(desks_hidden).when(every_frame()),
                 |shown| {
                     if *shown {
                         frame().boxed()

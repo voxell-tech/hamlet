@@ -6,8 +6,6 @@ mod art;
 use bevy::app::{App, First, PostUpdate};
 use bevy::asset::{Assets, Handle};
 use bevy::ecs::entity::Entity;
-use bevy::ecs::lifecycle::Add;
-use bevy::ecs::observer::On;
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -17,19 +15,14 @@ use bevy::ecs::schedule::common_conditions::{
 use bevy::ecs::system::{Commands, Query, Res};
 use bevy::ecs::world::World;
 use bevy::image::Image;
-use bevy::input::ButtonInput;
-use bevy::input::mouse::MouseButton;
 use bevy::time::{Real, Time};
 use bevy::window::{
     CursorIcon, CustomCursor, CustomCursorImage, PrimaryWindow,
     SystemCursorIcon, WindowTheme,
 };
-use bevy_fynix::{EntityCursor, Theme};
-use hamlet_realm::hand::{Grip, Hand};
-use hamlet_realm::pick::{Pressable, Steer};
-use hamlet_society::pick::{Hovered, Taken, Thing};
+use bevy_fynix::Theme;
+use hamlet_core::pointer::{Busy, Pointing, WorldPointer};
 use hamlet_ui::theme::{HamletTheme, Palette, ThemeChanged, Themes};
-use hamlet_welcome::Welcome;
 
 pub use self::art::{Inks, face, frames, hot, side};
 use crate::appearance::Appearance;
@@ -40,7 +33,6 @@ const FAINT: f32 = 0.4;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(First, draw.run_if(on_message::<ThemeChanged>))
-        .add_observer(lend)
         .add_systems(
             PostUpdate,
             dress.run_if(resource_exists::<Cursors>),
@@ -87,17 +79,12 @@ pub enum Mode {
 /// All that the cursor is chosen from.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Facts {
-    /// A request of the first-run page is out.
+    /// The window is about to be busy.
     pub busy: bool,
-    pub grip: Option<Grip>,
-    pub steer: Steer,
+    /// What the world asks for.
+    pub world: WorldPointer,
     /// The cursor the panels ask for.
     pub asked: Option<SystemCursorIcon>,
-    /// The thing of the world under the pointer.
-    pub over: Option<Thing>,
-    /// The pointer is on something of the world that takes its
-    /// click.
-    pub claimed: bool,
 }
 
 impl Mode {
@@ -152,31 +139,31 @@ impl Mode {
         })
     }
 
-    /// The mode for `facts`: the app's waiting first, then the hand's
-    /// hold on the world, then the cursor the panels ask for, then
-    /// the thing under the pointer in the world.
+    /// The mode a part asks for.
+    fn of_pointing(pointing: Pointing) -> Mode {
+        match pointing {
+            Pointing::Press => Mode::Press,
+            Pointing::Grab => Mode::Grab,
+            Pointing::Carry => Mode::Carry,
+            Pointing::Slide => Mode::Slide,
+            Pointing::Turn => Mode::Turn,
+        }
+    }
+
+    /// The mode for `facts`: the window's waiting first, then what
+    /// the world asks for over the panels, then the cursor the panels
+    /// ask for, then what the world asks for where they ask nothing.
     pub fn choose(facts: &Facts) -> Mode {
         if facts.busy {
             return Mode::Wait;
         }
-        if facts.grip == Some(Grip::Robot) {
-            return Mode::Carry;
-        }
-        match facts.steer {
-            Steer::Slide => return Mode::Slide,
-            Steer::Turn => return Mode::Turn,
-            Steer::Still => {}
-        }
-        if let Some(mode) = facts.asked.and_then(Mode::of_system) {
-            return mode;
-        }
-        if facts.grip.is_some() {
-            Mode::Grab
-        } else if facts.claimed || facts.over.is_some() {
-            Mode::Press
-        } else {
-            Mode::Point
-        }
+        facts
+            .world
+            .first
+            .map(Mode::of_pointing)
+            .or_else(|| facts.asked.and_then(Mode::of_system))
+            .or_else(|| facts.world.then.map(Mode::of_pointing))
+            .unwrap_or(Mode::Point)
     }
 }
 
@@ -258,67 +245,33 @@ pub fn draw(world: &mut World) {
     world.insert_resource(Cursors(cursors));
 }
 
-/// Has every node over the world that takes a click ask for the
-/// pressing cursor, as a button of the panels does.
-pub(crate) fn lend(
-    added: On<Add<Pressable>>,
-    lent: Query<(), With<EntityCursor>>,
-    mut commands: Commands,
-) {
-    if !lent.contains(added.entity) {
-        commands
-            .entity(added.entity)
-            .try_insert(EntityCursor(SystemCursorIcon::Pointer));
-    }
-}
-
 /// Shows the cursor of the mode that holds. Fynix puts a cursor of
 /// the system on the window each frame it wants one, and that is read
 /// here as the panels' asking.
 pub(crate) fn dress(
     cursors: Res<Cursors>,
     time: Res<Time<Real>>,
-    welcome: Option<Res<Welcome>>,
-    hand: Option<Res<Hand>>,
-    steer: Option<Res<Steer>>,
-    hovered: Option<Res<Hovered>>,
-    taken: Option<Res<Taken>>,
-    buttons: Option<Res<ButtonInput<MouseButton>>>,
+    busy: Option<Res<Busy>>,
+    world: Option<Res<WorldPointer>>,
     windows: Query<
         (Entity, Option<&CursorIcon>),
         With<PrimaryWindow>,
     >,
     mut commands: Commands,
 ) {
-    // A drag that never ended does not hold the cursor.
-    let down = |button: MouseButton| {
-        buttons.as_ref().is_none_or(|all| all.pressed(button))
-    };
-    let steer = match steer.map(|steer| *steer) {
-        Some(Steer::Slide) if down(MouseButton::Left) => Steer::Slide,
-        Some(Steer::Turn) if down(MouseButton::Right) => Steer::Turn,
-        _ => Steer::Still,
-    };
+    let world = world.map(|world| *world).unwrap_or_default();
     for (window, shown) in &windows {
         let asked = match shown {
             Some(CursorIcon::System(icon)) => Some(*icon),
             _ => None,
         };
-        let grip = hand.as_ref().and_then(|hand| hand.grip());
-        // A robot in the hand is seen through it.
-        let faint = grip == Some(Grip::Robot);
         let mode = Mode::choose(&Facts {
-            busy: welcome
-                .as_ref()
-                .is_some_and(|welcome| welcome.asking),
-            grip,
-            steer,
+            busy: busy.as_ref().is_some_and(|busy| busy.0),
+            world,
             asked,
-            over: hovered.as_ref().and_then(|hovered| hovered.0),
-            claimed: taken.as_ref().is_some_and(|taken| taken.click),
         });
         let Some(image) =
-            cursors.at(mode, time.elapsed_secs(), faint)
+            cursors.at(mode, time.elapsed_secs(), world.faint)
         else {
             continue;
         };

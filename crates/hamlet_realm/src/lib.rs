@@ -30,6 +30,7 @@ pub mod works;
 
 mod label;
 mod paints;
+mod pointer;
 #[cfg(test)]
 mod testing;
 
@@ -69,6 +70,7 @@ impl Plugin for RealmPlugin {
                 moving::plugin,
                 works::plugin,
                 lantern::plugin,
+                pointer::plugin,
             ),
             // The client's entities, drawn.
             hamlet::plugin,

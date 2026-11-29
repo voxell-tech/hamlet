@@ -11,6 +11,7 @@ pub mod drops;
 pub mod menus;
 pub mod overlays;
 pub mod panels;
+pub mod pointer;
 pub mod remember;
 pub mod roll;
 pub mod saving;
