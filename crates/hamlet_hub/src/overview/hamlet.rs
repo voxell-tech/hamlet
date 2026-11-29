@@ -37,12 +37,11 @@ use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::widgets::rainbow::rainbow_bar;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_core::words;
 
 use super::record::record_of;
 use super::rows::{AgentRow, Meter, agent_rows, hamlet_rows, stale};
 use crate::hub::Showing;
-use crate::{profile_tag, world_menu};
+use crate::{profile_tag, words, world_menu};
 
 /// What the form of a hamlet's worker asks.
 const WORKER: &str = "worker";

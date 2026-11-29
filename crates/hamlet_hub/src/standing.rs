@@ -2,12 +2,12 @@
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
-use bevy_fynix::tokens::Tone;
-use hamlet_client::realm::{Busy, Faulted, Left, name_of};
-use hamlet_client::waits::Waiting;
-use hamlet_protocol::client::WaitDetail;
-use hamlet_ui::theme::StatusKind;
-use hamlet_ui::widgets::icons::Glyph;
+use hamlet_core::client::realm::{Busy, Faulted, Left, name_of};
+use hamlet_core::client::waits::Waiting;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::protocol::client::WaitDetail;
+use hamlet_core::ui::theme::StatusKind;
+use hamlet_core::ui::widgets::icons::Glyph;
 
 /// What an agent is doing, the most pressing first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

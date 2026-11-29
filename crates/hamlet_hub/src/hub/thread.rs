@@ -30,7 +30,6 @@ use hamlet_core::fynix::{
 use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::roll::rolled;
-use hamlet_core::standing::Standing;
 use hamlet_core::ui::kinds::card;
 use hamlet_core::ui::styles::{
     Fills, ICON, Looks, Tipped, action, bare, card_name, choice,
@@ -47,13 +46,13 @@ use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, built, with_cx};
 use hamlet_core::welcome::OpenWelcome;
-use hamlet_core::words;
 
 use super::{Showing, details, look_at, show};
 use crate::convo::Convo;
 use crate::profile_tag::{ProfileTag, learned_mark, learned_words};
+use crate::standing::Standing;
 use crate::world_menu::ChipName;
-use crate::{chat, wait, world_menu};
+use crate::{chat, wait, words, world_menu};
 
 /// The tabs between the chat and the details of `hub`'s thread.
 fn sheets_of(

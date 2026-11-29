@@ -16,6 +16,7 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
+use hamlet_core::orders;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     self, ICON, Looks, choice, description, lettered, note,
@@ -24,9 +25,9 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, built};
-use hamlet_core::{orders, words};
 
 use super::{TakesFocus, close, optional};
+use crate::words;
 
 /// How tall the list of profiles grows before it scrolls.
 const LIST: f32 = 220.0;

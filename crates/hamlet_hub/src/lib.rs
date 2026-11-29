@@ -1,8 +1,10 @@
 //! The Hub: the chat with agents, the realm's overview and the pages
 //! a Hub shows, and the menu over the world's things.
 
+mod age;
 pub mod asking;
 pub mod chat;
+mod clock;
 pub mod convo;
 mod folder;
 pub mod hub;
@@ -15,10 +17,12 @@ pub mod pictures;
 mod profile_tag;
 mod reference;
 pub mod select;
+pub mod standing;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod viewer;
 pub mod wait;
+pub mod words;
 pub mod world_menu;
 
 use bevy::app::{App, PreUpdate};

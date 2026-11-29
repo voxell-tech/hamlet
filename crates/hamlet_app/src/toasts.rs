@@ -39,11 +39,11 @@ use hamlet_client::waits::{Choice, RaisedBy, Waiting};
 use hamlet_core::models::{Shelf, model_title};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::{PanelSystems, is_in_front};
-use hamlet_core::standing::Standing;
 use hamlet_core::toasts::WatchRequest;
 use hamlet_core::welcome::OpenWelcome;
 use hamlet_hub::chat;
 use hamlet_hub::hub::{Hub, Sheet, Showing};
+use hamlet_hub::standing::Standing;
 use hamlet_hub::wait::{self, ChatWaits, Need, answers};
 use hamlet_protocol::client::{
     AgentKind, Arrival, LeftHow, ProfileId, ReplyKind, ServerMessage,

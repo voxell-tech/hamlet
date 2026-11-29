@@ -5,10 +5,8 @@
 //! The window's own parts reach the other Hamlet crates only through
 //! this one, as a plugin does.
 
-pub mod age;
 pub mod browser;
 pub mod chief;
-pub mod clock;
 pub mod confirm;
 pub mod drops;
 pub mod limits;
@@ -24,12 +22,10 @@ pub mod roll;
 pub mod saving;
 pub mod settings;
 pub mod sound;
-pub mod standing;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod toasts;
 pub mod welcome;
-pub mod words;
 
 pub use bevy;
 use bevy::app::App;

@@ -24,7 +24,6 @@ use bevy::ui::{
     UiSystems, Val, percent, px,
 };
 use bevy::window::SystemCursorIcon;
-use hamlet_core::age::Age;
 use hamlet_core::client::chats::{Entry, Transcript};
 use hamlet_core::client::realm::{
     Activity, Busy, HamletId, Identity, Kind, Lead, Left, Lived,
@@ -32,7 +31,6 @@ use hamlet_core::client::realm::{
     Skills, name_of, shown_of,
 };
 use hamlet_core::client::waits::Waiting;
-use hamlet_core::clock::now_ms;
 use hamlet_core::fynix::scroll::ScrollGoal;
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
@@ -46,7 +44,6 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::pick::{BringIntoView, Selected, Thing};
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::standing::{Standing, need_you};
 use hamlet_core::ui::styles::{
     CHEVRON, ICON, STATUS_PAD, STEP_IN, note, scroll_area,
     status_icon_at, text_input, transparent,
@@ -59,11 +56,14 @@ use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::switch::labelled_switch;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_core::words;
 
 use super::{RailState, Showing, look_at, show};
+use crate::age::Age;
+use crate::clock::now_ms;
 use crate::convo::{Convo, seat, talk_to_hand};
 use crate::profile_tag::{self, ProfileTag};
+use crate::standing::{Standing, need_you};
+use crate::words;
 use crate::world_menu::Asks;
 
 /// The width of the rail at first, the least and the most.

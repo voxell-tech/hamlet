@@ -32,7 +32,6 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::pick::{CrossHarbor, Thing};
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::standing::{Standing, need_you};
 use hamlet_core::toasts::WatchRequest;
 use hamlet_core::ui::kinds::tile;
 use hamlet_core::ui::styles::{
@@ -46,15 +45,15 @@ use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{AnyView, Cx, View, kinds, rules, with_cx};
-use hamlet_core::words;
 
 use self::hamlet::budget;
 pub use self::hamlet::{Page, hamlet};
 pub use self::record::Annals;
 pub use self::rows::standing;
 use self::rows::{agent_rows, hamlet_rows, pressable, stale};
+use crate::standing::{Standing, need_you};
 use crate::wait::Queue;
-use crate::{chat, world_menu};
+use crate::{chat, words, world_menu};
 
 pub fn plugin(app: &mut App) {
     app.add_plugins((record::plugin, crate::naming::plugin))

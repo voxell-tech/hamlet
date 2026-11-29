@@ -31,11 +31,10 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
-use hamlet_core::words;
 
 use super::{asks, asks_first, close, optional};
-use crate::chat;
 use crate::hub::{Showing, bring_following, show};
+use crate::{chat, words};
 
 /// Seconds a founding is waited for before it is let go.
 const WAIT: f64 = 60.0;
