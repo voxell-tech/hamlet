@@ -8,15 +8,14 @@ use anyhow::{Context, Result};
 use bevy::app::{App, Last, Startup, Update};
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::ecs::query::With;
-use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
-use bevy::ecs::schedule::common_conditions::resource_exists;
-use bevy::ecs::system::{Commands, Local, Res};
+use bevy::ecs::schedule::common_conditions::{
+    resource_changed, resource_exists,
+};
+use bevy::ecs::system::{Commands, Local, Query, Res};
 use bevy::ecs::world::World;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
-use bevy::state::app::AppExtStates;
-use bevy::state::state::States;
 use bevy::time::Time;
 use bevy::window::{
     ExitCondition, Ime, PresentMode, PrimaryWindow, RequestRedraw,
@@ -28,7 +27,10 @@ use bevy::winit::{
 };
 use hamlet_core::client::ViewFolder;
 use hamlet_core::client::connection::Wake;
-use hamlet_core::remember::unparsed;
+use hamlet_core::display::{
+    FOCUSED_WAIT, FrameCap, UNFOCUSED_WAIT, Vsync,
+};
+use hamlet_core::remember::{RememberAppExt, unparsed};
 
 use crate::chrome;
 
@@ -39,59 +41,38 @@ const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
 const LEAST_SIZE: (u32, u32) = (1180, 680);
 
 pub fn plugin(app: &mut App) {
-    app.init_state::<WorldShown>()
-        .init_resource::<FrameCap>()
-        .insert_resource(winit_settings())
-        // Here too for an app without the input and window plugins.
-        .add_message::<KeyboardInput>()
-        .add_message::<Ime>()
-        .add_message::<MouseButtonInput>()
-        .add_message::<MouseWheel>()
-        .add_message::<RequestRedraw>()
-        .add_systems(
-            Startup,
-            (
-                wake_on_frames
-                    .run_if(resource_exists::<EventLoopProxyWrapper>),
-                read_vsync,
-                read_frame_cap,
-            ),
-        )
-        .add_systems(
-            Update,
-            (intercept_close, remember_size, settle_after_input),
-        )
-        .add_systems(Last, limit_frames);
+    app.remember_as::<Vsync, _>(
+        "vsync",
+        |vsync| vsync.0,
+        |vsync, kept| vsync.0 = kept,
+    )
+    .remember::<FrameCap>("frame_cap")
+    .insert_resource(winit_settings())
+    // Here too for an app without the input and window plugins.
+    .add_message::<KeyboardInput>()
+    .add_message::<Ime>()
+    .add_message::<MouseButtonInput>()
+    .add_message::<MouseWheel>()
+    .add_message::<RequestRedraw>()
+    .add_systems(
+        Startup,
+        wake_on_frames
+            .run_if(resource_exists::<EventLoopProxyWrapper>),
+    )
+    .add_systems(
+        Update,
+        (
+            intercept_close,
+            remember_size,
+            settle_after_input,
+            sync.run_if(resource_changed::<Vsync>),
+        ),
+    )
+    .add_systems(Last, limit_frames);
 }
-
-/// Whether the realm panel is in front in a window that can be seen,
-/// so that the window draws the world.
-#[derive(States, Clone, PartialEq, Eq, Hash, Debug, Default)]
-pub enum WorldShown {
-    #[default]
-    Shown,
-    Hidden,
-}
-
-/// Whether the window waits for the display before it shows each
-/// frame, so that no frame shows torn. On unless the chief turned it
-/// off, which the view folder keeps.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Vsync(pub bool);
 
 fn size_file(view: &Path) -> PathBuf {
     view.join("window")
-}
-
-fn vsync_file(view: &Path) -> PathBuf {
-    view.join("vsync")
-}
-
-/// Whether vsync is kept on in the view folder: on unless it says
-/// off.
-fn saved_vsync(view: &Path) -> bool {
-    !std::fs::read_to_string(vsync_file(view))
-        .is_ok_and(|text| text.trim() == "off")
 }
 
 fn present_mode(vsync: bool) -> PresentMode {
@@ -102,97 +83,13 @@ fn present_mode(vsync: bool) -> PresentMode {
     }
 }
 
-fn read_vsync(mut commands: Commands, view: Res<ViewFolder>) {
-    commands.insert_resource(Vsync(saved_vsync(&view.0)));
-}
-
-/// Turns vsync on or off, on the window and in the view folder.
-pub fn set_vsync(world: &mut World, on: bool) {
-    world.insert_resource(Vsync(on));
-    let mut windows =
-        world.query_filtered::<&mut Window, With<PrimaryWindow>>();
-    for mut window in windows.iter_mut(world) {
-        window.present_mode = present_mode(on);
-    }
-    if let Some(view) = world.get_resource::<ViewFolder>()
-        && std::fs::create_dir_all(&view.0).is_ok()
-    {
-        let _ = std::fs::write(
-            vsync_file(&view.0),
-            if on { "on" } else { "off" },
-        );
-    }
-}
-
-/// The most frames a second the window draws, which the view folder
-/// keeps.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum FrameCap {
-    /// As fast as the screen and the work allow.
-    #[default]
-    Display,
-    Sixty,
-    Thirty,
-}
-
-impl FrameCap {
-    pub const ALL: [Self; 3] =
-        [Self::Display, Self::Sixty, Self::Thirty];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Display => "Display",
-            Self::Sixty => "60 fps",
-            Self::Thirty => "30 fps",
-        }
-    }
-
-    fn file_text(self) -> &'static str {
-        match self {
-            Self::Display => "display",
-            Self::Sixty => "60",
-            Self::Thirty => "30",
-        }
-    }
-
-    /// The time one frame takes at the cap, if there is one.
-    fn interval(self) -> Option<Duration> {
-        match self {
-            Self::Display => None,
-            Self::Sixty => Some(Duration::from_secs_f64(1.0 / 60.0)),
-            Self::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
-        }
-    }
-}
-
-fn frame_cap_file(view: &Path) -> PathBuf {
-    view.join("framerate")
-}
-
-/// The cap kept in the view folder: none unless it names one.
-fn saved_frame_cap(view: &Path) -> FrameCap {
-    let text = std::fs::read_to_string(frame_cap_file(view));
-    FrameCap::ALL
-        .into_iter()
-        .find(|cap| {
-            text.as_ref()
-                .is_ok_and(|text| text.trim() == cap.file_text())
-        })
-        .unwrap_or_default()
-}
-
-fn read_frame_cap(mut commands: Commands, view: Res<ViewFolder>) {
-    commands.insert_resource(saved_frame_cap(&view.0));
-}
-
-/// Sets the cap, in the world and in the view folder.
-pub fn set_frame_cap(world: &mut World, cap: FrameCap) {
-    world.insert_resource(cap);
-    if let Some(view) = world.get_resource::<ViewFolder>()
-        && std::fs::create_dir_all(&view.0).is_ok()
-    {
-        let _ =
-            std::fs::write(frame_cap_file(&view.0), cap.file_text());
+/// Has the window wait for the display, or not, as [`Vsync`] says.
+fn sync(
+    vsync: Res<Vsync>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    for mut window in &mut windows {
+        window.present_mode = present_mode(vsync.0);
     }
 }
 
@@ -231,7 +128,7 @@ pub fn window_plugin(view: &Path) -> Result<WindowPlugin> {
             // the window to the menu's hamlet.desktop and its icon.
             name: Some("hamlet".into()),
             resolution: WindowResolution::new(size.0, size.1),
-            present_mode: present_mode(saved_vsync(view)),
+            present_mode: present_mode(Vsync::default().0),
             // One frame queued for the display, not two, so that what
             // is typed shows a frame sooner.
             desired_maximum_frame_latency: NonZero::new(1),
@@ -329,11 +226,11 @@ fn settle_after_input(
     }
 }
 
-pub fn winit_settings() -> WinitSettings {
+fn winit_settings() -> WinitSettings {
     WinitSettings {
-        focused_mode: UpdateMode::reactive(Duration::from_millis(50)),
+        focused_mode: UpdateMode::reactive(FOCUSED_WAIT),
         unfocused_mode: UpdateMode::reactive_low_power(
-            Duration::from_millis(250),
+            UNFOCUSED_WAIT,
         ),
     }
 }

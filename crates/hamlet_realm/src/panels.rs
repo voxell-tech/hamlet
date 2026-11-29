@@ -1,6 +1,7 @@
 use bevy::app::App;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::state::state::OnEnter;
+use hamlet_core::panels::Mount;
 use hamlet_core::ui::theme::ThemeState;
 
 use crate::{chief, hover, sky, world_view};
@@ -17,6 +18,6 @@ pub fn plugin(app: &mut App) {
     // The world has spawned its camera by now.
     .add_systems(
         OnEnter(ThemeState::Ready),
-        world_view::attach.before(hamlet_window::Mount),
+        world_view::attach.before(Mount),
     );
 }

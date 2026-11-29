@@ -9,6 +9,7 @@ use bevy::ecs::component::Mutable;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, percent, px};
+use hamlet_core::display::{FrameCap, Vsync};
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     FrameProps, TooltipExt, column, dropdown, label, row, slider,
@@ -28,7 +29,6 @@ use hamlet_settings::pages::{
     SettingsAppExt, SettingsPage, alone, field, shown,
 };
 use hamlet_vfx::wind::WindChoice;
-use hamlet_window::window::{self, FrameCap, Vsync};
 
 use super::{
     DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
@@ -100,10 +100,7 @@ fn frame_cap() -> impl View {
                             .unwrap_or_default()
                     }),
                     |world, at: usize| {
-                        window::set_frame_cap(
-                            world,
-                            FrameCap::ALL[at],
-                        );
+                        world.insert_resource(FrameCap::ALL[at]);
                     },
                 ),
                 Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
@@ -375,7 +372,9 @@ pub(super) fn page() -> impl View {
                     world.get_resource::<Vsync>().is_none_or(|v| v.0)
                 })
                 .when(moved::<Vsync>()),
-                window::set_vsync,
+                |world: &mut World, on: bool| {
+                    world.insert_resource(Vsync(on));
+                },
             )),
         ),
         field("Frame rate", alone(frame_cap())),

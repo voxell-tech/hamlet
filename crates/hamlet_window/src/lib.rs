@@ -18,16 +18,12 @@ mod updates;
 pub mod window;
 
 use bevy::app::App;
-use bevy::ecs::schedule::{IntoScheduleConfigs, SystemSet};
+use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::state::state::OnEnter;
 use hamlet_core::fynix::FynixPlugin;
 use hamlet_core::fynix::dock::DockPlugin;
+use hamlet_core::panels::Mount;
 use hamlet_core::ui::theme::{HamletTheme, ThemeState};
-
-/// Lays the desk shown out and mounts the panels, once the theme is
-/// ready.
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Mount;
 
 pub fn plugin(app: &mut App) {
     app.add_plugins((

@@ -101,9 +101,9 @@ that, a part uses another only for what it names here; no part uses
 | Part | Uses besides core |
 |---|---|
 | `hamlet_society` | nothing |
-| `hamlet_settings` | `hamlet_society`, to send the chief's orders |
+| `hamlet_settings` | nothing |
 | `hamlet_window` | `hamlet_society`, to hold the world's Escape; `hamlet_settings`, to add its pages |
-| `hamlet_realm` | `hamlet_society`; `hamlet_settings`, to add its pages; `hamlet_window`, for whether the world's panel is shown and the frame rate |
+| `hamlet_realm` | `hamlet_society`; `hamlet_settings`, to add its pages |
 | `hamlet_hub` | `hamlet_society`; `hamlet_settings`, for models, plans and limits |
 | `hamlet_terminal` | `hamlet_society`, for picks and a thing's menu items |
 | `hamlet_welcome` | `hamlet_settings`, for models and its pages |

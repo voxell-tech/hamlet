@@ -4655,7 +4655,6 @@ dependencies = [
  "hamlet_settings",
  "hamlet_society",
  "hamlet_vfx",
- "hamlet_window",
  "jiff",
  "serde",
  "serde_json",

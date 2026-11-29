@@ -23,8 +23,9 @@ use bevy::picking::pointer::PointerLocation;
 use bevy::render::render_resource::{
     TextureDimension, TextureFormat, TextureUsages,
 };
+use bevy::state::app::AppExtStates;
 use bevy::state::condition::in_state;
-use bevy::state::state::{NextState, OnEnter, State};
+use bevy::state::state::{NextState, OnEnter, State, States};
 use bevy::time::Time;
 use bevy::ui::widget::ViewportNode;
 use bevy::ui::{Display, Node, Overflow, UiSystems, px};
@@ -32,6 +33,7 @@ use bevy::window::{PrimaryWindow, Window, WindowOccluded};
 use bevy::winit::{UpdateMode, WinitSettings};
 use hamlet_core::client::realm::Busy;
 use hamlet_core::client::waits::Waiting;
+use hamlet_core::display::FOCUSED_WAIT;
 use hamlet_core::fynix::ViewExt;
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
 use hamlet_core::fynix::views::{
@@ -42,7 +44,6 @@ use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{Fills, ICON};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
-use hamlet_window::window::WorldShown;
 
 use crate::bubble::Bubble;
 use crate::hand::Readout;
@@ -71,6 +72,7 @@ pub(crate) fn plugin(app: &mut App) {
         .icon(Glyph::Globe.image(ICON)),
     )
     .start_panel("world", Start::Centre)
+    .init_state::<WorldShown>()
     .remember::<TimeOfDay>("sky")
     .remember_as::<NorthTarget, _>(
         "north",
@@ -99,6 +101,15 @@ pub(crate) fn plugin(app: &mut App) {
     .add_systems(PostUpdate, cap_picture.after(UiSystems::PostLayout))
     .add_systems(OnEnter(WorldShown::Shown), draw)
     .add_systems(OnEnter(WorldShown::Hidden), rest);
+}
+
+/// Whether the realm panel is in front in a window that can be seen,
+/// so that the window draws the world.
+#[derive(States, Clone, PartialEq, Eq, Hash, Debug, Default)]
+pub(crate) enum WorldShown {
+    #[default]
+    Shown,
+    Hidden,
 }
 
 /// Shows the world while the realm panel's tab is in front and the
@@ -437,7 +448,7 @@ pub(crate) fn pace(
     let mode = if moving {
         UpdateMode::Continuous
     } else {
-        hamlet_window::window::winit_settings().focused_mode
+        UpdateMode::reactive(FOCUSED_WAIT)
     };
     if winit.focused_mode != mode {
         winit.focused_mode = mode;

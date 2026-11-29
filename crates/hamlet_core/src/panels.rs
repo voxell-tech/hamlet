@@ -55,6 +55,11 @@ pub enum PanelSystems {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeskCapture;
 
+/// The step that lays the desk shown out and mounts the panels, once
+/// the theme is ready.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Mount;
+
 /// Registers a panel's dock window from its own plugin.
 pub trait PanelAppExt {
     fn add_panel(
