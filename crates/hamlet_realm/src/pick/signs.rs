@@ -183,7 +183,7 @@ fn words(
 ) -> String {
     match reads {
         Some(reads) => reads.0.clone(),
-        None => thing.sign(names).to_uppercase(),
+        None => thing.sign(names),
     }
 }
 
