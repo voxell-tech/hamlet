@@ -17,6 +17,7 @@ pub mod pictures;
 mod profile_tag;
 mod reference;
 pub mod select;
+mod sounds;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod viewer;
@@ -46,6 +47,7 @@ pub fn plugin(app: &mut App) {
         select::plugin,
         world_menu::plugin,
         reference::plugin,
+        sounds::plugin,
     ))
     .add_systems(
         PreUpdate,
