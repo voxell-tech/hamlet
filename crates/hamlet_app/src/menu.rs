@@ -4,7 +4,7 @@ use bevy::app::{App, First, Update};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
-use bevy::ecs::system::{Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Query, Res};
 use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -22,8 +22,7 @@ use bevy_fynix::views::{
 };
 use bevy_fynix::{ScopedExt, ViewExt, keyed, style};
 use hamlet_core::menus::{MenuItem, MenuItems};
-use hamlet_core::overlays::OverlayAppExt;
-use hamlet_hub::viewer::Viewing;
+use hamlet_core::overlays::{OverlayAppExt, covered};
 use hamlet_society::pick::Taken;
 use hamlet_ui::styles::{ICON, hairline, transparent};
 use hamlet_ui::theme::HamletTheme;
@@ -89,19 +88,21 @@ impl OpenMenu {
     }
 }
 
-/// Holds the world's Escape while a popup or an image is open.
-pub(crate) fn hold_escape(
-    open: Query<&Scope>,
-    viewing: Option<Res<Viewing>>,
-    taken: Option<ResMut<Taken>>,
-) {
-    let Some(mut taken) = taken else {
-        return;
-    };
-    let over = open.iter().any(|scope| scope.0 == POPUP)
-        || viewing.is_some_and(|viewing| viewing.is_open());
-    if taken.over != over {
-        taken.over = over;
+/// Holds the world's Escape while a popup is open, or a part has
+/// something open over the panels.
+pub(crate) fn hold_escape(world: &World, mut commands: Commands) {
+    let popup =
+        world.try_query::<&Scope>().is_some_and(|mut open| {
+            open.iter(world).any(|scope| scope.0 == POPUP)
+        });
+    let over = popup || covered(world);
+    if world
+        .get_resource::<Taken>()
+        .is_some_and(|taken| taken.over != over)
+    {
+        commands.queue(move |world: &mut World| {
+            world.resource_mut::<Taken>().over = over;
+        });
     }
 }
 
