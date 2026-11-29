@@ -18,6 +18,7 @@ use bevy_fynix::dock::{
     DockTree, NodeId, SplitAxis,
 };
 use hamlet_core::panels::{DeskCapture, FollowingHub};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_ui::theme::HamletTheme;
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +33,13 @@ const LONGEST_NAME: usize = 40;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<DeskSettings>()
-        .init_resource::<Desks>()
+        .remember_as::<Desks, Desks>(
+            "desks",
+            Desks::clone,
+            |desks, kept| {
+                *desks = kept.cleaned();
+            },
+        )
         .init_resource::<Shown>()
         .add_plugins(switcher::plugin)
         .add_systems(

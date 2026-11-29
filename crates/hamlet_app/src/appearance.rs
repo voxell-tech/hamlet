@@ -13,6 +13,7 @@ use bevy::window::WindowTheme;
 use bevy_fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, ShortcutAppExt,
 };
+use hamlet_core::remember::RememberAppExt;
 use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
@@ -56,40 +57,45 @@ pub(crate) fn plugin(app: &mut App) {
         enabled: |_| true,
         repeat: true,
     };
-    app.init_resource::<Appearance>()
-        .init_resource::<Zoom>()
-        .add_command(
-            command("view.zoom_in", "Zoom In", |world, _| {
-                let mut zoom = world.resource_mut::<Zoom>();
-                *zoom = zoom.step(1);
-            }),
-            &ZOOM_IN,
-        )
-        .add_command(
-            command("view.zoom_out", "Zoom Out", |world, _| {
-                let mut zoom = world.resource_mut::<Zoom>();
-                *zoom = zoom.step(-1);
-            }),
-            &ZOOM_OUT,
-        )
-        .add_command(
-            command("view.zoom_reset", "Actual Size", |world, _| {
-                *world.resource_mut::<Zoom>() = Zoom::default();
-            }),
-            &ZOOM_RESET,
-        )
-        .add_systems(
-            Update,
-            (
-                show.run_if(
-                    resource_changed::<Appearance>
-                        .or_eager(resource_changed::<Themes>)
-                        .or_eager(resource_changed::<Measures>)
-                        .or_eager(resource_changed::<ColorScheme>),
-                ),
-                scale.run_if(resource_changed::<Zoom>),
+    // Before the first theme is shown.
+    app.remember_as::<Appearance, _>(
+        "appearance",
+        |appearance| appearance.0.clone(),
+        |appearance, kept| appearance.0 = kept,
+    )
+    .remember::<Zoom>("zoom")
+    .add_command(
+        command("view.zoom_in", "Zoom In", |world, _| {
+            let mut zoom = world.resource_mut::<Zoom>();
+            *zoom = zoom.step(1);
+        }),
+        &ZOOM_IN,
+    )
+    .add_command(
+        command("view.zoom_out", "Zoom Out", |world, _| {
+            let mut zoom = world.resource_mut::<Zoom>();
+            *zoom = zoom.step(-1);
+        }),
+        &ZOOM_OUT,
+    )
+    .add_command(
+        command("view.zoom_reset", "Actual Size", |world, _| {
+            *world.resource_mut::<Zoom>() = Zoom::default();
+        }),
+        &ZOOM_RESET,
+    )
+    .add_systems(
+        Update,
+        (
+            show.run_if(
+                resource_changed::<Appearance>
+                    .or_eager(resource_changed::<Themes>)
+                    .or_eager(resource_changed::<Measures>)
+                    .or_eager(resource_changed::<ColorScheme>),
             ),
-        );
+            scale.run_if(resource_changed::<Zoom>),
+        ),
+    );
 }
 
 /// How large the panels are drawn, as a share of their designed

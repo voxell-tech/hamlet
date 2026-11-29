@@ -47,6 +47,7 @@ use hamlet_core::menus::{MenuAppExt, MenuItem};
 use hamlet_core::orders::Decree;
 use hamlet_core::panels::{PanelAppExt, ShowPanel, panel};
 use hamlet_core::protocol::{Effort, client as protocol};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::roll::{either, moved};
 use hamlet_core::saving::Saving;
 use hamlet_core::ui::styles::{
@@ -78,6 +79,11 @@ pub fn plugin(app: &mut App) {
         pages::plugin,
         plans::plugin,
     ))
+    .remember_as::<KeepAwake, _>(
+        "keep_awake",
+        |awake| awake.0,
+        |awake, kept| awake.0 = kept,
+    )
     .add_panel(
         PANEL,
         DockWindowKind::new("Settings", || panel(screen()))

@@ -39,6 +39,7 @@ use hamlet_core::fynix::{
     Focused, ScopedExt, ViewExt, derived, every_frame, keyed, style,
 };
 use hamlet_core::protocol::{Effort, client as protocol};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{
     ICON, RailRow, description, hairline, note, radio, rail_item,
     small_rules, upright,
@@ -80,8 +81,8 @@ const MODELS: ScopeId = ScopeId("models");
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Picking>()
-        .init_resource::<Favorites>()
-        .init_resource::<LastSide>()
+        .remember::<Favorites>("favorite_models")
+        .remember::<LastSide>("model_side")
         .add_scope(ScopeSpec {
             id: MODELS,
             label: "Models",

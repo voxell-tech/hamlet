@@ -9,9 +9,9 @@ mod dock;
 mod hover;
 pub mod menu;
 pub mod pages;
-mod remember;
 mod root;
 mod saving;
+mod selection;
 mod sounds;
 #[cfg(test)]
 mod testing;
@@ -31,7 +31,6 @@ use hamlet_ui::theme::{HamletTheme, ThemeState};
 
 pub use self::desk::still as desk_still;
 pub use self::dock::register_numbered;
-pub use self::remember::Remembered;
 pub use self::root::layout;
 pub use self::window::window_plugin;
 
@@ -51,7 +50,7 @@ impl Plugin for UiPlugin {
                 saving::plugin,
                 chrome::plugin,
                 menu::plugin,
-                remember::plugin,
+                selection::plugin,
                 desk::plugin,
             ),
             (
@@ -105,7 +104,6 @@ mod tests {
         let home = Scratch::new("view-untouched-home");
         for test in [
             "window::tests::resizing_is_kept_in_the_view_folder_and_read_at_launch",
-            "remember::tests::a_changed_dock_and_view_choices_return_from_the_view_folder",
             "chief::tests::the_chiefs_look_returns_from_the_view_folder_at_launch",
         ] {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -137,7 +135,9 @@ mod tests {
             ClientPlugin { server: None },
         ))
         .insert_resource(ViewFolder(view.to_path_buf()))
-        .insert_resource(Remembered::read(&view).unwrap())
+        .insert_resource(
+            hamlet_core::remember::Remembered::read(&view).unwrap(),
+        )
         .insert_resource(
             hamlet_realm::chief::Kept::read(&view).unwrap(),
         );

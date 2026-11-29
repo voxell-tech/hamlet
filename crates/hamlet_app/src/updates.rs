@@ -18,6 +18,7 @@ use bevy::ecs::world::World;
 use bevy::time::Time;
 use hamlet_client::Tokio;
 use hamlet_core::panels::PanelSystems;
+use hamlet_core::remember::RememberAppExt;
 use hamlet_ui::theme::StatusKind;
 use hamlet_update::{Channel, Feed, Install, Version};
 use tokio::sync::mpsc::{
@@ -25,7 +26,6 @@ use tokio::sync::mpsc::{
 };
 use tokio::sync::watch;
 
-use crate::remember::Remembered;
 use crate::toasts::Toasts;
 
 /// The wait after the window opens before the first look, which
@@ -37,7 +37,11 @@ const EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Updates>()
-        .init_resource::<UpdateChannel>()
+        .remember_as::<UpdateChannel, _>(
+            "update_channel",
+            |channel| channel.0,
+            |channel, kept| channel.0 = kept,
+        )
         .add_systems(Startup, begin)
         .add_systems(
             PreUpdate,
@@ -106,20 +110,15 @@ struct Look {
     asked: bool,
 }
 
-/// Puts back the kept channel, says when the last update did not
-/// take, and starts looking.
+/// Says when the last update did not take, and starts looking.
 fn begin(
     mut commands: Commands,
     mut updates: ResMut<Updates>,
-    mut channel: ResMut<UpdateChannel>,
-    remembered: Option<Res<Remembered>>,
+    channel: Res<UpdateChannel>,
     tokio: Option<Res<Tokio>>,
     time: Res<Time>,
     toasts: Option<ResMut<Toasts>>,
 ) {
-    if let Some(remembered) = remembered {
-        channel.0 = remembered.update_channel();
-    }
     if !hamlet_update::is_enabled() {
         return;
     }

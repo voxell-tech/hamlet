@@ -366,11 +366,12 @@ mod tests {
 
     use bevy::time::{Time, TimeUpdateStrategy, Virtual};
     use hamlet_assets::Tuning;
+    use hamlet_client::ViewFolder;
     use hamlet_core::testing::press_and_update;
     use hamlet_ui::theme::{HamletTheme, Measures, ThemeId};
 
     use super::*;
-    use crate::testing::{keeping, settings_page};
+    use crate::testing::settings_page;
 
     #[test]
     fn picking_light_shows_parchment_and_keeps_the_pick() {
@@ -388,7 +389,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Time<Virtual>>()
             .set_max_delta(Duration::from_secs(1));
-        keeping(&mut app, dir.join("view"));
+        app.insert_resource(ViewFolder(dir.join("view")));
 
         press_and_update(&mut app, "Appearance");
         press_and_update(&mut app, "Light");

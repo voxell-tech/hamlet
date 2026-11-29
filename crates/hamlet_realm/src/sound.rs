@@ -14,7 +14,9 @@ pub mod voices;
 use bevy::audio::{AddAudioSource, AudioPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::sound::{Cue, Family};
+use serde::{Deserialize, Serialize};
 
 pub use self::clip::{Clip, Playing};
 pub use self::kinds::{Mix, Playback};
@@ -25,7 +27,11 @@ use crate::{RealmSystems, Step, WorldCamera};
 /// Sound for a world. Does nothing where the app has no audio.
 pub fn plugin(app: &mut App) {
     app.add_plugins(page::plugin)
-        .init_resource::<SoundSettings>()
+        .remember_as::<SoundSettings, Chosen>(
+            "sound",
+            Chosen::of,
+            Chosen::put,
+        )
         .add_message::<Cue>()
         .add_observer(heard::hear_answer)
         .add_observer(heard::hear_veto)
@@ -187,6 +193,37 @@ pub struct SoundSettings {
     /// seconds it waits before it answers one.
     pub phrase_gap: f32,
     pub phrase_after: f32,
+}
+
+/// What the chief chose of the world's sound, as the view keeps it:
+/// the rest of [`SoundSettings`] is designed.
+#[derive(Serialize, Deserialize)]
+struct Chosen {
+    sound_on: bool,
+    music_on: bool,
+    ambience_on: bool,
+    sound_level: f32,
+    music_level: f32,
+}
+
+impl Chosen {
+    fn of(set: &SoundSettings) -> Self {
+        Self {
+            sound_on: !set.muted,
+            music_on: set.music_on,
+            ambience_on: set.ambience_on,
+            sound_level: set.sound_level,
+            music_level: set.music_level,
+        }
+    }
+
+    fn put(set: &mut SoundSettings, chosen: Self) {
+        set.muted = !chosen.sound_on;
+        set.music_on = chosen.music_on;
+        set.ambience_on = chosen.ambience_on;
+        set.sound_level = chosen.sound_level.clamp(0.0, 1.0);
+        set.music_level = chosen.music_level.clamp(0.0, 1.0);
+    }
 }
 
 impl SoundSettings {

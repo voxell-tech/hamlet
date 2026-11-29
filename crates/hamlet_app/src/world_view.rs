@@ -1,6 +1,6 @@
 //! The 3D world drawn into a dock panel, and the sky's hour.
 
-use bevy::app::{App, PostUpdate, PreUpdate, Update};
+use bevy::app::{App, PostUpdate, PreUpdate, Startup, Update};
 use bevy::asset::{Assets, RenderAssetUsages};
 use bevy::camera::{
     Camera, ImageRenderTarget, NormalizedRenderTarget, RenderTarget,
@@ -36,6 +36,7 @@ use bevy_fynix::views::{BehaviorExt, FrameProps, column, frame};
 use hamlet_client::realm::Busy;
 use hamlet_client::waits::Waiting;
 use hamlet_core::panels::{PanelAppExt, is_in_front};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_realm::bubble::Bubble;
 use hamlet_realm::hand::Readout;
 use hamlet_realm::needs::NeedTag;
@@ -69,9 +70,14 @@ pub(crate) fn plugin(app: &mut App) {
         })
         .icon(Glyph::Globe.image(ICON)),
     )
-    .init_resource::<TimeOfDay>()
-    .init_resource::<NorthTarget>()
+    .remember::<TimeOfDay>("sky")
+    .remember_as::<NorthTarget, _>(
+        "north",
+        |north| north.0,
+        |north, kept: f32| north.0 = kept.rem_euclid(360.0),
+    )
     .init_resource::<Gliding>()
+    .add_systems(Startup, start_north)
     .insert_resource(hamlet_realm::pick::NoNameTag)
     .add_systems(
         Update,
@@ -181,6 +187,11 @@ fn wall_hour() -> f32 {
 /// Degrees north is to be at; [`North`] glides to it.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct NorthTarget(pub(crate) f32);
+
+/// Starts north where it was left, without a glide.
+fn start_north(target: Res<NorthTarget>, mut north: ResMut<North>) {
+    north.0 = target.0;
+}
 
 /// True while the sky glides to the hour or the north chosen.
 #[derive(Resource, Default)]

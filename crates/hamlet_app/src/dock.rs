@@ -23,8 +23,8 @@ use hamlet_hub::hub::HUB;
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Attention;
 
+use crate::desk;
 use crate::desk::{Desks, Part};
-use crate::{desk, remember};
 
 /// The least width a panel keeps, in logical pixels.
 const LEAST: f32 = 300.0;
@@ -241,9 +241,8 @@ pub(crate) fn keep_wide(
     }
 }
 
-/// Puts back the kept view and lays out the desk shown.
+/// Lays out the desk shown.
 pub(crate) fn seed(world: &mut World) {
-    remember::restore(world);
     let _ = world.run_system_cached(hold_desked);
     register_numbered(world);
     // Here rather than in the next frame, so the panels are mounted

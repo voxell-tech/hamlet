@@ -44,6 +44,7 @@ use hamlet_core::panels::{
     ShowPanel, highlight_panel, number, on_a_desk,
 };
 use hamlet_core::pick::{BringIntoView, Selected, Thing, select};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{Fills, ICON, filling};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::{Highlight, Updated};
@@ -70,7 +71,11 @@ pub fn plugin(app: &mut App) {
             thread::plugin,
             erasure::plugin,
         ))
-        .init_resource::<CollapsedRails>()
+        .remember_as::<CollapsedRails, _>(
+            "collapsed_rails",
+            |rails| rails.0.clone(),
+            |rails, kept| rails.0 = kept,
+        )
         .init_resource::<Active>()
         .init_resource::<PressedIn>()
         .add_observer(pressed)
