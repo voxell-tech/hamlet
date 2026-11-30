@@ -66,8 +66,8 @@ pub use self::entry::OpenTools;
 pub(crate) use self::entry::Underway;
 pub use self::field::refocus;
 pub use self::lines::{
-    Lines, MergedLines, Unfolded, ask_earlier, break_long_words,
-    fold_lines, fold_merged, transcript,
+    Lines, MergedLines, Unfolded, break_long_words, fold_lines,
+    fold_merged, forget_page, transcript,
 };
 pub(crate) use self::lines::{close_merged, keep_merged};
 use self::lines::{remember_place, restore_place};
@@ -123,7 +123,7 @@ pub fn plugin(app: &mut App) {
             (
                 remember_place,
                 keep_end,
-                ask_earlier,
+                forget_page,
                 fold_lines,
                 fold_merged,
                 restore_place,
@@ -1256,70 +1256,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chat_shorter_than_the_viewport_reads_earlier_pages_without_scrolling()
-     {
-        use hamlet_client::outbox::Outbox;
-        let mut app = crate::testing::panel_app();
-        crate::testing::seat_hand(&mut app);
-        app.add_plugins(plugin);
-        app.update();
-        let pages = paging_pages();
-        hamlet_client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::Transcript(pages[0].clone()),
-        );
-        let shown = transcript(hub(&app));
-        bevy_fynix::mount::<HamletTheme>(app.world_mut(), shown);
-        app.update();
-        let world = app.world_mut();
-        let scroll = world
-            .query_filtered::<Entity, With<ChatScroll>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(scroll).insert(ComputedNode {
-            size: bevy::math::Vec2::new(300.0, 1000.0),
-            content_size: bevy::math::Vec2::new(300.0, 400.0),
-            inverse_scale_factor: 1.0,
-            ..Default::default()
-        });
-        app.update();
-        let rows = |app: &mut App| {
-            let world = app.world_mut();
-            world
-                .query_filtered::<&VirtualList, With<ChatScroll>>()
-                .single(world)
-                .unwrap()
-                .count()
-        };
-        let before = rows(&mut app);
-        let requests = app
-            .world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .filter_map(|message| match message {
-                protocol::ClientMessage::Open(open)
-                    if open.before.is_some() =>
-                {
-                    Some(open)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(requests.len(), 1, "earlier page without scroll");
-        let mut page = pages[1].clone();
-        page.to = Some(requests[0].id.clone());
-        hamlet_client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::Transcript(page),
-        );
-        app.update();
-        app.update();
-        assert!(rows(&mut app) > before);
-        assert!(!app.world().resource::<Outbox>().iter().any(|message| matches!(message, protocol::ClientMessage::Open(open) if open.before.is_some())));
-    }
-
-    #[test]
-    fn scrolling_back_pages_once_and_shows_the_received_page_above() {
+    fn load_more_pages_once_and_shows_the_received_page_above() {
         use hamlet_client::outbox::Outbox;
 
         let mut app = crate::testing::panel_app();
@@ -1352,19 +1289,24 @@ mod tests {
             .y = 0.0;
         app.update();
         app.update();
-        let requests = app
-            .world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .filter_map(|message| match message {
-                protocol::ClientMessage::Open(open)
-                    if open.before.is_some() =>
-                {
-                    Some(open)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+        let earlier = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<Outbox>()
+                .drain()
+                .filter_map(|message| match message {
+                    protocol::ClientMessage::Open(open)
+                        if open.before.is_some() =>
+                    {
+                        Some(open)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(earlier(&mut app).is_empty(), "paged unasked");
+        crate::testing::press_and_update(&mut app, "Load More");
+        crate::testing::press_and_update(&mut app, "Load More");
+        let requests = earlier(&mut app);
         assert_eq!(requests.len(), 1);
         assert!(pages[0].earlier.is_some());
         assert_eq!(requests[0].before, pages[0].earlier);
@@ -1391,19 +1333,9 @@ mod tests {
             protocol::ServerMessage::Transcript(latest),
         );
         app.update();
-        let requests = app
-            .world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .filter_map(|message| match message {
-                protocol::ClientMessage::Open(open)
-                    if open.before.is_some() =>
-                {
-                    Some(open)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+        app.update();
+        crate::testing::press_and_update(&mut app, "Load More");
+        let requests = earlier(&mut app);
         assert_eq!(
             requests.len(),
             1,

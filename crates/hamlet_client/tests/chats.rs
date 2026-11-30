@@ -205,7 +205,7 @@ fn earlier_requests_one_page_and_prepends_it_to_the_received_transcript()
         .unwrap()
         .items()
         .to_vec();
-    assert_eq!(later.len(), 100);
+    assert_eq!(later.len(), 50);
     assert!(pages[0].earlier.is_some());
     assert_eq!(
         app.world().get::<Transcript>(chat).unwrap().earlier(),
@@ -226,8 +226,23 @@ fn earlier_requests_one_page_and_prepends_it_to_the_received_transcript()
         protocol::ServerMessage::Transcript(page),
     );
     let said = app.world().get::<Transcript>(chat).unwrap();
+    assert_eq!(said.items().len(), 100);
+    assert_eq!(&said.items()[50..], &later);
+    assert_eq!(said.earlier(), pages[1].earlier.as_deref());
+    earlier(app.world_mut(), chat);
+    let sent = requests(&mut app);
+    let [protocol::ClientMessage::Open(open)] = &sent[..] else {
+        panic!("one page request: {sent:?}");
+    };
+    let mut page = pages[2].clone();
+    page.to = Some(open.id.clone());
+    receive(
+        app.world_mut(),
+        protocol::ServerMessage::Transcript(page),
+    );
+    let said = app.world().get::<Transcript>(chat).unwrap();
     assert_eq!(said.items().len(), 120);
-    assert_eq!(&said.items()[20..], &later);
+    assert_eq!(&said.items()[70..], &later);
     assert!(
         matches!(&said.items()[0].entry, Entry::Chief { text, .. } if text == "Line 1.")
     );
@@ -841,7 +856,7 @@ fn another_transcript_keeps_the_page_outstanding_but_stale() {
             protocol::ServerMessage::Transcript(fresh),
         );
         let said = app.world().get::<Transcript>(chat).unwrap();
-        assert_eq!(said.items().len(), 22);
+        assert_eq!(said.items().len(), 52);
         assert_eq!(said.items().last().unwrap().id, "latest:0");
     }
 }

@@ -226,8 +226,12 @@ pub(crate) struct Core<'w, 's> {
 /// A conversation's transcript and activity, as kept and as running.
 pub(crate) struct Live {
     pub agent: AgentId,
+    /// The items of the kept entries read so far.
     pub fold: Fold,
     pub activity: Activity,
+    /// The ordinal of the earliest entry read, while earlier ones
+    /// are left unread.
+    pub from: Option<i64>,
 }
 
 impl Core<'_, '_> {

@@ -17,8 +17,7 @@ use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::text::{Justify, LineBreak, TextLayout};
 use bevy::ui::{
-    AlignItems, ComputedNode, JustifyContent, Overflow,
-    ScrollPosition, UiRect, Val, percent, px,
+    AlignItems, JustifyContent, Overflow, UiRect, Val, percent, px,
 };
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
@@ -35,7 +34,7 @@ use hamlet_client::realm::Kind;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::hand::FileDrop;
 use hamlet_ui::styles::{
-    Fills, Looks, Tipped, lettered, note, quiet_text_button,
+    Fills, Looks, Tipped, command, lettered, note, quiet_text_button,
     small_rules,
 };
 use hamlet_ui::widgets::edges::faded;
@@ -1074,62 +1073,49 @@ fn splice(list: &mut VirtualList, was: &[Line], now: &[Line]) {
 #[derive(Component, Default)]
 pub struct Reading {
     page: Option<(protocol::RequestId, protocol::ChatRef)>,
-    at_top: bool,
 }
 
-/// Asks for earlier rows once a Hub's chat is at its top or all fits.
-pub fn ask_earlier(
-    mut commands: Commands,
-    transcripts: Query<&Transcript>,
-    scrolls: Query<(&ChatScroll, &ComputedNode, &ScrollPosition)>,
-    mut hubs: Query<(Ref<Convo>, &mut Reading)>,
-) {
-    for (scroll, node, at) in &scrolls {
-        let hub = scroll.0;
-        let Ok((convo, mut reading)) = hubs.get_mut(hub) else {
-            continue;
-        };
+/// Forgets the page a Hub was receiving once it shows another chat.
+pub fn forget_page(mut hubs: Query<(Ref<Convo>, &mut Reading)>) {
+    for (convo, mut reading) in &mut hubs {
         if convo.is_changed() {
             *reading = Reading::default();
         }
-        let furthest = super::furthest(node);
-        // Reaching the top again asks again.
-        if furthest == 0.0 || at.y > 1.0 {
-            reading.at_top = false;
-        }
-        let at_top = furthest == 0.0 || at.y <= 1.0;
-        if reading.page.is_some()
-            || reading.at_top
-            || !at_top
-            || node.size().y <= 0.0
-        {
-            continue;
-        }
-        if transcripts
-            .get(convo.chat)
-            .is_ok_and(|said| said.earlier().is_some())
-        {
-            reading.at_top = true;
-            let chat = convo.chat;
-            commands.queue(move |world: &mut World| {
-                let Some(reference) = world
-                    .get::<chats::Chat>(chat)
-                    .map(|chat| chat.0.clone())
-                else {
-                    return;
-                };
-                let id = chats::earlier(world, chat);
-                if let Some(id) = &id {
-                    super::rejected(world, hub, id.clone());
-                }
-                if let Some(mut reading) =
-                    world.get_mut::<Reading>(hub)
-                {
-                    reading.page = id.map(|id| (id, reference));
-                }
-            });
-        }
     }
+}
+
+/// Asks for the page before the rows `hub`'s chat shows.
+fn load_earlier(world: &mut World, hub: Entity) {
+    if world.get::<Reading>(hub).is_none_or(|r| r.page.is_some()) {
+        return;
+    }
+    let Some(chat) = world.get::<Convo>(hub).map(|convo| convo.chat)
+    else {
+        return;
+    };
+    let Some(reference) =
+        world.get::<chats::Chat>(chat).map(|chat| chat.0.clone())
+    else {
+        return;
+    };
+    let id = chats::earlier(world, chat);
+    if let Some(id) = &id {
+        super::rejected(world, hub, id.clone());
+    }
+    if let Some(mut reading) = world.get_mut::<Reading>(hub) {
+        reading.page = id.map(|id| (id, reference));
+    }
+}
+
+/// The button over the first row of a chat with earlier rows on the
+/// server.
+fn load_more(hub: Entity) -> impl View {
+    row((command("Load More", move |world| {
+        load_earlier(world, hub);
+    }),))
+    .justify(JustifyContent::Center)
+    .width(percent(100.0))
+    .padding(UiRect::vertical(px(8.0)))
 }
 
 /// The room between two rows of one run.
@@ -1272,35 +1258,44 @@ pub(super) fn merged_rows(hub: Entity) -> impl View {
 }
 
 /// The row of `hub`'s chat `slot` shows, built again only when it
-/// shows another.
+/// shows another; the first also holds Load More while earlier rows
+/// are on the server.
 fn chat_row(hub: Entity, slot: RowSlot) -> AnyView {
     let index = slot.index();
     let mut moved = slot.index();
     let mut changed = component::<Lines, _>(hub, |_| ());
     let key = derived(move |world: &World| {
         let lines = world.get::<Lines>(hub)?;
-        lines.rows.get(index.get(world)).map(Line::key)
+        let at = index.get(world);
+        let key = lines.rows.get(at).map(Line::key)?;
+        Some((key, at == 0 && lines.more))
     })
     .when(move |world: &World| {
         // Both checks run, as each takes in what it saw.
         moved.changed(world) | changed.changed(world)
     });
-    keyed(key, move |key: &Option<RowKey>| {
+    keyed(key, move |key: &Option<(RowKey, bool)>| {
         let key = key.clone();
         AnyView::new(move |cx: &mut Cx| {
-            let line = key
-                .as_ref()
-                .and_then(|key| cx.world.get::<Lines>(hub)?.line(key))
-                .cloned();
-            match line {
-                Some(line) => cx.build(
-                    column((bubble::line_view::<Lines>(hub, &line),))
-                        .padding(UiRect::top(px(GAP)))
-                        .width(percent(100.0))
-                        .min_width(px(LEAST)),
-                ),
-                None => cx.spawn(),
-            }
+            let Some((key, more)) = key.as_ref() else {
+                return cx.spawn();
+            };
+            let Some(line) =
+                cx.world.get::<Lines>(hub).and_then(|l| l.line(key))
+            else {
+                return cx.spawn();
+            };
+            let line = bubble::line_view::<Lines>(hub, &line.clone());
+            let shown = match more {
+                true => column((load_more(hub), line)).boxed(),
+                false => column((line,)).boxed(),
+            };
+            cx.build(
+                column((shown,))
+                    .padding(UiRect::top(px(GAP)))
+                    .width(percent(100.0))
+                    .min_width(px(LEAST)),
+            )
         })
     })
     .boxed()

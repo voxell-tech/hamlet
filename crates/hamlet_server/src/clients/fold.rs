@@ -1,5 +1,8 @@
 //! A conversation's transcript as a client holds it (C30).
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Context, Result};
@@ -44,6 +47,9 @@ pub(crate) struct Fold {
     operations: Vec<TranscriptOperation>,
     /// The ids of tool items by their call's id.
     calls: HashMap<String, String>,
+    /// Tool results whose call is in an entry not read yet, oldest
+    /// first.
+    unmatched: Vec<runtime::Item>,
     /// The ids of the items of the answer being written, by block.
     live: BTreeMap<usize, String>,
 }
@@ -57,6 +63,34 @@ impl Fold {
         }
         fold.operations.clear();
         Ok(fold)
+    }
+
+    /// Puts the items of `entries`, which come just before those
+    /// folded, first, with their calls ended by the results already
+    /// folded, and gives their count.
+    pub fn earlier(
+        &mut self,
+        entries: &[runtime::Item],
+    ) -> Result<usize> {
+        let mut older = Self::of(entries)?;
+        let mut left = Vec::new();
+        for result in std::mem::take(&mut self.unmatched) {
+            let called = result
+                .call
+                .as_ref()
+                .is_some_and(|call| older.calls.contains_key(call));
+            match called {
+                true => older.entry_items(&result)?,
+                false => left.push(result),
+            }
+        }
+        older.unmatched.append(&mut left);
+        self.unmatched = older.unmatched;
+        self.calls.extend(older.calls);
+        let count = older.items.len();
+        older.items.append(&mut self.items);
+        self.items = older.items;
+        Ok(count)
     }
 
     /// The operations of what was folded since they were last taken.
@@ -114,6 +148,9 @@ impl Fold {
                 .as_ref()
                 .and_then(|call| self.calls.get(call))
             else {
+                if entry.call.is_some() {
+                    self.unmatched.push(entry.clone());
+                }
                 return Ok(());
             };
             let id = id.clone();
