@@ -2,7 +2,7 @@
 //! renderers, their GPU and their network (ADR 0016).
 
 #[cfg(target_os = "macos")]
-#[path = "screens/web/engine.rs"]
+#[path = "web/engine.rs"]
 mod engine;
 
 #[cfg(target_os = "macos")]
