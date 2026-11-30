@@ -186,10 +186,9 @@ fn follow(
     plans.set_if_neq(Plans(read));
 }
 
-/// Raises a toast when a plan starts refusing, and when its pace
-/// first says a window will run out before it resets: each once a
-/// window, until it resets. What stood when the window began is not
-/// new.
+/// Raises a toast when a plan starts refusing, and when it runs low:
+/// each once a window, until it resets. What stood when the window
+/// began is not new.
 fn warn(
     time: Res<Time>,
     plans: Res<Plans>,
@@ -213,13 +212,12 @@ fn warn(
                 StatusKind::Danger,
                 format!("{}: limit reached", plan.title),
             ),
+            // A pace that may run out is shown with the limits, not
+            // raised.
             Mood::Low
                 if near.is_some_and(|r| r.runs_out.is_some()) =>
             {
-                (
-                    StatusKind::Attention,
-                    format!("{}: may run out", plan.title),
-                )
+                continue;
             }
             Mood::Low => (
                 StatusKind::Attention,
