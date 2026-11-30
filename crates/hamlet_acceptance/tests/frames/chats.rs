@@ -277,16 +277,17 @@ async fn paging() {
         c.idle().await;
     }
     let latest = c.open(HAND).await;
-    assert_eq!(latest["items"].as_array().unwrap().len(), 100);
+    assert_eq!(latest["items"].as_array().unwrap().len(), 50);
     assert_eq!(latest["earlier"], latest["items"][0]["id"]);
     let older = c.ask(json!({"type":"open","chat":{"with":HAND},"before":latest["earlier"]})).await;
-    assert!(older["earlier"].is_null());
-    assert_eq!(older["items"].as_array().unwrap().len(), 20);
-    let texts = older["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain(latest["items"].as_array().unwrap())
+    assert_eq!(older["items"].as_array().unwrap().len(), 50);
+    assert_eq!(older["earlier"], older["items"][0]["id"]);
+    let oldest = c.ask(json!({"type":"open","chat":{"with":HAND},"before":older["earlier"]})).await;
+    assert!(oldest["earlier"].is_null());
+    assert_eq!(oldest["items"].as_array().unwrap().len(), 20);
+    let texts = [&oldest, &older, &latest]
+        .into_iter()
+        .flat_map(|page| page["items"].as_array().unwrap())
         .map(|i| i["text"].as_str().unwrap())
         .collect::<Vec<_>>();
     assert_eq!(

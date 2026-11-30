@@ -10,6 +10,7 @@ use hamlet_protocol::client::{
     self as protocol, ChatRef, ClientMessage, ImportProject,
     RequestId, ServerMessage, Transcript,
 };
+use hamlet_protocol::runtime;
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
 
 use super::check::{fault, reply};
@@ -31,8 +32,11 @@ use crate::society::rejection::Rejection;
 pub(crate) const COMPACTING: &str =
     "Summarizing the earlier part of the conversation.";
 
-/// The most transcript entries one page holds.
-const PAGE: usize = 100;
+/// The most transcript items one page holds.
+const PAGE: usize = 50;
+
+/// The most kept entries read from the store at a time.
+const READ: i64 = 100;
 
 /// Ends the sign-ins a client began once its connection goes.
 pub(crate) fn left(
@@ -45,6 +49,18 @@ pub(crate) fn left(
     core.providers.disconnect(client);
     core.send_providers()?;
     Ok(())
+}
+
+/// The entries of a read of `READ` rows, and the ordinal of the
+/// earliest when earlier ones may be left.
+fn read(
+    rows: Vec<(i64, runtime::Item)>,
+) -> (Option<i64>, Vec<runtime::Item>) {
+    let from = rows
+        .first()
+        .filter(|_| rows.len() == READ as usize)
+        .map(|(ordinal, _)| *ordinal);
+    (from, rows.into_iter().map(|(_, item)| item).collect())
 }
 
 impl Core<'_, '_> {
@@ -427,19 +443,16 @@ impl Core<'_, '_> {
         Ok(Ok(conversation))
     }
 
-    /// The fold of `conversation`, read from its kept entries when it
-    /// is not in memory yet.
+    /// The fold of `conversation`, read from its latest kept entries
+    /// when it is not in memory yet.
     pub(crate) fn live(
         &mut self,
         conversation: ConversationId,
     ) -> Result<&mut Live> {
         if !self.live.contains_key(&conversation) {
             let db = self.realm.store().connection();
-            let mut entries =
-                items::page(db, conversation, None, i64::MAX)?
-                    .into_iter()
-                    .map(|(_, item)| item)
-                    .collect::<Vec<_>>();
+            let (from, mut entries) =
+                read(items::page(db, conversation, None, READ)?);
             // A conversation brought in shows what it begins with
             // before its runtime makes it.
             if entries.is_empty() {
@@ -459,10 +472,29 @@ impl Core<'_, '_> {
                     agent,
                     fold,
                     activity: Activity::of(&entries),
+                    from,
                 },
             );
         }
         Ok(self.live.get_mut(&conversation).expect("inserted above"))
+    }
+
+    /// Reads the kept entries of `conversation` before those read so
+    /// far into its fold, giving the count of items they put first,
+    /// or `None` once every entry is read.
+    fn read_earlier(
+        &mut self,
+        conversation: ConversationId,
+    ) -> Result<Option<usize>> {
+        let Some(before) = self.live(conversation)?.from else {
+            return Ok(None);
+        };
+        let db = self.realm.store().connection();
+        let (from, entries) =
+            read(items::page(db, conversation, Some(before), READ)?);
+        let live = self.live(conversation)?;
+        live.from = from;
+        live.fold.earlier(&entries).map(Some)
     }
 
     /// A page of `conversation`'s transcript ending before `before`.
@@ -485,7 +517,7 @@ impl Core<'_, '_> {
         self.live(conversation)?.fold.queue(waiting);
         self.stream(conversation)?;
         let fold = &self.live(conversation)?.fold;
-        let end = match before {
+        let mut end = match before {
             None => fold.items.len(),
             Some(before) => match fold
                 .items
@@ -501,13 +533,22 @@ impl Core<'_, '_> {
                 }
             },
         };
+        while end < PAGE
+            && let Some(read) = self.read_earlier(conversation)?
+        {
+            end += read;
+        }
+        let live = self.live(conversation)?;
+        let fold = &live.fold;
         let start = end.saturating_sub(PAGE);
         Ok(ServerMessage::Transcript(Transcript {
             chat: chat.clone(),
             compacting: fold.compacting,
             context: fold.context,
-            earlier: (start > 0)
-                .then(|| fold.items[start].id.clone()),
+            earlier: (start > 0 || live.from.is_some())
+                .then(|| fold.items.get(start))
+                .flatten()
+                .map(|item| item.id.clone()),
             held: fold.held,
             items: fold.items[start..end].to_vec(),
             last: fold.last.clone(),

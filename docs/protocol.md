@@ -220,8 +220,9 @@ one conversation and returns the newest page first. A connection can keep
 several watches and receives live `turn` operations only for those
 chats. `close {chat}` ends that connection's watch; disconnect ends all.
 
-A page holds at most **100 items**, not 100 turns
-(`clients/requests.rs`). Pages are fetched newest first, but **items
+A page holds at most **50 items**, not 50 turns
+(`clients/requests.rs`). The server reads a conversation's entries from
+the store only as far back as the pages asked for. Pages are fetched newest first, but **items
 inside each page stay oldest to newest**. `earlier` is the first
 returned item's id if older items remain, else `null`; send
 `open {chat, before: earlier}` for the preceding page. An unknown cursor
