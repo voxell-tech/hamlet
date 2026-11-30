@@ -31,6 +31,8 @@ hamlet_core.workspace = true
 hamlet_desktop.workspace = true
 hamlet_import.workspace = true
 hamlet_protocol.workspace = true
+hamlet_settings.workspace = true
+hamlet_terminal.workspace = true
 hamlet_ui.workspace = true
 hamlet_realm.workspace = true
 hamlet_vfx.workspace = true
@@ -54,7 +56,6 @@ tokio.workspace = true
 toml.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
-vt100.workspace = true
 
 # The Web panels' Chromium (ADR 0016). `debug` reads CEF from where
 # the window says rather than from inside an app bundle.

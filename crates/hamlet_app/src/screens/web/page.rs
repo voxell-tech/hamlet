@@ -31,7 +31,7 @@ use bevy_fynix::dock::{
     DockTab, DockTree, DropTarget, NodeId, TabId,
 };
 use hamlet_client::ViewFolder;
-use hamlet_core::panels::{on_a_desk, open_numbered};
+use hamlet_core::panels::{DeskCapture, on_a_desk, open_numbered};
 
 use super::agents::{AgentNames, Waits};
 use super::panel::{PanelId, Surface, has_page, is_panel, tab_name};
@@ -86,7 +86,7 @@ pub(super) fn plugin(app: &mut App) {
             (open, place, sleep)
                 .chain()
                 .in_set(Opening)
-                .after(crate::desk::capture),
+                .after(DeskCapture),
             pace.after(crate::world_view::pace),
             name_tabs,
         ),
