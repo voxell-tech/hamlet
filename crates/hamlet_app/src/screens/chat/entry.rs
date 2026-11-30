@@ -6,8 +6,7 @@ use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, Overflow, UiRect, percent, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
-    label, row,
+    BehaviorExt, FrameProps, button, column, frame, label, row,
 };
 use bevy_fynix::{
     ScopedExt, ViewExt, component, derived, every_frame, keyed,
@@ -172,7 +171,6 @@ struct Step {
     /// The agent it is sent to, drawn as its chip in place of the
     /// object.
     agent: Option<Entity>,
-    whole: String,
     /// A command or a tool's own name, set as code.
     code: bool,
     /// The lines an edit adds and takes out.
@@ -234,7 +232,6 @@ fn step_of(world: &World, chat: Entity, id: &str) -> Option<Step> {
         failed: exit.is_some_and(|code| code != 0),
         object: tool_text(call, summary),
         agent: None,
-        whole: request(call, summary),
         code: false,
         counts: change.clone(),
     };
@@ -243,13 +240,11 @@ fn step_of(world: &World, chat: Entity, id: &str) -> Option<Step> {
             step.glyph = Glyph::Talk;
             step.verb = "Notification to";
             (step.agent, step.object) = whom(world, to, *agent);
-            step.whole = step.object.clone();
         }
         (ToolCall::Request { to, .. }, _) => {
             step.glyph = Glyph::Talk;
             step.verb = "Request to";
             (step.agent, step.object) = whom(world, to, *agent);
-            step.whole = step.object.clone();
         }
         (ToolCall::Command { .. }, _) => {
             step.glyph = Glyph::Terminal;
@@ -317,7 +312,6 @@ fn step_line(step: &Step) -> AnyView {
                 .wrap(false)
                 .boxed(),
         };
-        let whole = step.whole.clone();
         // A failed step names its agent in red words, not its chip.
         let object = match (step.agent.filter(|_| !failed), step.code)
         {
@@ -338,8 +332,7 @@ fn step_line(step: &Step) -> AnyView {
         let object = column((object,))
             .grow(1.0)
             .min_width(px(0.0))
-            .overflow(Overflow::clip_x())
-            .tooltip(move || note(whole.clone()));
+            .overflow(Overflow::clip_x());
         let mut parts =
             vec![mark(step.glyph).boxed(), verb, object.boxed()];
         if let Some(change) = &step.counts {
