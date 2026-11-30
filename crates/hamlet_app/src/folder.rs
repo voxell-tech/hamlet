@@ -14,8 +14,6 @@ use bevy_fynix::views::{
 use bevy_fynix::{ScopedExt, ViewExt, derived, keyed};
 use hamlet_client::realm::Works;
 use hamlet_desktop::folder::{ChooseFolder, FolderChosen};
-use hamlet_realm::pick::{Thing, select};
-use hamlet_realm::works::Switched;
 use hamlet_ui::styles::{
     ICON, Looks, action, bare, buttons, description,
     description_rules, lettered, link_row, note,
@@ -31,15 +29,7 @@ use crate::roll::hamlets_moved;
 const EARLIER: usize = 3;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_observer(switched).add_observer(chosen);
-}
-
-/// Shows the hamlet's page, where its folders and permissions are.
-fn switched(switched: On<Switched>, mut commands: Commands) {
-    let hamlet = switched.hamlet;
-    commands.queue(move |world: &mut World| {
-        select(world, Some(Thing::Common(hamlet)));
-    });
+    app.add_observer(chosen);
 }
 
 fn chosen(chosen: On<FolderChosen>, mut commands: Commands) {

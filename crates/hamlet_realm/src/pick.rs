@@ -33,12 +33,9 @@ pub use self::camera::{
 };
 pub use self::reach::Reach;
 use self::reach::aim;
-pub use self::signs::{
-    NameTag, Named, NoNameTag, Reads, Sign, Signed,
-};
+pub use self::signs::{NameTag, Named, NoNameTag, Sign, Signed};
 use crate::play::Played;
 use crate::sky::CameraSettings;
-use crate::works::Switched;
 use crate::{RealmSystems, WorldCamera};
 
 /// Hover, selection and the camera moved by hand. What can be
@@ -134,11 +131,6 @@ pub enum Thing {
     /// The house of a profile: the entity that carries its
     /// `Profile` and `Name`.
     Profile(Entity),
-    /// The clockwork on a hamlet's workbench, which sets its mode.
-    Clockwork(Entity),
-    /// The workbench on a hamlet's common, which stands for its
-    /// folder.
-    Workbench(Entity),
 }
 
 /// What the names of things are read from: an agent's `Shown` name, a
@@ -209,12 +201,6 @@ impl Thing {
             Thing::Profile(profile) => {
                 format!("{}'s House", lodged(profile, names))
             }
-            Thing::Clockwork(hamlet) => {
-                format!("The Clockwork of {}", named(hamlet))
-            }
-            Thing::Workbench(hamlet) => {
-                format!("The Workbench of {}", named(hamlet))
-            }
         }
     }
 }
@@ -223,16 +209,6 @@ impl Thing {
     /// True when it is an agent.
     fn is_agent(self) -> bool {
         matches!(self, Thing::Keeper | Thing::Agent(_))
-    }
-
-    /// The thing a click on it chooses.
-    fn chosen(self) -> Thing {
-        match self {
-            Thing::Clockwork(hamlet) | Thing::Workbench(hamlet) => {
-                Thing::Common(hamlet)
-            }
-            other => other,
-        }
     }
 
     /// The few words shown over it all the time, when it is `Named`.
@@ -439,7 +415,6 @@ fn click(
     mut selected: ResMut<Selected>,
     mut also: ResMut<Also>,
     mut asked: ResMut<Asked>,
-    mut commands: Commands,
 ) {
     let Ok(thing) = things.get(click.event_target()).copied() else {
         return;
@@ -456,13 +431,6 @@ fn click(
     let shift = keys.is_some_and(|keys| {
         keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
     });
-    if let (Thing::Clockwork(hamlet), PointerButton::Primary, false) =
-        (thing, click.button, shift)
-    {
-        commands.trigger(Switched { hamlet });
-        return;
-    }
-    let thing = thing.chosen();
     match click.button {
         PointerButton::Primary if shift => {
             // Shift on the second thing again lets it go.

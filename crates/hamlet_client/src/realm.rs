@@ -38,14 +38,6 @@ impl Default for RealmBylaws {
     }
 }
 
-/// Whether a hamlet's agents wait for a chief: manual while any of
-/// them does, else auto.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Manual,
-    Auto,
-}
-
 /// How far an agent's edits and commands go without a chief's
 /// answer, as T3 Code words it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,15 +102,6 @@ impl Works {
     /// The project: the first folder it works on.
     pub fn folder(&self) -> Option<&String> {
         self.folders.first()
-    }
-
-    /// How its work is overseen, none while it works on no folder.
-    pub fn mode(&self) -> Option<Mode> {
-        (!self.folders.is_empty()).then_some(if self.supervised {
-            Mode::Manual
-        } else {
-            Mode::Auto
-        })
     }
 }
 

@@ -509,9 +509,7 @@ pub(super) fn items(
         Thing::Agent(agent) | Thing::House(agent) => {
             for_agent(world, thing, agent, at)
         }
-        Thing::Common(hamlet)
-        | Thing::Clockwork(hamlet)
-        | Thing::Workbench(hamlet) => for_common(world, hamlet, at),
+        Thing::Common(hamlet) => for_common(world, hamlet, at),
         Thing::Chief(chief) | Thing::ChiefPlace(chief) => {
             for_chief(thing, chief)
         }

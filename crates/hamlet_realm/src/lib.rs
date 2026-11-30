@@ -26,7 +26,6 @@ pub mod sky;
 pub mod sound;
 pub mod stage;
 pub mod stock;
-pub mod works;
 
 mod label;
 #[cfg(test)]
@@ -66,7 +65,6 @@ impl Plugin for RealmPlugin {
                 city::plugin,
                 harbor::plugin,
                 moving::plugin,
-                works::plugin,
                 lantern::plugin,
             ),
             // The client's entities, drawn.

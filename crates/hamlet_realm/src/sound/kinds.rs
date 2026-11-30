@@ -139,8 +139,6 @@ pub enum Sound {
     /// A chief's mascot going out by Wickstep, and lit again.
     WickOut,
     WickIn,
-    /// A hamlet's clockwork switched.
-    Clockwork,
     /// A house standing up, and coming to rest.
     HouseRise,
     HouseSettle,
@@ -190,7 +188,7 @@ pub enum Sound {
 }
 
 impl Sound {
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 61] = [
         Self::Step,
         Self::RoadStep,
         Self::Hammer,
@@ -222,7 +220,6 @@ impl Sound {
         Self::Introduce,
         Self::WickOut,
         Self::WickIn,
-        Self::Clockwork,
         Self::HouseRise,
         Self::HouseSettle,
         Self::HouseShudder,
@@ -291,8 +288,7 @@ impl Sound {
             | Self::Nudge
             | Self::Introduce
             | Self::WickOut
-            | Self::WickIn
-            | Self::Clockwork => Family::Hand,
+            | Self::WickIn => Family::Hand,
             Self::HouseRise
             | Self::HouseSettle
             | Self::HouseShudder
@@ -355,7 +351,6 @@ impl Sound {
             Play::Introduce => Self::Introduce,
             Play::WickOut => Self::WickOut,
             Play::WickIn => Self::WickIn,
-            Play::Clockwork => Self::Clockwork,
         }
     }
 
@@ -384,8 +379,7 @@ impl Sound {
             | Self::Embers
             | Self::PopOpen
             | Self::Grab
-            | Self::Dock
-            | Self::Clockwork => &[],
+            | Self::Dock => &[],
             // Each of these is a note or two of the pentatonic
             // scale, and its moves put it on other notes of that
             // scale: from the keynote or the fifth,
@@ -434,7 +428,6 @@ impl Sound {
             Self::Introduce => "introduce",
             Self::WickOut => "wick-out",
             Self::WickIn => "wick-in",
-            Self::Clockwork => "clockwork",
             Self::HouseRise => "house-rise",
             Self::HouseSettle => "house-settle",
             Self::HouseShudder => "house-shudder",

@@ -25,7 +25,6 @@ use crate::sky::{
     VolumetricFogSettings,
 };
 use crate::sound::SoundSettings;
-use crate::works::WorksSettings;
 
 /// Keeps the settings in step with `assets/world.toml`. Add it before
 /// the plugins that own them.
@@ -51,7 +50,6 @@ pub(crate) struct WorldTuning {
     pub bubbles: BubbleSettings,
     pub chief: ChiefSettings,
     pub play: PlaySettings,
-    pub works: WorksSettings,
     pub sound: SoundSettings,
     pub debug: DebugSettings,
     pub generator: GeneratorSettings,
@@ -77,7 +75,6 @@ impl Tuning for WorldTuning {
         follow(world, &was.bubbles, &self.bubbles);
         follow(world, &was.chief, &self.chief);
         follow(world, &was.play, &self.play);
-        follow(world, &was.works, &self.works);
         follow(world, &was.sound, &self.sound);
         follow(world, &was.debug, &self.debug);
     }
@@ -98,7 +95,6 @@ designed!(WorldTuning {
     BubbleSettings => bubbles,
     ChiefSettings => chief,
     PlaySettings => play,
-    WorksSettings => works,
     SoundSettings => sound,
     DebugSettings => debug,
     GeneratorSettings => generator,

@@ -19,10 +19,6 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Component)]
 pub struct Named;
 
-/// The words on the sign of a `Named` thing, in place of its name.
-#[derive(Component, Clone, PartialEq, Eq, Debug)]
-pub struct Reads(pub String);
-
 /// The name shown over a `Named` thing.
 #[derive(Component)]
 #[relationship(relationship_target = Signed)]
@@ -76,10 +72,7 @@ fn signs(
     names: Names,
     lens: Lens,
     pick: Res<PickSettings>,
-    new: Query<
-        (Entity, &Thing, Option<&Reads>),
-        (With<Named>, Without<Signed>),
-    >,
+    new: Query<(Entity, &Thing), (With<Named>, Without<Signed>)>,
     named: Query<(&Footprint, &GlobalTransform), With<Named>>,
     mut signs: Query<(
         &Sign,
@@ -94,7 +87,7 @@ fn signs(
     )>,
     mut texts: Query<&mut TextColor, With<SignText>>,
 ) {
-    for (thing, what, reads) in &new {
+    for (thing, what) in &new {
         commands.spawn((
             Sign(thing),
             Node {
@@ -111,7 +104,7 @@ fn signs(
             Visibility::Hidden,
             children![(
                 SignText,
-                Text::new(words(*what, reads, &names)),
+                Text::new(what.sign(&names)),
                 TextFont::from_font_size(12.0),
                 TextColor(INK),
                 Pickable::IGNORE,
@@ -175,18 +168,6 @@ const PLATE: Color = Color::srgba(0.004, 0.039, 0.075, 0.85);
 const EDGE: Color = Color::srgb(0.47, 0.353, 0.157);
 const INK: Color = Color::srgb(0.941, 0.902, 0.824);
 
-/// The words of the sign of `thing`.
-fn words(
-    thing: Thing,
-    reads: Option<&Reads>,
-    names: &Names,
-) -> String {
-    match reads {
-        Some(reads) => reads.0.clone(),
-        None => thing.sign(names),
-    }
-}
-
 /// Writes on each sign the name it shows, in the frame a name
 /// changes.
 fn write_signs(
@@ -201,22 +182,20 @@ fn write_signs(
         )>,
     >,
     mut unshown: RemovedComponents<Shown>,
-    named: Query<(Ref<Thing>, &Signed, Option<Ref<Reads>>)>,
+    named: Query<(Ref<Thing>, &Signed)>,
     signs: Query<&Children, With<Sign>>,
     mut texts: Query<&mut Text, With<SignText>>,
 ) {
     let every =
         !renamed.is_empty() || unshown.read().next().is_some();
-    for (thing, signed, reads) in &named {
-        let rewritten =
-            reads.as_ref().is_some_and(DetectChanges::is_changed);
-        if !every && !thing.is_changed() && !rewritten {
+    for (thing, signed) in &named {
+        if !every && !thing.is_changed() {
             continue;
         }
         let Ok(parts) = signs.get(signed.0) else {
             continue;
         };
-        let name = words(*thing, reads.as_deref(), &names);
+        let name = thing.sign(&names);
         for part in parts.iter() {
             if let Ok(mut text) = texts.get_mut(part)
                 && text.0 != name
