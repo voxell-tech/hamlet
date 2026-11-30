@@ -24,6 +24,7 @@ use hamlet_client::connection::Contact;
 use hamlet_client::outbox::Outbox;
 use hamlet_client::realm::{self, RealmFolder};
 use hamlet_client::{Connection, WebAsked};
+use hamlet_core::panels::open_numbered;
 use hamlet_protocol::client::{
     self as protocol, ClientMessage, RequestId, WebAct, WebAnswer,
     WebWindow, is_on_this_machine,
@@ -33,7 +34,6 @@ use serde_json::json;
 use super::page::{self, Page};
 use super::panel::{PanelId, is_panel};
 use super::{Addresses, AgentTabs, PANEL, bridge};
-use crate::dock::open_numbered;
 
 /// How long a page is waited for before the agent is told it is still
 /// loading: short of the server's own wait for the answer.

@@ -46,6 +46,7 @@ use bevy_fynix::{
     Binding, EntityCursor, ScopedExt, ViewExt, derived, every_frame,
     keyed, resource, style,
 };
+use hamlet_core::panels::ShowPanel;
 use hamlet_ui::styles::{ICON, link_row, note};
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Variant;
@@ -55,7 +56,6 @@ use image::{ImageFormat, RgbaImage};
 
 use super::Addresses;
 use super::panel::PanelId;
-use crate::dock::show_tab;
 use crate::hub::{self, Hub, Showing};
 use crate::screens::chat;
 
@@ -602,7 +602,7 @@ pub(super) fn add(
         return;
     };
     if let Some(id) = world.get::<Hub>(hub).map(|hub| hub.0.clone()) {
-        show_tab(world, &id);
+        world.trigger(ShowPanel(id));
     }
     hub::show(world, hub, Showing::Thread);
     chat::add_to_field(world, hub, words, pictures);

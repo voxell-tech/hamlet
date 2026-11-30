@@ -25,6 +25,7 @@ use bevy_fynix::views::{
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
+use hamlet_core::panels::{PanelAppExt, flush_panel};
 use hamlet_protocol::client::web_page_or_search;
 use hamlet_ui::styles::{
     Fills, ICON, action, description, link_row, note, text_input,
@@ -35,7 +36,6 @@ use hamlet_ui::{AnyView, View, with_cx};
 
 use super::fetch::{self, Fetch, State};
 use super::{Addresses, FILES, PANEL, crop, page};
-use crate::dock::{PanelAppExt, flush_panel};
 
 /// The name of a Web panel's tab in the dock's menu of panels.
 const TITLE: &str = "WEB";
@@ -119,7 +119,7 @@ pub(super) fn has_page(id: &str) -> bool {
 
 /// Whether the dock window `id` is a Web panel.
 pub(super) fn is_panel(id: &str) -> bool {
-    id == PANEL || crate::dock::number(PANEL, id).is_some()
+    id == PANEL || hamlet_core::panels::number(PANEL, id).is_some()
 }
 
 fn contents(panel: &PanelId) -> impl View + use<> {

@@ -28,6 +28,7 @@ pub mod stage;
 pub mod stock;
 
 mod label;
+mod paints;
 #[cfg(test)]
 mod testing;
 
@@ -69,6 +70,7 @@ impl Plugin for RealmPlugin {
             ),
             // The client's entities, drawn.
             hamlet::plugin,
+            paints::plugin,
         ));
     }
 }

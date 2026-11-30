@@ -31,13 +31,13 @@ use bevy_fynix::dock::{
     DockTab, DockTree, DropTarget, NodeId, TabId,
 };
 use hamlet_client::ViewFolder;
+use hamlet_core::panels::{on_a_desk, open_numbered};
 
 use super::agents::{AgentNames, Waits};
 use super::panel::{PanelId, Surface, has_page, is_panel, tab_name};
 use super::{
     Addresses, AgentTabs, FILES, PANEL, Titles, bridge, engine,
 };
-use crate::dock::{on_a_desk, open_numbered};
 
 /// The name of the chief's browsing session, which every Web panel of
 /// the chief's shares and the view folder keeps.

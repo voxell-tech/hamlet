@@ -36,6 +36,7 @@ use hamlet_client::connection::Contact;
 use hamlet_client::messages::Response;
 use hamlet_client::outbox::Outbox;
 use hamlet_client::realm::{HamletId, LivesIn, Works};
+use hamlet_core::panels::{PanelAppExt, flush_panel, on_a_desk};
 use hamlet_protocol::client::{
     ClientMessage, ReplyKind, RequestId, ServerMessage, WebIde,
 };
@@ -50,7 +51,6 @@ use serde_json::{Value, json};
 use super::panel::{self, PanelId};
 use super::{Addresses, FILES, page};
 use crate::convo::Convo;
-use crate::dock::{PanelAppExt, flush_panel, on_a_desk};
 use crate::menu::rect_of;
 
 pub(super) fn plugin(app: &mut App) {
