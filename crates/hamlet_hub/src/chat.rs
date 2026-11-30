@@ -35,13 +35,13 @@ use bevy::input::InputSystems;
 use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
-use hamlet_core::chief::Spoke;
 use hamlet_core::client::chats::Chat;
 use hamlet_core::client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
     Withdraw,
 };
 use hamlet_core::client::realm as agents;
+use hamlet_core::decree::Decree;
 use hamlet_core::drops::FileDrop;
 use hamlet_core::fynix::scroll::ScrollGoal;
 use hamlet_core::fynix::views::{
@@ -51,7 +51,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     ScopedExt, ViewExt, component, derived, every_frame, style,
 };
-use hamlet_core::orders::{Decree, Tell};
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::toasts::WatchRequest;
@@ -64,6 +63,8 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::chief::Spoke;
+use hamlet_society::orders::Tell;
 
 pub(crate) use self::change::change_view;
 pub use self::change::{Changes, ChatSettings};
@@ -93,8 +94,8 @@ const MOST_LINES: usize = 8;
 
 pub fn plugin(app: &mut App) {
     // A reply its plan refused reads them, filled by
-    // `hamlet_core::plans::plugin`.
-    app.init_resource::<hamlet_core::plans::Plans>()
+    // `hamlet_settings::plans::plugin`.
+    app.init_resource::<hamlet_settings::plans::Plans>()
         .init_resource::<Requests>()
         .init_resource::<ChatSettings>()
         .init_resource::<Changes>()

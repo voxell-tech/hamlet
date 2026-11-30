@@ -10,11 +10,11 @@ use bevy::input::keyboard::KeyCode;
 use hamlet_core::fynix::shortcut::{
     CommandId, CommandSpec, Layer, ScopeId, ScopeSpec, ShortcutAppExt,
 };
-use hamlet_core::pick::{Selected, Thing, select};
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::widgets::trail::{
     Trail, Way, mouse_pressed, mouse_way,
 };
+use hamlet_society::pick::{Selected, Thing, select};
 
 use super::{Sheet, Showing, show};
 use crate::convo::seat;
@@ -214,7 +214,7 @@ mod tests {
         app.add_plugins(plugin);
         let ada = realm::named(app.world_mut(), "agent#2").unwrap();
         app.init_resource::<Selected>()
-            .init_resource::<hamlet_core::pick::Also>();
+            .init_resource::<hamlet_society::pick::Also>();
         let hub = crate::testing::hub(&mut app);
         app.update();
         crate::convo::talk_to(app.world_mut(), ada);

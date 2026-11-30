@@ -16,12 +16,12 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     ScopedExt, ViewExt, derived, every_frame, keyed,
 };
-use hamlet_core::orders::Introduce;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     self, choice, description, lettered, scroll_area,
 };
 use hamlet_core::ui::{View, built};
+use hamlet_society::orders::Introduce;
 
 use super::close;
 

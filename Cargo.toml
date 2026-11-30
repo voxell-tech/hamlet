@@ -21,8 +21,11 @@ hamlet_client = { version = "0.1.0", path = "crates/hamlet_client" }
 hamlet_core = { version = "0.1.0", path = "crates/hamlet_core" }
 hamlet_hub = { version = "0.1.0", path = "crates/hamlet_hub" }
 hamlet_settings = { version = "0.1.0", path = "crates/hamlet_settings" }
+hamlet_society = { version = "0.1.0", path = "crates/hamlet_society" }
 hamlet_terminal = { version = "0.1.0", path = "crates/hamlet_terminal" }
+hamlet_web = { version = "0.1.0", path = "crates/hamlet_web" }
 hamlet_welcome = { version = "0.1.0", path = "crates/hamlet_welcome" }
+hamlet_window = { version = "0.1.0", path = "crates/hamlet_window" }
 hamlet_protocol = { version = "0.1.0", path = "crates/hamlet_protocol" }
 hamlet_desktop = { version = "0.1.0", path = "crates/hamlet_desktop" }
 hamlet_os = { version = "0.1.0", path = "crates/hamlet_os" }
@@ -124,7 +127,6 @@ strum = { version = "0.28", features = ["derive"] }
 thiserror = "2"
 # The server's log as JSON lines, through `bevy_log`'s subscriber.
 tracing-subscriber = { version = "0.3.20", features = ["json"] }
-unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 url = "2"
 tokio-tungstenite = "0.28"

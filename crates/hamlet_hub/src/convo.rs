@@ -10,10 +10,10 @@ use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use hamlet_core::client::chats::{Chat, Status, Transcript};
 use hamlet_core::client::realm::{
-    self as agents, Chief, Identity, Kind, Left,
+    self as agents, Identity, Kind, Left,
 };
-use hamlet_core::pick::{BringIntoView, Selected, Thing, select};
 use hamlet_core::protocol::client as protocol;
+use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
 use crate::hub::{self, Showing};
 
@@ -59,14 +59,6 @@ pub(crate) fn chat_of(world: &World, hub: Entity) -> Entity {
 /// The agent `hub`'s chat is with, else none.
 pub(crate) fn agent_of(world: &World, hub: Entity) -> Entity {
     of(world, hub).map_or(Entity::PLACEHOLDER, |convo| convo.agent)
-}
-
-/// The name the chief signs in with.
-pub fn chief_name(world: &World) -> String {
-    world
-        .get_resource::<Chief>()
-        .map(|chief| chief.0.clone())
-        .unwrap_or_default()
 }
 
 /// A living agent's id and shown name, `None` for the Hand.

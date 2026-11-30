@@ -8,6 +8,7 @@ use bevy::ecs::world::World;
 use bevy::math::{Rect, Vec2};
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use hamlet_core::client::realm::{self as agents, Actions, Profile};
+use hamlet_core::decree::decree;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
@@ -24,7 +25,7 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, built};
-use hamlet_core::{orders, words};
+use hamlet_society::words;
 
 use super::{TakesFocus, close, optional};
 
@@ -256,7 +257,7 @@ pub(super) fn submit(world: &mut World, parent: Entity) {
     let command = command(world, parent);
     close(world);
     *world.resource_mut::<AgentForm>() = AgentForm::default();
-    orders::decree(world, parent, command);
+    decree(world, parent, command);
 }
 
 /// The form an agent is added under `parent` with.
@@ -358,8 +359,8 @@ mod tests {
         let mut app = panel_app();
         app.add_plugins(super::super::plugin)
             .add_observer(crate::chat::decreed)
-            .init_resource::<hamlet_core::pick::Asked>()
-            .init_resource::<hamlet_core::pick::AskedGround>();
+            .init_resource::<hamlet_society::pick::Asked>()
+            .init_resource::<hamlet_society::pick::AskedGround>();
         let mut state = realm::state();
         state.actions = realm::actions(&["add-agent"]);
         hamlet_core::client::receive(

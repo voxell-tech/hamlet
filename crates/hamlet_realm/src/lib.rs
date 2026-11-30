@@ -18,6 +18,7 @@ pub mod moving;
 pub mod needs;
 pub mod orders;
 pub mod palette;
+pub mod panels;
 pub mod pick;
 pub mod play;
 pub mod scene;
@@ -27,10 +28,13 @@ pub mod sound;
 pub mod stage;
 pub mod stock;
 
+mod hover;
 mod label;
 mod paints;
+mod pointer;
 #[cfg(test)]
 mod testing;
+mod world_view;
 
 use bevy::prelude::*;
 
@@ -67,6 +71,7 @@ impl Plugin for RealmPlugin {
                 harbor::plugin,
                 moving::plugin,
                 lantern::plugin,
+                pointer::plugin,
             ),
             // The client's entities, drawn.
             hamlet::plugin,

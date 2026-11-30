@@ -14,9 +14,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, keyed, resource, style,
 };
-use hamlet_core::models::{
-    Detail, ModelRow, legend, mark, model_row, narrowed, provider_of,
-};
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::markdown::{
@@ -35,6 +32,9 @@ use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{
     AnyView, Cx, View, built, kinds, rules, with_cx,
+};
+use hamlet_settings::models::{
+    Detail, ModelRow, legend, mark, model_row, narrowed, provider_of,
 };
 
 use super::providers::{self, Tile};

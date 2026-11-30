@@ -2,7 +2,7 @@
 //! is chosen.
 
 use bevy::prelude::*;
-use hamlet_core::pick::{Also, Hovered, Selected, Thing};
+use hamlet_society::pick::{Also, Hovered, Selected, Thing};
 use hamlet_vfx::mark::{MarkMaterial, Marks, Shape, lie};
 
 use super::{Footprint, PickSettings};

@@ -16,7 +16,6 @@ use hamlet_core::fynix::{
     Bevy, Binding, ScopedExt, ViewExt, ViewSeq, derived, every_frame,
     keyed,
 };
-use hamlet_core::orders;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
     Fills, ICON, Looks, Tipped, action, bare, hairline, heading_line,
@@ -28,6 +27,7 @@ use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::orders;
 
 use super::memory;
 use super::thread::said;

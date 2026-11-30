@@ -6,8 +6,8 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use hamlet_core::client::realm::{Identity, Left, Profile};
-use hamlet_core::pick::Thing;
 use hamlet_core::protocol::client::HouseAt;
+use hamlet_society::pick::Thing;
 
 use super::{Glass, Level};
 use crate::generator::house::{self, Banner, TownStyle};

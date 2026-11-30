@@ -5,31 +5,23 @@
 //! The window's own parts reach the other Hamlet crates only through
 //! this one, as a plugin does.
 
-pub mod age;
 pub mod browser;
-pub mod chief;
-pub mod clock;
 pub mod confirm;
+pub mod decree;
+pub mod display;
 pub mod drops;
-pub mod limits;
 pub mod menus;
-pub mod models;
-pub mod orders;
 pub mod overlays;
-pub mod paints;
 pub mod panels;
-pub mod pick;
-pub mod plans;
+pub mod pointer;
+pub mod remember;
 pub mod roll;
 pub mod saving;
-pub mod settings;
 pub mod sound;
-pub mod standing;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod toasts;
 pub mod welcome;
-pub mod words;
 
 pub use bevy;
 use bevy::app::App;
@@ -45,16 +37,10 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((
         browser::plugin,
         drops::plugin,
-        limits::plugin,
         menus::plugin,
-        models::plugin,
         overlays::plugin,
-        paints::plugin,
         panels::plugin,
-        pick::plugin,
-        plans::plugin,
         roll::plugin,
-        settings::plugin,
         sound::plugin,
     ));
 }

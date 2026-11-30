@@ -1,8 +1,10 @@
 //! The Hub: the chat with agents, the realm's overview and the pages
 //! a Hub shows, and the menu over the world's things.
 
+mod age;
 pub mod asking;
 pub mod chat;
+mod clock;
 pub mod convo;
 mod folder;
 pub mod hub;
@@ -15,8 +17,10 @@ pub mod pictures;
 mod profile_tag;
 mod reference;
 pub mod select;
+mod sounds;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod toasts;
 pub mod viewer;
 pub mod wait;
 pub mod world_menu;
@@ -26,7 +30,7 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use hamlet_core::assets::TuningPlugin;
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::Selected;
+use hamlet_society::pick::Selected;
 
 /// Everything the Hub is made of.
 pub fn plugin(app: &mut App) {
@@ -44,6 +48,8 @@ pub fn plugin(app: &mut App) {
         select::plugin,
         world_menu::plugin,
         reference::plugin,
+        sounds::plugin,
+        toasts::plugin,
     ))
     .add_systems(
         PreUpdate,
@@ -53,6 +59,7 @@ pub fn plugin(app: &mut App) {
             hub::follow_selection
                 .run_if(resource_changed::<Selected>),
             hub::tell_page,
+            hub::tell_talking,
         )
             .chain()
             .in_set(PanelSystems::Follow),

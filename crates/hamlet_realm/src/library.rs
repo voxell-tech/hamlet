@@ -8,12 +8,13 @@ mod librarian;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
-use hamlet_core::pick::Thing;
+use hamlet_society::chief::Chief;
+use hamlet_society::pick::Thing;
 
 pub use self::librarian::Librarian;
 use self::librarian::{ATTENDS, LOOK, STANDS, sage};
 use crate::chief::mascot::{self, Rig};
-use crate::chief::{Chief, Settled, place};
+use crate::chief::{Settled, place};
 use crate::generator::land::{IslandId, Land};
 use crate::generator::society::{Claim, Ground, Society};
 use crate::lantern::NightLight;

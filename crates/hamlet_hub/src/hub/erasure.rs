@@ -11,9 +11,9 @@ use hamlet_core::client::realm::{
     self as agents, Closed, Identity, Kind, Left, LivesIn, Parent,
 };
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::{Selected, Thing, select};
 use hamlet_core::toasts::Toast;
 use hamlet_core::ui::theme::StatusKind;
+use hamlet_society::pick::{Selected, Thing, select};
 
 use super::{Showing, show, talk_in};
 

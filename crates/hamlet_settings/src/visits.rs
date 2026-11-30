@@ -11,11 +11,12 @@ use bevy::input::keyboard::KeyCode;
 use hamlet_core::fynix::shortcut::{
     CommandId, CommandSpec, Layer, ScopeId, ScopeSpec, ShortcutAppExt,
 };
-use hamlet_core::settings::SettingsPane;
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::widgets::trail::{
     Trail, Way, mouse_pressed, mouse_way, pointer_over,
 };
+
+use crate::pages::SettingsPane;
 
 /// The keys of Settings, in force while the pointer is over it.
 pub(super) const KEYS: ScopeId = ScopeId("settings");

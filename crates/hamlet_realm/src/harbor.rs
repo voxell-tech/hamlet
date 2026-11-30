@@ -8,7 +8,7 @@ mod tests;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use hamlet_core::pick::{CrossHarbor, Following};
+use hamlet_society::pick::{CrossHarbor, Following};
 
 use crate::generator::Robot;
 use crate::generator::land::{IslandId, Land};

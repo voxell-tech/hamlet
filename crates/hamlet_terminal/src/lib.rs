@@ -13,7 +13,7 @@ mod screen;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use bevy::app::{App, Update};
+use bevy::app::{App, Startup, Update};
 use bevy::color::{Alpha, Color};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
@@ -23,7 +23,7 @@ use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
-use bevy::ecs::system::{Commands, Query, Res};
+use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::picking::Pickable;
@@ -49,6 +49,7 @@ use hamlet_core::panels::{
     DeskCapture, PanelAppExt, ShowPanel, flush_panel, number,
     on_a_desk,
 };
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{
     Fills, ICON, caption, description, link_row, note,
 };
@@ -72,10 +73,23 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Panels>()
         .init_resource::<Handing>()
         .init_resource::<Opening>()
-        .init_resource::<Shown>()
+        .remember_as::<Shown, _>(
+            "terminals",
+            |shown| shown.0.clone(),
+            |shown, kept| shown.0 = kept,
+        )
         .init_resource::<Restoring>()
-        .init_resource::<Folds>()
-        .init_resource::<Pins>()
+        .add_systems(Startup, restore)
+        .remember_as::<Folds, _>(
+            "terminal_folds",
+            |folds| folds.0.clone(),
+            |folds, kept| folds.0 = kept,
+        )
+        .remember_as::<Pins, _>(
+            "terminal_pins",
+            |pins| pins.0.clone(),
+            |pins, kept| pins.0 = kept,
+        )
         .add_observer(opened)
         .add_systems(
             Update,
@@ -161,6 +175,11 @@ pub struct Pins(pub BTreeSet<String>);
 /// What Terminal panels are to show again once they and it are there.
 #[derive(Resource, Default, Clone, PartialEq, Debug)]
 pub struct Restoring(pub BTreeMap<String, String>);
+
+/// Shows again what each Terminal panel showed at the last launch.
+fn restore(shown: Res<Shown>, mut restoring: ResMut<Restoring>) {
+    restoring.0.clone_from(&shown.0);
+}
 
 /// Names each Terminal panel's tab after the terminal it shows.
 fn name_tabs(

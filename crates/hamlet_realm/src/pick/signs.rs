@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use hamlet_core::client::realm::{AgentName, Lodging, Shown};
-use hamlet_core::pick::{Hovered, Names, Thing};
+use hamlet_society::pick::{Hovered, Names, Thing};
 
 use super::{Footprint, PickSettings};
 use crate::label::{self, Lens};

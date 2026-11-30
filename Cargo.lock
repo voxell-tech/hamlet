@@ -4724,11 +4724,7 @@ dependencies = [
  "anyhow",
  "bevy",
  "bevy_app",
- "bevy_cef",
- "bevy_cef_core",
  "bevy_fynix",
- "cef",
- "download-cef",
  "hamlet_assets",
  "hamlet_client",
  "hamlet_core",
@@ -4737,21 +4733,18 @@ dependencies = [
  "hamlet_protocol",
  "hamlet_realm",
  "hamlet_settings",
+ "hamlet_society",
  "hamlet_terminal",
  "hamlet_testing",
  "hamlet_ui",
- "hamlet_update",
  "hamlet_vfx",
+ "hamlet_web",
  "hamlet_welcome",
+ "hamlet_window",
  "image",
  "jiff",
- "pulldown-cmark",
- "serde",
  "serde_json",
  "tokio",
- "toml",
- "unicode-segmentation",
- "url",
 ]
 
 [[package]]
@@ -4815,6 +4808,7 @@ dependencies = [
 name = "hamlet_core"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "bevy",
  "bevy_fynix",
  "hamlet_assets",
@@ -4823,8 +4817,8 @@ dependencies = [
  "hamlet_protocol",
  "hamlet_testing",
  "hamlet_ui",
- "jiff",
  "reqwest",
+ "serde",
  "serde_json",
  "toml",
 ]
@@ -4872,6 +4866,8 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
  "image",
  "jiff",
  "parley",
@@ -4929,6 +4925,8 @@ dependencies = [
  "anyhow",
  "bevy",
  "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
  "hamlet_vfx",
  "jiff",
  "serde",
@@ -5006,7 +5004,17 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "jiff",
  "serde_json",
+]
+
+[[package]]
+name = "hamlet_society"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "serde",
 ]
 
 [[package]]
@@ -5030,6 +5038,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "hamlet_society",
  "serde_json",
  "vt100",
 ]
@@ -5093,13 +5102,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "hamlet_web"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_cef",
+ "bevy_cef_core",
+ "cef",
+ "download-cef",
+ "hamlet_core",
+ "hamlet_hub",
+ "image",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "hamlet_welcome"
 version = "0.1.0"
 dependencies = [
  "bevy",
  "hamlet_core",
+ "hamlet_settings",
  "jiff",
  "serde_json",
+]
+
+[[package]]
+name = "hamlet_window"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy",
+ "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
+ "hamlet_update",
+ "image",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

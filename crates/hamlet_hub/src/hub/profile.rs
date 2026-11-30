@@ -18,9 +18,7 @@ use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
     keyed,
 };
-use hamlet_core::orders::CarryHouse;
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::standing::Standing;
 use hamlet_core::ui::styles::{
     Fills, ICON, Looks, action, bad_action, bare, beside, buttons,
     crumb, crumb_slash, crumbs, filling, good_action, note,
@@ -29,6 +27,8 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, with_cx};
+use hamlet_society::orders::CarryHouse;
+use hamlet_society::standing::Standing;
 
 use super::details::{section, section_line};
 use super::thread::dim;

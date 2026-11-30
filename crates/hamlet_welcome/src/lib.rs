@@ -8,9 +8,11 @@ pub(crate) mod providers;
 use std::collections::BTreeMap;
 
 use bevy::app::{App, PostUpdate, PreUpdate, Update};
+use bevy::ecs::change_detection::DetectChangesMut;
 use bevy::ecs::observer::On;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
+use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Commands, Local, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::input_focus::{InputFocus, InputFocusSystems};
@@ -19,7 +21,10 @@ use hamlet_core::client::connection::Contact;
 use hamlet_core::client::messages::{Reconnected, Response};
 use hamlet_core::client::outbox::Outbox;
 use hamlet_core::client::realm::{Seen, Settings};
+use hamlet_core::fynix::ViewExt;
+use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::PanelSystems;
+use hamlet_core::pointer::Busy;
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::welcome::OpenWelcome;
 
@@ -38,6 +43,12 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Welcome>()
         .init_resource::<Committing>()
         .init_resource::<providers::Login>()
+        .init_resource::<Busy>()
+        // First run covers the panels but not the window's buttons,
+        // and no desk shows under it; adding models keeps them.
+        .add_screen(|| view().boxed(), hides_desks)
+        .add_screen(|| projects::view().boxed(), hides_desks)
+        .add_systems(Update, busy.run_if(resource_changed::<Welcome>))
         .add_observer(answered)
         .add_observer(|_: On<Reconnected>, mut commands: Commands| {
             commands.queue(providers::reconnected);
@@ -62,6 +73,19 @@ pub fn plugin(app: &mut App) {
                 })
                 .after(InputFocusSystems::FocusChangeEvents),
         );
+}
+
+/// Whether setup hides the desks: while it is shown, unless models
+/// are being added.
+fn hides_desks(world: &World) -> bool {
+    world
+        .get_resource::<Welcome>()
+        .is_some_and(|welcome| welcome.is_shown() && !welcome.adding)
+}
+
+/// Has the pointer wait while a request of setup is out.
+fn busy(welcome: Res<Welcome>, mut busy: ResMut<Busy>) {
+    busy.set_if_neq(Busy(welcome.asking));
 }
 
 /// The key page's focus and its hold on sending.
@@ -422,7 +446,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     world.resource::<Welcome>().step == Step::Local;
                 // The rows read prices from the newest catalogue.
                 if let Some(mut shelf) = world
-                    .get_resource_mut::<hamlet_core::models::Shelf>(
+                    .get_resource_mut::<hamlet_settings::models::Shelf>(
                 ) {
                     shelf.models.clone_from(&models);
                 }
@@ -459,9 +483,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     });
                 } else if welcome.adding {
                     if let Some(mut pane) = world.get_resource_mut::<
-                        hamlet_core::settings::SettingsPane,
+                        hamlet_settings::pages::SettingsPane,
                     >() {
-                        pane.0 = Some(hamlet_core::settings::MODELS);
+                        pane.0 = Some(hamlet_settings::pages::MODELS);
                     }
                     close(world);
                 } else {

@@ -11,6 +11,7 @@ use bevy::ui::{
     JustifyContent, PositionType, UiPosition, UiRect, Val, px,
 };
 use hamlet_core::client::realm::{Actions, Works};
+use hamlet_core::decree::Decree;
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     self, BehaviorExt, FrameProps, TooltipExt, button, column,
@@ -20,8 +21,6 @@ use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
     keyed, style,
 };
-use hamlet_core::orders::{Carry, Decree};
-use hamlet_core::pick::{Thing, select};
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::styles::{
     Fills, ICON, LINE, action, bare, buttons, crumb, crumb_slash,
@@ -37,7 +36,9 @@ use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::widgets::rainbow::rainbow_bar;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_core::words;
+use hamlet_society::orders::Carry;
+use hamlet_society::pick::{Thing, select};
+use hamlet_society::words;
 
 use super::record::record_of;
 use super::rows::{AgentRow, Meter, agent_rows, hamlet_rows, stale};
@@ -559,18 +560,19 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         ])
         .boxed();
         // The meter is pressed to change the budget it shows.
-        let spending =
-            button(budget(facts.account.clone(), facts.spent))
-                .padding(UiRect::all(px(0.0)))
-                .justify(JustifyContent::FlexStart)
-                .rules(views::tint)
-                .tooltip(|| note("Change the budget"))
-                .on_activate(move |world| {
-                    turn_to(world, hub, Page::Limits);
-                    *world
-                        .resource_mut::<hamlet_core::limits::Part>(
-                        ) = hamlet_core::limits::Part::Budget;
-                });
+        let spending = button(budget(
+            facts.account.clone(),
+            facts.spent,
+        ))
+        .padding(UiRect::all(px(0.0)))
+        .justify(JustifyContent::FlexStart)
+        .rules(views::tint)
+        .tooltip(|| note("Change the budget"))
+        .on_activate(move |world| {
+            turn_to(world, hub, Page::Limits);
+            *world.resource_mut::<hamlet_settings::limits::Part>() =
+                hamlet_settings::limits::Part::Budget;
+        });
         let mut top = vec![path, spending.boxed()];
         // The forms open only from these buttons.
         if !actions.is_empty() {
@@ -601,7 +603,7 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         move |page| match page {
             Page::Agents => list_of(hub, hamlet).boxed(),
             Page::Limits => {
-                hamlet_core::limits::panel(hamlet, |hamlet| {
+                hamlet_settings::limits::panel(hamlet, |hamlet| {
                     crate::folder::section(hamlet).boxed()
                 })
             }

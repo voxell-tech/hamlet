@@ -14,7 +14,6 @@ use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::time::Time;
 use bevy::ui::{AlignItems, Display, percent, px};
-use hamlet_core::age::Age;
 use hamlet_core::client::chats::{Chat, Entry, Transcript};
 use hamlet_core::client::messages::Answer;
 use hamlet_core::client::waits::{
@@ -26,12 +25,10 @@ use hamlet_core::fynix::views::{
 };
 use hamlet_core::fynix::{ViewExt, component, derived, each, keyed};
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::pick::{TagAnswered, TagOpened};
 use hamlet_core::protocol::client::{
     Change, Lasting, Questions, RequestId, WaitDanger, WaitDetail,
 };
 use hamlet_core::roll::{either, moved};
-use hamlet_core::standing::Standing;
 use hamlet_core::ui::kinds::card;
 use hamlet_core::ui::styles::{
     Looks, bare, buttons, command_block, marked, marked_wrapping,
@@ -42,7 +39,10 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::platform::MonoText;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_society::pick::{TagAnswered, TagOpened};
+use hamlet_society::standing::Standing;
 
+use crate::age::Age;
 use crate::convo::{Convo, talk_at};
 use crate::hub::{Sheet, Showing};
 use crate::{asking, chat};
@@ -128,8 +128,7 @@ pub struct Need {
 impl Need {
     pub fn of(entity: Entity, waiting: &Waiting) -> Self {
         let waited =
-            Age::of(hamlet_core::clock::now_ms(), waiting.since)
-                .short();
+            Age::of(crate::clock::now_ms(), waiting.since).short();
         Self {
             entity,
             detail: waiting.detail.clone(),

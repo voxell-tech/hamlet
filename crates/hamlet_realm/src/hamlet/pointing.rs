@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use hamlet_core::client::realm::{Identity, Lead, Left};
-use hamlet_core::pick::Thing;
+use hamlet_society::pick::Thing;
 
 use super::{Housed, Returning, Sited, housing};
 use crate::generator::house::Remains;

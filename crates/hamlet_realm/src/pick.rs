@@ -23,7 +23,7 @@ use bevy::picking::mesh_picking::{
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
 use bevy::window::PrimaryWindow;
-use hamlet_core::pick::{
+use hamlet_society::pick::{
     Also, Asked, AskedGround, Hovered, Selected, Taken, Thing,
 };
 

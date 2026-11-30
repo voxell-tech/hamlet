@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 hamlet_core.workspace = true
+hamlet_settings.workspace = true
+hamlet_society.workspace = true
 bevy = { workspace = true, features = ["bevy_asset", "bevy_camera", "bevy_clipboard", "bevy_input_focus", "bevy_log", "bevy_picking", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_window"] }
 image.workspace = true
 jiff.workspace = true

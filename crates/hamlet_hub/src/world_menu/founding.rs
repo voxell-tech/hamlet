@@ -31,7 +31,7 @@ use hamlet_core::ui::styles::{
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
-use hamlet_core::words;
+use hamlet_society::words;
 
 use super::{asks, asks_first, close, optional};
 use crate::chat;
@@ -367,8 +367,8 @@ mod tests {
     fn founding_goes_to_the_hand_even_from_another_chat() {
         let mut app = panel_app();
         app.add_plugins(super::super::plugin)
-            .init_resource::<hamlet_core::pick::Asked>()
-            .init_resource::<hamlet_core::pick::AskedGround>();
+            .init_resource::<hamlet_society::pick::Asked>()
+            .init_resource::<hamlet_society::pick::AskedGround>();
         let mut state = realm::state();
         state.actions = realm::actions(&["create-hamlet"]);
         state.agents.push(realm::agent(3, "home", false));

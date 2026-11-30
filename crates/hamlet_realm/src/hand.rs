@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use bevy::window::FileDragAndDrop;
 use hamlet_core::client::realm::Lead;
 use hamlet_core::drops::FileDropped;
-use hamlet_core::pick::{Hovered, Taken, Thing};
+use hamlet_society::pick::{Hovered, Taken, Thing};
 
 pub use self::greet::greet;
 use self::lift::Fall;

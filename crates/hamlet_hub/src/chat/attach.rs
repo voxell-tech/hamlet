@@ -49,7 +49,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     ScopedExt, ViewExt, derived, every_frame, keyed, resource,
 };
-use hamlet_core::models::Shelf;
 use hamlet_core::protocol::client::{
     AttachedFile, AttachedImage, ImageId, ImageInput,
 };
@@ -63,6 +62,7 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::{AnyView, Cx, View, built, with_cx};
+use hamlet_settings::models::Shelf;
 use tokio::sync::mpsc::{
     UnboundedReceiver, UnboundedSender, unbounded_channel,
 };

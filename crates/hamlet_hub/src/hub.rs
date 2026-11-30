@@ -30,7 +30,6 @@ use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::PointerPress;
 use bevy::ui::{percent, px};
-use hamlet_core::chief::ChiefPage;
 use hamlet_core::client::Connection;
 use hamlet_core::client::realm::{HamletId, Left, Seen};
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
@@ -41,15 +40,17 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
 use hamlet_core::panels::{
     DeskCapture, FollowingHub, OnDesks, PanelAppExt, PanelSystems,
-    ShowPanel, highlight_panel, number, on_a_desk,
+    ShowPanel, Start, highlight_panel, number, on_a_desk,
 };
-use hamlet_core::pick::{BringIntoView, Selected, Thing, select};
+use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{Fills, ICON, filling};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::{Highlight, Updated};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{View, built, with_cx};
+use hamlet_society::chief::{ChiefPage, Talking};
+use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
 pub use self::memory::Opened;
 pub use self::papers::{Papers, keep_papers};
@@ -64,13 +65,18 @@ pub const HUB: &str = "hub";
 
 pub fn plugin(app: &mut App) {
     app.add_numbered_panel(HUB, window)
+        .start_panel(HUB, Start::Right)
         .add_plugins((
             rail::plugin,
             visits::plugin,
             thread::plugin,
             erasure::plugin,
         ))
-        .init_resource::<CollapsedRails>()
+        .remember_as::<CollapsedRails, _>(
+            "collapsed_rails",
+            |rails| rails.0.clone(),
+            |rails, kept| rails.0 = kept,
+        )
         .init_resource::<Active>()
         .init_resource::<PressedIn>()
         .add_observer(pressed)
@@ -146,7 +152,7 @@ pub fn ask_limits(
     let moved = connection.is_changed() || !turned.is_empty();
     if moved && hubs.iter().any(|showing| *showing == Showing::Realm)
     {
-        commands.queue(hamlet_core::plans::check);
+        commands.queue(hamlet_settings::plans::check);
     }
 }
 
@@ -695,15 +701,24 @@ pub fn tell_page(
     }
 }
 
+/// Writes who the following Hub's chat is with.
+pub fn tell_talking(
+    convo: Query<&Convo, With<Following>>,
+    mut talking: ResMut<Talking>,
+) {
+    let with = convo.single().ok().map(|convo| convo.agent);
+    talking.set_if_neq(Talking(with));
+}
+
 #[cfg(test)]
 mod tests {
     use hamlet_core::client::connection::Contact;
     use hamlet_core::client::realm::Providers;
     use hamlet_core::fynix::mount;
-    use hamlet_core::plans::{part, plugin};
     use hamlet_core::protocol::client as protocol;
     use hamlet_core::testing::{all_words, sent, settle};
     use hamlet_core::toasts::Toast;
+    use hamlet_settings::plans::{part, plugin};
     use jiff::Timestamp;
     use serde_json::json;
 

@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use hamlet_core::client::realm::{
     self, Channel, ChannelsFrom, ChannelsTo, Lead,
 };
-use hamlet_core::pick::{Hovered, Taken, Thing};
+use hamlet_society::pick::{Hovered, Taken, Thing};
 
 use super::{
     Hand, Held, Mood, PlaySettings, Wish, is_free, liftable, met,

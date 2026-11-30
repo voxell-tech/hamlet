@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::shape::Aabb3d;
 use hamlet_core::assets::tint;
-use hamlet_core::pick::{Hovered, Selected, Thing};
+use hamlet_society::pick::{Hovered, Selected, Thing};
 
 use super::{RealmSystems, WorldCamera};
 

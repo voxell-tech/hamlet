@@ -1,5 +1,5 @@
 use bevy::ecs::system::SystemState;
-use hamlet_core::pick::{Names, Thing};
+use hamlet_society::pick::{Names, Thing};
 
 use super::*;
 use crate::sky::CameraSettings;

@@ -14,13 +14,13 @@ use hamlet_core::client::realm::{
     LivesIn,
 };
 use hamlet_core::confirm::Confirm;
+use hamlet_core::decree::decree;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, corners, frame, label, popup,
     row,
 };
 use hamlet_core::fynix::{ScopedExt, ViewExt};
-use hamlet_core::orders;
 use hamlet_core::ui::styles::{Looks, button, lettered};
 use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::effects::Variant;
@@ -97,12 +97,12 @@ impl Action {
         match self {
             Action::End(agent) => {
                 let text = with(format!("/end {}", name(*agent)));
-                orders::decree(world, *agent, text);
+                decree(world, *agent, text);
             }
             Action::EndWithDream(agent) => {
                 let text =
                     with(format!("/end {} dream", name(*agent)));
-                orders::decree(world, *agent, text);
+                decree(world, *agent, text);
             }
             Action::Merge { absorbed, kept } => {
                 let text = with(format!(
@@ -110,16 +110,16 @@ impl Action {
                     name(*absorbed),
                     name(*kept)
                 ));
-                orders::decree(world, *kept, text);
+                decree(world, *kept, text);
             }
             Action::Erase(agent) => {
                 let text = format!("/erase {}", name(*agent));
                 crate::hub::erasure::expect_agent(world, *agent);
-                orders::decree(world, *agent, text);
+                decree(world, *agent, text);
             }
             Action::Lead(agent) => {
                 let text = with(format!("/lead {}", name(*agent)));
-                orders::decree(world, *agent, text);
+                decree(world, *agent, text);
             }
             Action::Reparent { moved, parent } => {
                 let text = with(format!(
@@ -127,7 +127,7 @@ impl Action {
                     name(*moved),
                     name(*parent)
                 ));
-                orders::decree(world, *moved, text);
+                decree(world, *moved, text);
             }
             // The hamlets and the library are the realm's.
             Action::Close(hamlet) => {
