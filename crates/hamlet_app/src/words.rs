@@ -55,23 +55,6 @@ pub(crate) const EXISTING_PROFILE: &str =
     "Brings its memory and skills to the job, and can take home \
      what it learns.";
 
-/// A hamlet some of whose agents wait for the chief.
-pub(crate) const MANUAL: &str = "Manual";
-
-/// A hamlet whose agents edit and run commands without waiting.
-pub(crate) const AUTO: &str = "Auto";
-
-/// What the manual clockwork says.
-pub(crate) const MANUAL_WORDS: &str =
-    "An agent of this hamlet waits for you before it edits a folder \
-     or runs a command. Set each agent's permissions from its chat.";
-
-/// What the auto clockwork says.
-pub(crate) const AUTO_WORDS: &str =
-    "Its agents edit the folders and run commands without waiting. \
-     The sandbox stays on for all but an agent with full access on \
-     this machine; a remote workspace keeps its own.";
-
 /// The levels of an agent's permissions, in T3 Code's words.
 pub(crate) const SUPERVISED: &str = "Supervised";
 pub(crate) const SUPERVISED_WORDS: &str =

@@ -182,8 +182,6 @@ own:
 An agent that works on no folder is held by none of these for its edits and
 commands; the folders it proposes and the acts a chief reserved still wait,
 and its network is open or waits as above.
-The window shows a hamlet's clockwork as manual while any of its agents is
-Supervised or Auto-accept edits, and as auto otherwise.
 
 **C7.** A hamlet answers to its chiefs: the human who founded it, or, for a
 hamlet the Hand founds, the chief whose task the Hand was working on. The

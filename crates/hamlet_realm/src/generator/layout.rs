@@ -38,9 +38,8 @@ pub struct TownSettings {
     /// Room a robot crossing open ground keeps from whatever it goes
     /// round.
     pub robot_clearance: f32,
-    /// The workbench and the board on the common, in the town's
-    /// frame, each with the radius roads keep clear.
-    pub bench: (Vec2, f32),
+    /// The board on the common, in the town's frame, with the
+    /// radius roads keep clear.
     pub board: (Vec2, f32),
     /// The place the common's lantern hangs at, in the town's frame.
     pub lamp: Vec3,
@@ -130,15 +129,15 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
     }
 }
 
-/// Things on the common that roads go round: the workbench and the
-/// board, each with its radius.
+/// Things on the common that roads go round: the board, with its
+/// radius.
 pub(crate) fn common_fixtures(
     land: &Land,
     site: usize,
-) -> [(Vec2, f32); 2] {
+) -> [(Vec2, f32); 1] {
     let town = &land.set.town;
-    [town.bench, town.board]
-        .map(|(at, radius)| (in_town(land, site, at), radius))
+    let (at, radius) = town.board;
+    [(in_town(land, site, at), radius)]
 }
 
 /// Everything a road through the town at `site` must go round.

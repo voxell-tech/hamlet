@@ -28,7 +28,7 @@ use bevy_fynix::views::{BehaviorExt, FrameProps, label, overlay};
 use bevy_fynix::{ScopedExt, resource};
 use hamlet_client::realm::{
     Account, Activity, Busy, HamletAgent, Lead, Left, LivesIn,
-    MergedInto, Mode, Purpose, Roster, Shown, Treasury, Works,
+    MergedInto, Purpose, Roster, Shown, Treasury,
 };
 use hamlet_client::waits::Waiting;
 use hamlet_realm::chief::{Beside, Look};
@@ -43,7 +43,6 @@ use hamlet_ui::{View, built, kinds, rules};
 use crate::overview::standing;
 use crate::roll::Roll;
 use crate::standing::Standing;
-use crate::words;
 use crate::world_menu::Open;
 
 /// The layer of the card in the window's stack: over the panels,
@@ -119,7 +118,6 @@ pub(crate) struct Told<'w, 's> {
     >,
     waits: Query<'w, 's, &'static Waiting>,
     spent: Query<'w, 's, &'static Treasury>,
-    works: Query<'w, 's, &'static Works>,
     chiefs: Query<'w, 's, (Ref<'static, Look>, Ref<'static, Beside>)>,
     following: Res<'w, Following>,
 }
@@ -152,9 +150,7 @@ impl Told<'_, '_> {
             | Thing::ChiefPlace(_)
             | Thing::Library
             | Thing::Hand
-            | Thing::Profile(_)
-            | Thing::Clockwork(_)
-            | Thing::Workbench(_) => None,
+            | Thing::Profile(_) => None,
         }
     }
 
@@ -213,72 +209,6 @@ impl Told<'_, '_> {
                 .map(|t| t.0.summary.clone())
                 .unwrap_or_default(),
             hint: "Click its hall to talk to the lead".to_string(),
-        }
-    }
-
-    /// The card of a hamlet's clockwork.
-    fn of_clockwork(&self, hamlet: Entity) -> Card {
-        let mode = self.works.get(hamlet).ok().and_then(Works::mode);
-        let (state, tone, purpose, hint) = match mode {
-            None => (
-                "No folder",
-                Tone::Dim,
-                "It turns by itself while its agents work without \
-                 waiting, once this hamlet works on a folder.",
-                "Click for the hamlet's page",
-            ),
-            Some(Mode::Manual) => (
-                words::MANUAL,
-                Tone::Body,
-                words::MANUAL_WORDS,
-                "Click for the hamlet's page",
-            ),
-            Some(Mode::Auto) => (
-                words::AUTO,
-                Tone::Accent,
-                words::AUTO_WORDS,
-                "Click for the hamlet's page",
-            ),
-        };
-        Card {
-            shown: true,
-            title: format!("Clockwork of {}", self.name(hamlet)),
-            state: state.to_string(),
-            tone,
-            purpose: purpose.to_string(),
-            account: String::new(),
-            hint: hint.to_string(),
-        }
-    }
-
-    /// The card of a hamlet's workbench.
-    fn of_workbench(&self, hamlet: Entity) -> Card {
-        let folder = self
-            .works
-            .get(hamlet)
-            .ok()
-            .and_then(|works| works.folder().map(String::as_str));
-        let (state, tone, purpose) = match folder {
-            Some(folder) => (
-                folder.to_string(),
-                Tone::Body,
-                "The folder this hamlet works on.",
-            ),
-            None => (
-                "No folder".to_string(),
-                Tone::Dim,
-                "Its work is laid out when this hamlet works on a \
-                 folder.",
-            ),
-        };
-        Card {
-            shown: true,
-            title: format!("Workbench of {}", self.name(hamlet)),
-            state,
-            tone,
-            purpose: purpose.to_string(),
-            account: String::new(),
-            hint: "Click for the hamlet's page".to_string(),
         }
     }
 
@@ -388,12 +318,6 @@ impl Told<'_, '_> {
     fn card(&self, thing: Thing) -> Option<Card> {
         match thing {
             Thing::Common(hamlet) => Some(self.of_hamlet(hamlet)),
-            Thing::Clockwork(hamlet) => {
-                Some(self.of_clockwork(hamlet))
-            }
-            Thing::Workbench(hamlet) => {
-                Some(self.of_workbench(hamlet))
-            }
             Thing::Chief(chief) => self.of_chief(chief, false),
             Thing::ChiefPlace(chief) => self.of_chief(chief, true),
             Thing::Keeper

@@ -270,11 +270,7 @@ impl Chosen {
             }
             Thing::Chief(_) => Chosen::Chief,
             Thing::ChiefPlace(_) => Chosen::Hearth,
-            Thing::Library
-            | Thing::Hand
-            | Thing::Profile(_)
-            | Thing::Clockwork(_)
-            | Thing::Workbench(_) => {
+            Thing::Library | Thing::Hand | Thing::Profile(_) => {
                 return None;
             }
         })
