@@ -519,18 +519,24 @@ fn window_command(app: &Path, address: &ServerAddress) -> Command {
 
 /// Opens a window on `address` in its own session, and leaves it.
 pub fn open_detached(address: &ServerAddress) -> Result<()> {
-    let opened = (|| -> Result<()> {
+    spawn_detached(address).map(drop)
+}
+
+/// Opens a window on `address` in its own session.
+fn spawn_detached(
+    address: &ServerAddress,
+) -> Result<std::process::Child> {
+    let opened = (|| -> Result<std::process::Child> {
         let mut command = window_command(
             &find_binary("hamlet_app", "HAMLET_APP")?,
             address,
         );
         session(&mut command);
-        command
+        Ok(command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?;
-        Ok(())
+            .spawn()?)
     })();
     opened.context(
         "Cannot open a window. Build hamlet_app or set HAMLET_APP \
@@ -724,12 +730,34 @@ pub async fn stop_home() -> Result<()> {
     Ok(())
 }
 
-/// Opens a window on the server of `home`, in its own session.
-pub async fn open_window(home: &Path) -> Result<()> {
+/// Opens a window on the server of `home`, in its own session. The
+/// caller reaps it once it closes.
+pub async fn open_window(home: &Path) -> Result<std::process::Child> {
     let Some((_, address)) = inspect(home).await? else {
         bail!("The server of {} no longer runs.", home.display());
     };
-    open_detached(&address)
+    spawn_detached(&address)
+}
+
+/// Closes `window` as `hamlet dev` closes its own, and waits for it,
+/// ten seconds at most before it is killed.
+pub fn end_window(window: &mut std::process::Child) -> Result<()> {
+    #[cfg(unix)]
+    signal(window.id(), Signal::TERM)?;
+    // The window has no console to take an event on.
+    #[cfg(windows)]
+    window.kill()?;
+    let deadline =
+        std::time::Instant::now() + Duration::from_secs(10);
+    while window.try_wait()?.is_none() {
+        if std::time::Instant::now() >= deadline {
+            window.kill()?;
+            window.wait()?;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// The window, ready to open on `address`.
@@ -1121,9 +1149,11 @@ pub async fn develop(
             })?;
         window = Some(child);
         if let Some(tray) = &tray {
-            // Its windows are this command's, on the same view.
+            // Its windows are this command's, on the same view, and
+            // close with the server as this command's does.
             let mut command = tray::command(tray, &home);
             command
+                .arg("--close-windows")
                 .env("HAMLET_APP", &app)
                 .env("HAMLET_VIEW", home.join("window"));
             if let Err(error) = command.spawn() {

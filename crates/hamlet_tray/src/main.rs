@@ -3,13 +3,14 @@
 //! window on the server and stops it. `hamlet`, `hamlet_launch` and
 //! `hamlet dev` start it beside the server, and it leaves once the
 //! server is gone. One tray shows a realm: each holds `tray.lock` in
-//! the realm's folder.
+//! the realm's folder. Given `--close-windows`, as `hamlet dev` gives
+//! it, the windows it opened close when the server is gone.
 
 #![windows_subsystem = "windows"]
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Child, ExitCode};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,6 +53,12 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let windows = match (args.next().as_deref(), args.next()) {
+        (None, _) => Windows::Left,
+        (Some("--close-windows"), None) => Windows::Closed,
+        _ => anyhow::bail!("usage: hamlet_tray [--close-windows]"),
+    };
     let home = process::home()?;
     // Another tray shows this realm.
     let Some(_lock) = tray::hold(&home)? else {
@@ -60,7 +67,16 @@ fn run() -> Result<()> {
     if !process::is_serving(&home) {
         return Ok(());
     }
-    platform::run(home)
+    platform::run(home, windows)
+}
+
+/// What becomes of the windows the tray opened once the server is
+/// gone.
+#[derive(Clone, Copy)]
+enum Windows {
+    /// Left open in their own sessions, as `hamlet` leaves its own.
+    Left,
+    Closed,
 }
 
 /// What the chief asks of the tray.
@@ -71,11 +87,17 @@ enum Action {
 }
 
 impl Action {
-    async fn run(self, home: &Path) -> Result<()> {
-        match self {
-            Self::Open => process::open_window(home).await,
-            Self::Stop => process::stop_server(home).await,
-        }
+    /// Does the action, and gives what the loop is told of it.
+    async fn run(self, home: &Path) -> Result<Option<Event>> {
+        Ok(match self {
+            Self::Open => {
+                Some(Event::Opened(process::open_window(home).await?))
+            }
+            Self::Stop => {
+                process::stop_server(home).await?;
+                None
+            }
+        })
     }
 
     fn failure(self) -> &'static str {
@@ -89,8 +111,12 @@ impl Action {
 /// What the tray's loop is woken with.
 enum Event {
     Asked(Action),
-    /// The server no longer runs, and the tray leaves.
-    Gone,
+    /// A window the tray opened, which it reaps once it closes.
+    Opened(Child),
+    /// A look for the server: the tray leaves once it no longer runs.
+    Looked {
+        serving: bool,
+    },
     Failed(Action, anyhow::Error),
 }
 
@@ -103,13 +129,15 @@ trait Wake: Clone + Send + Sync + 'static {
 struct Tray<W> {
     home: PathBuf,
     wake: W,
+    windows: Windows,
+    opened: Vec<Child>,
     open: MenuItem,
     stop: MenuItem,
     _icon: TrayIcon,
 }
 
 impl<W: Wake> Tray<W> {
-    fn new(home: PathBuf, wake: W) -> Result<Self> {
+    fn new(home: PathBuf, wake: W, windows: Windows) -> Result<Self> {
         let open = MenuItem::with_id(OPEN, "Open Window", true, None);
         let stop = MenuItem::with_id(STOP, "Stop Hamlet", true, None);
         let menu = Menu::with_items(&[
@@ -165,6 +193,8 @@ impl<W: Wake> Tray<W> {
         Ok(Self {
             home,
             wake,
+            windows,
+            opened: Vec::new(),
             open,
             stop,
             _icon: icon,
@@ -180,11 +210,29 @@ impl<W: Wake> Tray<W> {
                 }
                 self.act(action);
             }
-            Event::Gone => return ControlFlow::Break(()),
+            Event::Opened(window) => self.opened.push(window),
+            Event::Looked { serving } => {
+                self.opened.retain_mut(|window| {
+                    matches!(window.try_wait(), Ok(None))
+                });
+                if !serving {
+                    if let Windows::Closed = self.windows {
+                        for window in &mut self.opened {
+                            // A window that will not close is left.
+                            let _ = process::end_window(window);
+                        }
+                    }
+                    return ControlFlow::Break(());
+                }
+            }
             Event::Failed(action, error) => {
                 self.open.set_enabled(true);
                 self.stop.set_enabled(true);
-                launch::show(action.failure(), &error);
+                // On a thread of its own, so the tray still leaves
+                // when the server goes while the dialog is open.
+                std::thread::spawn(move || {
+                    launch::show(action.failure(), &error);
+                });
             }
         }
         ControlFlow::Continue(())
@@ -202,21 +250,27 @@ impl<W: Wake> Tray<W> {
                 .and_then(|runtime| {
                     runtime.block_on(action.run(&home))
                 });
-            if let Err(error) = done {
-                wake.wake(Event::Failed(action, error));
+            match done {
+                Ok(Some(event)) => wake.wake(event),
+                Ok(None) => {}
+                Err(error) => wake.wake(Event::Failed(action, error)),
             }
         });
     }
 }
 
-/// Wakes the loop with [`Event::Gone`] once the server of `home` no
-/// longer runs.
+/// Wakes the loop with [`Event::Looked`] after each look for the
+/// server of `home`, until it no longer runs.
 fn watch(home: PathBuf, wake: impl Wake) {
     std::thread::spawn(move || {
-        while process::is_serving(&home) {
+        loop {
+            let serving = process::is_serving(&home);
+            wake.wake(Event::Looked { serving });
+            if !serving {
+                return;
+            }
             std::thread::sleep(LOOK);
         }
-        wake.wake(Event::Gone);
     });
 }
 
@@ -237,7 +291,7 @@ mod platform {
 
     use anyhow::Result;
 
-    use super::{Event, Tray, Wake};
+    use super::{Event, Tray, Wake, Windows};
 
     impl Wake for Sender<Event> {
         fn wake(&self, event: Event) {
@@ -246,9 +300,9 @@ mod platform {
         }
     }
 
-    pub(super) fn run(home: PathBuf) -> Result<()> {
+    pub(super) fn run(home: PathBuf, windows: Windows) -> Result<()> {
         let (wake, events) = channel();
-        let mut tray = Tray::new(home, wake)?;
+        let mut tray = Tray::new(home, wake, windows)?;
         for event in events {
             if tray.handle(event).is_break() {
                 break;
@@ -272,7 +326,7 @@ mod platform {
     };
     use winit::window::WindowId;
 
-    use super::{Event, Tray, Wake};
+    use super::{Event, Tray, Wake, Windows};
 
     impl Wake for EventLoopProxy<Event> {
         fn wake(&self, event: Event) {
@@ -281,10 +335,11 @@ mod platform {
         }
     }
 
-    pub(super) fn run(home: PathBuf) -> Result<()> {
+    pub(super) fn run(home: PathBuf, windows: Windows) -> Result<()> {
         let event_loop = event_loop()?;
         let mut shown = Shown {
             home,
+            windows,
             wake: event_loop.create_proxy(),
             tray: None,
             failed: None,
@@ -315,6 +370,7 @@ mod platform {
     /// The loop's state: the tray, once the loop runs.
     struct Shown {
         home: PathBuf,
+        windows: Windows,
         wake: EventLoopProxy<Event>,
         tray: Option<Tray<EventLoopProxy<Event>>>,
         failed: Option<anyhow::Error>,
@@ -330,7 +386,11 @@ mod platform {
             if cause != StartCause::Init {
                 return;
             }
-            match Tray::new(self.home.clone(), self.wake.clone()) {
+            match Tray::new(
+                self.home.clone(),
+                self.wake.clone(),
+                self.windows,
+            ) {
                 Ok(tray) => self.tray = Some(tray),
                 Err(error) => {
                     self.failed = Some(error);

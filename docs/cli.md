@@ -30,20 +30,6 @@ server. An installed app opens `hamlet_launch`, which does the same
 (see [releases](releases.md#the-launcher) and
 [updates](releases.md#updates)).
 
-### The tray
-
-Both also start `hamlet_tray`, found by `HAMLET_TRAY`, then beside the
-CLI, then PATH; a copy without it serves the same. It puts Hamlet's
-icon in the tray, or the menu bar on a Mac, while the realm's server
-runs, so a server with no window open is still seen. Its menu opens a
-window and stops the server; on Linux a click on the icon opens a
-window too. It looks for the server twice a second and leaves once it
-is gone. A tray holds `tray.lock` in the realm's folder while it runs,
-so a realm shows one icon, and `hamlet stop` waits up to five seconds
-for it to leave, as Windows replaces no program that runs. On Linux
-the icon is a StatusNotifierItem over D-Bus: KDE and most other
-desktops show it, and GNOME with the AppIndicator extension.
-
 | Command | Does |
 |---|---|
 | `hamlet [--insecure]` | Serves the realm in the background or reuses its server, and opens a window |
@@ -95,8 +81,9 @@ never a path. A line that begins with `/` has no such tokens.
 then a per-user temporary folder. It refuses `~/.hamlet` and sets
 `HAMLET_VIEW=<folder>/window`. Closing its window keeps the server
 running, with its tray, which opens the same window on the same view;
-Ctrl-C stops both. `HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build;
-the tray is built beside the window, or chosen by `HAMLET_TRAY`.
+Ctrl-C stops both, and the windows the tray opened close with them.
+`HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build; the tray is built
+beside the window, or chosen by `HAMLET_TRAY`.
 `hamlet window` finds the app by `HAMLET_APP`, then beside the CLI, then
 PATH, and passes the server address and token through the environment,
 never argv.
@@ -105,3 +92,18 @@ The window's layout and appearance live on its own machine
 under `HAMLET_VIEW`, else the OS's config folder, read once at launch; a
 file that does not parse stops it with an error naming the file. Local
 links and pictures resolve there, never into the server's realm folder.
+
+## The tray
+
+Bare `hamlet`, `hamlet_launch` and `hamlet dev` also start
+`hamlet_tray`, found by `HAMLET_TRAY`, then beside the CLI, then PATH;
+a copy without it serves the same. It puts Hamlet's
+icon in the tray, or the menu bar on a Mac, while the realm's server
+runs, so a server with no window open is still seen. Its menu opens a
+window and stops the server; on Linux a click on the icon opens a
+window too. It looks for the server twice a second and leaves once it
+is gone. A tray holds `tray.lock` in the realm's folder while it runs,
+so a realm shows one icon, and `hamlet stop` waits up to five seconds
+for it to leave, as Windows replaces no program that runs. On Linux
+the icon is a StatusNotifierItem over D-Bus: KDE and most other
+desktops show it, and GNOME with the AppIndicator extension.
