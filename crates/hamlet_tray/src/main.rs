@@ -131,6 +131,12 @@ struct Tray<W> {
     wake: W,
     windows: Windows,
     opened: Vec<Child>,
+    /// Windows asked for and not yet opened, which the tray waits
+    /// for before it leaves.
+    opening: usize,
+    /// Whether the server is gone, and the tray leaves once nothing
+    /// is opening.
+    is_gone: bool,
     open: MenuItem,
     stop: MenuItem,
     _icon: TrayIcon,
@@ -195,6 +201,8 @@ impl<W: Wake> Tray<W> {
             wake,
             windows,
             opened: Vec::new(),
+            opening: 0,
+            is_gone: false,
             open,
             stop,
             _icon: icon,
@@ -203,39 +211,55 @@ impl<W: Wake> Tray<W> {
 
     fn handle(&mut self, event: Event) -> ControlFlow<()> {
         match event {
+            // Nothing more is asked of a tray that is leaving.
+            Event::Asked(_) if self.is_gone => {}
             Event::Asked(action) => {
-                if let Action::Stop = action {
-                    self.open.set_enabled(false);
-                    self.stop.set_enabled(false);
+                match action {
+                    Action::Open => self.opening += 1,
+                    Action::Stop => {
+                        self.open.set_enabled(false);
+                        self.stop.set_enabled(false);
+                    }
                 }
                 self.act(action);
             }
-            Event::Opened(window) => self.opened.push(window),
+            Event::Opened(window) => {
+                self.opening -= 1;
+                self.opened.push(window);
+            }
             Event::Looked { serving } => {
                 self.opened.retain_mut(|window| {
                     matches!(window.try_wait(), Ok(None))
                 });
-                if !serving {
-                    if let Windows::Closed = self.windows {
-                        for window in &mut self.opened {
-                            // A window that will not close is left.
-                            let _ = process::end_window(window);
-                        }
-                    }
-                    return ControlFlow::Break(());
-                }
+                self.is_gone = !serving;
             }
             Event::Failed(action, error) => {
+                if let Action::Open = action {
+                    self.opening -= 1;
+                }
                 self.open.set_enabled(true);
                 self.stop.set_enabled(true);
                 // On a thread of its own, so the tray still leaves
-                // when the server goes while the dialog is open.
-                std::thread::spawn(move || {
-                    launch::show(action.failure(), &error);
-                });
+                // when the server goes while the dialog is open. A
+                // window the server's going kept from opening is no
+                // news.
+                if !self.is_gone {
+                    std::thread::spawn(move || {
+                        launch::show(action.failure(), &error);
+                    });
+                }
             }
         }
-        ControlFlow::Continue(())
+        if !self.is_gone || self.opening > 0 {
+            return ControlFlow::Continue(());
+        }
+        if let Windows::Closed = self.windows {
+            for window in &mut self.opened {
+                // A window that will not close is left.
+                let _ = process::end_window(window);
+            }
+        }
+        ControlFlow::Break(())
     }
 
     /// Runs `action` on a thread of its own: stopping waits for the
