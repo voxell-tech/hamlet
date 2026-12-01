@@ -5,13 +5,15 @@ use std::f32::consts::TAU;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use hamlet_assets::tint;
+use hamlet_core::assets::tint;
+use hamlet_society::orders::{CarryHearth, CarryLibrary};
+use hamlet_society::pick::Taken;
 
 use super::generator::land::{Land, Unfit};
 use super::generator::layout::plot;
 use super::generator::society::{Ground, Society};
 use super::palette::Palette;
-use super::pick::{Reach, Taken, Travel, WorldSurface};
+use super::pick::{Reach, Travel, WorldSurface};
 use super::play::{Play, Played};
 use super::{RealmSystems, label};
 use crate::sky::CameraSettings;
@@ -21,6 +23,18 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<CarrySettings>()
         .add_message::<SetDown>()
         .add_observer(click)
+        .add_observer(
+            |_: On<CarryLibrary>, mut commands: Commands| {
+                commands.queue(|world: &mut World| {
+                    pick_up(world, Ground::Library);
+                });
+            },
+        )
+        .add_observer(|_: On<CarryHearth>, mut commands: Commands| {
+            commands.queue(|world: &mut World| {
+                pick_up(world, Ground::Chief);
+            });
+        })
         .add_systems(Startup, prepare)
         .add_systems(
             Update,

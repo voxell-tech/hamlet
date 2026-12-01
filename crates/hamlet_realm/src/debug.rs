@@ -12,9 +12,9 @@ use bevy::picking::pointer::PointerInteraction;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::shape::Aabb3d;
-use hamlet_assets::tint;
+use hamlet_core::assets::tint;
+use hamlet_society::pick::{Hovered, Selected, Thing};
 
-use super::pick::{Hovered, Selected, Thing};
 use super::{RealmSystems, WorldCamera};
 
 pub fn plugin(app: &mut App) {

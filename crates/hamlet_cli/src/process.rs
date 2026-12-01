@@ -1012,7 +1012,7 @@ pub async fn develop(
         features.push("hamlet_app/hot-reload");
     }
     if web {
-        features.push("hamlet_app/web");
+        features.push("hamlet_web/web");
     }
     let beside: &[&str] =
         if web { &["hamlet_web_helper"] } else { &[] };

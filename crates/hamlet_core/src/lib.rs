@@ -1,0 +1,46 @@
+//! What every part of the Hamlet window is built on, and all a part
+//! may use: Bevy, fynix, the widget kit, the connection to the server
+//! and the realm it holds, and the ways a part joins the window.
+//!
+//! The window's own parts reach the other Hamlet crates only through
+//! this one, as a plugin does.
+
+pub mod browser;
+pub mod confirm;
+pub mod decree;
+pub mod display;
+pub mod drops;
+pub mod menus;
+pub mod overlays;
+pub mod panels;
+pub mod pointer;
+pub mod remember;
+pub mod roll;
+pub mod saving;
+pub mod sound;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+pub mod toasts;
+pub mod welcome;
+
+pub use bevy;
+use bevy::app::App;
+pub use bevy_fynix as fynix;
+pub use hamlet_assets as assets;
+pub use hamlet_client as client;
+pub use hamlet_desktop as desktop;
+pub use hamlet_protocol as protocol;
+pub use hamlet_ui as ui;
+
+/// What every part of the window needs before it is added.
+pub fn plugin(app: &mut App) {
+    app.add_plugins((
+        browser::plugin,
+        drops::plugin,
+        menus::plugin,
+        overlays::plugin,
+        panels::plugin,
+        roll::plugin,
+        sound::plugin,
+    ));
+}

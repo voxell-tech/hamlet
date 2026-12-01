@@ -1,0 +1,16 @@
+[package]
+name = "hamlet_society"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "What the realm and the Hub both show: what is picked, the chief's orders, each agent's paint and standing, the chief, and the words for them"
+
+[lints]
+workspace = true
+
+[dependencies]
+hamlet_core.workspace = true
+bevy = { workspace = true, features = ["bevy_ui"] }
+serde.workspace = true

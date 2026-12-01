@@ -40,7 +40,7 @@ In `hamlet_ui/src/`:
   the brand colour. `theme/derive.rs` makes every role from them, and moves
   each ink in lightness until it reads on its grounds;
   `theme/contrast.rs` measures this for every shipped theme.
-- `hamlet_app/src/appearance.rs` picks the theme from the chief's appearance
+- `hamlet_window/src/appearance.rs` picks the theme from the chief's appearance
   and the computer's color scheme.
 - `styles.rs` holds the styles of each kind of button and field.
 - `widgets/effects/` holds the behaviour: a control's warmth, press, flame

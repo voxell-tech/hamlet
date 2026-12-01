@@ -2,15 +2,16 @@
 //! figure standing on the city's pier until it has a house.
 
 use bevy::prelude::*;
-use hamlet_client::realm::Profile;
-use hamlet_protocol::client::Arrival;
+use hamlet_core::client::realm::Profile;
+use hamlet_core::protocol::client::Arrival;
+use hamlet_society::pick::Thing;
 
 use super::houses;
 use crate::Clock;
 use crate::generator::land::{IslandId, Land};
 use crate::harbor::Harbor;
 use crate::keeper::{self, Kit, Motion, Trip, Who};
-use crate::pick::{self, Named, PickSettings, Thing, hit_box};
+use crate::pick::{self, Named, PickSettings, hit_box};
 
 /// The figure of a profile waiting on the pier.
 #[derive(Component, Clone, Copy, Debug)]

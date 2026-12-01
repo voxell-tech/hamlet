@@ -14,11 +14,11 @@ mod welcome;
 use std::path::PathBuf;
 
 use bevy::ecs::world::World;
-use hamlet_app::Convo;
 use hamlet_client::chats::{Chat, Status, Usage};
 use hamlet_client::{ViewFolder, realm};
+use hamlet_hub::convo::Convo;
 use hamlet_protocol::client as protocol;
-use hamlet_realm::pick::{Also, Selected, Thing};
+use hamlet_society::pick::{Also, Selected, Thing};
 pub(super) use welcome::first_run;
 
 use super::Scene;
@@ -122,19 +122,20 @@ pub(super) fn setup(world: &mut World) {
         protocol::ServerMessage::State(state),
     );
     if scene.first_run().is_some() {
-        world.resource_mut::<hamlet_app::models::Shelf>().models =
-            welcome::catalogue();
+        world
+            .resource_mut::<hamlet_settings::models::Shelf>()
+            .models = welcome::catalogue();
     }
     // The key that was not accepted, still in its field.
-    if scene.first_run() == Some(hamlet_app::welcome::Step::Key) {
-        hamlet_app::welcome::type_key(
+    if scene.first_run() == Some(hamlet_welcome::Step::Key) {
+        hamlet_welcome::type_key(
             world,
             "openrouter",
             "sk-or-v1-5e0d2c41a7",
         );
     }
     if let Scene::ProviderSearch(words) = scene {
-        hamlet_app::welcome::search(world, words);
+        hamlet_welcome::search(world, words);
     }
     let agent = realm::first_lead(world).expect("the received lead");
     let to = protocol::AgentId(2);
@@ -161,16 +162,16 @@ pub(super) fn setup(world: &mut World) {
             Usage(usage),
         ))
         .id();
-    let first = hamlet_app::hub::first(world);
+    let first = hamlet_hub::hub::first(world);
     if scene == Scene::Chat {
         // The last turn's steps open, with its thinking and its
         // failed call opened in them.
-        world.insert_resource(hamlet_app::chat::Unfolded(vec![(
+        world.insert_resource(hamlet_hub::chat::Unfolded(vec![(
             first,
             chat,
             "last-ask".into(),
         )]));
-        world.insert_resource(hamlet_app::chat::OpenTools(vec![
+        world.insert_resource(hamlet_hub::chat::OpenTools(vec![
             (first, chat, "last-think".into()),
             (first, chat, "last-test".into()),
         ]));
@@ -204,7 +205,7 @@ pub(super) fn setup(world: &mut World) {
         world.insert_resource(Selected(Some(Thing::ChiefPlace(
             chief,
         ))));
-        hub::show(world, hamlet_app::hub::Showing::Chief(chief));
+        hub::show(world, hamlet_hub::hub::Showing::Chief(chief));
     }
 }
 

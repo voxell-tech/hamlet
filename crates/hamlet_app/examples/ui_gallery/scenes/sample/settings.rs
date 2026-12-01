@@ -2,19 +2,21 @@
 //! appearance gallery scenes.
 
 use bevy::ecs::world::World;
-use hamlet_app::settings;
 use hamlet_assets::Tuning;
 use hamlet_client::realm::Settings;
 use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client as protocol;
+use hamlet_realm::sky::page::SIGHT;
 use hamlet_realm::sky::{
     DistanceFogSettings, SkySettings, VolumetricFogSettings,
 };
 use hamlet_realm::{North, Sky};
+use hamlet_settings::pages::{ENDPOINTS, MODELS, SettingsPane};
 use hamlet_ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
 };
 use hamlet_vfx::wind::WindChoice;
+use hamlet_window::pages::appearance;
 
 use crate::scenes::Scene;
 
@@ -42,22 +44,25 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
     world.init_resource::<hamlet_desktop::awake::KeepAwake>();
     world.init_resource::<hamlet_realm::sky::Quality>();
     if scene == Scene::Charter {
-        world.insert_resource(settings::Charter {
+        world.insert_resource(hamlet_settings::Charter {
             text: include_str!(
                 "../../../../../hamlet_server/assets/charter.md"
             )
             .into(),
             own: true,
         });
-        world.insert_resource(settings::Pane::Charter);
+        world.insert_resource(SettingsPane(Some(
+            hamlet_settings::CHARTER,
+        )));
     }
     if scene == Scene::SettingsModels {
-        world.resource_mut::<hamlet_app::models::Shelf>().models =
-            super::hub::catalogue();
-        world.insert_resource(settings::Pane::Models);
+        world
+            .resource_mut::<hamlet_settings::models::Shelf>()
+            .models = super::hub::catalogue();
+        world.insert_resource(SettingsPane(Some(MODELS)));
     }
     if scene == Scene::SettingsEndpoints {
-        world.insert_resource(settings::Pane::Endpoints);
+        world.insert_resource(SettingsPane(Some(ENDPOINTS)));
     }
     if scene == Scene::Workspace {
         world.resource_mut::<Settings>().0.workspace =
@@ -66,11 +71,15 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
                 running: None,
                 moving: None,
             };
-        world.insert_resource(settings::Pane::Workspace);
+        world.insert_resource(SettingsPane(Some(
+            hamlet_settings::workspace::WORKSPACE,
+        )));
     }
     if scene == Scene::Mcp {
         world.resource_mut::<Settings>().0.mcp = mcp();
-        world.insert_resource(settings::Pane::Mcp);
+        world.insert_resource(SettingsPane(Some(
+            hamlet_settings::MCP,
+        )));
     }
     if scene == Scene::Sight {
         world.init_resource::<SkySettings>();
@@ -85,7 +94,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
             ..Sky::default()
         });
         world.insert_resource(North::default());
-        world.insert_resource(settings::Pane::Sight);
+        world.insert_resource(SettingsPane(Some(SIGHT)));
     }
     if let Scene::Appearance(shade) = scene {
         // The computer's, which the panels follow by default.
@@ -102,7 +111,9 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
             world,
             HamletTheme::new(palette, &Measures::designed()),
         );
-        world.insert_resource(settings::Pane::Appearance);
+        world.insert_resource(SettingsPane(Some(
+            appearance::APPEARANCE,
+        )));
     }
 }
 

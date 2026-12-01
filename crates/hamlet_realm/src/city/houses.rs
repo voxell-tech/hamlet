@@ -5,15 +5,16 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use hamlet_client::realm::{Identity, Left, Profile};
-use hamlet_protocol::client::HouseAt;
+use hamlet_core::client::realm::{Identity, Left, Profile};
+use hamlet_core::protocol::client::HouseAt;
+use hamlet_society::pick::Thing;
 
 use super::{Glass, Level};
 use crate::generator::house::{self, Banner, TownStyle};
 use crate::generator::land::{IslandId, Land};
 use crate::generator::society::{AgentId, Claim, Ground, Society};
 use crate::lantern::NightLight;
-use crate::pick::{self, Named, PickSettings, Thing, hit_box};
+use crate::pick::{self, Named, PickSettings, hit_box};
 use crate::stock::Stock;
 
 /// The radius of the ground a house keeps level and clear.
@@ -48,7 +49,7 @@ impl Home {
 
 /// The windows to glow for `agents`, those of them that live.
 fn glowing(
-    agents: &[hamlet_protocol::client::AgentId],
+    agents: &[hamlet_core::protocol::client::AgentId],
     living: &[u64],
 ) -> usize {
     agents

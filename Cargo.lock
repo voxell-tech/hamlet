@@ -4724,34 +4724,27 @@ dependencies = [
  "anyhow",
  "bevy",
  "bevy_app",
- "bevy_cef",
- "bevy_cef_core",
  "bevy_fynix",
- "cef",
- "download-cef",
  "hamlet_assets",
  "hamlet_client",
+ "hamlet_core",
  "hamlet_desktop",
- "hamlet_import",
+ "hamlet_hub",
  "hamlet_protocol",
  "hamlet_realm",
+ "hamlet_settings",
+ "hamlet_society",
+ "hamlet_terminal",
  "hamlet_testing",
  "hamlet_ui",
- "hamlet_update",
  "hamlet_vfx",
+ "hamlet_web",
+ "hamlet_welcome",
+ "hamlet_window",
  "image",
  "jiff",
- "parley",
- "pulldown-cmark",
- "reqwest",
- "rustls",
- "serde",
  "serde_json",
  "tokio",
- "toml",
- "unicode-segmentation",
- "url",
- "vt100",
 ]
 
 [[package]]
@@ -4812,6 +4805,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "hamlet_core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy",
+ "bevy_fynix",
+ "hamlet_assets",
+ "hamlet_client",
+ "hamlet_desktop",
+ "hamlet_protocol",
+ "hamlet_testing",
+ "hamlet_ui",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "hamlet_desktop"
 version = "0.1.0"
 dependencies = [
@@ -4846,6 +4858,24 @@ dependencies = [
  "gix",
  "hamlet_testing",
  "serde",
+]
+
+[[package]]
+name = "hamlet_hub"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
+ "image",
+ "jiff",
+ "parley",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -4894,10 +4924,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bevy",
- "hamlet_assets",
- "hamlet_client",
- "hamlet_protocol",
- "hamlet_testing",
+ "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
  "hamlet_vfx",
  "jiff",
  "serde",
@@ -4970,6 +4999,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "hamlet_settings"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "jiff",
+ "serde_json",
+]
+
+[[package]]
+name = "hamlet_society"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "serde",
+]
+
+[[package]]
 name = "hamlet_store"
 version = "0.1.0"
 dependencies = [
@@ -4982,6 +5030,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "hamlet_terminal"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "hamlet_society",
+ "serde_json",
+ "vt100",
 ]
 
 [[package]]
@@ -5040,6 +5099,53 @@ dependencies = [
  "hamlet_assets",
  "image",
  "serde",
+]
+
+[[package]]
+name = "hamlet_web"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_cef",
+ "bevy_cef_core",
+ "cef",
+ "download-cef",
+ "hamlet_core",
+ "hamlet_society",
+ "image",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "hamlet_welcome"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "hamlet_core",
+ "hamlet_settings",
+ "jiff",
+ "serde_json",
+]
+
+[[package]]
+name = "hamlet_window"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy",
+ "hamlet_core",
+ "hamlet_settings",
+ "hamlet_society",
+ "hamlet_update",
+ "image",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
