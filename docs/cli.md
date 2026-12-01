@@ -9,9 +9,9 @@ root (see AGENTS.md for the Node setup):
 HAMLET_HOME=/tmp/hamlet-try cargo run -p hamlet_cli -- dev
 ```
 
-`dev` builds the server and window; the server starts its Node pi
-harness as a child process. `cargo xtask install` installs all three
-binaries; `hamlet_cli` alone has no server or window.
+`dev` builds the server, window and tray; the server starts its Node pi
+harness as a child process. `cargo xtask install` installs all four
+binaries; `hamlet_cli` alone has no server, window or tray.
 
 The CLI selects the server by `HAMLET_SERVER_BIN`, then a sibling
 `hamlet_server`, then PATH. The server selects pi's `src/main.ts` by
@@ -29,6 +29,20 @@ Closing the window or terminal stops no agent; `hamlet stop` stops the
 server. An installed app opens `hamlet_launch`, which does the same
 (see [releases](releases.md#the-launcher) and
 [updates](releases.md#updates)).
+
+### The tray
+
+Both also start `hamlet_tray`, found by `HAMLET_TRAY`, then beside the
+CLI, then PATH; a copy without it serves the same. It puts Hamlet's
+icon in the tray, or the menu bar on a Mac, while the realm's server
+runs, so a server with no window open is still seen. Its menu opens a
+window and stops the server; on Linux a click on the icon opens a
+window too. It looks for the server twice a second and leaves once it
+is gone. A tray holds `tray.lock` in the realm's folder while it runs,
+so a realm shows one icon, and `hamlet stop` waits up to five seconds
+for it to leave, as Windows replaces no program that runs. On Linux
+the icon is a StatusNotifierItem over D-Bus: KDE and most other
+desktops show it, and GNOME with the AppIndicator extension.
 
 | Command | Does |
 |---|---|
@@ -80,7 +94,9 @@ never a path. A line that begins with `/` has no such tokens.
 `hamlet dev` chooses its realm folder from `--home`, then `HAMLET_HOME`,
 then a per-user temporary folder. It refuses `~/.hamlet` and sets
 `HAMLET_VIEW=<folder>/window`. Closing its window keeps the server
-running; Ctrl-C stops both. `HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build.
+running, with its tray, which opens the same window on the same view;
+Ctrl-C stops both. `HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build;
+the tray is built beside the window, or chosen by `HAMLET_TRAY`.
 `hamlet window` finds the app by `HAMLET_APP`, then beside the CLI, then
 PATH, and passes the server address and token through the environment,
 never argv.

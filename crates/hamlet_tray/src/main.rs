@@ -1,0 +1,366 @@
+//! `hamlet_tray`: Hamlet's icon in the tray, or the menu bar on a
+//! Mac, for as long as the realm's server serves. Its menu opens a
+//! window on the server and stops it. `hamlet`, `hamlet_launch` and
+//! `hamlet dev` start it beside the server, and it leaves once the
+//! server is gone. One tray shows a realm: each holds `tray.lock` in
+//! the realm's folder.
+
+#![windows_subsystem = "windows"]
+
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use hamlet_cli::{launch, process, tray};
+use image::ImageFormat;
+use image::imageops::FilterType;
+use tray_icon::menu::{
+    Menu, MenuEvent, MenuItem, PredefinedMenuItem,
+};
+use tray_icon::{
+    Icon, MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent,
+};
+
+/// The logo on its rounded tile, as the window shows it.
+const LOGO: &[u8] =
+    include_bytes!("../../hamlet_desktop/src/icon.png");
+
+/// The icon's side in pixels, sharp on a Mac's Retina menu bar.
+const SIDE: u32 = 64;
+
+/// How often the tray looks for the server.
+const LOOK: Duration = Duration::from_millis(500);
+
+const OPEN: &str = "open";
+const STOP: &str = "stop";
+
+#[expect(
+    clippy::print_stderr,
+    reason = "run from a terminal, it says why it failed"
+)]
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
+    let home = process::home()?;
+    // Another tray shows this realm.
+    let Some(_lock) = tray::hold(&home)? else {
+        return Ok(());
+    };
+    if !process::is_serving(&home) {
+        return Ok(());
+    }
+    platform::run(home)
+}
+
+/// What the chief asks of the tray.
+#[derive(Clone, Copy)]
+enum Action {
+    Open,
+    Stop,
+}
+
+impl Action {
+    async fn run(self, home: &Path) -> Result<()> {
+        match self {
+            Self::Open => process::open_window(home).await,
+            Self::Stop => process::stop_server(home).await,
+        }
+    }
+
+    fn failure(self) -> &'static str {
+        match self {
+            Self::Open => "Hamlet could not open a window",
+            Self::Stop => "Hamlet could not stop",
+        }
+    }
+}
+
+/// What the tray's loop is woken with.
+enum Event {
+    Asked(Action),
+    /// The server no longer runs, and the tray leaves.
+    Gone,
+    Failed(Action, anyhow::Error),
+}
+
+/// What hands the tray's loop an [`Event`] from another thread.
+trait Wake: Clone + Send + Sync + 'static {
+    fn wake(&self, event: Event);
+}
+
+/// The icon and its menu, on the loop's thread.
+struct Tray<W> {
+    home: PathBuf,
+    wake: W,
+    open: MenuItem,
+    stop: MenuItem,
+    _icon: TrayIcon,
+}
+
+impl<W: Wake> Tray<W> {
+    fn new(home: PathBuf, wake: W) -> Result<Self> {
+        let open = MenuItem::with_id(OPEN, "Open Window", true, None);
+        let stop = MenuItem::with_id(STOP, "Stop Hamlet", true, None);
+        let menu = Menu::with_items(&[
+            &MenuItem::new("Hamlet is running", false, None),
+            &PredefinedMenuItem::separator(),
+            &open,
+            &stop,
+        ])?;
+        let chosen = wake.clone();
+        // muda keeps its one handler as an Arc.
+        MenuEvent::set_event_handler(Some(Arc::new(
+            move |event: MenuEvent| {
+                if event.id == OPEN {
+                    chosen.wake(Event::Asked(Action::Open));
+                } else if event.id == STOP {
+                    chosen.wake(Event::Asked(Action::Stop));
+                }
+            },
+        )));
+        let clicked = wake.clone();
+        TrayIconEvent::set_event_handler(Some(
+            move |event: TrayIconEvent| {
+                // A StatusNotifierItem's host keeps the menu for the
+                // other button, and gives a left click to the app.
+                // Elsewhere a click opens the menu.
+                if cfg!(not(any(target_os = "macos", windows)))
+                    && matches!(
+                        event,
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            ..
+                        }
+                    )
+                {
+                    clicked.wake(Event::Asked(Action::Open));
+                }
+            },
+        ));
+        let builder = TrayIconBuilder::new()
+            .with_id("hamlet")
+            .with_icon(icon()?)
+            .with_tooltip(format!(
+                "Hamlet is running in {}",
+                home.display()
+            ))
+            .with_menu(Box::new(menu));
+        // A StatusNotifierItem is named by its title; a Mac would
+        // write it beside the icon.
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let builder = builder.with_title("Hamlet");
+        let icon = builder.build()?;
+        watch(home.clone(), wake.clone());
+        Ok(Self {
+            home,
+            wake,
+            open,
+            stop,
+            _icon: icon,
+        })
+    }
+
+    fn handle(&mut self, event: Event) -> ControlFlow<()> {
+        match event {
+            Event::Asked(action) => {
+                if let Action::Stop = action {
+                    self.open.set_enabled(false);
+                    self.stop.set_enabled(false);
+                }
+                self.act(action);
+            }
+            Event::Gone => return ControlFlow::Break(()),
+            Event::Failed(action, error) => {
+                self.open.set_enabled(true);
+                self.stop.set_enabled(true);
+                launch::show(action.failure(), &error);
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Runs `action` on a thread of its own: stopping waits for the
+    /// server to close in order.
+    fn act(&self, action: Action) {
+        let (home, wake) = (self.home.clone(), self.wake.clone());
+        std::thread::spawn(move || {
+            let done = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(anyhow::Error::from)
+                .and_then(|runtime| {
+                    runtime.block_on(action.run(&home))
+                });
+            if let Err(error) = done {
+                wake.wake(Event::Failed(action, error));
+            }
+        });
+    }
+}
+
+/// Wakes the loop with [`Event::Gone`] once the server of `home` no
+/// longer runs.
+fn watch(home: PathBuf, wake: impl Wake) {
+    std::thread::spawn(move || {
+        while process::is_serving(&home) {
+            std::thread::sleep(LOOK);
+        }
+        wake.wake(Event::Gone);
+    });
+}
+
+fn icon() -> Result<Icon> {
+    let logo =
+        image::load_from_memory_with_format(LOGO, ImageFormat::Png)?
+            .resize_exact(SIDE, SIDE, FilterType::Lanczos3)
+            .into_rgba8();
+    Ok(Icon::from_rgba(logo.into_raw(), SIDE, SIDE)?)
+}
+
+/// The tray on Linux and the BSDs, whose StatusNotifierItem answers
+/// D-Bus on a thread of its own: this one only waits for events.
+#[cfg(not(any(target_os = "macos", windows)))]
+mod platform {
+    use std::path::PathBuf;
+    use std::sync::mpsc::{Sender, channel};
+
+    use anyhow::Result;
+
+    use super::{Event, Tray, Wake};
+
+    impl Wake for Sender<Event> {
+        fn wake(&self, event: Event) {
+            // A loop that has ended has no one to tell.
+            let _ = self.send(event);
+        }
+    }
+
+    pub(super) fn run(home: PathBuf) -> Result<()> {
+        let (wake, events) = channel();
+        let mut tray = Tray::new(home, wake)?;
+        for event in events {
+            if tray.handle(event).is_break() {
+                break;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The tray on Windows and macOS, whose icon takes its events in a
+/// loop on its thread: the main thread on a Mac.
+#[cfg(any(target_os = "macos", windows))]
+mod platform {
+    use std::path::PathBuf;
+
+    use anyhow::Result;
+    use winit::application::ApplicationHandler;
+    use winit::event::{StartCause, WindowEvent};
+    use winit::event_loop::{
+        ActiveEventLoop, EventLoop, EventLoopProxy,
+    };
+    use winit::window::WindowId;
+
+    use super::{Event, Tray, Wake};
+
+    impl Wake for EventLoopProxy<Event> {
+        fn wake(&self, event: Event) {
+            // A loop that has ended has no one to tell.
+            let _ = self.send_event(event);
+        }
+    }
+
+    pub(super) fn run(home: PathBuf) -> Result<()> {
+        let event_loop = event_loop()?;
+        let mut shown = Shown {
+            home,
+            wake: event_loop.create_proxy(),
+            tray: None,
+            failed: None,
+        };
+        event_loop.run_app(&mut shown)?;
+        shown.failed.map_or(Ok(()), Err)
+    }
+
+    /// A menu bar item alone: no Dock icon and no menu of its own.
+    #[cfg(target_os = "macos")]
+    fn event_loop() -> Result<EventLoop<Event>> {
+        use winit::platform::macos::{
+            ActivationPolicy, EventLoopBuilderExtMacOS,
+        };
+
+        let mut builder = EventLoop::with_user_event();
+        builder
+            .with_activation_policy(ActivationPolicy::Accessory)
+            .with_default_menu(false);
+        Ok(builder.build()?)
+    }
+
+    #[cfg(windows)]
+    fn event_loop() -> Result<EventLoop<Event>> {
+        Ok(EventLoop::with_user_event().build()?)
+    }
+
+    /// The loop's state: the tray, once the loop runs.
+    struct Shown {
+        home: PathBuf,
+        wake: EventLoopProxy<Event>,
+        tray: Option<Tray<EventLoopProxy<Event>>>,
+        failed: Option<anyhow::Error>,
+    }
+
+    impl ApplicationHandler<Event> for Shown {
+        fn new_events(
+            &mut self,
+            event_loop: &ActiveEventLoop,
+            cause: StartCause,
+        ) {
+            // A Mac takes the icon only once its loop runs.
+            if cause != StartCause::Init {
+                return;
+            }
+            match Tray::new(self.home.clone(), self.wake.clone()) {
+                Ok(tray) => self.tray = Some(tray),
+                Err(error) => {
+                    self.failed = Some(error);
+                    event_loop.exit();
+                }
+            }
+        }
+
+        fn resumed(&mut self, _: &ActiveEventLoop) {}
+
+        fn window_event(
+            &mut self,
+            _: &ActiveEventLoop,
+            _: WindowId,
+            _: WindowEvent,
+        ) {
+        }
+
+        fn user_event(
+            &mut self,
+            event_loop: &ActiveEventLoop,
+            event: Event,
+        ) {
+            if let Some(tray) = &mut self.tray
+                && tray.handle(event).is_break()
+            {
+                // The icon leaves the tray before the loop ends.
+                self.tray = None;
+                event_loop.exit();
+            }
+        }
+    }
+}

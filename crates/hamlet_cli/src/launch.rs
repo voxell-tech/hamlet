@@ -87,7 +87,7 @@ fn open(runtime: Runtime) -> Result<()> {
 }
 
 /// Tells the chief what went wrong, in the system's own dialog.
-fn show(title: &str, error: &anyhow::Error) {
+pub fn show(title: &str, error: &anyhow::Error) {
     let text = match error.downcast_ref::<NotReady>() {
         Some(NotReady {
             reason: Some(reason),

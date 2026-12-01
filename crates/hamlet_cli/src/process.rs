@@ -28,6 +28,7 @@ use tokio::process::Child;
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::client::{self, ServerAddress};
+use crate::tray;
 
 /// What `hamlet`, `hamlet stop` and `hamlet status` do with the
 /// local server.
@@ -96,7 +97,7 @@ fn nonempty(name: &str) -> Option<String> {
 }
 
 /// The local home the environment selects.
-fn home() -> Result<PathBuf> {
+pub fn home() -> Result<PathBuf> {
     Ok(discovery::home(nonempty)?)
 }
 
@@ -107,6 +108,15 @@ pub fn address() -> Result<ServerAddress> {
 
 fn running(home: &Path) -> Result<Option<Running>> {
     Ok(Running::read(home)?)
+}
+
+/// Whether the server of `home` runs, by its record and process
+/// alone: cheap enough to ask every moment.
+pub fn is_serving(home: &Path) -> bool {
+    running(home)
+        .ok()
+        .flatten()
+        .is_some_and(|record| is_alive(record.pid))
 }
 
 async fn is_answering(address: &ServerAddress) -> bool {
@@ -433,7 +443,7 @@ pub fn serve(
 }
 
 #[cfg(unix)]
-fn session(command: &mut Command) {
+pub(crate) fn session(command: &mut Command) {
     // SAFETY: the child calls only setsid, which is
     // async-signal-safe, before exec, allocates nothing and touches
     // no shared state.
@@ -449,7 +459,7 @@ fn session(command: &mut Command) {
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 #[cfg(windows)]
-fn session(command: &mut Command) {
+pub(crate) fn session(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     command
@@ -468,7 +478,10 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
-fn find_binary(name: &str, variable: &str) -> Result<PathBuf> {
+pub(crate) fn find_binary(
+    name: &str,
+    variable: &str,
+) -> Result<PathBuf> {
     if let Some(path) = nonempty(variable) {
         return Ok(path.into());
     }
@@ -678,25 +691,45 @@ async fn start(
 }
 
 /// The server the environment selects: the local home's, started
-/// unless it serves, or the one `HAMLET_SERVER` names.
+/// unless it serves, with its tray, or the one `HAMLET_SERVER` names.
 pub async fn ensure(isolation: Isolation) -> Result<ServerAddress> {
     match discovery::choose(nonempty)? {
         Chosen::At(address) => Ok(address),
-        Chosen::Home(home) => Ok(match inspect(&home).await? {
-            Some((_, address)) => address,
-            None => start(&home, isolation).await?.1,
-        }),
+        Chosen::Home(home) => {
+            let address = match inspect(&home).await? {
+                Some((_, address)) => address,
+                None => start(&home, isolation).await?.1,
+            };
+            tray::open(&home);
+            Ok(address)
+        }
     }
 }
 
-/// Stops the local home's server, if one serves, whichever server
-/// the environment otherwise selects.
-pub async fn stop_home() -> Result<()> {
-    let home = home()?;
-    if let Some((record, _)) = inspect(&home).await? {
-        stop(record.pid, &home).await?;
+/// Stops the server of `home`, if one serves.
+pub async fn stop_server(home: &Path) -> Result<()> {
+    if let Some((record, _)) = inspect(home).await? {
+        stop(record.pid, home).await?;
     }
     Ok(())
+}
+
+/// Stops the local home's server, if one serves, whichever server
+/// the environment otherwise selects, and waits for its tray to
+/// leave.
+pub async fn stop_home() -> Result<()> {
+    let home = home()?;
+    stop_server(&home).await?;
+    tray::gone(&home).await;
+    Ok(())
+}
+
+/// Opens a window on the server of `home`, in its own session.
+pub async fn open_window(home: &Path) -> Result<()> {
+    let Some((_, address)) = inspect(home).await? else {
+        bail!("The server of {} no longer runs.", home.display());
+    };
+    open_detached(&address)
 }
 
 /// The window, ready to open on `address`.
@@ -762,6 +795,7 @@ async fn local_service(
     };
     if action == ServiceAction::Stop {
         stop(record.pid, home).await?;
+        tray::gone(home).await;
         println!("hamlet: stopped");
     } else {
         println!(
@@ -772,6 +806,7 @@ async fn local_service(
             home.join("server.log").display()
         );
         if let ServiceAction::Start(_) = action {
+            tray::open(home);
             open_detached(&address)?;
         }
     }
@@ -1014,11 +1049,22 @@ pub async fn develop(
     if web {
         features.push("hamlet_app/web");
     }
-    let beside: &[&str] =
-        if web { &["hamlet_web_helper"] } else { &[] };
+    let mut beside = vec!["hamlet_tray"];
+    if web {
+        beside.push("hamlet_web_helper");
+    }
     let app =
-        dev_binary("hamlet_app", "HAMLET_APP", &features, beside)
+        dev_binary("hamlet_app", "HAMLET_APP", &features, &beside)
             .await?;
+    // A window chosen by HAMLET_APP may have no tray beside it.
+    let tray =
+        nonempty("HAMLET_TRAY").map(PathBuf::from).or_else(|| {
+            Some(app.with_file_name(format!(
+                "hamlet_tray{}",
+                env::consts::EXE_SUFFIX
+            )))
+            .filter(|tray| is_executable(tray))
+        });
     let mut stops = Stops::new()?;
     let mut command =
         server_command(&server, &home, port, faux, isolation);
@@ -1074,6 +1120,16 @@ pub async fn develop(
                 format!("Cannot open {}", app.display())
             })?;
         window = Some(child);
+        if let Some(tray) = &tray {
+            // Its windows are this command's, on the same view.
+            let mut command = tray::command(tray, &home);
+            command
+                .env("HAMLET_APP", &app)
+                .env("HAMLET_VIEW", home.join("window"));
+            if let Err(error) = command.spawn() {
+                eprintln!("hamlet: serving without a tray: {error}");
+            }
+        }
         loop {
             tokio::select! {
                 () = stops.next() => return Ok(0),

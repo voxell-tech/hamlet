@@ -101,7 +101,7 @@ fi
 mkdir -p "$bin" "$pi"
 exe=
 [[ $target == *-windows-* ]] && exe=.exe
-for binary in hamlet hamlet_server hamlet_app hamlet_launch; do
+for binary in hamlet hamlet_server hamlet_app hamlet_launch hamlet_tray; do
   cp "$built/$binary$exe" "$bin/"
 done
 # The server runs pi with the Node beside it.
@@ -123,13 +123,15 @@ To install Hamlet without a terminal, use the installer for your system
 instead of this archive: Hamlet.dmg on macOS, the Setup .exe on Windows,
 the .deb or .rpm on Linux.
 
-This archive holds the same programs. Keep its layout: the four binaries,
+This archive holds the same programs. Keep its layout: the five binaries,
 Node and pi/ side by side, with pi/ under Hamlet.app/Contents/Resources
 on macOS. Node $required is included; HAMLET_NODE selects another.
 
 hamlet_launch is what the installed app opens: it starts the server, or
 reuses the one running, and opens the window, showing any failure in a
 dialog. hamlet is the same from a terminal, and more: hamlet --help.
+hamlet_tray is Hamlet's icon in the tray while the server runs; its
+menu opens a window and stops the server.
 
 Linux: working bubblewrap (bwrap) is required; there is no insecure mode.
 Windows: Windows has no sandbox yet, so the server starts only with
@@ -201,14 +203,14 @@ ENTITLEMENTS
         fi
       done < <(find "$pi" -type f -print0)
       sign --entitlements "$scratch/node.entitlements" "$bin/node"
-      for binary in hamlet hamlet_server hamlet_app; do
+      for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
         sign "$bin/$binary"
       done
       sign "$app"
     else
       # Signed for this machine only. Without a developer's signature
       # the system asks before it opens the app the first time.
-      for binary in hamlet hamlet_server hamlet_app; do
+      for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
         codesign --force --sign - "$bin/$binary"
       done
       codesign --force --sign - "$app"

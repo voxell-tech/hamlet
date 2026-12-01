@@ -290,7 +290,7 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         shell: bash
-        run: cargo build --release --locked -p hamlet_cli --bin hamlet --bin hamlet_launch -p hamlet_server --bin hamlet_server -p hamlet_app --bin hamlet_app --target "$TARGET"
+        run: cargo build --release --locked -p hamlet_cli --bin hamlet --bin hamlet_launch -p hamlet_server --bin hamlet_server -p hamlet_app --bin hamlet_app -p hamlet_tray --bin hamlet_tray --target "$TARGET"
 
       - name: Sign the programs on Windows
         if: runner.os == 'Windows' && env.AZURE_CLIENT_ID != ''

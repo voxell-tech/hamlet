@@ -11,9 +11,9 @@ programs:
 | Linux | `.deb` and `.rpm` | `.tar.gz` |
 | Windows | `Hamlet-<version>-Setup.exe` | `.zip` |
 
-Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`, the
-`node` of `harnesses/pi/.nvmrc`, `pi/` with its production
-`node_modules`, and licenses.
+Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
+`hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
+production `node_modules`, and licenses.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
 `Contents/Resources/pi/src/main.ts`, then the checkout it was built
