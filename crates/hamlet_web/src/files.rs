@@ -48,7 +48,7 @@ use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::platform::DisplayText;
 use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_hub::convo::Convo;
+use hamlet_society::chat::{ActiveChat, ChatWith};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -120,7 +120,7 @@ fn heading(world: &World) -> Option<(String, Option<String>)> {
     let name = world.get::<Name>(hamlet)?.as_str().to_owned();
     let following = match world.resource::<Browsing>().0 {
         Some(_) => None,
-        None => chat(world).and_then(|convo| convo.with.clone()),
+        None => chat(world).and_then(|chat| chat.name.clone()),
     };
     Some((name, following))
 }
@@ -392,7 +392,7 @@ fn listed(world: &World) -> Listed {
         .collect();
     Listed {
         following: world.resource::<Browsing>().0.is_none(),
-        agent: chat(world).and_then(|convo| convo.with.clone()),
+        agent: chat(world).and_then(|chat| chat.name.clone()),
         shown: shown(world),
         hamlets,
     }
@@ -432,7 +432,7 @@ fn shown(world: &World) -> Option<Entity> {
     let standing =
         |hamlet: &Entity| world.get::<HamletId>(*hamlet).is_some();
     let chats = chat(world)
-        .and_then(|convo| world.get::<LivesIn>(convo.agent))
+        .and_then(|chat| world.get::<LivesIn>(chat.agent))
         .map(|lives| lives.0);
     world
         .resource::<Browsing>()
@@ -443,13 +443,13 @@ fn shown(world: &World) -> Option<Entity> {
 }
 
 /// The chat the panel follows: that of the Hub the chief works in.
-fn chat(world: &World) -> Option<&Convo> {
-    world.get::<Convo>(hamlet_hub::hub::active(world)?)
+fn chat(world: &World) -> Option<&ChatWith> {
+    world.get_resource::<ActiveChat>()?.0.as_ref()
 }
 
 /// Forgets the hamlet chosen once the chat moves to another agent.
 fn follow_chat(world: &mut World, mut was: Local<Option<Entity>>) {
-    let Some(agent) = chat(world).map(|convo| convo.agent) else {
+    let Some(agent) = chat(world).map(|chat| chat.agent) else {
         return;
     };
     if *was != Some(agent) {

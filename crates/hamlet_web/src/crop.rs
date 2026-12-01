@@ -46,14 +46,12 @@ use hamlet_core::fynix::{
     Binding, EntityCursor, ScopedExt, ViewExt, derived, every_frame,
     keyed, resource, style,
 };
-use hamlet_core::panels::ShowPanel;
 use hamlet_core::ui::styles::{ICON, link_row, note};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
-use hamlet_hub::chat;
-use hamlet_hub::hub::{self, Hub, Showing};
+use hamlet_society::chat::AddToChat;
 use image::{ImageFormat, RgbaImage};
 
 use super::Addresses;
@@ -596,16 +594,10 @@ pub(super) fn add(
     words: &str,
     pictures: Vec<Vec<u8>>,
 ) {
-    let Some(hub) =
-        hub::active(world).or_else(|| hub::bring_following(world))
-    else {
-        return;
-    };
-    if let Some(id) = world.get::<Hub>(hub).map(|hub| hub.0.clone()) {
-        world.trigger(ShowPanel(id));
-    }
-    hub::show(world, hub, Showing::Thread);
-    chat::add_to_field(world, hub, words, pictures);
+    world.trigger(AddToChat {
+        words: words.to_owned(),
+        pictures,
+    });
 }
 
 /// `note` on a line of its own, when there is one.

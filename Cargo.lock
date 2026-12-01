@@ -5111,7 +5111,7 @@ dependencies = [
  "cef",
  "download-cef",
  "hamlet_core",
- "hamlet_hub",
+ "hamlet_society",
  "image",
  "serde",
  "serde_json",

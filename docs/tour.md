@@ -54,10 +54,11 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_window` | The window's frame the parts plug into: the dock, desks, top bar and menus, pointer, appearance, closing, updates and the Appearance and Updates pages |
 | `hamlet_core` | What the window's parts are built on: Bevy, fynix, the widget kit and the client as one crate, the panels' steps and the counts of what changed (`roll.rs`) |
 | `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, the menu over the world's things and the toasts |
-| `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, who the chat is with, each agent's paint and standing (a hamlet's too), the chief, the items of a thing's menu and the words for them |
+| `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, who the chat is with and adding to it (`chat.rs`), each agent's paint and standing (a hamlet's too), the chief, the items of a thing's menu and the words for them |
 | `hamlet_settings` | The Settings panel and its pages: endpoints, models, MCP servers, agents, workspace, charter and realm limits; the registry other parts add pages to (`pages.rs`) and the models, plans and limits state (`models.rs`, `plans.rs`, `limits.rs`) |
 | `hamlet_terminal` | The Terminal panel: terminals of the realm's machines and agents' command logs |
 | `hamlet_welcome` | Welcome: first-run setup through the server's settings, models and logins, and the projects to bring in |
+| `hamlet_web` | The Web panels and the Files panel, drawn by Chromium, the agents' web tabs and `hamlet_web_helper`, the process the engine starts for each page |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
@@ -96,7 +97,8 @@ and `hamlet_realm` (`panels.rs`) and register their dock window with
 
 Every part uses `hamlet_core`, and `hamlet_app` adds them all. Beyond
 that, a part uses another only for what it names here; no part uses
-`hamlet_realm`, `hamlet_hub`, `hamlet_terminal` or `hamlet_welcome`.
+`hamlet_realm`, `hamlet_hub`, `hamlet_terminal`, `hamlet_welcome` or
+`hamlet_web`.
 
 | Part | Uses besides core |
 |---|---|
@@ -107,7 +109,7 @@ that, a part uses another only for what it names here; no part uses
 | `hamlet_hub` | `hamlet_society`; `hamlet_settings`, for models, plans and limits |
 | `hamlet_terminal` | `hamlet_society`, for picks and a thing's menu items |
 | `hamlet_welcome` | `hamlet_settings`, for models and its pages |
-| `hamlet_web` | `hamlet_hub`, to add to the chat and follow it |
+| `hamlet_web` | `hamlet_society`, to follow the chat and add to it |
 
 A part keeps its own section of the view with `RememberAppExt`
 (`hamlet_core/src/remember.rs`), and says where its panel starts with
@@ -211,7 +213,7 @@ Search the module names above first. The ones that are not obvious:
 | Web panels | `hamlet_web/src/`, `src/bin/hamlet_web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
 | Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_web/src/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
 | The Files panel | `hamlet_web/src/files.rs`; `hamlet_server/src/web_ide.rs` |
-| Add to chat from a page | `hamlet_web/src/files/context.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
+| Add to chat from a page | `hamlet_web/src/files/context.rs`, `AddToChat` in `hamlet_society/src/chat.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |

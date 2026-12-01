@@ -60,6 +60,7 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_changed::<Selected>),
             hub::tell_page,
             hub::tell_talking,
+            hub::tell_active_chat,
         )
             .chain()
             .in_set(PanelSystems::Follow),

@@ -421,7 +421,7 @@ struct ToAdd(Vec<(Entity, String, Vec<Vec<u8>>)>);
 /// Puts `words` in `hub`'s field after what is typed, and `pictures`
 /// after them, as the chief's own, for the chief to send: once the
 /// Hub shows its field, when it does not yet.
-pub fn add_to_field(
+pub(crate) fn add_to_field(
     world: &mut World,
     hub: Entity,
     words: &str,

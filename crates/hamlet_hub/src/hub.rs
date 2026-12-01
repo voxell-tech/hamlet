@@ -20,7 +20,7 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::observer::On;
-use bevy::ecs::query::{Changed, With};
+use bevy::ecs::query::{Changed, Has, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::common_conditions::{
     resource_changed, resource_exists_and_changed,
@@ -49,6 +49,7 @@ use hamlet_core::ui::widgets::effects::{Highlight, Updated};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{View, built, with_cx};
+use hamlet_society::chat::{ActiveChat, AddToChat, ChatWith};
 use hamlet_society::chief::{ChiefPage, Talking};
 use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
 
@@ -80,6 +81,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Active>()
         .init_resource::<PressedIn>()
         .add_observer(pressed)
+        .add_observer(add_to_chat)
         .add_systems(Update, tabs::mark_on::<Sheet>)
         .add_systems(
             PreUpdate,
@@ -203,7 +205,7 @@ pub(crate) struct Active(Option<Entity>);
 
 /// The Hub the chief last pressed or typed in, else the following
 /// one.
-pub fn active(world: &World) -> Option<Entity> {
+pub(crate) fn active(world: &World) -> Option<Entity> {
     world
         .get_resource::<Active>()
         .and_then(|active| active.0)
@@ -283,7 +285,7 @@ pub(crate) fn under_pointer(world: &World) -> Option<Entity> {
 
 /// Brings the following Hub's tab forward, opening the first Hub
 /// when the dock holds none.
-pub fn bring_following(world: &mut World) -> Option<Entity> {
+pub(crate) fn bring_following(world: &mut World) -> Option<Entity> {
     match following(world) {
         Some(hub) => {
             let id = world.get::<Hub>(hub)?.0.clone();
@@ -451,7 +453,7 @@ pub(crate) fn showing(world: &World, hub: Entity) -> Option<Showing> {
 }
 
 /// Turns `hub`'s page to `showing`, and its rail to the tab.
-pub fn show(world: &mut World, hub: Entity, showing: Showing) {
+pub(crate) fn show(world: &mut World, hub: Entity, showing: Showing) {
     if let Some(mut now) = world.get_mut::<Showing>(hub)
         && *now != showing
     {
@@ -708,6 +710,43 @@ pub fn tell_talking(
 ) {
     let with = convo.single().ok().map(|convo| convo.agent);
     talking.set_if_neq(Talking(with));
+}
+
+/// Writes who the chat of the Hub the chief works in is with.
+pub(crate) fn tell_active_chat(
+    active: Res<Active>,
+    hubs: Query<(&Convo, Has<Following>), With<Hub>>,
+    mut chat: ResMut<ActiveChat>,
+) {
+    let with = active
+        .0
+        .and_then(|hub| hubs.get(hub).ok())
+        .or_else(|| hubs.iter().find(|(_, following)| *following))
+        .map(|(convo, _)| ChatWith {
+            agent: convo.agent,
+            name: convo.with.clone(),
+        });
+    chat.set_if_neq(ActiveChat(with));
+}
+
+/// Shows the chat of the Hub the chief works in, bringing the
+/// following Hub forward when there is none, and adds to its field.
+fn add_to_chat(add: On<AddToChat>, mut commands: Commands) {
+    let AddToChat { words, pictures } = add.event().clone();
+    commands.queue(move |world: &mut World| {
+        let Some(hub) =
+            active(world).or_else(|| bring_following(world))
+        else {
+            return;
+        };
+        if let Some(id) =
+            world.get::<Hub>(hub).map(|hub| hub.0.clone())
+        {
+            world.trigger(ShowPanel(id));
+        }
+        show(world, hub, Showing::Thread);
+        crate::chat::add_to_field(world, hub, &words, pictures);
+    });
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ workspace = true
 
 [dependencies]
 hamlet_core.workspace = true
-hamlet_hub.workspace = true
+hamlet_society = { workspace = true, optional = true }
 bevy = { workspace = true, features = ["bevy_asset", "bevy_camera", "bevy_input_focus", "bevy_log", "bevy_picking", "bevy_render", "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_window", "bevy_winit", "png"] }
 image.workspace = true
 serde.workspace = true
@@ -41,4 +41,4 @@ hamlet_core = { workspace = true, features = ["testing"] }
 # The Web panels, on macOS (ADR 0016). Building it needs CEF at
 # `CEF_PATH`, and cmake and ninja on the path; running it, CEF at
 # `CEF_PATH` or fetched by the window.
-web = ["dep:bevy_cef", "dep:bevy_cef_core", "dep:cef", "dep:download-cef"]
+web = ["dep:hamlet_society", "dep:bevy_cef", "dep:bevy_cef_core", "dep:cef", "dep:download-cef"]
