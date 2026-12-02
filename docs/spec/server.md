@@ -176,7 +176,9 @@ development uses a scratch folder. The window's executable is `hamlet_app`.
 Bare `hamlet` serves the realm in the background, or reuses its running
 server, and opens a window; closing the window or terminal stops no agent.
 While the server runs, `hamlet_tray` shows Hamlet's icon in the tray, or
-the menu bar on a Mac, whose menu opens a window and stops the server.
+the menu bar on a Mac, whose menu opens a window and stops the server. It
+leaves when the server's process ends, never while it runs, and its menu
+says when the server does not answer.
 `hamlet stop` stops the server and `hamlet status` reports it. The commands
 and their flags are in [`cli.md`](../cli.md):
 

@@ -30,6 +30,8 @@ use tokio::time::{Instant, sleep, timeout};
 use crate::client::{self, ServerAddress};
 use crate::tray;
 
+pub mod server;
+
 /// What `hamlet`, `hamlet stop` and `hamlet status` do with the
 /// local server.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -110,15 +112,6 @@ fn running(home: &Path) -> Result<Option<Running>> {
     Ok(Running::read(home)?)
 }
 
-/// Whether the server of `home` runs, by its record and process
-/// alone: cheap enough to ask every moment.
-pub fn is_serving(home: &Path) -> bool {
-    running(home)
-        .ok()
-        .flatten()
-        .is_some_and(|record| is_alive(record.pid))
-}
-
 async fn is_answering(address: &ServerAddress) -> bool {
     timeout(Duration::from_secs(2), async {
         let (mut connection, _) = client::connect(address).await?;
@@ -159,6 +152,7 @@ mod kernel32 {
     use std::os::windows::io::{
         AsRawHandle, FromRawHandle, OwnedHandle,
     };
+    use std::time::Duration;
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -177,6 +171,7 @@ mod kernel32 {
     const PROCESS_TERMINATE: u32 = 0x0001;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const SYNCHRONIZE: u32 = 0x0010_0000;
+    const WAIT_OBJECT_0: u32 = 0;
     const WAIT_TIMEOUT: u32 = 0x0102;
     const ERROR_ACCESS_DENIED: i32 = 5;
 
@@ -223,7 +218,40 @@ mod kernel32 {
     }
 
     pub(super) fn terminate(pid: u32) -> io::Result<()> {
-        let process = open(pid, PROCESS_TERMINATE)?;
+        end(&open(pid, PROCESS_TERMINATE)?)
+    }
+
+    /// The process `pid`, opened to wait for and to end.
+    pub(super) fn open_held(pid: u32) -> io::Result<OwnedHandle> {
+        open(
+            pid,
+            SYNCHRONIZE
+                | PROCESS_TERMINATE
+                | PROCESS_QUERY_LIMITED_INFORMATION,
+        )
+    }
+
+    /// Waits `within` at most for `process` to end, and says whether
+    /// it has.
+    pub(super) fn has_ended(
+        process: &OwnedHandle,
+        within: Duration,
+    ) -> io::Result<bool> {
+        // Below INFINITE, which never times out.
+        let ms = u32::try_from(within.as_millis())
+            .unwrap_or(u32::MAX - 1)
+            .min(u32::MAX - 1);
+        // SAFETY: the handle is open while `process` lives.
+        match unsafe {
+            WaitForSingleObject(process.as_raw_handle(), ms)
+        } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    pub(super) fn end(process: &OwnedHandle) -> io::Result<()> {
         // SAFETY: the handle is open while `process` lives.
         if unsafe { TerminateProcess(process.as_raw_handle(), 1) }
             == 0
@@ -519,11 +547,12 @@ fn window_command(app: &Path, address: &ServerAddress) -> Command {
 
 /// Opens a window on `address` in its own session, and leaves it.
 pub fn open_detached(address: &ServerAddress) -> Result<()> {
-    spawn_detached(address).map(drop)
+    open_window(address).map(drop)
 }
 
-/// Opens a window on `address` in its own session.
-fn spawn_detached(
+/// Opens a window on `address`, in its own session. The caller reaps
+/// it once it closes.
+pub fn open_window(
     address: &ServerAddress,
 ) -> Result<std::process::Child> {
     let opened = (|| -> Result<std::process::Child> {
@@ -728,15 +757,6 @@ pub async fn stop_home() -> Result<()> {
     stop_server(&home).await?;
     tray::gone(&home).await;
     Ok(())
-}
-
-/// Opens a window on the server of `home`, in its own session. The
-/// caller reaps it once it closes.
-pub async fn open_window(home: &Path) -> Result<std::process::Child> {
-    let Some((_, address)) = inspect(home).await? else {
-        bail!("The server of {} no longer runs.", home.display());
-    };
-    spawn_detached(&address)
 }
 
 /// Closes `window` as `hamlet dev` closes its own, and waits for it,
