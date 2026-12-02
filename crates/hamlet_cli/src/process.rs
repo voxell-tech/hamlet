@@ -6,6 +6,8 @@
               exec, and on Windows a process is opened by its ID"
 )]
 
+pub mod server;
+
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::{
@@ -28,6 +30,7 @@ use tokio::process::Child;
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::client::{self, ServerAddress};
+use crate::tray;
 
 /// What `hamlet`, `hamlet stop` and `hamlet status` do with the
 /// local server.
@@ -96,7 +99,7 @@ fn nonempty(name: &str) -> Option<String> {
 }
 
 /// The local home the environment selects.
-fn home() -> Result<PathBuf> {
+pub fn home() -> Result<PathBuf> {
     Ok(discovery::home(nonempty)?)
 }
 
@@ -149,6 +152,7 @@ mod kernel32 {
     use std::os::windows::io::{
         AsRawHandle, FromRawHandle, OwnedHandle,
     };
+    use std::time::Duration;
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -167,6 +171,8 @@ mod kernel32 {
     const PROCESS_TERMINATE: u32 = 0x0001;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const SYNCHRONIZE: u32 = 0x0010_0000;
+    const INFINITE: u32 = u32::MAX;
+    const WAIT_OBJECT_0: u32 = 0;
     const WAIT_TIMEOUT: u32 = 0x0102;
     const ERROR_ACCESS_DENIED: i32 = 5;
 
@@ -213,7 +219,39 @@ mod kernel32 {
     }
 
     pub(super) fn terminate(pid: u32) -> io::Result<()> {
-        let process = open(pid, PROCESS_TERMINATE)?;
+        end(&open(pid, PROCESS_TERMINATE)?)
+    }
+
+    /// The process `pid`, opened to wait for and to end.
+    pub(super) fn open_held(pid: u32) -> io::Result<OwnedHandle> {
+        open(
+            pid,
+            SYNCHRONIZE
+                | PROCESS_TERMINATE
+                | PROCESS_QUERY_LIMITED_INFORMATION,
+        )
+    }
+
+    /// Waits `within` at most for `process` to end, and says whether
+    /// it has.
+    pub(super) fn has_ended(
+        process: &OwnedHandle,
+        within: Duration,
+    ) -> io::Result<bool> {
+        let ms = u32::try_from(within.as_millis())
+            .unwrap_or(INFINITE)
+            .min(INFINITE - 1);
+        // SAFETY: the handle is open while `process` lives.
+        match unsafe {
+            WaitForSingleObject(process.as_raw_handle(), ms)
+        } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    pub(super) fn end(process: &OwnedHandle) -> io::Result<()> {
         // SAFETY: the handle is open while `process` lives.
         if unsafe { TerminateProcess(process.as_raw_handle(), 1) }
             == 0
@@ -433,7 +471,7 @@ pub fn serve(
 }
 
 #[cfg(unix)]
-fn session(command: &mut Command) {
+pub(crate) fn session(command: &mut Command) {
     // SAFETY: the child calls only setsid, which is
     // async-signal-safe, before exec, allocates nothing and touches
     // no shared state.
@@ -449,7 +487,7 @@ fn session(command: &mut Command) {
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 #[cfg(windows)]
-fn session(command: &mut Command) {
+pub(crate) fn session(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     command
@@ -468,7 +506,10 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
-fn find_binary(name: &str, variable: &str) -> Result<PathBuf> {
+pub(crate) fn find_binary(
+    name: &str,
+    variable: &str,
+) -> Result<PathBuf> {
     if let Some(path) = nonempty(variable) {
         return Ok(path.into());
     }
@@ -506,18 +547,25 @@ fn window_command(app: &Path, address: &ServerAddress) -> Command {
 
 /// Opens a window on `address` in its own session, and leaves it.
 pub fn open_detached(address: &ServerAddress) -> Result<()> {
-    let opened = (|| -> Result<()> {
+    open_window(address).map(drop)
+}
+
+/// Opens a window on `address`, in its own session. The caller reaps
+/// it once it closes.
+pub fn open_window(
+    address: &ServerAddress,
+) -> Result<std::process::Child> {
+    let opened = (|| -> Result<std::process::Child> {
         let mut command = window_command(
             &find_binary("hamlet_app", "HAMLET_APP")?,
             address,
         );
         session(&mut command);
-        command
+        Ok(command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?;
-        Ok(())
+            .spawn()?)
     })();
     opened.context(
         "Cannot open a window. Build hamlet_app or set HAMLET_APP \
@@ -678,23 +726,50 @@ async fn start(
 }
 
 /// The server the environment selects: the local home's, started
-/// unless it serves, or the one `HAMLET_SERVER` names.
+/// unless it serves, with its tray, or the one `HAMLET_SERVER` names.
 pub async fn ensure(isolation: Isolation) -> Result<ServerAddress> {
     match discovery::choose(nonempty)? {
         Chosen::At(address) => Ok(address),
-        Chosen::Home(home) => Ok(match inspect(&home).await? {
-            Some((_, address)) => address,
-            None => start(&home, isolation).await?.1,
-        }),
+        Chosen::Home(home) => {
+            let address = match inspect(&home).await? {
+                Some((_, address)) => address,
+                None => start(&home, isolation).await?.1,
+            };
+            tray::open(&home);
+            Ok(address)
+        }
     }
 }
 
 /// Stops the local home's server, if one serves, whichever server
-/// the environment otherwise selects.
+/// the environment otherwise selects, and waits for its tray to
+/// leave.
 pub async fn stop_home() -> Result<()> {
     let home = home()?;
     if let Some((record, _)) = inspect(&home).await? {
         stop(record.pid, &home).await?;
+    }
+    tray::gone(&home).await;
+    Ok(())
+}
+
+/// Closes `window` as `hamlet dev` closes its own, and waits for it,
+/// ten seconds at most before it is killed.
+pub fn end_window(window: &mut std::process::Child) -> Result<()> {
+    #[cfg(unix)]
+    signal(window.id(), Signal::TERM)?;
+    // The window has no console to take an event on.
+    #[cfg(windows)]
+    window.kill()?;
+    let deadline =
+        std::time::Instant::now() + Duration::from_secs(10);
+    while window.try_wait()?.is_none() {
+        if std::time::Instant::now() >= deadline {
+            window.kill()?;
+            window.wait()?;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
     Ok(())
 }
@@ -762,6 +837,7 @@ async fn local_service(
     };
     if action == ServiceAction::Stop {
         stop(record.pid, home).await?;
+        tray::gone(home).await;
         println!("hamlet: stopped");
     } else {
         println!(
@@ -772,6 +848,7 @@ async fn local_service(
             home.join("server.log").display()
         );
         if let ServiceAction::Start(_) = action {
+            tray::open(home);
             open_detached(&address)?;
         }
     }
@@ -1014,11 +1091,22 @@ pub async fn develop(
     if web {
         features.push("hamlet_app/web");
     }
-    let beside: &[&str] =
-        if web { &["hamlet_web_helper"] } else { &[] };
+    let mut beside = vec!["hamlet_tray"];
+    if web {
+        beside.push("hamlet_web_helper");
+    }
     let app =
-        dev_binary("hamlet_app", "HAMLET_APP", &features, beside)
+        dev_binary("hamlet_app", "HAMLET_APP", &features, &beside)
             .await?;
+    // A window chosen by HAMLET_APP may have no tray beside it.
+    let tray =
+        nonempty("HAMLET_TRAY").map(PathBuf::from).or_else(|| {
+            Some(app.with_file_name(format!(
+                "hamlet_tray{}",
+                env::consts::EXE_SUFFIX
+            )))
+            .filter(|tray| is_executable(tray))
+        });
     let mut stops = Stops::new()?;
     let mut command =
         server_command(&server, &home, port, faux, isolation);
@@ -1074,6 +1162,18 @@ pub async fn develop(
                 format!("Cannot open {}", app.display())
             })?;
         window = Some(child);
+        if let Some(tray) = &tray {
+            // Its windows are this command's, on the same view, and
+            // close with the server as this command's does.
+            let mut command = tray::command(tray, &home);
+            command
+                .arg("--close-windows")
+                .env("HAMLET_APP", &app)
+                .env("HAMLET_VIEW", home.join("window"));
+            if let Err(error) = command.spawn() {
+                eprintln!("hamlet: serving without a tray: {error}");
+            }
+        }
         loop {
             tokio::select! {
                 () = stops.next() => return Ok(0),

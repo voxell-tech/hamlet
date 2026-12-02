@@ -15,3 +15,4 @@ pub mod mcp;
 mod mentions;
 pub mod process;
 pub mod terminal;
+pub mod tray;

@@ -152,7 +152,7 @@ jobs:
       - run: cargo xtask harness
       - run: cargo xtask node
 
-  # The window on Windows.
+  # The window and the tray on Windows.
   clippy-windows:
     runs-on: windows-latest
     steps:
@@ -166,7 +166,7 @@ jobs:
         with:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked -p hamlet_app --all-targets -- -D warnings
+      - run: cargo clippy --locked -p hamlet_app -p hamlet_tray --all-targets -- -D warnings
 
   # hamlet_os on NTFS (links, junctions and Job Objects), and the
   # server in insecure mode with Git Bash. The binaries it builds are
@@ -189,7 +189,7 @@ jobs:
           node-version-file: harnesses/pi/.nvmrc
       - run: npm ci --prefix harnesses/pi
       - run: cargo test --locked -p hamlet_os -p hamlet_server
-      - run: cargo build --locked -p hamlet_cli -p hamlet_server -p hamlet_app
+      - run: cargo build --locked -p hamlet_cli -p hamlet_server -p hamlet_app -p hamlet_tray
       # The CLI starts a server in insecure mode in the foreground and
       # in the background, reports it and stops it. The window is a
       # program that exits at once, and the background server's model
@@ -231,3 +231,4 @@ jobs:
             target/debug/hamlet.exe
             target/debug/hamlet_server.exe
             target/debug/hamlet_app.exe
+            target/debug/hamlet_tray.exe

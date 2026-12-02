@@ -11,12 +11,13 @@ use std::{env, fmt, fs, io};
 const USAGE: &str = "\
 Usage: cargo xtask <task> [args]
 
-  build            build the CLI, server, window and the app's \
+  build            build the CLI, server, window, tray and the app's \
                      launcher (release); args go to cargo build
   all              build every binary of the workspace (release); \
                      args go to cargo build
-  install          put the CLI, server and window in ~/.cargo/bin
-  uninstall        remove all three from ~/.cargo/bin
+  install          put the CLI, server, window and tray in \
+                     ~/.cargo/bin
+  uninstall        remove all four from ~/.cargo/bin
   dev              try this checkout on a scratch home (HAMLET_HOME \
                      picks it); --hot reloads saved shaders and \
                      tuning in the window
@@ -146,10 +147,11 @@ enum Failure {
 }
 
 /// The binaries a chief runs, with the packages that hold them.
-const BINARIES: [(&str, &str); 3] = [
+const BINARIES: [(&str, &str); 4] = [
     ("hamlet_cli", "hamlet"),
     ("hamlet_server", "hamlet_server"),
     ("hamlet_app", "hamlet_app"),
+    ("hamlet_tray", "hamlet_tray"),
 ];
 
 /// What a release adds to `BINARIES`: the program its app opens,

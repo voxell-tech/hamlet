@@ -37,4 +37,4 @@ tokio-tungstenite.workspace = true
 uuid.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["process", "termios"] }
+rustix = { workspace = true, features = ["event", "process", "termios"] }

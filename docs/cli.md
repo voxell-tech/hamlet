@@ -9,9 +9,9 @@ root (see AGENTS.md for the Node setup):
 HAMLET_HOME=/tmp/hamlet-try cargo run -p hamlet_cli -- dev
 ```
 
-`dev` builds the server and window; the server starts its Node pi
-harness as a child process. `cargo xtask install` installs all three
-binaries; `hamlet_cli` alone has no server or window.
+`dev` builds the server, window and tray; the server starts its Node pi
+harness as a child process. `cargo xtask install` installs all four
+binaries; `hamlet_cli` alone has no server, window or tray.
 
 The CLI selects the server by `HAMLET_SERVER_BIN`, then a sibling
 `hamlet_server`, then PATH. The server selects pi's `src/main.ts` by
@@ -80,7 +80,10 @@ never a path. A line that begins with `/` has no such tokens.
 `hamlet dev` chooses its realm folder from `--home`, then `HAMLET_HOME`,
 then a per-user temporary folder. It refuses `~/.hamlet` and sets
 `HAMLET_VIEW=<folder>/window`. Closing its window keeps the server
-running; Ctrl-C stops both. `HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build.
+running, with its tray, which opens the same window on the same view;
+Ctrl-C stops both, and the windows the tray opened close with them.
+`HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build; the tray is built
+beside the window, or chosen by `HAMLET_TRAY`.
 `hamlet window` finds the app by `HAMLET_APP`, then beside the CLI, then
 PATH, and passes the server address and token through the environment,
 never argv.
@@ -89,3 +92,29 @@ The window's layout and appearance live on its own machine
 under `HAMLET_VIEW`, else the OS's config folder, read once at launch; a
 file that does not parse stops it with an error naming the file. Local
 links and pictures resolve there, never into the server's realm folder.
+
+## The tray
+
+Bare `hamlet`, `hamlet_launch` and `hamlet dev` also start
+`hamlet_tray`, found by `HAMLET_TRAY`, then beside the CLI, then PATH;
+a copy without it serves the same. It puts Hamlet's
+icon in the tray, or the menu bar on a Mac, while the realm's server
+runs, so a server with no window open is still seen. Its menu opens a
+window and stops the server; on Linux a click on the icon opens a
+window too. The tray holds the server's process by a handle that names
+it alone (a pidfd on Linux, a kqueue on a Mac, a process handle on
+Windows), and leaves the moment that process ends and never before:
+a server that hangs keeps its icon. It holds only a server it has heard
+answer, as only that shows the process is the server: one silent for
+the tray's first 30 seconds gets no icon. Every five seconds it asks the
+server to answer as a client does. Its menu says "Hamlet is not
+responding" after two unanswered asks in a row, and "Hamlet is
+stopping" once the server is asked to stop or takes down
+`server.json`. While it says either, the menu offers Force Stop, which
+ends the server at once (SIGKILL; on Windows the server's job ends
+its commands too), and the tray removes the `server.json` it left.
+A tray holds `tray.lock` in the realm's folder while it runs,
+so a realm shows one icon, and `hamlet stop` waits up to five seconds
+for it to leave, as Windows replaces no program that runs. On Linux
+the icon is a StatusNotifierItem over D-Bus: KDE and most other
+desktops show it, and GNOME with the AppIndicator extension.

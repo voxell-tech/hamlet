@@ -83,7 +83,7 @@ cargo xtask install
 hamlet
 ```
 
-This puts `hamlet`, `hamlet_server` and `hamlet_app` in `~/.cargo/bin`
+This puts `hamlet`, `hamlet_server`, `hamlet_app` and `hamlet_tray` in `~/.cargo/bin`
 and starts your realm in `~/.hamlet`. It uses the checkout's
 `harnesses/pi/`: keep the checkout, and install again after pulling.
 
@@ -125,6 +125,7 @@ or OpenRouter. Credentials stay on the server.
 | `HAMLET_VIEW` | The window's size, layout and theme. Defaults to the OS's config folder. |
 | `HAMLET_SERVER_BIN` | An existing server binary; `dev` skips its build. |
 | `HAMLET_APP` | An existing window binary; `dev` skips its build. |
+| `HAMLET_TRAY` | An existing tray binary. |
 | `HAMLET_SERVER` | A remote WebSocket URL, never an executable. |
 | `HAMLET_TOKEN` | The remote realm's token, which `HAMLET_SERVER` needs. |
 | `HAMLET_PI_HARNESS` | Pi's `src/main.ts`. |
