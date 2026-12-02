@@ -133,11 +133,10 @@ impl Action {
 /// What the tray's loop is woken with.
 enum Event {
     Asked(Action),
-    /// A wait for the server's end: the tray leaves once it has
-    /// ended, and only then.
-    Looked {
-        has_ended: bool,
-    },
+    /// A wait for the server's end that timed out.
+    Looked,
+    /// The server's process ended, which alone ends the tray.
+    Ended,
     Probed(Condition),
 }
 
@@ -155,7 +154,7 @@ struct Tray {
     has_asked_stop: bool,
     /// What the menu shows: each change to an item redraws a
     /// StatusNotifierItem's menu, so only a change is made.
-    showing: Showing,
+    offer: Offer,
     menu: Menu,
     status: MenuItem,
     open: MenuItem,
@@ -165,15 +164,15 @@ struct Tray {
     icon: TrayIcon,
 }
 
-/// What the menu shows of a server.
+/// What the menu offers of a server.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Showing {
+struct Offer {
     status: &'static str,
     can_open: bool,
     can_stop: bool,
 }
 
-impl Showing {
+impl Offer {
     fn of(condition: Condition, has_asked_stop: bool) -> Self {
         let status = match condition {
             Condition::Stopping => STOPPING,
@@ -256,7 +255,7 @@ impl Tray {
             opened: Vec::new(),
             condition: Condition::Answering,
             has_asked_stop: false,
-            showing: Showing::of(Condition::Answering, false),
+            offer: Offer::of(Condition::Answering, false),
             menu,
             status,
             open,
@@ -270,12 +269,12 @@ impl Tray {
         match event {
             Event::Asked(action) => self.act(action),
             Event::Probed(condition) => self.condition = condition,
-            Event::Looked { has_ended: false } => {
+            Event::Looked => {
                 self.opened.retain_mut(|window| {
                     matches!(window.try_wait(), Ok(None))
                 });
             }
-            Event::Looked { has_ended: true } => return self.leave(),
+            Event::Ended => return self.leave(),
         }
         self.show();
         ControlFlow::Continue(())
@@ -285,7 +284,7 @@ impl Tray {
         let server = &self.shown.server;
         let done = match action {
             // A click on Linux asks whatever the menu offers.
-            Action::Open if !self.showing.can_open => return,
+            Action::Open if !self.offer.can_open => return,
             Action::Open => process::open_window(server.address())
                 .map(|window| self.opened.push(window)),
             Action::Stop => server
@@ -305,8 +304,8 @@ impl Tray {
     /// The menu and tooltip, as the server now fares.
     fn show(&mut self) {
         let (was, now) = (
-            self.showing,
-            Showing::of(self.condition, self.has_asked_stop),
+            self.offer,
+            Offer::of(self.condition, self.has_asked_stop),
         );
         if now.status != was.status {
             self.status.set_text(now.status);
@@ -328,14 +327,14 @@ impl Tray {
                 self.menu.remove(&self.force)
             };
         }
-        self.showing = now;
+        self.offer = now;
     }
 
     /// Clears what the ended server left, and closes the tray's
     /// windows if it was told to.
     fn leave(&mut self) -> ControlFlow<()> {
         // A server ended at once leaves its record.
-        let _ = self.shown.server.forget(&self.shown.home);
+        let _ = self.shown.server.forget();
         if let Windows::Closed = self.shown.windows {
             for window in &mut self.opened {
                 // A window that will not close is left.
@@ -351,7 +350,7 @@ fn tooltip(status: &str, shown: &Shown) -> String {
 }
 
 /// Wakes the loop with [`Event::Looked`] after each wait for the
-/// server's end, until it has ended.
+/// server's end, and with [`Event::Ended`] once it has ended.
 fn watch(server: Arc<Held>, wake: impl Wake) {
     std::thread::spawn(move || {
         loop {
@@ -362,10 +361,11 @@ fn watch(server: Arc<Held>, wake: impl Wake) {
                     std::thread::sleep(LOOK);
                     false
                 });
-            wake.wake(Event::Looked { has_ended });
             if has_ended {
+                wake.wake(Event::Ended);
                 return;
             }
+            wake.wake(Event::Looked);
         }
     });
 }
@@ -376,12 +376,12 @@ fn probe(shown: &Shown, wake: impl Wake) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let (home, server) = (shown.home.clone(), shown.server.clone());
+    let server = shown.server.clone();
     std::thread::spawn(move || {
         let mut misses = 0;
         loop {
             std::thread::sleep(PROBE);
-            let condition = runtime.block_on(server.condition(&home));
+            let condition = runtime.block_on(server.condition());
             misses = match condition {
                 Condition::Silent => misses + 1,
                 _ => 0,

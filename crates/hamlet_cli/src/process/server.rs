@@ -14,7 +14,7 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -38,6 +38,8 @@ pub enum Condition {
 
 /// The server of a local realm, held until its process ends.
 pub struct Held {
+    /// The realm's folder, which holds the server's record.
+    home: PathBuf,
     pid: u32,
     address: ServerAddress,
     process: sys::Process,
@@ -69,6 +71,7 @@ impl Held {
                     if again.pid == record.pid =>
                 {
                     return Ok(Some(Self {
+                        home: home.to_path_buf(),
                         pid: record.pid,
                         address,
                         process,
@@ -86,6 +89,7 @@ impl Held {
         }
     }
 
+    /// The address the server answers on.
     pub fn address(&self) -> &ServerAddress {
         &self.address
     }
@@ -96,10 +100,10 @@ impl Held {
         Ok(self.process.has_ended(within)?)
     }
 
-    /// How the server of `home` fares: by its record, and a client
-    /// it answers or not.
-    pub async fn condition(&self, home: &Path) -> Condition {
-        if matches!(running(home), Ok(None)) {
+    /// How the server fares: by its record, and a client it answers
+    /// or not.
+    pub async fn condition(&self) -> Condition {
+        if matches!(running(&self.home), Ok(None)) {
             return Condition::Stopping;
         }
         if is_answering(&self.address).await {
@@ -131,15 +135,15 @@ impl Held {
         Ok(())
     }
 
-    /// Removes the record in `home` once the server has ended, if it
+    /// Removes the server's record once the server has ended, if it
     /// still names the server: a server ended at once leaves it.
-    pub fn forget(&self, home: &Path) -> Result<()> {
-        if !running(home)?
+    pub fn forget(&self) -> Result<()> {
+        if !running(&self.home)?
             .is_some_and(|record| record.pid == self.pid)
         {
             return Ok(());
         }
-        match fs::remove_file(home.join("server.json")) {
+        match fs::remove_file(self.home.join("server.json")) {
             Err(error) if error.kind() != ErrorKind::NotFound => {
                 Err(error.into())
             }
@@ -182,8 +186,8 @@ mod sys {
         ) -> io::Result<bool> {
             let within = Timespec::try_from(within)
                 .map_err(io::Error::other)?;
-            let mut fds = [PollFd::new(&self.0, PollFlags::IN)];
-            match poll(&mut fds, Some(&within)) {
+            let mut watched = [PollFd::new(&self.0, PollFlags::IN)];
+            match poll(&mut watched, Some(&within)) {
                 Ok(ready) => Ok(ready > 0),
                 Err(Errno::INTR) => Ok(false),
                 Err(error) => Err(error.into()),

@@ -6,6 +6,8 @@
               exec, and on Windows a process is opened by its ID"
 )]
 
+pub mod server;
+
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::{
@@ -29,8 +31,6 @@ use tokio::time::{Instant, sleep, timeout};
 
 use crate::client::{self, ServerAddress};
 use crate::tray;
-
-pub mod server;
 
 /// What `hamlet`, `hamlet stop` and `hamlet status` do with the
 /// local server.
@@ -171,6 +171,7 @@ mod kernel32 {
     const PROCESS_TERMINATE: u32 = 0x0001;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const SYNCHRONIZE: u32 = 0x0010_0000;
+    const INFINITE: u32 = u32::MAX;
     const WAIT_OBJECT_0: u32 = 0;
     const WAIT_TIMEOUT: u32 = 0x0102;
     const ERROR_ACCESS_DENIED: i32 = 5;
@@ -237,10 +238,9 @@ mod kernel32 {
         process: &OwnedHandle,
         within: Duration,
     ) -> io::Result<bool> {
-        // Below INFINITE, which never times out.
         let ms = u32::try_from(within.as_millis())
-            .unwrap_or(u32::MAX - 1)
-            .min(u32::MAX - 1);
+            .unwrap_or(INFINITE)
+            .min(INFINITE - 1);
         // SAFETY: the handle is open while `process` lives.
         match unsafe {
             WaitForSingleObject(process.as_raw_handle(), ms)
@@ -741,20 +741,14 @@ pub async fn ensure(isolation: Isolation) -> Result<ServerAddress> {
     }
 }
 
-/// Stops the server of `home`, if one serves.
-pub async fn stop_server(home: &Path) -> Result<()> {
-    if let Some((record, _)) = inspect(home).await? {
-        stop(record.pid, home).await?;
-    }
-    Ok(())
-}
-
 /// Stops the local home's server, if one serves, whichever server
 /// the environment otherwise selects, and waits for its tray to
 /// leave.
 pub async fn stop_home() -> Result<()> {
     let home = home()?;
-    stop_server(&home).await?;
+    if let Some((record, _)) = inspect(&home).await? {
+        stop(record.pid, &home).await?;
+    }
     tray::gone(&home).await;
     Ok(())
 }
