@@ -20,6 +20,7 @@ use std::time::Duration;
 use anyhow::Result;
 #[cfg(unix)]
 use rustix::process::Signal;
+use tokio::time::{Instant, sleep};
 
 use super::{inspect, is_answering, running};
 use crate::client::ServerAddress;
@@ -42,8 +43,15 @@ pub struct Held {
     process: sys::Process,
 }
 
+/// How long [`Held::find`] asks a server that does not answer before
+/// it gives up: a moment's silence is not a server that hangs.
+const FIND_FOR: Duration = Duration::from_secs(30);
+
 impl Held {
-    /// The server of `home`, held, or `None` when none serves.
+    /// The server of `home`, held, or `None` when none serves. A
+    /// server that answers no client for [`FIND_FOR`] is an error:
+    /// one never heard from is not known to be the process its record
+    /// names.
     pub async fn find(home: &Path) -> Result<Option<Self>> {
         let Some(record) = running(home)? else {
             return Ok(None);
@@ -51,18 +59,31 @@ impl Held {
         let Some(process) = sys::Process::open(record.pid)? else {
             return Ok(None);
         };
-        // Answering after the handle is open shows that the handle
-        // names the server, not a process given its id since.
-        Ok(match inspect(home).await? {
-            Some((again, address)) if again.pid == record.pid => {
-                Some(Self {
-                    pid: record.pid,
-                    address,
-                    process,
-                })
+        let deadline = Instant::now() + FIND_FOR;
+        loop {
+            // Answering after the handle is open shows that the
+            // handle names the server, not a process given its id
+            // since.
+            match inspect(home).await {
+                Ok(Some((again, address)))
+                    if again.pid == record.pid =>
+                {
+                    return Ok(Some(Self {
+                        pid: record.pid,
+                        address,
+                        process,
+                    }));
+                }
+                Ok(_) => return Ok(None),
+                Err(_) if process.has_ended(Duration::ZERO)? => {
+                    return Ok(None);
+                }
+                Err(error) if Instant::now() >= deadline => {
+                    return Err(error);
+                }
+                Err(_) => sleep(Duration::from_secs(1)).await,
             }
-            _ => None,
-        })
+        }
     }
 
     pub fn address(&self) -> &ServerAddress {
@@ -265,14 +286,16 @@ mod sys {
             Ok(has_ended)
         }
 
-        /// Signals the process unless its end was read. An id the
-        /// system gives another process between the end and its
-        /// reading, half a second at most, is not told apart.
+        /// Signals the process unless the kqueue tells its end. No
+        /// call signals a process by anything but its id here, so an
+        /// id the system gives another process between that look and
+        /// the signal is not told apart; macOS hands ids out in turn,
+        /// so that needs every id used within that moment.
         pub(super) fn signal(
             &self,
             signal: Signal,
         ) -> io::Result<()> {
-            if self.has_ended.load(Ordering::Acquire) {
+            if self.has_ended(Duration::ZERO)? {
                 return Ok(());
             }
             match kill_process(self.pid, signal) {

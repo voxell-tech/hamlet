@@ -104,7 +104,9 @@ window and stops the server; on Linux a click on the icon opens a
 window too. The tray holds the server's process by a handle that names
 it alone (a pidfd on Linux, a kqueue on a Mac, a process handle on
 Windows), and leaves the moment that process ends and never before:
-a server that hangs keeps its icon. Every five seconds it asks the
+a server that hangs keeps its icon. It holds only a server it has heard
+answer, as only that shows the process is the server: one silent for
+the tray's first 30 seconds gets no icon. Every five seconds it asks the
 server to answer as a client does. Its menu says "Hamlet is not
 responding" after two unanswered asks in a row, and "Hamlet is
 stopping" once the server is asked to stop or takes down
