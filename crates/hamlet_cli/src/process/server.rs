@@ -49,7 +49,7 @@ const FIND_FOR: Duration = Duration::from_secs(30);
 
 impl Held {
     /// The server of `home`, held, or `None` when none serves. A
-    /// server that answers no client for [`FIND_FOR`] is an error:
+    /// server that answers no client for 30 seconds is an error:
     /// one never heard from is not known to be the process its record
     /// names.
     pub async fn find(home: &Path) -> Result<Option<Self>> {
