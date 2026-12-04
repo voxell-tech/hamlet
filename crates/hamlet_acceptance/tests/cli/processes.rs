@@ -231,7 +231,7 @@ async fn dev_launches_cargos_reported_server_and_window() {
 }
 
 #[tokio::test]
-async fn insecure_is_refused_off_windows() {
+async fn insecure_is_an_unknown_argument() {
     let home = Home::new();
     for args in [
         &["--insecure"][..],
@@ -241,10 +241,7 @@ async fn insecure_is_refused_off_windows() {
         let refused = Cli::run(home.path(), args, "", &[]).await;
         assert_eq!(refused.code(), Some(1), "{args:?} {refused:?}");
         assert!(
-            refused.err.contains(
-                "Insecure mode is only for Windows. This platform \
-                 has a sandbox."
-            ),
+            refused.err.contains("unknown argument `--insecure`"),
             "{args:?} {refused:?}"
         );
         assert!(!home.file("server.json").exists(), "{args:?}");

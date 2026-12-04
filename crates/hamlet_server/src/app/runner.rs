@@ -353,7 +353,6 @@ mod tests {
             home: dir.join("realm"),
             port: 0,
             faux: Some(faux),
-            isolation: hamlet_sandbox::Isolation::Sandboxed,
         });
         let mut server = Server::start(app).unwrap();
         let mut core = server.core().unwrap();

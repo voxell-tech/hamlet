@@ -9,16 +9,16 @@
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use hamlet_cli::process::{self, Built, Isolation, ServiceAction};
+use hamlet_cli::process::{self, Built, ServiceAction};
 use hamlet_cli::{chat, terminal};
 
 const USAGE: &str =
-    "usage: hamlet [--insecure]
+    "usage: hamlet
        hamlet stop
        hamlet status
-       hamlet server [--port <n>] [--faux <script.json>] [--insecure]
+       hamlet server [--port <n>] [--faux <script.json>]
        hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] \
-     [--insecure] [--hot] [--web]
+     [--hot] [--web]
        hamlet window
        hamlet chat [--to <hand|agent#<id>|lead@<hamlet>>] [--attach \
      <path>]...
@@ -56,7 +56,6 @@ import lists the projects Claude Code, Codex and pi worked on in the \
 mcp shows the realm's MCP servers, adds and changes them, and \
      imports those Claude Code, Claude Desktop, Cursor and Codex \
      list.
---insecure, on Windows only, runs agents' commands with no sandbox.
 
 env: HAMLET_HOME (~/.hamlet), HAMLET_SERVER and HAMLET_TOKEN (remote \
      clients),
@@ -73,13 +72,11 @@ enum Command {
     Server {
         port: u16,
         faux: Option<String>,
-        isolation: Isolation,
     },
     Dev {
         port: u16,
         faux: Option<String>,
         home: Option<String>,
-        isolation: Isolation,
         built: Built,
     },
     Window,
@@ -113,21 +110,13 @@ fn parse(args: &[String]) -> Result<Command> {
         return Ok(Command::Help);
     }
     let Some(name) = args.first() else {
-        return Ok(Command::Service(ServiceAction::Start(
-            Isolation::Sandboxed,
-        )));
+        return Ok(Command::Service(ServiceAction::Start));
     };
     let rest = &args[1..];
     let unknown = |arg: &str| {
         anyhow::anyhow!("unknown argument `{arg}`\n\n{USAGE}")
     };
     match name.as_str() {
-        "--insecure" => {
-            if let Some(arg) = rest.first() {
-                return Err(unknown(arg));
-            }
-            Ok(Command::Service(ServiceAction::Start(insecure()?)))
-        }
         "stop" | "status" | "window" => {
             if let Some(arg) = rest.first() {
                 return Err(unknown(arg));
@@ -142,7 +131,6 @@ fn parse(args: &[String]) -> Result<Command> {
             let mut port = if name == "dev" { 0 } else { 7313 };
             let mut faux = None;
             let mut home = None;
-            let mut isolation = Isolation::Sandboxed;
             let mut hot = false;
             let mut web = false;
             let mut to = hamlet_protocol::HAND.to_owned();
@@ -150,10 +138,6 @@ fn parse(args: &[String]) -> Result<Command> {
             let mut flags = rest.iter();
             while let Some(flag) = flags.next() {
                 let flag = flag.as_str();
-                if flag == "--insecure" && name != "chat" {
-                    isolation = insecure()?;
-                    continue;
-                }
                 if flag == "--hot" && name == "dev" {
                     hot = true;
                     continue;
@@ -207,16 +191,11 @@ fn parse(args: &[String]) -> Result<Command> {
                 }
             }
             Ok(match name.as_str() {
-                "server" => Command::Server {
-                    port,
-                    faux,
-                    isolation,
-                },
+                "server" => Command::Server { port, faux },
                 "dev" => Command::Dev {
                     port,
                     faux,
                     home,
-                    isolation,
                     built: Built { hot, web },
                 },
                 _ => Command::Chat { to, attach },
@@ -406,19 +385,6 @@ fn parse(args: &[String]) -> Result<Command> {
     }
 }
 
-/// `--insecure`, which only Windows takes, as it has no sandbox yet
-/// (C18).
-fn insecure() -> Result<Isolation> {
-    if cfg!(windows) {
-        Ok(Isolation::Insecure)
-    } else {
-        bail!(
-            "Insecure mode is only for Windows. This platform has a \
-             sandbox."
-        )
-    }
-}
-
 fn main() {
     let result = (|| -> Result<i32> {
         let command =
@@ -435,13 +401,8 @@ fn main() {
             )?;
             return Ok(0);
         }
-        if let Command::Server {
-            port,
-            faux,
-            isolation,
-        } = command
-        {
-            return process::serve(port, faux.as_deref(), isolation);
+        if let Command::Server { port, faux } = command {
+            return process::serve(port, faux.as_deref());
         }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -455,14 +416,12 @@ fn main() {
                     port,
                     faux,
                     home,
-                    isolation,
                     built,
                 } => {
                     process::develop(
                         port,
                         faux.as_deref(),
                         home.as_deref(),
-                        isolation,
                         built,
                     )
                     .await

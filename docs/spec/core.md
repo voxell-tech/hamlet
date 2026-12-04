@@ -137,23 +137,25 @@ too. The chief accepts that risk permanently (ADR 0007).
 A tool added by hand has the reach its manifest grants instead of the
 shell's: its readable and writable paths, with its own folder read-only.
 Its manifest also sets its environment and limits. An MCP server (C36) has
-the reach its entry grants in the same way, with its own folder writable. A server without a
-sandbox does not start, unless it is a Windows server the chief starts in
-insecure mode (ADR 0008). Then commands and hand tools reach whatever the
-account running the server can, the built-in file tools keep the reach
-above, and the window warns for as long as it runs. An agent a chief gave
-Full access (C21) also runs its commands with no sandbox, on any platform
-(ADR 0018).
+the reach its entry grants in the same way, with its own folder writable.
+The sandbox is MXC (ADR 0020). A machine MXC cannot run on has no sandbox,
+and its server still starts: it says why in a warning, to clients and in
+each agent's prompt, and refuses whatever would start a process in the
+sandbox: agents' commands, MCP servers, tools added by hand and the web
+IDE. Chat, git, providers and the built-in file tools keep working. An
+agent a chief gave Full access (C21) runs its commands with no sandbox, on
+any platform (ADR 0018).
 
-A command's leftovers, the processes left in its process group, end when
-the server stops; under bubblewrap, with their command. Ending them never
-signals another group: the command's own process stays unreaped while its
-leftovers are kept, so no other group can take their group id.
+A sandboxed command ends with all the processes it started. The leftovers
+of a Full access agent's command, the processes left in its process group,
+end when the server stops. Ending them never signals another group: the
+command's own process stays unreaped while its leftovers are kept, so no
+other group can take their group id.
 
 **C19.** Tools have no network unless a chief turns it on for every agent or
 grants it to one (H11). A command that needs the network says so, and is
-held for a chief while its agent has none. In insecure mode nothing
-enforces this, and the switch decides only what waits for a chief.
+held for a chief while its agent has none. The sandbox holds the
+network all or nothing, with no host filter.
 
 **C20.** A hamlet works on any number of folders, and remembers the ones it
 worked on before. The first it works on is its project: every agent's

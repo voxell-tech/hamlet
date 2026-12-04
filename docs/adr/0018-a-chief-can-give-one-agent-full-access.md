@@ -17,10 +17,10 @@ as the agent that started it.
 Full access changes nothing else. A folder an agent proposes still waits
 for a chief, an act a chief reserved still waits, the built-in file tools
 keep the reach the policy gives them, and secrets are still scrubbed from
-what commands give back. A server that has no sandbox still refuses to
-start, and Windows still needs `--insecure` for the commands of agents
-that do not have Full access. A remote workspace runs its own policy, so
-there Full access opens the network and nothing more.
+what commands give back. A server that has no sandbox still starts, and
+refuses the commands of agents that do not have Full access (ADR 0020).
+A remote workspace runs its own policy, so there Full access opens the
+network and nothing more.
 
 ## Considered options
 
@@ -35,10 +35,10 @@ there Full access opens the network and nothing more.
 
 ## Consequences
 
-- C18's "tools run in a sandbox" gains a second exception beside ADR 0008's
-  insecure mode: an agent a chief gave Full access.
+- C18's "tools run in a sandbox" gains an exception: an agent a chief gave
+  Full access.
 - A command of such an agent can read the chief's credentials and the
-  other agents' worktrees, as in insecure mode (ADR 0008).
+  other agents' worktrees, since the account running the server can.
 - The agent's prompt says its commands are not confined, so it does not
   plan around a sandbox it no longer has.
 - The policy hash names `unconfined` for its commands, so the record of a

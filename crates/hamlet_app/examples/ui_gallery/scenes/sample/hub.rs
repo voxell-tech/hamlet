@@ -99,7 +99,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
                 ),
                 section(
                     "machine",
-                    "System: Linux.\nSandbox: seatbelt. Network for \
+                    "System: Linux.\nSandbox: mxc. Network for \
                      tools: off.",
                 ),
                 section(

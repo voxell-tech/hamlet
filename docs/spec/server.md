@@ -95,10 +95,10 @@ and can sign in with a ChatGPT subscription through Codex's own login (ADR
 
 **S12.** Tools reach files and processes only through one interface, so
 where they run can change without the agent noticing. On a chief's own
-machine they run in the sandbox of C18: bubblewrap on Linux, Seatbelt on
-macOS. Windows has only insecure mode, and Linux and macOS have none
-(ADR 0008), but an agent a chief gave Full access runs its commands with
-no sandbox anywhere (ADR 0018).
+machine they run in the sandbox of C18, which is MXC on Windows, Linux
+and macOS (ADR 0020). Where MXC cannot run, commands are refused, but an
+agent a chief gave Full access runs its commands with no sandbox anywhere
+(ADR 0018).
 
 ## The realm's records and effects
 
@@ -180,12 +180,12 @@ and their flags are in [`cli.md`](../cli.md):
 
 | Command | Does |
 |---|---|
-| `hamlet [--insecure]` | Serves the realm in the background or reuses its server, and opens a window |
+| `hamlet` | Serves the realm in the background or reuses its server, and opens a window |
 | `stop`, `status` | Stops the realm's server and waits for it to close in order; reports whether it runs |
-| `server [--port <n>] [--faux <script.json>] [--insecure]` | Serves the realm; stopping it closes in order, and a second stop signal exits at once |
+| `server [--port <n>] [--faux <script.json>]` | Serves the realm; stopping it closes in order, and a second stop signal exits at once |
 | `chat [--to <hand\|agent#id\|lead@hamlet>] [--attach <path>]...` | Chats with the Hand or the named agent and answers what waits, with no window; end of input waits for that client's submissions and leaves the server running |
 | `import [--file <export>] [--all] [--sessions \| --suggested \| <project or conversation id>...]` | Lists the projects other programs worked on, or brings in the suggested or named ones (C35) |
-| `dev [--port <n>] [--faux <script.json>] [--home <dir>] [--insecure] [--hot]` | Builds the checkout's server and window unless `HAMLET_SERVER_BIN` and `HAMLET_APP` select them, serves a scratch realm and opens its window; closing the window leaves the server running, and stopping the command closes both in order; `--hot` builds a window that reloads saved shaders and tuning files |
+| `dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot]` | Builds the checkout's server and window unless `HAMLET_SERVER_BIN` and `HAMLET_APP` select them, serves a scratch realm and opens its window; closing the window leaves the server running, and stopping the command closes both in order; `--hot` builds a window that reloads saved shaders and tuning files |
 | `window` | Opens a window connected to a running server |
 | `edit <charter\|limits\|settings>` (`limits --hamlet <id>` for a hamlet's), `edit character <profile#id>`, `edit memory <profile#id\|agent#id> [path]` | Opens the chief's document in `$EDITOR` and saves it through the server |
 | `login <provider> [--key]` | Gives a key, or follows an offered sign-in |

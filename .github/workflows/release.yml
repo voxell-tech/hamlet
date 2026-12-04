@@ -270,7 +270,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            pkg-config libasound2-dev libudev-dev \
+            pkg-config libssl-dev libasound2-dev libudev-dev \
             libwayland-dev libxkbcommon-dev rpm
 
       - name: Install Inno Setup

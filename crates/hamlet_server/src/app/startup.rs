@@ -76,16 +76,16 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// Probes the sandbox the agents' commands run in on this machine.
-fn open_sandbox(
-    options: Res<Options>,
-    mut commands: Commands,
-) -> Result {
-    let sandbox = Sandbox::open(options.isolation)?;
-    sandbox.probe()?;
+/// Probes the sandbox the agents' commands run in on this machine. A
+/// machine without one still serves: what would run in it is refused
+/// (C18).
+fn open_sandbox(mut commands: Commands) {
+    let sandbox = Sandbox::detect();
+    if let Some(reason) = sandbox.unavailable() {
+        warn!("{reason}");
+    }
     commands.insert_resource(Confined(sandbox));
     commands.insert_resource(Shells::local());
-    Ok(())
 }
 
 /// Opens the realm the options name, made if it is new, with its
