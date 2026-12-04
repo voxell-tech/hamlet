@@ -48,7 +48,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_server` | `hamlet_server`: the realm's society, conversations, the gate, budgets, tools, clients, credentials and harness supervision |
 | `hamlet_store` | The realm's database: `schema.sql`, opening and checking it, transactions, markers and jobs, the typed ids |
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
-| `hamlet_sandbox` | What confines a command: the bubblewrap and Seatbelt policies and secret scrubbing |
+| `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |

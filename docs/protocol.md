@@ -191,8 +191,8 @@ ends resize a screen with `hamlet_protocol::screen::resize`.
 
 `Update` replaces the named view or removes it. Library and
 closed-hamlet list changes, and hamlet removal, send a whole `state`
-instead. `Confinement` (`sandbox`, `insecure` or `remote`) says what
-keeps agents' commands from the rest of the machine. `SettingsView.workspace`
+instead. `Confinement` (`sandbox`, `unavailable` with a `reason`, or `remote`)
+says what keeps agents' commands from the rest of the machine. `SettingsView.workspace`
 never holds the token. `Hamlet`, `Agent`, `Wait`, `Grant`, `Profile`,
 `SettingsView`, `ProviderView` and `TerminalView` are complete views in
 `hamlet_protocol`. A signed-in `ProviderView` carries `limits` once its

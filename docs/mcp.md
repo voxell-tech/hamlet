@@ -9,7 +9,7 @@ tool of the catalogue and calls it through the same `operation` message as
 
 ```text
 pi --operation(mcp__github__create_issue)--> hamlet_server --MCP over stdio--> MCP server
-                                                  |                            (bubblewrap or Seatbelt,
+                                                  |                            (in MXC, with
                                        gate, marker, scrub                      the reach its entry declares)
 ```
 

@@ -2,13 +2,27 @@
 
 ## The process sandbox
 
-The crate `hamlet_sandbox` owns tool confinement: bubblewrap on Linux,
-Seatbelt on macOS. It holds the `Policy` of a command, the `Env` that
-carries out file operations and commands under it, the `Leftovers` a
-command leaves running, and `scrub`, which takes secrets out of what
-commands give back (C32). Startup probes the sandbox and refuses to serve
-if it cannot run. Linux needs `bwrap` and a kernel and host policy that
-allows its namespaces; the executable alone is not enough.
+The crate `hamlet_sandbox` owns tool confinement, through MXC, Microsoft's
+`mxc-sdk` crate, used in-process (ADR 0020). One API starts a command in a
+ProcessContainer on Windows, bubblewrap on Linux and Seatbelt on macOS;
+Hamlet writes no bubblewrap argument list or Seatbelt profile. The crate
+holds the `Policy` of a command, the `Env` that carries out file operations
+and commands under it, the `Leftovers` a Full access agent's command
+leaves running, and `scrub`, which takes secrets out of what commands give
+back (C32). `Sandbox::detect` probes MXC at startup; where it cannot run,
+the sandbox is unavailable (see [An unavailable sandbox](#an-unavailable-sandbox)).
+
+MXC needs:
+
+- Windows 11 24H2 build 26100.9278 or later (25H2 26200.9278, 26H2
+  26300.9550, 26H1 28000.2804).
+- macOS 15 or later.
+- Linux with `bwrap` 0.5.0 or later, on a kernel and host policy that
+  allows unprivileged user namespaces; the executable alone is not enough.
+
+`mxc-sdk` links `native-tls`: OpenSSL on Linux (`libssl` at run time,
+`libssl-dev` and `pkg-config` to build), schannel on Windows and
+Security.framework on macOS.
 
 `tools/builtin.rs` builds the policy from the server-owned `Place`: the
 agent's worktree (or a worker's scratch folder), the folder its hamlet
@@ -30,13 +44,50 @@ Claude Code's sandboxes let theirs, and run with the chief's own `PATH`
 and `HOME`, so the chief's programs and toolchains are found. They write
 their own worktree, the hamlet's folders, and a private
 temporary space. Other worktrees, credentials and the database are in
-the realm's folder, and not readable. On macOS they also reach the
-system's logging, trust, preferences, directory and audio services, and
-shared surfaces, as those sandboxes' commands do; neither opens a GPU
-device, and nor does this. Network use is
+the realm's folder, and not readable. Network use is
 gated separately by the settings and permissions; a shell request that
 needs the network while it is off can wait for the chief's grant. An
 approval does not remove filesystem confinement.
+
+`crates/hamlet_sandbox/src/mxc.rs` maps a `Policy` to MXC's:
+
+- `ro` paths are MXC's readonly paths.
+- `rw` paths are readwrite paths, with a private temporary folder.
+- `locked` paths are readonly paths nested in a readwrite one; MXC's
+  deepest path wins over a parent's grant.
+- `open` makes the machine's root readable (`/`, or the system drive on
+  Windows), and `hidden` is denied. On Linux each entry of `/` is read
+  but `/dev` and `/proc`, which bubblewrap makes its own: a bind of the
+  host's `/dev` would take the use of its devices away. A hidden
+  folder inside which a command is granted something, as the realm's
+  folder holds the agent's own worktree, is denied whole on Linux, where
+  bubblewrap masks it and mounts the grants inside the mask. Elsewhere a
+  deny wins over a grant, so the folder is carved: each entry of it that
+  no grant is in is denied one by one when the command starts, and an
+  entry made there while the command runs is not hidden from it. So the
+  server writes its files in the realm (credentials, its address)
+  through a temporary file in the realm's `writes` folder, which is there
+  before any command runs and so hidden whole.
+- `net` sets MXC's egress default to allow or deny, with ingress and the
+  host's loopback following it: all or nothing, with no host filter. On
+  Linux, bubblewrap gives a command a network namespace of its own that
+  the host's loopback and inbound connections do not reach, so there
+  ingress and the host's loopback stay denied; a command with the network
+  open reaches out, but not the services on the host's `localhost`, and
+  the web IDE, which the window reaches on the host's `localhost`, does
+  not run. A command with the network open also needs `slirp4netns`,
+  `unshare` and `nsenter` (util-linux), `ip` (iproute2), `iptables` and
+  `ip6tables`, and conntrack in the kernel; one with the network closed
+  needs none of them.
+- The environment is the policy's complete one and nothing is inherited;
+  `TEMP`, `TMP` and `TMPDIR` name the private temporary folder.
+- A command is one string MXC runs: `exec 'arg' ...` through `sh -c` on
+  Unix, a command line on Windows.
+
+On macOS, MXC's baseline Seatbelt profile is small, so Hamlet passes the
+system services commands need as extra Mach lookups: users and groups,
+logging, trust, preferences, audio, and name resolution when the network
+is open, and the trust evaluation service that certificate checks use.
 
 ## Terminals
 
@@ -84,39 +135,27 @@ those can later run under the chief's own git (C19, H11, ADR 0007).
 
 `Env` anchors file operations to opened directory descriptors and rejects
 unsafe traversal and replacement; the server's `tools/builtin/files.rs`,
-`search.rs` and `find.rs` use it. Shell commands use the platform process
-sandbox, with bounded output, time and resources; cancellation kills
-their process group. A command interrupted around an effect is not
-replayed as a safe transaction.
+`search.rs` and `find.rs` use it, and they check paths in-process, so they
+need no MXC. Shell commands run in MXC with bounded output and time;
+cancellation ends the command and every process it started. A command
+interrupted around an effect is not replayed as a safe transaction.
 
-What a command leaves running in its process group when it ends keeps
-running under Seatbelt. The server keeps those per agent (`AllLeftovers`)
-and kills them when it stops. A process that calls `setsid` or joins
-another group is not among them. Under bubblewrap, `--die-with-parent`
-ends them with their command. A server that crashes, or exits on a second
-signal, leaves Seatbelt's leftovers running.
+MXC holds no CPU, process-count or file-size limit, except through
+Windows job objects. On Linux and macOS, Hamlet holds those limits by
+wrapping the command in a `ulimit` script. On Windows it holds none, and
+each result names them in `details.degraded`.
+
+A sandboxed command ends with all the processes it started: bubblewrap
+and the Windows container end them, and on macOS the command's process
+group is killed when its leader ends. Only the commands of a Full access
+agent keep leftovers. The server keeps those per agent (`AllLeftovers`)
+and kills them when it stops; a process that calls `setsid` or joins
+another group is not among them, and a server that crashes, or exits on a
+second signal, leaves them running.
 
 The server owns the credentials and the database and exposes only the
 confined operations it implements. Credentials are scrubbed before tool
 output or provider text is persisted or sent to clients.
-
-## Insecure mode on Windows
-
-Windows has no sandbox, so a Windows server starts only with `--insecure`
-(ADR 0008). `Sandbox::open` turns that into the `Kind::Insecure` that
-only a Windows build declares, and refuses `Isolation::Sandboxed`. Linux
-and macOS refuse the flag before the server opens its realm. The server
-prints a warning banner before it serves.
-
-In insecure mode, commands run with the server account's full reach, in
-the worktree as their working folder. The built-in file tools keep their
-reach, because they walk the policy themselves. Nothing enforces the
-network switch: it decides only which commands wait for a chief. The
-prompt says commands are not confined, and the policy hash names
-`insecure`. Each command runs in a Job Object that holds its CPU time and
-process count, so a timeout or a leftover's end reaches every process it
-started. No job limit bounds a file's size, so each result names
-`max_file_mb` in `details.degraded`.
 
 On Windows the server offers `powershell`, and `bash` when Git Bash is
 installed. `bash` runs the `bin\bash.exe` beside the `cmd\git.exe` on
@@ -124,13 +163,33 @@ installed. `bash` runs the `bin\bash.exe` beside the `cmd\git.exe` on
 searches by name and refuses anything under `%SystemRoot%`, since
 `System32\bash.exe` is the WSL launcher.
 
+## An unavailable sandbox
+
+A server always starts. When MXC cannot run on the machine (see the
+requirements above), `Sandbox::detect` gives an unavailable sandbox with
+the reason (ADR 0020). The server logs the reason as a warning, clients
+are told `Confinement::Unavailable { reason }`, and each agent's prompt
+says the sandbox is unavailable.
+
+Everything that would start a process in the sandbox refuses with the
+reason: agents' shell commands (`bash`, `powershell`), MCP servers, tools
+added by hand, and the web IDE. Chat, the world, git, providers and the
+built-in file tools (`read`, `write`, `search`, `find`) keep working.
+
+A chief can still have an agent run commands by giving it Full access
+(ADR 0018): its commands run with no sandbox and the network open, on any
+platform, and the policy hash names `unconfined`. A remote workspace
+keeps its own policy.
+
 ## Remote workspaces
 
 Settings can name a workspace URL and token (kept in `credentials.json`).
 The server then runs the agents' tools on that machine: `realm/workspace/`
 sends authenticated requests to the worker (`hamlet_workspace`, typed in
 `hamlet_workspace_wire`), which gives each agent a `/worktree`, its
-hamlet's `/project` and the library at `/library`.
+hamlet's `/project` and the library at `/library`. The worker makes those
+paths with its own bubblewrap call, which remaps mounts; MXC binds paths
+at their own location and cannot.
 
 The server's worktree holds what git keeps; the remote `/worktree` is
 where the tools write during a turn, so the two are kept in step

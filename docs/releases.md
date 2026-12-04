@@ -44,12 +44,13 @@ update in place (see [Updates](#updates)).
 macOS: without a Developer ID the app is ad-hoc signed and Gatekeeper
 refuses it until the chief chooses Open Anyway in Privacy & Security.
 
-Linux: the packages depend on bubblewrap, which the server requires and
-has no insecure fallback for.
+Linux: the packages depend on bubblewrap and OpenSSL, which MXC uses to
+confine commands, and recommend `slirp4netns`, `iptables`, iproute2 and
+util-linux, which it needs to give a command the network.
 
 Windows: `.github/scripts/hamlet.iss` installs per account with no
-administrator. Windows has no server sandbox, so a server starts only
-with `hamlet.exe --insecure` in a terminal.
+administrator. The sandbox needs Windows 11 24H2 build 26100.9278 or
+later; on other builds the server starts with its sandbox unavailable.
 
 Remote workspaces need a separately run workspace worker, which is not
 included.
