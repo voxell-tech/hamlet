@@ -328,8 +328,10 @@ impl Core<'_, '_> {
         let sandbox = &self.tools.sandbox;
         if self.remote.workspace.is_some() {
             protocol::Confinement::Remote
-        } else if sandbox.is_insecure() {
-            protocol::Confinement::Insecure
+        } else if let Some(reason) = sandbox.unavailable() {
+            protocol::Confinement::Unavailable {
+                reason: reason.into(),
+            }
         } else {
             protocol::Confinement::Sandbox {
                 name: sandbox.name().into(),

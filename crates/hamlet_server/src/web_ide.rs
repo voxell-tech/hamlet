@@ -7,7 +7,6 @@
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -18,9 +17,9 @@ use bevy_ecs::message::Messages;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::ResMut;
 use hamlet_os::fs::path::text;
-use hamlet_os::process::{Command, Limits, Tree};
+use hamlet_os::process::Limits;
 use hamlet_protocol::client::{self as protocol, ServerMessage};
-use hamlet_sandbox::{Env, Policy, Sandbox, host_env};
+use hamlet_sandbox::{Env, Policy, Sandbox, Spawned, host_env};
 use hamlet_store::ids::HamletId;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::TcpStream;
@@ -334,6 +333,18 @@ fn start(
     folders: Folders,
     realm: &Path,
 ) -> Result<Running, String> {
+    if let Some(reason) = sandbox.unavailable() {
+        return Err(reason.to_owned());
+    }
+    // It listens on this machine's own network, which a sandbox
+    // without one would keep from the window.
+    if !sandbox.shares_host_network() {
+        return Err("The web IDE cannot run in this machine's \
+                    sandbox: it serves on the machine's own \
+                    network, which a Linux sandbox keeps from the \
+                    window."
+            .into());
+    }
     let port = free_port().map_err(|error| {
         format!("No port is free for the web IDE: {error}")
     })?;
@@ -342,8 +353,6 @@ fn start(
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
-    // It listens on this machine's own network, which a sandbox
-    // without one would keep from the window.
     let policy = Policy {
         rw: folders.working.clone(),
         open: true,
@@ -383,34 +392,34 @@ fn start(
         )?;
         Opened::Workspace(file, folders.clone())
     };
-    let confined = env.confine(&arguments(
-        program,
-        port,
-        &token_file,
-        &data,
-        &extensions,
-    ));
-    let (mut tree, stdout, stderr) = Tree::spawn(
-        Command {
-            argv: &confined.argv,
-            env: &confined.env,
-            cwd: env.cwd(),
-            stdin: Stdio::null(),
-        },
-        &Limits {
-            cpu_secs: FOREVER,
-            wall_secs: FOREVER,
-            ..Limits::default()
-        },
-    )
-    .map_err(|error| {
-        format!("The web IDE could not start: {error}")
-    })?;
+    let Spawned {
+        mut child,
+        stdout,
+        stderr,
+        ..
+    } = env
+        .spawn_server(
+            &arguments(
+                program,
+                port,
+                &token_file,
+                &data,
+                &extensions,
+            ),
+            &Limits {
+                cpu_secs: FOREVER,
+                wall_secs: FOREVER,
+                ..Limits::default()
+            },
+        )
+        .map_err(|error| {
+            format!("The web IDE could not start: {error}")
+        })?;
     let alive = Arc::new(AtomicBool::new(true));
     let ended = alive.clone();
     let task = tokio::spawn(async move {
         tokio::join!(drain(stdout), drain(stderr), async {
-            let _ = tree.ended().await;
+            let _ = child.ended().await;
             ended.store(false, Ordering::Relaxed);
         });
     })

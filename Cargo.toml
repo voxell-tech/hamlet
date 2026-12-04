@@ -87,6 +87,9 @@ jiff = { version = "0.2", default-features = false, features = ["std", "tz-syste
 libsqlite3-sys = { version = "0.38", features = ["bundled"] }
 keyring = "4"
 libc = "0.2"
+# Microsoft's sandbox: ProcessContainer on Windows, bubblewrap on Linux and
+# Seatbelt on macOS, behind one API (ADR 0020).
+mxc-sdk = "1.1"
 # Held to the version `bevy_asset`'s file watcher uses.
 notify = "8.2"
 # The text layout Bevy's text is built on, for selecting drawn words.

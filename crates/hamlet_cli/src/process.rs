@@ -34,18 +34,9 @@ use crate::client::{self, ServerAddress};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ServiceAction {
     /// Starts the server, unless one runs, and opens a window on it.
-    Start(Isolation),
+    Start,
     Stop,
     Status,
-}
-
-/// Whether a server the CLI starts runs agents' commands in a
-/// sandbox.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Isolation {
-    Sandboxed,
-    /// `--insecure`, which only Windows takes.
-    Insecure,
 }
 
 /// A server started for a home that never became ready. It reads as
@@ -367,7 +358,6 @@ fn server_command(
     home: &Path,
     port: u16,
     faux: Option<&str>,
-    isolation: Isolation,
 ) -> Command {
     let mut command = Command::new(server);
     command
@@ -377,21 +367,13 @@ fn server_command(
     if let Some(faux) = faux {
         command.arg("--faux").arg(faux);
     }
-    if isolation == Isolation::Insecure {
-        command.arg("--insecure");
-    }
     command
 }
 
 #[cfg(unix)]
-pub fn serve(
-    port: u16,
-    faux: Option<&str>,
-    isolation: Isolation,
-) -> Result<i32> {
+pub fn serve(port: u16, faux: Option<&str>) -> Result<i32> {
     let server = find_binary("hamlet_server", "HAMLET_SERVER_BIN")?;
-    let mut command =
-        server_command(&server, &home()?, port, faux, isolation);
+    let mut command = server_command(&server, &home()?, port, faux);
     Err(command.exec()).context(
         "Cannot start hamlet_server; build it or set \
          HAMLET_SERVER_BIN",
@@ -402,14 +384,9 @@ pub fn serve(
 /// Ctrl-C reaches it, and this process outlives it to give its exit
 /// code.
 #[cfg(windows)]
-pub fn serve(
-    port: u16,
-    faux: Option<&str>,
-    isolation: Isolation,
-) -> Result<i32> {
+pub fn serve(port: u16, faux: Option<&str>) -> Result<i32> {
     let server = find_binary("hamlet_server", "HAMLET_SERVER_BIN")?;
-    let command =
-        server_command(&server, &home()?, port, faux, isolation);
+    let command = server_command(&server, &home()?, port, faux);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -625,10 +602,7 @@ fn mkdir(home: &Path) -> Result<()> {
 
 /// Starts a server for `home`, or finds the one another `hamlet`
 /// started meanwhile.
-async fn start(
-    home: &Path,
-    isolation: Isolation,
-) -> Result<(Running, ServerAddress)> {
+async fn start(home: &Path) -> Result<(Running, ServerAddress)> {
     mkdir(home)?;
     let mut log = fs::OpenOptions::new();
     log.create(true).append(true);
@@ -637,8 +611,7 @@ async fn start(
     let log = log.open(home.join("server.log"))?;
     let log_start = log.metadata()?.len();
     let server = find_binary("hamlet_server", "HAMLET_SERVER_BIN")?;
-    let mut command =
-        server_command(&server, home, 0, None, isolation);
+    let mut command = server_command(&server, home, 0, None);
     session(&mut command);
     command
         .stdin(Stdio::null())
@@ -679,12 +652,12 @@ async fn start(
 
 /// The server the environment selects: the local home's, started
 /// unless it serves, or the one `HAMLET_SERVER` names.
-pub async fn ensure(isolation: Isolation) -> Result<ServerAddress> {
+pub async fn ensure() -> Result<ServerAddress> {
     match discovery::choose(nonempty)? {
         Chosen::At(address) => Ok(address),
         Chosen::Home(home) => Ok(match inspect(&home).await? {
             Some((_, address)) => address,
-            None => start(&home, isolation).await?.1,
+            None => start(&home).await?.1,
         }),
     }
 }
@@ -737,18 +710,17 @@ async fn local_service(
     home: &Path,
 ) -> Result<i32> {
     let found = inspect(home).await?;
-    if let (ServiceAction::Start(_), Some((record, _))) =
-        (action, &found)
-        && record.confinement == Some(Confinement::Insecure)
-    {
-        println!("Attached to a server in insecure mode.");
-    }
     let found = match (action, found) {
-        (ServiceAction::Start(isolation), None) => {
-            Some(start(home, isolation).await?)
-        }
+        (ServiceAction::Start, None) => Some(start(home).await?),
         (_, found) => found,
     };
+    if let (ServiceAction::Start, Some((record, _))) =
+        (action, &found)
+        && let Some(Confinement::Unavailable { reason }) =
+            &record.confinement
+    {
+        println!("The server's sandbox is unavailable: {reason}");
+    }
     let Some((record, address)) = found else {
         let stale = running(home)?.is_some();
         if stale && action == ServiceAction::Stop {
@@ -771,7 +743,7 @@ async fn local_service(
             record.started,
             home.join("server.log").display()
         );
-        if let ServiceAction::Start(_) = action {
+        if action == ServiceAction::Start {
             open_detached(&address)?;
         }
     }
@@ -999,7 +971,6 @@ pub async fn develop(
     port: u16,
     faux: Option<&str>,
     chosen: Option<&str>,
-    isolation: Isolation,
     built: Built,
 ) -> Result<i32> {
     let Built { hot, web } = built;
@@ -1020,8 +991,7 @@ pub async fn develop(
         dev_binary("hamlet_app", "HAMLET_APP", &features, beside)
             .await?;
     let mut stops = Stops::new()?;
-    let mut command =
-        server_command(&server, &home, port, faux, isolation);
+    let mut command = server_command(&server, &home, port, faux);
     // The server is kept from the terminal's Ctrl-C, and this
     // process asks it to stop.
     #[cfg(unix)]

@@ -1,6 +1,10 @@
 //! The web IDE of the Files panel: one server for each hamlet, on
 //! the folders it works on and, read-only, those it worked on before,
 //! started anew when they change.
+//!
+//! A Linux sandbox's network is its own, which the window does not
+//! reach, so the web IDE does not run there (docs/sandbox.md).
+#![cfg(not(target_os = "linux"))]
 
 use std::collections::BTreeMap;
 

@@ -4,8 +4,11 @@
 use std::fs;
 
 use hamlet_acceptance::*;
+#[cfg(not(target_os = "linux"))]
 use hamlet_protocol::client::*;
-use hamlet_testing::{Step, openai};
+use hamlet_testing::Step;
+#[cfg(not(target_os = "linux"))]
+use hamlet_testing::openai;
 use serde_json::json;
 
 fn command(text: &str) -> Step {
@@ -165,6 +168,9 @@ async fn the_file_tools_keep_to_the_worktree_and_never_write_a_character()
     assert_eq!(failed, [true, true, false]);
 }
 
+// The listener is on the host's `localhost`, which a Linux sandbox's
+// network of its own does not reach (docs/sandbox.md).
+#[cfg(not(target_os = "linux"))]
 #[tokio::test]
 async fn reaches_a_listener_only_for_the_approved_network_call() {
     let endpoint = openai::Endpoint::start().await;
