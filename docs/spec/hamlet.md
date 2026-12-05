@@ -458,8 +458,9 @@ and the last dream of an agent ended with one, run whatever those say.
   new `main` into the branch.
 - **A profile's dream** tidies `main` itself, as one commit, at most once a
   day, for a profile with living agents.
-- An agent ended with a dream (`/end <address> dream`, `end_agent` with
-  `dream`) dreams once more, after its last reflection (C5) ends.
+- An agent ended with a dream (`/end <address> dream`, or `end_agent`
+  unless it says `dream: false`) dreams once more, after its last
+  reflection (C5) ends.
 - An agent's dream that ends is told in its conversation, and to the agent
   that ended it with a dream.
 - A chief can ask for any dream (`/dream`), and the Hand for one of a
