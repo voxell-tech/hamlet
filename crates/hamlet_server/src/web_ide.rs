@@ -3,6 +3,8 @@
 //! sandbox with the folders it works on alone to write. The folders
 //! it worked on before show too, read-only. It listens on this
 //! machine only and takes a token, which the address it gives holds.
+//! It is drawn in the colours of the window that asked last, which
+//! it takes at once.
 
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
@@ -50,7 +52,8 @@ fn asked(
         .try_for_each(|FromClient { client, request }| {
             let to = request.id.clone();
             let hamlet = HamletId(request.hamlet.clone());
-            match address(&mut core, &mut ides, &hamlet)? {
+            let theme = request.theme.as_ref();
+            match address(&mut core, &mut ides, &hamlet, theme)? {
                 Address::Now(answer) => {
                     core.answer(client, reply(to, answer))?;
                 }
@@ -115,6 +118,11 @@ pub(crate) const EXTENSIONS: &str = "HAMLET_WEB_IDE_EXTENSIONS";
 /// the server keeps its machine's settings, since the browser keeps
 /// the user's own.
 const SETTINGS: &str = include_str!("web_ide/settings.json");
+
+/// The themes of Hamlet's server that the colours a window gives
+/// are laid over: its dark one and its light one.
+const DARK_THEME: &str = "Hamlet Lamplight";
+const LIGHT_THEME: &str = "Hamlet Parchment";
 
 /// How long a server may take to listen after it starts.
 const LISTEN_WITHIN: Duration = Duration::from_secs(20);
@@ -196,6 +204,10 @@ struct Running {
     alive: Arc<AtomicBool>,
     /// The task that owns the server's processes, which end with it.
     task: AbortHandle,
+    /// Its settings, rewritten when another theme is asked for.
+    settings: PathBuf,
+    /// The theme they hold.
+    theme: Option<protocol::WebIdeTheme>,
     /// Kept while the server runs: its private temp folder, which
     /// holds its settings.
     _env: Env,
@@ -208,21 +220,50 @@ impl Drop for Running {
 }
 
 impl WebIdes {
-    /// The address of `hamlet`'s server, if one runs on `folders`.
-    /// One on other folders is ended.
+    /// The address of `hamlet`'s server, if one runs on `folders`,
+    /// drawn in `theme` from now. One on other folders is ended.
     fn alive(
         &mut self,
         hamlet: &HamletId,
         folders: &Folders,
-    ) -> Option<String> {
-        let running = self.running.get(hamlet)?;
+        theme: Option<&protocol::WebIdeTheme>,
+    ) -> Option<Result<String, String>> {
+        let running = self.running.get_mut(hamlet)?;
         if running.alive.load(Ordering::Relaxed)
             && running.folders == *folders
         {
-            return Some(running.address.clone());
+            return Some(
+                running
+                    .retheme(theme)
+                    .map(|()| running.address.clone()),
+            );
         }
         self.running.remove(hamlet);
         None
+    }
+}
+
+impl Running {
+    /// Draws the server in `theme`, which it takes without a reload;
+    /// asked for without a theme, it keeps the one it has.
+    fn retheme(
+        &mut self,
+        theme: Option<&protocol::WebIdeTheme>,
+    ) -> Result<(), String> {
+        if theme.is_none() || theme == self.theme.as_ref() {
+            return Ok(());
+        }
+        // Written in place: the server watches the file.
+        std::fs::write(&self.settings, settings(theme)).map_err(
+            |error| {
+                format!(
+                    "The web IDE's colours could not be written: \
+                     {error}"
+                )
+            },
+        )?;
+        self.theme = theme.cloned();
+        Ok(())
     }
 }
 
@@ -253,13 +294,14 @@ fn address(
     core: &mut Core<'_, '_>,
     ides: &mut WebIdes,
     hamlet: &HamletId,
+    theme: Option<&protocol::WebIdeTheme>,
 ) -> Result<Address> {
     let folders = match folders_of(core, hamlet)? {
         Ok(folders) => folders,
         Err(words) => return Ok(Address::Now(Err(words))),
     };
-    if let Some(address) = ides.alive(hamlet, &folders) {
-        return Ok(Address::Now(Ok(address)));
+    if let Some(address) = ides.alive(hamlet, &folders, theme) {
+        return Ok(Address::Now(address));
     }
     let Some(program) = std::env::var_os(PROGRAM) else {
         return Ok(Address::Now(Err(format!(
@@ -271,6 +313,7 @@ fn address(
         &core.tools.sandbox.0,
         Path::new(&program),
         folders,
+        theme,
         core.realm.layout().root(),
     ) {
         Ok(started) => started,
@@ -325,12 +368,13 @@ fn folders_of(
     Ok(Ok(Folders { working, past }))
 }
 
-/// Starts `program` on `folders`, confined to write those worked on
-/// alone and to read all but `realm`.
+/// Starts `program` on `folders` in `theme`, confined to write those
+/// worked on alone and to read all but `realm`.
 fn start(
     sandbox: &Sandbox,
     program: &Path,
     folders: Folders,
+    theme: Option<&protocol::WebIdeTheme>,
     realm: &Path,
 ) -> Result<Running, String> {
     if let Some(reason) = sandbox.unavailable() {
@@ -373,7 +417,7 @@ fn start(
     })?;
     let (data, extensions) =
         (tmp.join("data"), tmp.join("extensions"));
-    prepare(&data, &extensions).map_err(|error| {
+    prepare(&data, &extensions, theme).map_err(|error| {
         format!(
             "The web IDE's settings could not be written: {error}"
         )
@@ -430,16 +474,22 @@ fn start(
         folders,
         alive,
         task,
+        settings: data.join("Machine").join("settings.json"),
+        theme: theme.cloned(),
         _env: env,
     })
 }
 
-/// Writes the settings into `data` and copies the
+/// Writes the settings in `theme` into `data` and copies the
 /// extensions to give into `extensions`, which the server may write.
-fn prepare(data: &Path, extensions: &Path) -> std::io::Result<()> {
+fn prepare(
+    data: &Path,
+    extensions: &Path,
+    theme: Option<&protocol::WebIdeTheme>,
+) -> std::io::Result<()> {
     let machine = data.join("Machine");
     std::fs::create_dir_all(&machine)?;
-    std::fs::write(machine.join("settings.json"), SETTINGS)?;
+    std::fs::write(machine.join("settings.json"), settings(theme))?;
     // Begun anew, so an extension no longer given is gone.
     if extensions.exists() {
         std::fs::remove_dir_all(extensions)?;
@@ -449,6 +499,54 @@ fn prepare(data: &Path, extensions: &Path) -> std::io::Result<()> {
         copy_all(Path::new(&from), extensions)?;
     }
     Ok(())
+}
+
+/// The settings a server starts with, drawn in `theme`: its colours
+/// laid over Hamlet's dark or light theme, whichever it is, rather
+/// than the one the computer is in.
+fn settings(theme: Option<&protocol::WebIdeTheme>) -> String {
+    let mut settings: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(SETTINGS)
+            .expect("the settings are JSON");
+    if let Some(theme) = theme {
+        let rules = theme
+            .tokens
+            .iter()
+            .map(|token| {
+                let mut look = serde_json::Map::new();
+                if let Some(colour) = &token.foreground {
+                    look.insert(
+                        "foreground".into(),
+                        colour.clone().into(),
+                    );
+                }
+                if let Some(style) = &token.font_style {
+                    look.insert(
+                        "fontStyle".into(),
+                        style.clone().into(),
+                    );
+                }
+                serde_json::json!({
+                    "scope": token.scope,
+                    "settings": look,
+                })
+            })
+            .collect::<Vec<_>>();
+        let shown = if theme.dark { DARK_THEME } else { LIGHT_THEME };
+        settings.extend([
+            ("window.autoDetectColorScheme".into(), false.into()),
+            ("workbench.colorTheme".into(), shown.into()),
+            (
+                "workbench.colorCustomizations".into(),
+                serde_json::json!(theme.colors),
+            ),
+            (
+                "editor.tokenColorCustomizations".into(),
+                serde_json::json!({ "textMateRules": rules }),
+            ),
+        ]);
+    }
+    serde_json::to_string_pretty(&settings).expect("JSON writes")
 }
 
 /// Copies the files and folders in `from` into `to`. The server's

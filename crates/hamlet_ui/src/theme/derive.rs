@@ -9,7 +9,7 @@ use bevy::color::{Alpha, Color, Mix, Oklcha};
 
 use super::base::{Base, Hue, Mode};
 use super::contrast::{MARK, TEXT, contrast};
-use super::{Palette, Status, Statuses};
+use super::{Palette, Status, Statuses, Syntax};
 
 /// How far each role is taken from one colour toward another, and
 /// how far a tinted fill is from its panel, in one mode.
@@ -387,6 +387,24 @@ impl Palette {
             accent.mix(&base.orange, ACCENT_WARM)
         };
         let particle = base.orange.mix(&base.yellow, PARTICLE_YELLOW);
+        // Code is read on a card, a code block and the panel.
+        let in_code = |hue: Color| {
+            reach(
+                hue,
+                &[card, code, surface],
+                text_need,
+                Way::Nearest,
+            )
+        };
+        let syntax = Syntax {
+            keyword: in_code(base.purple),
+            string: in_code(base.green),
+            number: in_code(base.orange),
+            function: in_code(base.blue),
+            kind: in_code(base.yellow),
+            tag: in_code(base.red),
+            comment: in_code(mark_step),
+        };
 
         Self {
             surface,
@@ -441,6 +459,7 @@ impl Palette {
                 body.with_alpha(SHADOW[0])
             },
             status: statuses,
+            syntax,
         }
     }
 }
