@@ -499,8 +499,10 @@ can a profile's house in the city.
 
 **H33.** The library holds the skills every agent of the realm shares, as a
 repository whose `main` is checked out read-only for agents, starting with
-the starter skills. An agent offers one of its own skills with a reason
-(`submit_skill`). The librarian judges it in one model call, with no tools.
+the starter skills. An agent offers one of its own skills with a reason and
+the task it used it on and how that went (`submit_skill`). The librarian
+judges it in one model call, with no tools, reading its SKILL.md and its
+other text files, up to 24,000 characters in all.
 `ACCEPT` as the first word, without regard to case, shelves the skill;
 anything else refuses it. An accepted skill is committed to the library
 whole. Its unchanged worktree copy is removed when possible; later changes

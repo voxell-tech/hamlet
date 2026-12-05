@@ -95,6 +95,9 @@ pub(crate) struct SubmitSkill {
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
+    /// The task you used it on and how it went: the command you ran
+    /// and what it gave.
+    pub used: String,
 }
 
 /// Ask the chief to add an MCP server, a program whose tools every

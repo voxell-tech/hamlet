@@ -317,6 +317,11 @@ pub(crate) enum Rejection {
          `name:` and `description:`."
     )]
     SkillFrontMatter { name: String },
+    #[error(
+        "Say in `used` the task you used the skill on and how it \
+         went; the library takes only skills shown to work."
+    )]
+    SkillUnused,
     #[error("`{name}` holds more than the library takes, 4 MB.")]
     SkillTooBig { name: String },
     #[error("{why}")]

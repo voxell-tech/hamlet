@@ -121,8 +121,9 @@ agent's last dream, ahead of scheduled ones (`conversations/dreams.rs`,
 ## The shared library and chief oversight
 
 The library is a repository, checked out read-only for every agent. An agent
-offers a skill with `submit_skill`; the librarian judges it in one model call
-with no tools, and `ACCEPT` as the first word shelves it.
+offers a skill with `submit_skill`, saying how it used it; the librarian
+judges it in one model call with no tools, reading its scripts as well as
+its SKILL.md, and `ACCEPT` as the first word shelves it.
 
 A chief's instruction is recorded before it starts. An agent may object
 once and wait for go or withdraw; a parent's review of a direct instruction
