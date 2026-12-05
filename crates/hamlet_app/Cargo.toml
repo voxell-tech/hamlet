@@ -70,9 +70,9 @@ hamlet_testing.workspace = true
 # A saved change to a file under assets/ reaches the running app:
 # `cargo run -p hamlet_app --features hot-reload`.
 hot-reload = ["hamlet_assets/hot-reload"]
-# The Web panels, on macOS (ADR 0016). Building it needs CEF at
-# `CEF_PATH`, and cmake and ninja on the path; running it, CEF at
-# `CEF_PATH` or fetched by the window.
+# The Web panels, on macOS and Windows (ADR 0016). Building it needs
+# CEF at `CEF_PATH`, and cmake and ninja on the path; running it, CEF
+# at `CEF_PATH`, shipped with the window, or fetched by the window.
 web = ["dep:bevy_cef", "dep:bevy_cef_core", "dep:cef", "dep:download-cef"]
 
 [[example]]

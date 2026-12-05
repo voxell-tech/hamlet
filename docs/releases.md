@@ -13,7 +13,9 @@ programs:
 
 Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`, the
 `node` of `harnesses/pi/.nvmrc`, `pi/` with its production
-`node_modules`, and licenses.
+`node_modules`, and licenses. The Windows and macOS releases also hold
+the web engine, `hamlet_web_helper` and the Files panel's IDE
+([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
 `Contents/Resources/pi/src/main.ts`, then the checkout it was built
@@ -30,6 +32,38 @@ into its runtime's folder, `harnesses/pi-<id>/claude-program/` in the
 realm: the files its `package-lock.json` names for that computer and C
 library, each checked against the lockfile's integrity. Sign-ins and
 calls share one download.
+
+## The web engine and the IDE
+
+The Windows and macOS releases are built with `hamlet_app`'s `web`
+feature and hold CEF 154, which Web panels draw through, and the Files
+panel's IDE, so neither is fetched on first use
+([ADR 0021](adr/0021-windows-and-macos-releases-ship-the-web-engine-and-the-files-ide.md)).
+Linux releases have neither: web panels are not built on Linux.
+
+- CEF's runtime files and `locales/` sit beside `hamlet_app.exe` on
+  Windows, with `hamlet_web_helper.exe` and CEF's `CREDITS.html` as
+  `LICENSE-cef.html`. On macOS CEF is
+  `Hamlet.app/Contents/Frameworks/Chromium Embedded Framework.framework`
+  and the helper is in `Contents/MacOS`.
+- The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
+  published there as the release `hamlet-ide-v1.109.5-2`. It is the
+  folder `web-ide/` beside the programs on Windows and
+  `Contents/Resources/web-ide` on macOS, and runs on its own `node`.
+- Its viewer extensions come from Open VSX, pinned with a checksum in
+  `.github/scripts/web-ide-extensions.txt`, and are installed into
+  `web-ide-extensions/` beside it.
+
+The server finds the IDE and its extensions there. `HAMLET_WEB_IDE`,
+the IDE's `bin/openvscode-server` start script, and
+`HAMLET_WEB_IDE_EXTENSIONS`, the extensions folder, name others for
+development, and `CEF_PATH` names another CEF for the window.
+
+CEF adds about 420 MB unpacked on Windows, `libcef.dll` being about
+277 MB of it, the IDE about 245 MB and its extensions about 316 MB.
+
+To bump: CEF follows the `cef` crate's version; the IDE follows the
+`oss-code` tag in `package.sh`; the extensions follow the pinned list.
 
 ## The launcher
 

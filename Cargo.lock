@@ -702,7 +702,7 @@ dependencies = [
 [[package]]
 name = "bevy_cef"
 version = "0.15.0"
-source = "git+https://github.com/voxell-tech/bevy_cef?rev=598391414e475593491f0af92d33893b161f99f8#598391414e475593491f0af92d33893b161f99f8"
+source = "git+https://github.com/voxell-tech/bevy_cef?rev=bcbcefdcc61c991405320cf88244340229c6c90b#bcbcefdcc61c991405320cf88244340229c6c90b"
 dependencies = [
  "async-channel",
  "bevy",
@@ -718,7 +718,7 @@ dependencies = [
 [[package]]
 name = "bevy_cef_core"
 version = "0.15.0"
-source = "git+https://github.com/voxell-tech/bevy_cef?rev=598391414e475593491f0af92d33893b161f99f8#598391414e475593491f0af92d33893b161f99f8"
+source = "git+https://github.com/voxell-tech/bevy_cef?rev=bcbcefdcc61c991405320cf88244340229c6c90b#bcbcefdcc61c991405320cf88244340229c6c90b"
 dependencies = [
  "async-channel",
  "bevy",

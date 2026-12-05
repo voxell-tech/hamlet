@@ -478,6 +478,15 @@ fn window_command(app: &Path, address: &ServerAddress) -> Command {
     command
         .env("HAMLET_SERVER", &address.url)
         .env("HAMLET_TOKEN", &address.token);
+    // The web engine fails when the window starts in System32, where
+    // a scheduled task or a service starts what it opens, so the
+    // window starts in its own folder instead.
+    #[cfg(windows)]
+    if let Some(folder) =
+        app.parent().filter(|folder| !folder.as_os_str().is_empty())
+    {
+        command.current_dir(folder);
+    }
     command
 }
 

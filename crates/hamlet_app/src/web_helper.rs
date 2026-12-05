@@ -1,5 +1,9 @@
 //! The process the web engine starts for the Web panels' pages: their
-//! renderers, their GPU and their network (ADR 0016).
+//! renderers, their GPU and their network (ADR 0016). It asks Windows
+//! for no console, which each of its processes would otherwise open
+//! beside a window that has none.
+
+#![windows_subsystem = "windows"]
 
 #[cfg(target_os = "macos")]
 #[path = "screens/web/engine.rs"]

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by [0021](0021-windows-and-macos-releases-ship-the-web-engine-and-the-files-ide.md) for what the releases ship
 ---
 
 # Web panels draw Chromium, through CEF, inside the window's scene
