@@ -23,9 +23,8 @@ use hamlet_client::realm::{
 };
 use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
-    Fills, ICON, Looks, bare, beside, crumb, crumb_slash, crumbs,
-    filling, note, scroll_area, segmented_words, text_input,
-    tinted_action,
+    Fills, ICON, Looks, bare, crumb, crumb_slash, crumbs, filling,
+    note, scroll_area, text_input, tinted_action,
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::diff::{DiffLayout, diff_view, file_rows};
@@ -708,23 +707,34 @@ fn section_body(hub: Entity, drawn: Drawn) -> AnyView {
         .tooltip(|| note("Name what the profile knows now"))
         .boxed()
     });
-    let quick = [Quick::All, Quick::Versions, Quick::Ahead];
-    let picked = quick
-        .iter()
-        .position(|q| *q == drawn.view.quick)
-        .unwrap_or(0);
-    let mut parts = vec![
-        segmented_words(
-            ["All", "Versions", "Ahead"],
-            picked,
-            move |world, at| {
-                change_view(world, hub, |view| {
-                    view.quick = quick[at];
-                });
+    // Filters as the History page's are, in one row that never wraps.
+    let quick = [
+        (Quick::All, None, "All"),
+        (
+            Quick::Versions,
+            Some((Glyph::Tag, Ink::Tone(Tone::Info))),
+            "Versions",
+        ),
+        (
+            Quick::Ahead,
+            Some((Glyph::Ahead, Ink::Tone(Tone::Attention))),
+            "Ahead",
+        ),
+    ]
+    .into_iter()
+    .map(|(which, mark, words)| {
+        toggle(
+            mark,
+            words.into(),
+            drawn.view.quick == which,
+            Vec::new(),
+            move |world| {
+                change_view(world, hub, |view| view.quick = which);
             },
         )
-        .boxed(),
-    ];
+    })
+    .collect::<Vec<_>>();
+    let mut parts = vec![row(quick).gap(4.0).boxed()];
     parts.extend(state_note(&drawn));
     for line in drawn.lines.clone() {
         parts.push(commit_row(hub, &drawn, line, false));
@@ -799,7 +809,9 @@ pub(in crate::screens::hub) fn page(
         column((
             keyed(name, move |name| {
                 let name = name.clone().unwrap_or_default();
-                beside((crumbs(vec![
+                // Stretched across the page, so the path wraps only
+                // where it does not fit.
+                column((crumbs(vec![
                     crumb("Realm", move |world| {
                         show(world, hub, Showing::Realm);
                     })

@@ -1056,8 +1056,10 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
         // The head stays at the top while the rest scrolls under it.
         column((
             // The path names it; where it stands is beside the path.
+            // The path takes the room left, so it wraps only where
+            // it does not fit.
             beside((
-                crumbs(vec![
+                column((crumbs(vec![
                     crumb("Realm", move |world| {
                         show(world, hub, Showing::Realm);
                     })
@@ -1071,7 +1073,9 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
                     .boxed(),
                     crumb_slash().boxed(),
                     crate::naming::name_crumb(profile, name.clone()),
-                ]),
+                ]),))
+                .grow(1.0)
+                .min_width(px(0.0)),
                 standing,
             )),
             scroll_area((column((
