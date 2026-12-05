@@ -441,6 +441,7 @@ impl Palette {
                 body.with_alpha(SHADOW[0])
             },
             status: statuses,
+            terminal: base.terminal,
         }
     }
 }
