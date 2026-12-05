@@ -8,6 +8,7 @@ pub(crate) mod connection;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
+mod history;
 pub(crate) mod requests;
 pub(crate) mod state;
 
