@@ -88,8 +88,9 @@ builds it with `hamlet_web_helper` beside it, the process the engine
 starts for each page. Building it needs cmake and ninja on the path.
 The engine, CEF, is read from `CEF_PATH`, else from
 `~/Library/Caches/Hamlet/cef/<version>`, which a Web panel fetches into
-when it is not there; the window starts the engine at launch, so a
-fetched engine is used from the next one. A release holds its own CEF
+when it is not there; the window starts the engine only as it opens
+(Bevy takes no plugin after that), so once the fetch ends the window
+closes and opens itself again (`relaunch.rs`). A release holds its own CEF
 and IDE ([Releases](releases.md#the-web-engine-and-the-ide)). Each page is
 an entity of its own that `screens/web/page.rs` hangs off its panel's
 node while the panel is the tab in front, since the dock builds its

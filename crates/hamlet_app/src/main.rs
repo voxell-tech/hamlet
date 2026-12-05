@@ -7,7 +7,7 @@ use bevy::DefaultPlugins;
 use bevy::app::PluginGroup;
 use bevy::log::LogPlugin;
 use bevy_app::{App, AppExit};
-use hamlet_app::{Remembered, UiPlugin, window_plugin};
+use hamlet_app::{Remembered, UiPlugin, relaunch, window_plugin};
 use hamlet_client::connection::LocalServer;
 use hamlet_client::{ClientPlugin, Connection, Tokio, ViewFolder};
 use hamlet_desktop::DesktopPlugin;
@@ -98,6 +98,9 @@ fn main() -> Result<()> {
     rt.shutdown_background();
     if let AppExit::Error(code) = exit {
         bail!("the window exited with code {code}");
+    }
+    if relaunch::asked() {
+        relaunch::start()?;
     }
     Ok(())
 }
