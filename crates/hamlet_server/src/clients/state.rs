@@ -20,10 +20,12 @@ use crate::society::addresses::{self, wire_agent, wire_profile};
 use crate::society::agents::{Agent, AgentKind, Effort, EndHow};
 use crate::society::channels::{self, ChannelKind, Way};
 use crate::society::city::{self, Arrival, Profile};
+use crate::society::hamlet_agents::HamletAgent;
 use crate::society::hamlets::{self, Hamlet};
 use crate::society::limits::{
     self, Limits, Period, RealmLimits, Review,
 };
+use crate::society::workers::Worker;
 use crate::society::{chiefs, hamlet_agents, hand, spend, workers};
 
 /// What composing the state reads besides the database.
@@ -143,6 +145,13 @@ fn wire_time(at: i64) -> u64 {
     u64::try_from(at).unwrap_or_default()
 }
 
+/// An agent's row in the table of its kind.
+enum KindRow {
+    Hand,
+    Hamlet(HamletAgent),
+    Worker(Worker),
+}
+
 fn agent_view(
     db: &mut Db,
     sources: &Sources<'_>,
@@ -151,13 +160,19 @@ fn agent_view(
 ) -> Result<protocol::Agent> {
     let id = found.id;
     let address = addresses::address_of(db, id)?;
-    let (hamlet, profile, parent, purpose, lead) = match found.kind {
-        AgentKind::Hand => {
+    let row = match found.kind {
+        AgentKind::Hand => KindRow::Hand,
+        AgentKind::Hamlet => {
+            KindRow::Hamlet(hamlet_agents::get(db, id)?)
+        }
+        AgentKind::Worker => KindRow::Worker(workers::get(db, id)?),
+    };
+    let (hamlet, profile, parent, purpose, lead) = match &row {
+        KindRow::Hand => {
             let profile = hand::profile(db)?;
             (None, Some(profile), None, String::new(), false)
         }
-        AgentKind::Hamlet => {
-            let agent = hamlet_agents::get(db, id)?;
+        KindRow::Hamlet(agent) => {
             let lead = hamlet_agents::is_lead(db, id)?;
             let parent = match agent.parent {
                 Some(parent) => Some(parent),
@@ -167,20 +182,17 @@ fn agent_view(
                 Some(agent.hamlet.to_string()),
                 Some(agent.profile),
                 parent,
-                agent.purpose,
+                agent.purpose.clone(),
                 lead && found.is_living(),
             )
         }
-        AgentKind::Worker => {
-            let worker = workers::get(db, id)?;
-            (
-                worker.hamlet.map(|h| h.to_string()),
-                None,
-                worker.starter,
-                worker.brief,
-                false,
-            )
-        }
+        KindRow::Worker(worker) => (
+            worker.hamlet.as_ref().map(ToString::to_string),
+            None,
+            worker.starter,
+            worker.brief.clone(),
+            false,
+        ),
     };
     let model = models::choose(
         db,
@@ -230,39 +242,36 @@ fn agent_view(
                 EndHow::Failed => protocol::LeftHow::Failed,
                 EndHow::Stopped => protocol::LeftHow::Stopped,
             },
-            into: hamlet_agents::find(db, id)?
-                .and_then(|h| h.merged_into)
-                .map(wire_agent),
+            into: match &row {
+                KindRow::Hamlet(agent) => agent.merged_into,
+                _ => None,
+            }
+            .map(wire_agent),
             reason: found.ended_reason.clone().unwrap_or_default(),
             words: how.words().into(),
         }),
         _ => None,
     };
-    let access = match found.kind {
-        AgentKind::Hamlet => hamlet_agents::get(db, id)?.access,
+    let access = match &row {
+        KindRow::Hamlet(agent) => agent.access,
         _ => Access::Auto,
     };
-    let own_model = match found.kind {
-        AgentKind::Hand => hand::model(db)?,
-        AgentKind::Hamlet => hamlet_agents::get(db, id)?.model,
-        AgentKind::Worker => workers::get(db, id)?.model,
+    let own_model = match &row {
+        KindRow::Hand => hand::model(db)?,
+        KindRow::Hamlet(agent) => agent.model.clone(),
+        KindRow::Worker(worker) => worker.model.clone(),
     };
-    let (pin, name, allowance, tools_off) = match found.kind {
-        AgentKind::Hamlet => {
-            let agent = hamlet_agents::get(db, id)?;
-            (
-                agent.pin,
-                agent.name,
-                agent
-                    .allowance
-                    .map(|micros| micros as f64 / 1_000_000.0),
-                hamlet_agents::tools_off(db, id)?,
-            )
+    let (pin, name, allowance, tools_off) = match row {
+        KindRow::Hamlet(agent) => (
+            agent.pin,
+            agent.name,
+            agent.allowance.map(|micros| micros as f64 / 1_000_000.0),
+            hamlet_agents::tools_off(db, id)?,
+        ),
+        KindRow::Worker(worker) => {
+            (None, worker.name, None, Vec::new())
         }
-        AgentKind::Worker => {
-            (None, workers::get(db, id)?.name, None, Vec::new())
-        }
-        AgentKind::Hand => (None, None, None, Vec::new()),
+        KindRow::Hand => (None, None, None, Vec::new()),
     };
     let skills = match found.kind {
         AgentKind::Worker => Vec::new(),
