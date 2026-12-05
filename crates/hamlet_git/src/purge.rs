@@ -121,6 +121,7 @@ fn settle(path: &Path) -> Result<()> {
         }
         std::fs::remove_file(fresh.join("PURGED"))?;
         std::fs::rename(&fresh, path)?;
+        crate::wrote_refs();
     } else if fresh.exists() {
         std::fs::remove_dir_all(&fresh)?;
     }
