@@ -106,8 +106,7 @@ pub(crate) fn accept(
     tasks: &mut JoinSet<()>,
     sockets: &Handle,
 ) -> Connection {
-    let (send, receive) = mpsc::channel(QUEUED);
-    let behind = Arc::new(Notify::new());
+    let (opened, receive) = open(id);
     tasks.spawn_on(
         connection(
             stream,
@@ -115,17 +114,25 @@ pub(crate) fn accept(
             inputs,
             receive,
             closing,
-            Arc::clone(&behind),
+            Arc::clone(&opened.behind),
         ),
         sockets,
     );
-    Connection {
+    opened
+}
+
+/// Connection `id`, not yet welcomed, and the receiving end of what
+/// it is sent.
+pub(crate) fn open(id: u64) -> (Connection, mpsc::Receiver<Out>) {
+    let (send, receive) = mpsc::channel(QUEUED);
+    let opened = Connection {
         id,
         send,
-        behind,
+        behind: Arc::new(Notify::new()),
         welcomed: false,
         refused: false,
-    }
+    };
+    (opened, receive)
 }
 
 pub(crate) fn send(
