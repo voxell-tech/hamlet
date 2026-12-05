@@ -75,7 +75,10 @@ approval does not remove filesystem confinement.
   ingress and the host's loopback stay denied; a command with the network
   open reaches out, but not the services on the host's `localhost`, and
   the web IDE, which the window reaches on the host's `localhost`, does
-  not run. A command with the network open also needs `slirp4netns`,
+  not run. On Windows the container's loopback is closed to the host, so
+  the web IDE listens on a named pipe in the container's namespace, which
+  the server relays to a port on the host's `localhost`. A command with
+  the network open also needs `slirp4netns`,
   `unshare` and `nsenter` (util-linux), `ip` (iproute2), `iptables` and
   `ip6tables`, and conntrack in the kernel; one with the network closed
   needs none of them.
