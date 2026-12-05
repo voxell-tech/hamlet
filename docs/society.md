@@ -94,7 +94,9 @@ office away first.
 A parent, the Hand included, may not end or merge an agent on a chief's task
 (H7): while an input of that task is still to end in its conversations, or
 until the hamlet's `protectedMinutes` have passed since the chief's
-instruction was answered. A chief may.
+instruction was answered. A chief may. After three ends and merges by
+agents in a hamlet within an hour, the next waits for a chief as a reserved
+act (`calls/deciding.rs`).
 
 `/merge <a> into <b>` makes one agent of two: the kept agent takes the
 absorbed one's channels, agents and inbox, and takes in what it learned.

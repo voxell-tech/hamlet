@@ -311,7 +311,9 @@ past work and not instructions. The absorbed agent's conversation stays as
 it was, so a split (H20) gives it back unchanged.
 
 **H7.** An agent working on a chief's task cannot be ended or merged by a
-parent until it has answered, nor for [0] minutes after.
+parent until it has answered, nor for [0] minutes after. Once agents have
+ended or merged away three agents of a hamlet within an hour, the next end
+or merge an agent asks for waits for a chief.
 
 **H20.** A chief can bring back what left: an ended agent, a merged agent
 split out of the agent that absorbed it, a removed hamlet (H19) or an
