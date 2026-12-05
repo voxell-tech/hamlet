@@ -230,6 +230,7 @@ fn open_clients(
 /// Listens for clients on the port the options name.
 fn listen(
     options: Res<Options>,
+    clients: Res<Clients>,
     inputs: Res<InputSender>,
     mut commands: Commands,
 ) -> Result {
@@ -237,10 +238,11 @@ fn listen(
         Ipv4Addr::LOCALHOST,
         options.port,
     ))?;
-    listener.set_nonblocking(true)?;
-    let listener = tokio::net::TcpListener::from_std(listener)?;
-    commands
-        .insert_resource(Listening::start(listener, inputs.clone())?);
+    commands.insert_resource(Listening::start(
+        listener,
+        clients.sockets.handle(),
+        inputs.clone(),
+    )?);
     Ok(())
 }
 
