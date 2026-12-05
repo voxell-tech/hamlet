@@ -3,6 +3,9 @@
 //! codes. A message is only text here: what it requests is for the
 //! requests to read.
 
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,23 +38,29 @@ pub(crate) const GRACE: Duration = Duration::from_secs(1);
 /// taken as gone: long enough for a whole state over a slow link.
 const WRITING: Duration = Duration::from_secs(30);
 
-/// The most messages of one connection the server holds before it
-/// reads more from it, so a client that floods slows only itself.
-const WAITING: usize = 32;
+/// The bytes of one connection's messages the server holds until it
+/// takes them in. The socket is read all the while, so a busy server
+/// still answers pings; a client that sends more is closed as too far
+/// ahead.
+const WAITING: usize = 64 * LARGEST;
+
+/// The fewest bytes a message holds of [`WAITING`], however short:
+/// the input it becomes costs the server more than its text.
+const LIGHTEST: usize = 1024;
 
 /// The most messages the server holds for one client before it
 /// closes the connection as too far behind; the client connects again
 /// for a whole state.
 const QUEUED: usize = 1024;
 
-/// The code a connection too far behind is closed with: Try Again
-/// Later.
+/// The code a connection too far behind or ahead is closed with: Try
+/// Again Later.
 const BEHIND: u16 = 1013;
 
 /// A connection's event, for the server.
 pub(crate) enum Event {
-    /// A message, holding one of its connection's places among those
-    /// waiting until the server takes it in.
+    /// A message, holding its bytes of its connection's [`WAITING`]
+    /// until the server takes it in.
     Message(u64, String, OwnedSemaphorePermit),
     Late(u64),
     Gone(u64),
@@ -191,15 +200,18 @@ async fn talk(
     behind: &Notify,
 ) -> Result<()> {
     let waiting = Arc::new(Semaphore::new(WAITING));
-    // Holds a place among the waiting messages, then sends one.
-    let message = async |text: String| {
-        let Ok(place) = Arc::clone(&waiting).acquire_owned().await
-        else {
-            return false;
+    // Sends the server `text` with its place among the waiting
+    // messages, or gives the code to close with when there is none.
+    let message = |text: String| {
+        let weight = text.len().max(LIGHTEST);
+        let place = u32::try_from(weight).ok().and_then(|weight| {
+            Arc::clone(&waiting).try_acquire_many_owned(weight).ok()
+        });
+        let Some(place) = place else {
+            return Some(BEHIND);
         };
-        inputs
-            .send(ClientEvent(Event::Message(id, text, place)))
-            .is_ok()
+        let event = ClientEvent(Event::Message(id, text, place));
+        inputs.send(event).is_err().then_some(1001)
     };
     let config = WebSocketConfig::default()
         .max_message_size(Some(LARGEST))
@@ -236,18 +248,18 @@ async fn talk(
                 continue;
             }
             Woke::Frame(Some(Ok(Message::Text(text)))) => {
-                if !message(text.to_string()).await {
-                    break;
+                match message(text.to_string()) {
+                    Some(code) => Out::Close(code),
+                    None => continue,
                 }
-                continue;
             }
             Woke::Frame(Some(Ok(Message::Binary(bytes)))) => {
                 let text =
                     String::from_utf8_lossy(&bytes).into_owned();
-                if !message(text).await {
-                    break;
+                match message(text) {
+                    Some(code) => Out::Close(code),
+                    None => continue,
                 }
-                continue;
             }
             Woke::Frame(Some(Ok(Message::Close(_))) | None) => {
                 let _ = socket.flush().await;
