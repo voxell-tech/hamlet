@@ -158,8 +158,9 @@ in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
 restores the built-in one; an empty memory `text` removes the file.
 
 `history` answers with a profile's latest 300 commits across `main` and
-its agents' branches, each before its parents, with the branches' tips
-and the versions' commits. `diff` answers with the files a commit
+its agents' branches, each before its parents, with the branches' tips,
+the branch commit each agent's last dream took home, and the versions'
+commits. `diff` answers with the files a commit
 changed against its first parent, or an agent's branch against where it
 left `main`: each side as text, or `binary`, or `large` past 256 KiB.
 Both read an archived profile too.

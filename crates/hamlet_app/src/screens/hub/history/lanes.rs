@@ -81,8 +81,9 @@ pub(super) fn owners(history: &History) -> HashMap<CommitId, Owner> {
     owned
 }
 
-/// The commits of each agent's branch that `main` lacks, but for the
-/// merges that took `main` in, which learned nothing of their own.
+/// The commits of each agent's branch that `main` lacks and its last
+/// dream did not take home, but for the merges that took `main` in,
+/// which learned nothing of their own.
 pub(super) fn ahead(
     history: &History,
 ) -> HashMap<AgentId, HashSet<CommitId>> {
@@ -102,9 +103,16 @@ pub(super) fn ahead(
         .branches
         .iter()
         .map(|branch| {
+            let dreamed = branch
+                .dreamed
+                .as_ref()
+                .map(|dreamed| reachable(&parents, dreamed))
+                .unwrap_or_default();
             let mut own = reachable(&parents, &branch.tip);
             own.retain(|id| {
-                !on_main.contains(id) && !merges.contains(id)
+                !on_main.contains(id)
+                    && !dreamed.contains(id)
+                    && !merges.contains(id)
             });
             (branch.agent, own)
         })
@@ -350,6 +358,7 @@ mod tests {
             branches: vec![AgentBranch {
                 agent: AgentId(7),
                 tip: CommitId("a2".into()),
+                dreamed: None,
             }],
             versions: Vec::new(),
         };

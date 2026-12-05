@@ -75,6 +75,10 @@ pub enum CommitBy {
 pub struct AgentBranch {
     pub agent: AgentId,
     pub tip: CommitId,
+    /// The branch commit its last dream took home: `main` holds what
+    /// it and the commits before it learned.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub dreamed: Option<CommitId>,
 }
 
 /// The commit a version names.

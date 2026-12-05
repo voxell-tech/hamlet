@@ -1,6 +1,8 @@
 //! A chief's reads of a profile's history and of its diffs, made on a
 //! thread of their own.
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use hamlet_protocol::client::{
     self as protocol, ReadResult, RequestId, ServerMessage,
@@ -13,7 +15,9 @@ use crate::core::Core;
 use crate::knowledge::history::{self, DiffOf};
 use crate::realm::change::Done;
 use crate::society::rejection::Rejection;
-use crate::society::{addresses, authority, chiefs, city};
+use crate::society::{
+    addresses, authority, chiefs, city, dreams, hamlet_agents,
+};
 
 impl Core<'_, '_> {
     /// Sends `client` the history of `profile`, answering `id`.
@@ -28,10 +32,19 @@ impl Core<'_, '_> {
             return self.answer(client, reply(&id, Err(rejection)));
         }
         let path = self.realm.layout().repository(profile);
-        let chiefs = chiefs::names(self.realm.store().connection())?;
+        let db = self.realm.store().connection();
+        let chiefs = chiefs::names(db)?;
+        let mut dreamed = HashMap::new();
+        for agent in hamlet_agents::living_of(db, profile)? {
+            let last = dreams::last_of_agent(db, agent.agent)?
+                .and_then(|dream| dream.branch_commit);
+            if let Some(commit) = last {
+                dreamed.insert(agent.agent, commit);
+            }
+        }
         self.later.spawn(async move {
             let read = tokio::task::spawn_blocking(move || {
-                history::history(&path, &chiefs)
+                history::history(&path, &chiefs, &dreamed)
             })
             .await;
             let message = match read {

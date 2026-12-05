@@ -18,10 +18,12 @@ const MOST_COMMITS: usize = 300;
 const MOST_BYTES: usize = 256 * 1024;
 
 /// The commits of `main` and of every agent's branch in the
-/// repository at `path`, with `chiefs`' names for their authors.
+/// repository at `path`, with `chiefs`' names for their authors and
+/// the branch commit each agent's last dream took home, `dreamed`.
 pub(crate) fn history(
     path: &Path,
     chiefs: &HashMap<ChiefId, String>,
+    dreamed: &HashMap<AgentId, String>,
 ) -> Result<protocol::History> {
     let repo = Repository::open(path)?;
     let main = repo.tip(MAIN)?;
@@ -84,6 +86,10 @@ pub(crate) fn history(
             .map(|(agent, tip)| protocol::AgentBranch {
                 agent,
                 tip: commit_id(tip),
+                dreamed: i64::try_from(agent.0)
+                    .ok()
+                    .and_then(|id| dreamed.get(&AgentId(id)))
+                    .map(|commit| protocol::CommitId(commit.clone())),
             })
             .collect(),
         versions,
