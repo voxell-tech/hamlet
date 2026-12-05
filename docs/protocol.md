@@ -151,11 +151,18 @@ before questions or answers are stored or sent.
 
 `edit` is discriminated by `doc` (`charter`, `character`, `memory`,
 `limits`, `settings`, `catalogue`), `read` by `what` (`prompt`,
-`models`, `image`, `papers`, `charter`) and `login` by its one field
-(`start`, `reply`, `cancel`, `forget`); their types are in `documents`, `limits`,
-`settings` and `chat`. A rejected `edit` changes nothing and replies
-with an error. `charter` with `null` restores the built-in one; an empty
-memory `text` removes the file.
+`models`, `image`, `papers`, `charter`, `history`, `diff`) and `login`
+by its one field (`start`, `reply`, `cancel`, `forget`); their types are
+in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
+`edit` changes nothing and replies with an error. `charter` with `null`
+restores the built-in one; an empty memory `text` removes the file.
+
+`history` answers with a profile's latest 300 commits across `main` and
+its agents' branches, each before its parents, with the branches' tips
+and the versions' commits. `diff` answers with the files a commit
+changed against its first parent, or an agent's branch against where it
+left `main`: each side as text, or `binary`, or `large` past 256 KiB.
+Both read an archived profile too.
 
 Login sessions belong to the initiating connection; disconnecting
 cancels them. The provider `claude` signs in with `method:

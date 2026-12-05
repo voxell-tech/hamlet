@@ -13,6 +13,7 @@ mod chat;
 mod documents;
 mod files;
 mod hash_id;
+mod history;
 mod images;
 mod imports;
 mod limits;
@@ -28,6 +29,7 @@ mod web_ide;
 pub use chat::*;
 pub use documents::*;
 pub use files::*;
+pub use history::*;
 pub use images::*;
 pub use imports::*;
 pub use limits::*;
@@ -95,7 +97,9 @@ impl ClientMessage {
                 | Read::Models { id, .. }
                 | Read::Image { id, .. }
                 | Read::Papers { id, .. }
-                | Read::Charter { id },
+                | Read::Charter { id }
+                | Read::History { id, .. }
+                | Read::Diff { id, .. },
             )
             | Self::MoveWorktrees(MoveWorktrees { id })
             | Self::Terminal(
@@ -123,7 +127,9 @@ impl ServerMessage {
                 | ReadResult::Models { to, .. }
                 | ReadResult::Image { to, .. }
                 | ReadResult::Papers { to, .. }
-                | ReadResult::Charter { to, .. },
+                | ReadResult::Charter { to, .. }
+                | ReadResult::History { to, .. }
+                | ReadResult::Diff { to, .. },
             ) => Some(to),
             Self::State(_)
             | Self::Change(_)
