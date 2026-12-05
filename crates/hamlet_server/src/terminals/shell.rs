@@ -13,6 +13,8 @@ use tokio::task::AbortHandle;
 use super::screen::lock;
 use super::{Feed, Printed, new_id};
 use crate::core::Core;
+#[cfg(windows)]
+use crate::tools::builtin::shell::Shells;
 
 pub(super) enum Key {
     Bytes(Vec<u8>),
@@ -107,19 +109,67 @@ fn terminal_env(env: &mut BTreeMap<String, String>) {
     }
 }
 
-/// The chief's own shell: the login shell, in their home folder.
-pub(super) fn unbounded() -> Launch {
+/// The program and arguments of the chief's own shell: their login
+/// shell.
+#[cfg(not(windows))]
+fn login_shell() -> Vec<String> {
     let shell = std::env::var("SHELL")
         .ok()
         .filter(|shell| !shell.is_empty())
         .unwrap_or_else(|| "/bin/bash".into());
+    vec![shell, "-l".into()]
+}
+
+/// The program and arguments of the chief's own shell: the one the
+/// agents' first shell tool runs, PowerShell where it is found, and
+/// else `cmd`. `SHELL` is not read: only a Git Bash session sets it,
+/// to a path no Windows program opens.
+#[cfg(windows)]
+fn login_shell() -> Vec<String> {
+    Shells::local().interactive().unwrap_or_else(|| {
+        let cmd = std::env::var("ComSpec")
+            .ok()
+            .filter(|cmd| !cmd.is_empty())
+            .unwrap_or_else(|| "cmd.exe".into());
+        vec![cmd]
+    })
+}
+
+/// The folder the chief's shell starts in.
+#[cfg(not(windows))]
+fn home_folder(env: &BTreeMap<String, String>) -> String {
+    env.get("HOME").cloned().unwrap_or_else(|| "/".into())
+}
+
+/// The folder the chief's shell starts in: `%USERPROFILE%`, else
+/// the home `%HOMEDRIVE%%HOMEPATH%` names, else the system drive's
+/// root.
+#[cfg(windows)]
+fn home_folder(_: &BTreeMap<String, String>) -> String {
+    let var = |name: &str| {
+        std::env::var(name).ok().filter(|value| !value.is_empty())
+    };
+    var("USERPROFILE")
+        .or_else(|| {
+            let drive = var("HOMEDRIVE")?;
+            Some(format!("{drive}{}", var("HOMEPATH")?))
+        })
+        .unwrap_or_else(|| {
+            let drive =
+                var("SystemDrive").unwrap_or_else(|| "C:".into());
+            format!("{drive}\\")
+        })
+}
+
+/// The chief's own shell, in their home folder.
+pub(super) fn unbounded() -> Launch {
     let mut env = std::env::vars()
         .filter(|(name, _)| !name.starts_with("HAMLET_"))
         .collect::<BTreeMap<_, _>>();
     terminal_env(&mut env);
-    let cwd = env.get("HOME").cloned().unwrap_or_else(|| "/".into());
+    let cwd = home_folder(&env);
     Launch {
-        argv: vec![shell, "-l".into()],
+        argv: login_shell(),
         env,
         cwd,
     }
@@ -128,8 +178,9 @@ pub(super) fn unbounded() -> Launch {
 /// Opens the chief's shell at `size`. Its id.
 pub(super) fn open(core: &mut Core<'_, '_>, size: Size) -> String {
     let launch = unbounded();
+    // Without the `.exe` of a Windows program.
     let shell = Path::new(&launch.argv[0])
-        .file_name()
+        .file_stem()
         .and_then(|name| name.to_str())
         .unwrap_or("shell")
         .to_owned();
