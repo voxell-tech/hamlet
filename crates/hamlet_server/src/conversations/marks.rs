@@ -185,6 +185,18 @@ impl Mark {
         matches!(self, Self::Chief { .. } | Self::Retry { .. })
     }
 
+    /// Whether its turn does work an agent may learn from: a chief's
+    /// line or another agent's message.
+    pub fn is_work_turn(&self) -> bool {
+        self.is_chief_turn()
+            || matches!(
+                self,
+                Self::Notification(_)
+                    | Self::Request(_)
+                    | Self::Response(_)
+            )
+    }
+
     /// When it was made.
     pub fn at(&self) -> i64 {
         match self {

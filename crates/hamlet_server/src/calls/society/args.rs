@@ -25,6 +25,10 @@ const PATHS: &str = "Files or folders in your worktree or your \
 const PROFILE: &str = "The profile's address, `profile#<id>`.";
 const HAMLET: &str = "The hamlet's id.";
 
+fn yes() -> bool {
+    true
+}
+
 /// Send a notification to an agent you have a channel to. It starts
 /// a turn of theirs; you do not wait, and expect no response.
 #[derive(Deserialize, JsonSchema)]
@@ -91,6 +95,9 @@ pub(crate) struct SubmitSkill {
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
+    /// The task you used it on and how it went: the command you ran
+    /// and what it gave.
+    pub used: String,
 }
 
 /// Ask the chief to add an MCP server, a program whose tools every
@@ -213,14 +220,16 @@ pub(crate) struct MakeProfile {
     pub reason: String,
 }
 
-/// End an agent under you; its worktree and branch are archived. With
-/// `dream`, it reflects and dreams once more to bring what it learned
-/// home to its profile, and you are notified of what it brought.
+/// End an agent under you; its worktree and branch are archived. It
+/// reflects and dreams once more to bring what it learned home to its
+/// profile, and you are notified of what it brought.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EndAgent {
     #[schemars(description = ADDRESS)]
     pub agent: String,
-    #[serde(default)]
+    /// False ends it without its last dream, and its profile gets
+    /// nothing of what it learned.
+    #[serde(default = "yes")]
     pub dream: bool,
     #[serde(default)]
     #[schemars(description = REASON)]

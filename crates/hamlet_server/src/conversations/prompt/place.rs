@@ -43,8 +43,8 @@ const PARENT: &str =
      yourself, or with `start_worker`. Check the agents below for \
      one that fits before adding one. `open_channel` lets two \
      agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, with `dream` to bring what \
-     it learned home to its profile first, and `merge_agents` makes \
+     `end_agent` ends one nobody needs, which dreams first to bring \
+     what it learned home to its profile, and `merge_agents` makes \
      one agent of two whose work overlaps: the kept agent takes \
      what the other learned, its channels and its agents. \
      `set_model`, `set_tools` and `set_allowance` shape an agent \

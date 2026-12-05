@@ -20,7 +20,11 @@ fn write_skill(name: &str) -> hamlet_testing::Step {
 fn offer(name: &str) -> hamlet_testing::Step {
     call(
         "submit_skill",
-        json!({"skill": name, "reason": format!("{name} is useful")}),
+        json!({
+            "skill": name,
+            "reason": format!("{name} is useful"),
+            "used": "Ran it on the docs; it printed the map.",
+        }),
     )
 }
 
