@@ -1,6 +1,7 @@
 //! What every panel is built from.
 
 pub mod dial;
+pub mod diff;
 pub mod disclosure;
 pub mod edges;
 pub mod effects;
