@@ -12,7 +12,10 @@ use bevy_ecs::entity::Entity;
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client::ServerMessage;
 use tokio::net::TcpStream;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
+use tokio::runtime::Handle;
+use tokio::sync::{
+    Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch,
+};
 use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{
@@ -28,9 +31,22 @@ use crate::realm::credentials::Credentials;
 const LARGEST: usize = 1_048_576;
 pub(crate) const GRACE: Duration = Duration::from_secs(1);
 
+/// The longest one message may take to write before its client is
+/// taken as gone: long enough for a whole state over a slow link.
+const WRITING: Duration = Duration::from_secs(30);
+
 /// The most messages of one connection the server holds before it
 /// reads more from it, so a client that floods slows only itself.
 const WAITING: usize = 32;
+
+/// The most messages the server holds for one client before it
+/// closes the connection as too far behind; the client connects again
+/// for a whole state.
+const QUEUED: usize = 1024;
+
+/// The code a connection too far behind is closed with: Try Again
+/// Later.
+const BEHIND: u16 = 1013;
 
 /// A connection's event, for the server.
 pub(crate) enum Event {
@@ -54,6 +70,8 @@ pub(crate) struct Connection {
     /// The id the inputs of this connection carry.
     pub(crate) id: u64,
     pub(crate) send: mpsc::Sender<Out>,
+    /// Closes the connection when its queue is full.
+    behind: Arc<Notify>,
     pub(crate) welcomed: bool,
     pub(crate) refused: bool,
 }
@@ -69,20 +87,33 @@ pub(crate) struct UploadOf(pub Entity);
 #[relationship_target(relationship = UploadOf, linked_spawn)]
 pub(crate) struct Uploading(Vec<Entity>);
 
-/// Starts carrying `stream` as connection `id`, its task in `tasks`;
-/// returns the loop's end of it.
+/// Starts carrying `stream` as connection `id`, its task in `tasks`
+/// on `sockets`; returns the loop's end of it.
 pub(crate) fn accept(
     stream: TcpStream,
     id: u64,
     inputs: InputSender,
     closing: watch::Receiver<bool>,
     tasks: &mut JoinSet<()>,
+    sockets: &Handle,
 ) -> Connection {
-    let (send, receive) = mpsc::channel(128);
-    tasks.spawn(connection(stream, id, inputs, receive, closing));
+    let (send, receive) = mpsc::channel(QUEUED);
+    let behind = Arc::new(Notify::new());
+    tasks.spawn_on(
+        connection(
+            stream,
+            id,
+            inputs,
+            receive,
+            closing,
+            Arc::clone(&behind),
+        ),
+        sockets,
+    );
     Connection {
         id,
         send,
+        behind,
         welcomed: false,
         refused: false,
     }
@@ -93,12 +124,18 @@ pub(crate) fn send(
     credentials: &Credentials,
     message: ServerMessage,
 ) -> Result<()> {
+    if client.refused {
+        return Ok(());
+    }
     let mut value = serde_json::to_value(message)?;
     credentials.scrub(&mut value);
     if let Err(mpsc::error::TrySendError::Full(_)) =
         client.send.try_send(Out::Message(value.to_string()))
     {
+        // A message dropped would leave the client's state behind
+        // the server's for good.
         client.refused = true;
+        client.behind.notify_one();
     }
     Ok(())
 }
@@ -122,9 +159,17 @@ async fn connection(
     inputs: InputSender,
     mut outgoing: mpsc::Receiver<Out>,
     mut closing: watch::Receiver<bool>,
+    behind: Arc<Notify>,
 ) {
-    let _ =
-        talk(stream, id, &inputs, &mut outgoing, &mut closing).await;
+    let _ = talk(
+        stream,
+        id,
+        &inputs,
+        &mut outgoing,
+        &mut closing,
+        &behind,
+    )
+    .await;
     let _ = inputs.send(ClientEvent(Event::Gone(id)));
 }
 
@@ -143,6 +188,7 @@ async fn talk(
     inputs: &InputSender,
     outgoing: &mut mpsc::Receiver<Out>,
     closing: &mut watch::Receiver<bool>,
+    behind: &Notify,
 ) -> Result<()> {
     let waiting = Arc::new(Semaphore::new(WAITING));
     // Holds a place among the waiting messages, then sends one.
@@ -175,6 +221,7 @@ async fn talk(
         let woke = tokio::select! {
             biased;
             _ = closing.changed() => Woke::Out(Out::Close(1001)),
+            () = behind.notified() => Woke::Out(Out::Close(BEHIND)),
             out = outgoing.recv() => {
                 Woke::Out(out.unwrap_or(Out::Close(1011)))
             }
@@ -219,50 +266,55 @@ async fn talk(
             }
             Woke::Frame(Some(Err(_))) => break,
         };
-        match out {
+        let code = match out {
             Out::Message(text) => {
-                let sent = socket.send(Message::Text(text.into()));
-                tokio::time::timeout(GRACE, sent).await??;
-            }
-            Out::Close(code) => {
-                let reason = if code == 1009 {
-                    "Message too large."
-                } else {
-                    ""
-                };
-                let frame = CloseFrame {
-                    code: CloseCode::from(code),
-                    reason: reason.into(),
-                };
-                let _ = tokio::time::timeout(
-                    GRACE,
-                    socket.close(Some(frame)),
-                )
-                .await;
-                // Drain bytes already in flight so closing a large
-                // frame does not reset TCP before the
-                // client reads the fault.
-                if code == 1009 {
-                    use tokio::io::AsyncReadExt;
-                    let drain = async {
-                        let mut bytes = [0; 8192];
-                        while socket
-                            .get_mut()
-                            .read(&mut bytes)
-                            .await
-                            .is_ok_and(|n| n > 0)
-                        {
-                        }
-                    };
-                    let _ = tokio::time::timeout(GRACE, drain).await;
-                } else {
-                    let _ =
-                        tokio::time::timeout(GRACE, socket.next())
-                            .await;
+                let sent = tokio::time::timeout(
+                    WRITING,
+                    socket.send(Message::Text(text.into())),
+                );
+                // A queue that fills while this write is stuck closes
+                // the connection without waiting the write out.
+                tokio::select! {
+                    biased;
+                    () = behind.notified() => BEHIND,
+                    written = sent => {
+                        written??;
+                        continue;
+                    }
                 }
-                break;
             }
+            Out::Close(code) => code,
+        };
+        let reason = if code == 1009 {
+            "Message too large."
+        } else {
+            ""
+        };
+        let frame = CloseFrame {
+            code: CloseCode::from(code),
+            reason: reason.into(),
+        };
+        let _ =
+            tokio::time::timeout(GRACE, socket.close(Some(frame)))
+                .await;
+        // Drain bytes already in flight so closing a large frame does
+        // not reset TCP before the client reads the fault.
+        if code == 1009 {
+            use tokio::io::AsyncReadExt;
+            let drain = async {
+                let mut bytes = [0; 8192];
+                while socket
+                    .get_mut()
+                    .read(&mut bytes)
+                    .await
+                    .is_ok_and(|n| n > 0)
+                {}
+            };
+            let _ = tokio::time::timeout(GRACE, drain).await;
+        } else {
+            let _ = tokio::time::timeout(GRACE, socket.next()).await;
         }
+        break;
     }
     Ok(())
 }
