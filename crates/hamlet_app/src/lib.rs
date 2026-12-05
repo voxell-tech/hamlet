@@ -23,6 +23,7 @@ mod naming;
 pub mod plans;
 mod profile_tag;
 mod reference;
+pub mod relaunch;
 mod remember;
 mod roll;
 mod root;
