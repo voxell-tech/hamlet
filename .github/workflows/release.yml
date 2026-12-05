@@ -281,16 +281,79 @@ jobs:
             choco install innosetup --no-progress -y
           fi
 
-      - name: Build
-        if: runner.os != 'Windows'
+      # The Web panels' Chromium, which macOS and Windows builds carry
+      # (ADR 0016): the app's `web` feature builds CEF's C++ wrapper
+      # with cmake and ninja. The runners have cmake; ninja is
+      # installed when one lacks it. CEF is downloaded into CEF_PATH when it is not there,
+      # about 300 MB, so it is kept between runs, by the version of the
+      # `cef` crate that Cargo.lock names. Linux has no Web panels.
+      - name: Prepare CEF
+        id: cef
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          if ! command -v ninja >/dev/null; then
+            if [ "$RUNNER_OS" = Windows ]; then
+              choco install ninja --no-progress -y
+            else
+              brew install ninja
+            fi
+          fi
+          version=$(sed -n '/^name = "cef"$/{n;s/^version = "\(.*\)"$/\1/p;q;}' Cargo.lock)
+          [ -n "$version" ] || { echo "::error::No cef in Cargo.lock."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The build and the packaging both read it.
+          echo "CEF_PATH=$RUNNER_TEMP/cef" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        if: runner.os != 'Linux'
+        with:
+          path: ${{ runner.temp }}/cef
+          key: cef-${{ matrix.target }}-${{ steps.cef.outputs.version }}
+
+      # The `web` feature and its helper process, the program CEF starts
+      # for each page, on macOS and Windows only: the web crates are not
+      # dependencies on Linux.
+      - name: Build on macOS
+        if: runner.os == 'macOS'
+        run: cargo xtask build --target "$TARGET" --features hamlet_app/web --bin hamlet_web_helper
+
+      - name: Build on Linux
+        if: runner.os == 'Linux'
         run: cargo xtask build --target "$TARGET"
 
+      # CEF's wrapper is built with the static C runtime, as the
+      # programs are, so no runtime library is mixed in.
       - name: Build on Windows
         if: runner.os == 'Windows'
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         shell: bash
-        run: cargo build --release --locked -p hamlet_cli --bin hamlet --bin hamlet_launch -p hamlet_server --bin hamlet_server -p hamlet_app --bin hamlet_app --target "$TARGET"
+        run: cargo build --release --locked -p hamlet_cli --bin hamlet --bin hamlet_launch -p hamlet_server --bin hamlet_server -p hamlet_app --bin hamlet_app --bin hamlet_web_helper --features hamlet_app/web --target "$TARGET"
+
+      # CEF's build script copies its runtime files beside the programs,
+      # but it does not run again on a warm cache, and the cache drops
+      # loose files from the target folder. So they are copied from the
+      # downloaded CEF here, as the build script does.
+      - name: Copy CEF's files beside the programs on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          cef_dir=$(dirname "$(find "$(cygpath -u "$CEF_PATH")" -maxdepth 4 -name CREDITS.html | sed -n 1p)")
+          if [ "$cef_dir" = . ]; then
+            echo "::error::No CEF under $CEF_PATH."
+            exit 1
+          fi
+          built=target/$TARGET/release
+          for file in chrome_100_percent.pak chrome_200_percent.pak \
+            chrome_elf.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll \
+            icudtl.dat libcef.dll resources.pak v8_context_snapshot.bin \
+            vk_swiftshader.dll vk_swiftshader_icd.json vulkan-1.dll; do
+            cp "$cef_dir/$file" "$built/"
+          done
+          cp -R "$cef_dir/locales" "$built/"
 
       - name: Sign the programs on Windows
         if: runner.os == 'Windows' && env.AZURE_CLIENT_ID != ''
@@ -303,7 +366,9 @@ jobs:
           trusted-signing-account-name: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
           files-folder: target/${{ matrix.target }}/release
-          files-folder-filter: exe
+          # The programs, the helper and CEF's libraries, which the
+          # build put beside them.
+          files-folder-filter: exe,dll
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256

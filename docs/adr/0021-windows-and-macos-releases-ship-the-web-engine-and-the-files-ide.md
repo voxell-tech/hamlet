@@ -1,0 +1,38 @@
+---
+status: accepted, amends [0016](0016-web-panels-draw-chromium-through-cef-in-the-scene.md)
+---
+
+# Windows and macOS releases ship the web engine and the Files panel's IDE
+
+ADR 0016 left CEF out of the window: it was read from `CEF_PATH`, else
+fetched into the user's caches the first time a Web panel opened, and
+used from the next launch. A chief who installs Hamlet should have Web
+panels and the Files panel's IDE the first time they open, with no
+download that may fail or be blocked and no restart.
+
+So the Windows and macOS releases carry both, and `hamlet_app` is built
+with its `web` feature there. Linux releases carry neither, as web panels
+are not built on Linux. The engine is CEF 154, which follows the `cef`
+crate's version. The IDE is OpenVSCode Server, built from our fork
+`voxell-tech/oss-code` and published as a release there; its own `node`
+comes with it, as its native modules match that one, not Hamlet's. Its
+viewer extensions are pinned in `.github/scripts/web-ide-extensions.txt`
+from Open VSX, each by version and SHA-256, and are installed with the
+IDE's own command when a release is packaged.
+
+## Consequences
+
+- An installed copy grows by about 420 MB for CEF (`libcef.dll` alone is
+  about 277 MB on Windows), 245 MB for the IDE and 316 MB for its
+  extensions, unpacked. These sizes are approximate.
+- A release's packaging downloads the IDE and the extensions, so it needs
+  the network and checks each download against its checksum.
+- The release's signing covers CEF, the helper and the IDE's programs
+  when its secrets exist, as it does the rest of the app.
+- The Chromium sandbox, the missing H.264 and the shared browser session
+  of ADR 0016 stand.
+- `CEF_PATH`, `HAMLET_WEB_IDE` and `HAMLET_WEB_IDE_EXTENSIONS` still
+  override what a copy ships, for development.
+- Bumping is three separate steps: CEF with the `cef` crate, the IDE
+  with the `oss-code` tag in `package.sh`, and the extensions in the
+  pinned list.
