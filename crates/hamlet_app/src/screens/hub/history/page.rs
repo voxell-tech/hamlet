@@ -23,8 +23,9 @@ use hamlet_client::realm::{
 };
 use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
-    Fills, ICON, Looks, beside, crumb, crumb_slash, crumbs, filling,
-    note, scroll_area, segmented_words, text_input, tinted_action,
+    Fills, ICON, Looks, bare, beside, crumb, crumb_slash, crumbs,
+    filling, note, scroll_area, segmented_words, text_input,
+    tinted_action,
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::diff::{DiffLayout, diff_view, file_rows};
@@ -689,6 +690,7 @@ pub(in crate::screens::hub) fn section(
             None => frame().boxed(),
         },
     )
+    .within(bare())
     .boxed()
 }
 
@@ -822,7 +824,8 @@ pub(in crate::screens::hub) fn page(
                     .boxed(),
                 ]),))
                 .boxed()
-            }),
+            })
+            .within(bare()),
             filters(hub, profile),
             keyed(
                 derived(move |world: &World| {
@@ -994,7 +997,8 @@ fn filters(hub: Entity, profile: Entity) -> AnyView {
             },
         ));
         hamlet_ui::styles::buttons(parts).boxed()
-    });
+    })
+    .within(bare().grow(1.0).min_width(px(0.0)));
     let file = hinted(
         text_field(Binding::new(
             derived(move |world: &World| {
@@ -1520,6 +1524,7 @@ pub(in crate::screens::hub) fn branch_section(
             None => frame().boxed(),
         },
     )
+    .within(bare())
     .boxed()
 }
 
