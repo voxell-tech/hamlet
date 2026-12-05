@@ -393,7 +393,11 @@ after a rewind. An agent at rest with a request unanswered is shown waiting
 on its receiver. A request that fails comes back as an error response,
 given to the sender's model but starting no turn, its cause in plain words.
 A setup cause, such as no model or no credentials, is shown to the chief
-once for every agent it stops.
+once for every agent it stops. The sender is told how many inputs wait for
+the receiver before its message. Two agents send each other at most 20
+messages on one task, and an agent never sends another the same words
+without files twice on one task, unless the first was a request that
+failed; a chief's next line starts a new task.
 
 **H12.** Every message a chief sends starts a task, and the task follows
 every message and turn it causes, in every agent it reaches. A retry, a

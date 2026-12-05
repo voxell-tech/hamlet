@@ -75,7 +75,11 @@ the realm's limits allow it.
 response. Neither waits: each is a turn of the receiver's one conversation,
 and the receiver's final answer to a request goes back as a response, a turn
 of the sender's (H30, H31). A request that fails comes back as an error
-response, which starts no turn (`conversations/messages.rs`).
+response, which starts no turn (`conversations/messages.rs`). The sender
+learns how many inputs wait for the receiver before its message. Two agents
+send each other at most 20 messages on one task, and the same words without
+files to the same agent on one task are refused, so two agents answering
+each other stop. A request that failed may be sent again.
 
 Either can name `paths` the sender may read, which land in the receiver's
 `inbox/from-<sender>/`; a send over 32 MiB or 1000 files waits for a chief. A
