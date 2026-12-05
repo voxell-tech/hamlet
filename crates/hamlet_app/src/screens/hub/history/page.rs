@@ -1311,3 +1311,157 @@ pub(in crate::screens::hub) fn ahead_of(
     files.dedup();
     Some((commits.len(), files.len()))
 }
+
+/// What a profile's history says of one of its files.
+#[derive(Clone, PartialEq, Debug)]
+struct FileNote {
+    /// Who changed it last on `main`, and how long ago.
+    last: Option<(Who, String)>,
+    /// The newest version, when `main` changed the file since it.
+    missing_from: Option<String>,
+    /// The agents whose branches changed it since they left `main`.
+    ahead: Vec<(String, Owner)>,
+    agents: Vec<protocol::AgentId>,
+}
+
+fn file_note_of(
+    world: &World,
+    hub: Entity,
+    path: &str,
+) -> Option<FileNote> {
+    let profile = super::profile_shown(world, hub)?;
+    let shown = &world.get::<Profile>(profile)?.0;
+    let Some(Read::Got(history)) =
+        world.resource::<Histories>().history(shown.id)
+    else {
+        return None;
+    };
+    let owners = lanes::owners(history);
+    let changes = |commit: &&protocol::HistoryCommit| {
+        commit.paths.iter().any(|changed| changed == path)
+    };
+    let on_main = |commit: &&protocol::HistoryCommit| {
+        owners.get(&commit.id) == Some(&Owner::Main)
+    };
+    let now = now_ms();
+    let last =
+        history.commits.iter().filter(on_main).find(changes).map(
+            |commit| (who(world, &commit.by), ago(now, commit.at)),
+        );
+    let newest =
+        history.commits.iter().enumerate().find_map(|(at, c)| {
+            let version =
+                history.versions.iter().find(|v| v.commit == c.id)?;
+            Some((at, version.name.clone()))
+        });
+    let missing_from = newest.and_then(|(at, name)| {
+        history.commits[..at]
+            .iter()
+            .filter(on_main)
+            .any(|commit| changes(&commit))
+            .then_some(name)
+    });
+    let ahead = lanes::ahead(history)
+        .into_iter()
+        .filter(|(_, commits)| {
+            history
+                .commits
+                .iter()
+                .filter(|commit| commits.contains(&commit.id))
+                .any(|commit| changes(&commit))
+        })
+        .map(|(agent, _)| {
+            let name = agent_entity(world, agent).map_or_else(
+                || format!("agent#{}", agent.0),
+                |entity| shown_of(world, entity),
+            );
+            (name, Owner::Agent(agent))
+        })
+        .collect();
+    Some(FileNote {
+        last,
+        missing_from,
+        ahead,
+        agents: shown.agents.clone(),
+    })
+}
+
+/// What the history of the profile `hub` shows says of its file at
+/// `path`: who changed it last and when, whether its newest version
+/// lacks it, and which agents changed it since.
+pub(in crate::screens::hub) fn file_note(
+    hub: Entity,
+    path: String,
+) -> AnyView {
+    let mut histories = crate::roll::moved::<Histories>();
+    let mut minute = None;
+    keyed(
+        derived(move |world: &World| file_note_of(world, hub, &path))
+            .when(move |world: &World| {
+                let now = now_ms() / 60_000;
+                let ticked = minute != Some(now);
+                minute = Some(now);
+                histories(world) || ticked
+            }),
+        |note| match note {
+            Some(note) => file_note_view(note.clone()),
+            None => frame().boxed(),
+        },
+    )
+    .boxed()
+}
+
+fn file_note_view(note: FileNote) -> AnyView {
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let size = theme.text.small;
+        let mut parts = Vec::new();
+        let badge = |which: Glyph,
+                     words: String,
+                     kind: StatusKind| {
+            let status = theme.palette.status.get(kind);
+            row((
+                glyph(which, size).tone(kind.tone()),
+                label(words).size(size).tone(kind.tone()).wrap(false),
+            ))
+            .gap(3.0)
+            .align(AlignItems::Center)
+            .padding(UiRect::axes(px(5.0), px(0.0)))
+            .border(1.0)
+            .border_color(status.mark)
+            .radius(4.0)
+            .shrink(0.0)
+            .boxed()
+        };
+        if let Some(version) = &note.missing_from {
+            parts.push(badge(
+                Glyph::Tag,
+                format!("not in {version}"),
+                StatusKind::Warning,
+            ));
+        }
+        for (name, _) in &note.ahead {
+            parts.push(badge(
+                Glyph::Ahead,
+                name.clone(),
+                StatusKind::Attention,
+            ));
+        }
+        if let Some((by, when)) = &note.last {
+            parts.push(
+                glyph(by.glyph, size)
+                    .tint(Some(ink(theme, by.ink, &note.agents)))
+                    .boxed(),
+            );
+            parts.push(
+                label(when.clone())
+                    .size(size)
+                    .tone(Tone::Faint)
+                    .wrap(false)
+                    .boxed(),
+            );
+        }
+        row(parts).gap(6.0).align(AlignItems::Center).shrink(0.0)
+    })
+    .boxed()
+}

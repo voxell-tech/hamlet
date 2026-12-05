@@ -958,32 +958,38 @@ fn file_actions(hub: Entity, path: &str, erase: bool) -> AnyView {
     if erase {
         words.push("Erase from Every Version");
     }
+    let note_of = history::file_note(hub, path.clone());
     with_cx(move |cx| {
         let theme = cx.theme();
         let path = path.clone();
-        menu_button("", words.clone(), move |world, at| match at {
-            0 => {
-                if let Some(profile) =
-                    history::profile_shown(world, hub)
-                {
-                    history::open(
-                        world,
-                        hub,
-                        profile,
-                        None,
-                        Some(path.clone()),
-                    );
+        let menu = menu_button(
+            "",
+            words.clone(),
+            move |world, at| match at {
+                0 => {
+                    if let Some(profile) =
+                        history::profile_shown(world, hub)
+                    {
+                        history::open(
+                            world,
+                            hub,
+                            profile,
+                            None,
+                            Some(path.clone()),
+                        );
+                    }
                 }
-            }
-            _ => ask(world, hub, Act::Purge(path.clone())),
-        })
+                _ => ask(world, hub, Act::Purge(path.clone())),
+            },
+        )
         .icon(Glyph::More.image(ICON))
         .padding(UiRect::axes(px(8.0), px(4.0)))
         .fill(theme.palette.button)
         .border(theme.space.border)
         .border_color(theme.palette.mark)
         .radius(theme.space.round)
-        .tooltip(|| note("What can be done to this file"))
+        .tooltip(|| note("What can be done to this file"));
+        row((note_of, menu)).gap(8.0).align(AlignItems::Center)
     })
     .boxed()
 }

@@ -23,7 +23,7 @@ use hamlet_client::realm::Profile;
 use hamlet_protocol::client as protocol;
 
 use self::lanes::Owner;
-pub(super) use self::page::{ahead_of, page, section};
+pub(super) use self::page::{ahead_of, file_note, page, section};
 use super::{Hub, Showing};
 
 pub(super) fn plugin(app: &mut App) {
