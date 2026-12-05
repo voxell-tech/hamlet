@@ -8,8 +8,8 @@ use bevy::text::EditableText;
 use bevy::ui::{AlignItems, Display, JustifyContent, UiRect, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, MenuEntry, Span, TooltipExt, button,
-    column, frame, label, menu_button, rich, row, text_field,
+    BehaviorExt, FrameProps, Span, TooltipExt, button, column, frame,
+    label, menu_button, rich, row, text_field,
 };
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
@@ -465,7 +465,7 @@ fn form_view(
 
 /// The first letters of a commit's full id, or a version's name
 /// whole.
-fn short(at: &str) -> &str {
+pub(super) fn short(at: &str) -> &str {
     let is_commit = at.len() >= 40
         && at.bytes().all(|byte| byte.is_ascii_hexdigit());
     if is_commit { &at[..7] } else { at }
@@ -784,100 +784,38 @@ fn agents(hub: Entity, shown: &Shown) -> AnyView {
     )
 }
 
-/// What an agent's chip menu does.
-#[derive(Clone, PartialEq, Debug)]
-enum ChipChoice {
-    Changes,
-    /// A pin at a version, or `main` to follow it again.
-    Pin(String),
-}
-
-/// Where `agent`'s branch stands: ahead of `main`, pinned or at its
-/// latest, with a menu to see its changes and to pin it.
+/// Where `agent`'s branch stands, with its menu.
 fn standing_chip(
     hub: Entity,
     shown: &Shown,
     agent: &HamletAgentShown,
 ) -> AnyView {
-    let ahead =
-        agent.ahead.map_or(usize::from(agent.learned), |a| a.0);
-    let pin = agent.pin.clone();
-    let (which, kind, mut words) = match (ahead, &pin) {
-        (0, Some(pin)) => {
-            (Glyph::Pinned, StatusKind::Info, short(pin).to_string())
-        }
-        (0, None) => {
-            (Glyph::Check, StatusKind::Success, "latest".into())
-        }
-        (ahead, _) => (
-            Glyph::Ahead,
-            StatusKind::Attention,
-            format!("{ahead} ahead"),
-        ),
+    let may_pin = shown.allowed.contains(&"pin")
+        && shown.profile.left.is_none();
+    let versions = if may_pin {
+        shown
+            .profile
+            .versions
+            .iter()
+            .rev()
+            .map(|version| version.name.clone())
+            .collect()
+    } else {
+        Vec::new()
     };
-    if ahead > 0
-        && let Some(pin) = &pin
-    {
-        words = format!("{words} - {}", short(pin));
-    }
-    let mut entries = Vec::<(MenuEntry, Option<ChipChoice>)>::new();
-    if ahead > 0 {
-        entries.push(("Changes".into(), Some(ChipChoice::Changes)));
-    }
-    if shown.allowed.contains(&"pin") && shown.profile.left.is_none()
-    {
-        if !shown.profile.versions.is_empty() {
-            entries.push((MenuEntry::section("Pin"), None));
-        }
-        for version in shown.profile.versions.iter().rev() {
-            entries.push((
-                version.name.clone().into(),
-                Some(ChipChoice::Pin(version.name.clone())),
-            ));
-        }
-        if pin.is_some() {
-            entries.push((
-                "Unpin".into(),
-                Some(ChipChoice::Pin("main".into())),
-            ));
-        }
-    }
-    let (titles, choices): (Vec<_>, Vec<_>) =
-        entries.into_iter().unzip();
-    let choices = choices.into_iter().flatten().collect::<Vec<_>>();
-    let (profile, id, address) =
-        (shown.entity, agent.id, agent.address.clone());
-    with_cx(move |cx| {
-        let theme = cx.theme();
-        let status = theme.palette.status.get(kind);
-        let choices = choices.clone();
-        let address = address.clone();
-        menu_button(
-            words.clone(),
-            titles.clone(),
-            move |world, at| match choices.get(at) {
-                Some(ChipChoice::Changes) => history::open(
-                    world,
-                    hub,
-                    profile,
-                    Some(protocol::DiffOf::Agent(id)),
-                    None,
-                ),
-                Some(ChipChoice::Pin(to)) => {
-                    tell_hand(world, format!("/pin {address} {to}"));
-                }
-                None => {}
-            },
-        )
-        .icon(which.image(ICON))
-        .padding(UiRect::axes(px(8.0), px(1.0)))
-        .fill(status.fill)
-        .border(theme.space.border)
-        .border_color(status.mark)
-        .radius(theme.text.small + 4.0)
-        .toned(kind.tone())
-    })
-    .boxed()
+    history::standing_chip(
+        hub,
+        history::Branch {
+            profile: shown.entity,
+            agent: agent.id,
+            address: agent.address.clone(),
+            ahead: agent
+                .ahead
+                .map_or(usize::from(agent.learned), |a| a.0),
+            pin: agent.pin.clone(),
+            versions,
+        },
+    )
 }
 
 /// Its character, memory and skills, each in its section.

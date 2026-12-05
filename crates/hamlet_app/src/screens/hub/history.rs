@@ -19,11 +19,14 @@ use bevy::ecs::world::World;
 use bevy::ui::ComputedNode;
 use hamlet_client::messages::{JobFinished, Response};
 use hamlet_client::outbox::{Outbox, RequestId};
-use hamlet_client::realm::Profile;
+use hamlet_client::realm::{OfProfile, Profile};
 use hamlet_protocol::client as protocol;
 
 use self::lanes::Owner;
-pub(super) use self::page::{ahead_of, file_note, page, section};
+pub(super) use self::page::{
+    Branch, ahead_of, branch_section, file_note, page, section,
+    standing_chip,
+};
 use super::{Hub, Showing};
 
 pub(super) fn plugin(app: &mut App) {
@@ -227,10 +230,15 @@ fn keep_histories(world: &mut World) {
         .iter(world)
         .collect::<Vec<_>>();
     for hub in hubs {
-        let Some(profile) = profile_shown(world, hub) else {
-            continue;
+        // A profile's page, else the profile of the agent its chat is
+        // with, whose sheet shows its branch.
+        let id = match profile_shown(world, hub) {
+            Some(profile) => wire_id(world, profile),
+            None => world
+                .get::<OfProfile>(crate::convo::agent_of(world, hub))
+                .map(|of| of.0),
         };
-        let Some(id) = wire_id(world, profile) else {
+        let Some(id) = id else {
             continue;
         };
         if world.get::<HistoryView>(hub).is_none() {

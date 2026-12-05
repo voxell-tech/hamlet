@@ -1312,6 +1312,322 @@ pub(in crate::screens::hub) fn ahead_of(
     Some((commits.len(), files.len()))
 }
 
+/// Where an agent's branch stands, as its chip says it.
+#[derive(Clone, PartialEq, Debug)]
+pub(in crate::screens::hub) struct Branch {
+    pub profile: Entity,
+    pub agent: protocol::AgentId,
+    pub address: String,
+    /// Its commits that `main` lacks.
+    pub ahead: usize,
+    pub pin: Option<String>,
+    /// The versions it may be pinned to, newest first; none when it
+    /// may not be pinned.
+    pub versions: Vec<String>,
+}
+
+/// What an agent's chip menu does.
+#[derive(Clone, PartialEq, Debug)]
+enum ChipChoice {
+    Changes,
+    /// A pin at a version, or `main` to follow it again.
+    Pin(String),
+}
+
+/// `branch` as a chip: ahead of `main`, pinned or at its latest, with
+/// a menu to see its changes and to pin it.
+pub(in crate::screens::hub) fn standing_chip(
+    hub: Entity,
+    branch: Branch,
+) -> AnyView {
+    let pinned = branch.pin.as_deref().map(profile::short);
+    let (which, kind, words) = match (branch.ahead, pinned) {
+        (0, Some(pin)) => {
+            (Glyph::Pinned, StatusKind::Info, pin.to_owned())
+        }
+        (0, None) => {
+            (Glyph::Check, StatusKind::Success, "latest".into())
+        }
+        (ahead, None) => (
+            Glyph::Ahead,
+            StatusKind::Attention,
+            format!("{ahead} ahead"),
+        ),
+        (ahead, Some(pin)) => (
+            Glyph::Ahead,
+            StatusKind::Attention,
+            format!("{ahead} ahead - {pin}"),
+        ),
+    };
+    let mut entries = Vec::<(MenuEntry, Option<ChipChoice>)>::new();
+    if branch.ahead > 0 {
+        entries.push(("Changes".into(), Some(ChipChoice::Changes)));
+    }
+    if !branch.versions.is_empty() {
+        entries.push((MenuEntry::section("Pin"), None));
+    }
+    for version in &branch.versions {
+        entries.push((
+            version.clone().into(),
+            Some(ChipChoice::Pin(version.clone())),
+        ));
+    }
+    if branch.pin.is_some() && !branch.versions.is_empty() {
+        entries.push((
+            "Unpin".into(),
+            Some(ChipChoice::Pin("main".into())),
+        ));
+    }
+    let (titles, choices): (Vec<_>, Vec<_>) =
+        entries.into_iter().unzip();
+    let choices = choices.into_iter().flatten().collect::<Vec<_>>();
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let status = theme.palette.status.get(kind);
+        menu_button(words, titles, move |world, at| {
+            match choices.get(at) {
+                Some(ChipChoice::Changes) => open(
+                    world,
+                    hub,
+                    branch.profile,
+                    Some(protocol::DiffOf::Agent(branch.agent)),
+                    None,
+                ),
+                Some(ChipChoice::Pin(to)) => profile::tell_hand(
+                    world,
+                    format!("/pin {} {to}", branch.address),
+                ),
+                None => {}
+            }
+        })
+        .icon(which.image(ICON))
+        .padding(UiRect::axes(px(8.0), px(1.0)))
+        .fill(status.fill)
+        .border(theme.space.border)
+        .border_color(status.mark)
+        .radius(theme.text.small + 4.0)
+        .toned(kind.tone())
+    })
+    .boxed()
+}
+
+/// The most of an agent's own commits its Branch section lists.
+const BRANCH_ROWS: usize = 5;
+
+/// An agent's branch as its sheet shows it.
+#[derive(Clone, PartialEq, Debug)]
+struct BranchShown {
+    branch: Branch,
+    lane: Option<usize>,
+    /// Its commits that `main` lacks, newest first, with their ages.
+    commits: Vec<(String, String)>,
+    /// How many files they change.
+    files: usize,
+    may_dream: bool,
+    profile_address: String,
+}
+
+fn branch_shown(world: &World, agent: Entity) -> Option<BranchShown> {
+    let id = hamlet_client::realm::id_of(world, agent)?;
+    let of = world.get::<hamlet_client::realm::OfProfile>(agent)?.0;
+    let mut profiles = world.try_query::<(Entity, &Profile)>()?;
+    let (profile, shown) = profiles
+        .iter(world)
+        .find(|(_, profile)| profile.0.id == of)
+        .map(|(entity, profile)| (entity, profile.0.clone()))?;
+    let histories = world.resource::<Histories>();
+    let (commits, files, ahead) = match histories.history(of) {
+        Some(Read::Got(history)) => {
+            let own =
+                lanes::ahead(history).remove(&id).unwrap_or_default();
+            let now = now_ms();
+            let mine = history
+                .commits
+                .iter()
+                .filter(|commit| own.contains(&commit.id))
+                .collect::<Vec<_>>();
+            let mut paths = mine
+                .iter()
+                .flat_map(|c| c.paths.iter())
+                .collect::<Vec<_>>();
+            paths.sort();
+            paths.dedup();
+            (
+                mine.iter()
+                    .map(|c| (c.title.clone(), ago(now, c.at)))
+                    .collect(),
+                paths.len(),
+                own.len(),
+            )
+        }
+        _ => (
+            Vec::new(),
+            0,
+            usize::from(
+                world
+                    .get::<hamlet_client::realm::Learned>(agent)
+                    .is_some(),
+            ),
+        ),
+    };
+    let living = shown.left.is_none();
+    let allowed =
+        |name| hamlet_client::realm::Actions::is_allowed(world, name);
+    let versions = if living && allowed("pin") {
+        shown
+            .versions
+            .iter()
+            .rev()
+            .map(|v| v.name.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(BranchShown {
+        branch: Branch {
+            profile,
+            agent: id,
+            address: name_of(world, agent),
+            ahead,
+            pin: world.get::<Pin>(agent).map(|pin| pin.0.clone()),
+            versions,
+        },
+        lane: shown.agents.iter().position(|agent| *agent == id),
+        commits,
+        files,
+        may_dream: living && allowed("dream"),
+        profile_address: profile_address(of),
+    })
+}
+
+/// The Branch section of `agent`'s sheet in `hub`: where its branch
+/// stands, and what it learned that its profile lacks.
+pub(in crate::screens::hub) fn branch_section(
+    hub: Entity,
+    agent: Entity,
+) -> AnyView {
+    let mut histories = crate::roll::moved::<Histories>();
+    let mut agents = crate::roll::agents_moved();
+    keyed(
+        derived(move |world: &World| branch_shown(world, agent))
+            .when(move |world: &World| {
+                let read = histories(world);
+                let rolled = agents(world);
+                read || rolled
+            }),
+        move |shown| match shown {
+            Some(shown) => branch_body(hub, shown.clone()),
+            None => frame().boxed(),
+        },
+    )
+    .boxed()
+}
+
+fn branch_body(hub: Entity, shown: BranchShown) -> AnyView {
+    let mut parts = Vec::new();
+    let BranchShown {
+        branch,
+        lane,
+        commits,
+        files,
+        may_dream,
+        profile_address,
+    } = shown;
+    let (profile, agent) = (branch.profile, branch.agent);
+    let mut head = vec![standing_chip(hub, branch)];
+    if files > 0 {
+        let words = if files == 1 { "file" } else { "files" };
+        head.push(
+            label(format!("{files} {words}"))
+                .tone(Tone::Faint)
+                .wrap(false)
+                .boxed(),
+        );
+    }
+    head.push(frame().grow(1.0).boxed());
+    if !commits.is_empty() {
+        head.push(hamlet_ui::styles::action(
+            Glyph::Eye,
+            "Changes",
+            move |world| {
+                open(
+                    world,
+                    hub,
+                    profile,
+                    Some(protocol::DiffOf::Agent(agent)),
+                    None,
+                );
+            },
+        ));
+        if may_dream {
+            head.push(
+                tinted_action(
+                    StatusKind::Merged,
+                    Glyph::Moon,
+                    "Dream",
+                    move |world| {
+                        profile::tell_hand(
+                            world,
+                            format!("/dream {profile_address}"),
+                        );
+                    },
+                )
+                .tooltip(|| {
+                    note(
+                        "Brings home what its agents learned, and \
+                         tidies its memory",
+                    )
+                })
+                .boxed(),
+            );
+        }
+    }
+    parts.push(
+        row(head)
+            .gap(8.0)
+            .align(AlignItems::Center)
+            .tagged(hamlet_ui::widgets::platform::Wraps)
+            .boxed(),
+    );
+    let more = commits.len().saturating_sub(BRANCH_ROWS);
+    for (title, when) in commits.into_iter().take(BRANCH_ROWS) {
+        parts.push(
+            with_cx(move |cx| {
+                let theme = cx.theme();
+                let colour = lane
+                    .map_or(theme.palette.mark, |at| theme.lane(at));
+                row((
+                    frame()
+                        .width(px(7.0))
+                        .height(px(7.0))
+                        .radius(3.5)
+                        .shrink(0.0)
+                        .fill(colour),
+                    row((one_line(label(title)),))
+                        .grow(1.0)
+                        .min_width(px(0.0)),
+                    label(when)
+                        .size(theme.text.small)
+                        .tone(Tone::Faint)
+                        .wrap(false),
+                ))
+                .gap(8.0)
+                .align(AlignItems::Center)
+            })
+            .boxed(),
+        );
+    }
+    if more > 0 {
+        parts.push(note(format!("{more} more")).boxed());
+    }
+    details::section(
+        Glyph::Ahead,
+        "Branch",
+        None,
+        column(parts).gap(4.0),
+    )
+}
+
 /// What a profile's history says of one of its files.
 #[derive(Clone, PartialEq, Debug)]
 struct FileNote {
