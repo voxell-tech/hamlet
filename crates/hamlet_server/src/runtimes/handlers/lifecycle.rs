@@ -227,6 +227,7 @@ fn kept(
             {
                 core.stream(conversation.id)?;
             }
+            core.publish_activity(conversation.agent);
             Ok(())
         },
     )
@@ -271,7 +272,7 @@ fn live(
                 running.partial.as_ref(),
             );
             core.stream(conversation.id)?;
-            core.publish();
+            core.publish_activity(conversation.agent);
             Ok(())
         },
     )

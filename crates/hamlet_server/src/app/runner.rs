@@ -262,6 +262,19 @@ impl Server {
     pub fn has_exited(&self) -> bool {
         self.app.should_exit().is_some()
     }
+
+    /// Updates the app once for a test, keeping and following what
+    /// the test changed through [`Self::core`] as an input's changes
+    /// are. Fails with the update's first failure.
+    #[cfg(test)]
+    pub(crate) fn settle(&mut self) -> Result<()> {
+        self.core.apply(self.app.world_mut());
+        let failures = self.update()?;
+        if let Some(failure) = failures.first() {
+            anyhow::bail!("{}", failure.logged);
+        }
+        Ok(())
+    }
 }
 
 /// A test's stop of the server: the signal a stop is, then its inputs
@@ -291,16 +304,7 @@ pub(crate) async fn until(
     mut done: impl FnMut(&mut Core<'_, '_>) -> Result<bool>,
 ) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(20);
-    // What the test changed itself is kept and followed as an
-    // input's changes are.
-    server.core.apply(server.app.world_mut());
-    let failures = server.update()?;
-    if let Some(failure) = failures.first() {
-        anyhow::bail!(
-            "following the test's changes: {}",
-            failure.logged
-        );
-    }
+    server.settle().context("following the test's changes")?;
     while !done(&mut server.core()?)? {
         anyhow::ensure!(
             Instant::now() < deadline,
