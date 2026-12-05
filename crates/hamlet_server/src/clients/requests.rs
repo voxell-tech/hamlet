@@ -1,6 +1,7 @@
 //! The loop's answers to client messages.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
@@ -30,6 +31,11 @@ use crate::society::rejection::Rejection;
 
 #[cfg(test)]
 mod tests;
+
+/// The longest the clients go without a whole compose while only
+/// agents' activity changes, so what changes with the clock alone,
+/// such as a channel growing over, reaches them within it.
+const FRESH: Duration = Duration::from_secs(5);
 
 /// The answer to a compaction asked of a conversation.
 pub(crate) const COMPACTING: &str =
@@ -144,7 +150,7 @@ impl Core<'_, '_> {
                     found.welcomed = true;
                 }
                 let state = self.compose()?;
-                self.clients.last_sent_state = Some(state.clone());
+                self.clients.sent_whole(state.clone());
                 self.answer(client, ServerMessage::State(state))?;
                 Ok(None)
             }
@@ -469,6 +475,8 @@ impl Core<'_, '_> {
             )?);
             fold.context = self.measured.remove(&conversation);
             fold.take();
+            // What it read can show its agent working or failed.
+            self.publish_activity(agent);
             self.live.insert(
                 conversation,
                 Live {
@@ -626,13 +634,13 @@ impl Core<'_, '_> {
                     let mut whole = state.clone();
                     whole.epoch = self.clients.state_epoch;
                     whole.revision = 0;
-                    self.clients.last_sent_state = Some(state);
+                    self.clients.sent_whole(state);
                     let message = ServerMessage::State(whole);
                     return self
                         .connections
                         .broadcast(&self.credentials, &message);
                 };
-                self.clients.last_sent_state = Some(state);
+                self.clients.sent_whole(state);
                 updates
             }
         };
@@ -651,10 +659,16 @@ impl Core<'_, '_> {
     /// The updates to the state the clients were sent last when the
     /// input changed only agents' activity: each such agent's view,
     /// composed alone, where it differs. None when only a whole
-    /// compose tells what changed.
+    /// compose tells what changed, or once it is [`FRESH`] old.
     fn activity_updates(&mut self) -> Result<Option<Vec<Update>>> {
         let effects = &*self.changed;
-        if effects.change_kept || effects.state_changed_outside_change
+        let stale = self
+            .clients
+            .composed_at
+            .is_none_or(|at| at.elapsed() >= FRESH);
+        if effects.change_kept
+            || effects.state_changed_outside_change
+            || stale
         {
             return Ok(None);
         }
