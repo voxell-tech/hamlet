@@ -81,10 +81,17 @@ pub(super) fn owners(history: &History) -> HashMap<CommitId, Owner> {
     owned
 }
 
-/// The commits of each agent's branch that `main` lacks.
+/// The commits of each agent's branch that `main` lacks, but for the
+/// merges that took `main` in, which learned nothing of their own.
 pub(super) fn ahead(
     history: &History,
 ) -> HashMap<AgentId, HashSet<CommitId>> {
+    let merges = history
+        .commits
+        .iter()
+        .filter(|commit| commit.parents.len() > 1)
+        .map(|commit| &commit.id)
+        .collect::<HashSet<_>>();
     let parents = parents(&history.commits);
     let on_main = history
         .main
@@ -96,7 +103,9 @@ pub(super) fn ahead(
         .iter()
         .map(|branch| {
             let mut own = reachable(&parents, &branch.tip);
-            own.retain(|id| !on_main.contains(id));
+            own.retain(|id| {
+                !on_main.contains(id) && !merges.contains(id)
+            });
             (branch.agent, own)
         })
         .collect()

@@ -558,6 +558,7 @@ fn head(hub: Entity, shown: &Shown) -> AnyView {
         let theme = cx.theme();
         let stats = counts
             .iter()
+            .filter(|(count, ..)| *count > 0)
             .map(|(count, one, many)| {
                 row((
                     label(count.to_string())

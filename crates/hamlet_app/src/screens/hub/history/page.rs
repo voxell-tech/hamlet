@@ -1345,22 +1345,15 @@ pub(in crate::screens::hub) fn standing_chip(
     branch: Branch,
 ) -> AnyView {
     let pinned = branch.pin.as_deref().map(profile::short);
-    let (which, kind, words) = match (branch.ahead, pinned) {
-        (0, Some(pin)) => {
-            (Glyph::Pinned, StatusKind::Info, pin.to_owned())
+    let (kind, words) = match (branch.ahead, pinned) {
+        (0, Some(pin)) => (StatusKind::Info, format!("pinned {pin}")),
+        (0, None) => (StatusKind::Success, "latest".into()),
+        (ahead, None) => {
+            (StatusKind::Attention, format!("{ahead} ahead"))
         }
-        (0, None) => {
-            (Glyph::Check, StatusKind::Success, "latest".into())
-        }
-        (ahead, None) => (
-            Glyph::Ahead,
-            StatusKind::Attention,
-            format!("{ahead} ahead"),
-        ),
         (ahead, Some(pin)) => (
-            Glyph::Ahead,
             StatusKind::Attention,
-            format!("{ahead} ahead - {pin}"),
+            format!("{ahead} ahead, pinned {pin}"),
         ),
     };
     let mut entries = Vec::<(MenuEntry, Option<ChipChoice>)>::new();
@@ -1404,7 +1397,6 @@ pub(in crate::screens::hub) fn standing_chip(
                 None => {}
             }
         })
-        .icon(which.image(ICON))
         .padding(UiRect::axes(px(8.0), px(1.0)))
         .fill(status.fill)
         .border(theme.space.border)
