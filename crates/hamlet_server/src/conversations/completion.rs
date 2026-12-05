@@ -163,7 +163,7 @@ pub(crate) fn follow(
         followed.dream = !agents::get(cx.db, agent)?.is_living();
     } else if kept.kind == Kind::Chat
         && last == Last::Done
-        && input.mark()?.is_chief_turn()
+        && input.mark()?.is_work_turn()
     {
         reflections::answered(
             cx,
