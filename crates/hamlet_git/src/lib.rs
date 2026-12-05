@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, bail};
 use gix::ObjectId;
@@ -29,6 +30,20 @@ use serde::{Deserialize, Serialize};
 
 /// The branch that is the profile itself.
 pub const MAIN: &str = "main";
+
+static REF_WRITES: AtomicU64 = AtomicU64::new(0);
+
+/// How many times this process changed a repository's branches or
+/// versions. What was read from a repository's refs still holds while
+/// this stays the same.
+pub fn ref_writes() -> u64 {
+    REF_WRITES.load(Ordering::Acquire)
+}
+
+/// Counts a change to a repository's refs, once it is made.
+fn wrote_refs() {
+    REF_WRITES.fetch_add(1, Ordering::Release);
+}
 
 macro_rules! object_id {
     ($(#[$doc:meta])* $name:ident) => {
@@ -214,6 +229,7 @@ impl Repository {
         .with_context(|| {
             format!("creating the repository {}", path.display())
         })?;
+        wrote_refs();
         Ok(Self(repo.into()))
     }
 
@@ -270,6 +286,7 @@ impl Repository {
             PreviousValue::MustNotExist,
             "branch",
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -286,6 +303,7 @@ impl Repository {
             PreviousValue::MustExistAndMatch(Target::Object(was.0)),
             "moved",
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -295,6 +313,7 @@ impl Repository {
             self.0.try_find_reference(&heads(branch))?
         {
             found.delete()?;
+            wrote_refs();
         }
         Ok(())
     }
@@ -337,6 +356,7 @@ impl Repository {
             note,
             PreviousValue::MustNotExist,
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -344,6 +364,7 @@ impl Repository {
     pub fn delete_tag(&self, name: &str) -> Result<()> {
         if let Some(found) = self.0.try_find_reference(&tags(name))? {
             found.delete()?;
+            wrote_refs();
         }
         Ok(())
     }
@@ -845,6 +866,7 @@ impl Repository {
             tree,
             parents,
         )?;
+        wrote_refs();
         Ok(CommitId(id.detach()))
     }
 }
