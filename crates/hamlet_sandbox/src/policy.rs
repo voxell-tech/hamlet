@@ -153,6 +153,7 @@ const WINDOWS: &[&str] = if cfg!(windows) {
         "TMP",
         "USERPROFILE",
         "APPDATA",
+        "LOCALAPPDATA",
         "PSModulePath",
     ]
 } else {
