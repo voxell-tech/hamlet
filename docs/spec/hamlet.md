@@ -416,7 +416,7 @@ Before every model call the budget is checked, and a turn that has run out
 stops, saying what ran out and who can change it. An agent reads what it may
 spend with `read_budget`: its hamlet's or the realm's spend against the
 budget, its own and its allowance. A chief can start the period again from
-nothing spent. No summary starts once the budget has run out.
+nothing spent, for the budget and every allowance it pays for. No summary starts once the budget has run out.
 
 **H44.** A parent or a chief can give an agent an allowance for the period.
 Before a model call, what the agent and everything under it have spent must
