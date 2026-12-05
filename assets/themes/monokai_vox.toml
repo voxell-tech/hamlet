@@ -1,7 +1,10 @@
 # Monokai Pro as Voxell wears it on voxell.dev: cyan for what is live
 # and lit, and its own light variant. Fifteen colours for each
 # variant, from which every role is derived in
-# crates/hamlet_ui/src/theme/derive.rs.
+# crates/hamlet_ui/src/theme/derive.rs, and the sixteen colours of its
+# terminal in `terminal`: Dark follows the classic Monokai terminal set
+# in the hues of the file, and Light deepens its own hues until they
+# read on paper.
 name = "Monokai Vox"
 
 [light]
@@ -23,6 +26,24 @@ blue = "#1c8ca8"
 purple = "#7058be"
 accent = "blue"
 
+[light.terminal]
+black = "#4f4a4e"
+red = "#cf2d5e"
+green = "#1a7f54"
+yellow = "#9c5a06"
+blue = "#137490"
+magenta = "#6a50b8"
+cyan = "#0f7d73"
+white = "#d3cdcc"
+bright_black = "#706b6e"
+bright_red = "#b81f4e"
+bright_green = "#17724a"
+bright_yellow = "#8f5100"
+bright_blue = "#106780"
+bright_magenta = "#5a40a5"
+bright_cyan = "#0b6a62"
+bright_white = "#f2eae8"
+
 [dark]
 name = "Dark"
 base0 = "#121113"
@@ -41,3 +62,21 @@ green = "#A9DC76"
 blue = "#78DCE8"
 purple = "#AB9DF2"
 accent = "blue"
+
+[dark.terminal]
+black = "#2d2a2e"
+red = "#ff6188"
+green = "#a9dc76"
+yellow = "#ffd866"
+blue = "#78dce8"
+magenta = "#ab9df2"
+cyan = "#a1efe4"
+white = "#c1c0c0"
+bright_black = "#727072"
+bright_red = "#ff7a9c"
+bright_green = "#bee88f"
+bright_yellow = "#ffe28a"
+bright_blue = "#99e6f0"
+bright_magenta = "#c4b9f7"
+bright_cyan = "#c0f5ee"
+bright_white = "#fcfcfa"

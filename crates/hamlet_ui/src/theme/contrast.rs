@@ -146,6 +146,37 @@ const EXCEPT: &[Except] = &[];
 const STATUS_GROUNDS: [&str; 6] =
     ["surface", "card", "input", "code", "button", "button_hover"];
 
+/// What the colours of a terminal are held to on its background. They
+/// colour syntax and status that is read at a glance, so [`MARK`] and
+/// not [`TEXT`].
+#[cfg(test)]
+const TERMINAL: f32 = MARK;
+
+/// The colours of an official terminal set that read below
+/// [`TERMINAL`], by theme id and variant name. They are the port's
+/// own values and kept.
+#[cfg(test)]
+const TERMINAL_EXCEPT: &[(&str, &str, &[&str])] = &[
+    (
+        "catppuccin",
+        "Latte",
+        &[
+            "green",
+            "yellow",
+            "magenta",
+            "bright_green",
+            "bright_yellow",
+            "bright_magenta",
+            "bright_cyan",
+        ],
+    ),
+    (
+        "tokyonight",
+        "Day",
+        &["black", "bright_black", "bright_red", "bright_blue"],
+    ),
+];
+
 /// A colour as the report shows it: opaque, on the 8-bit grid a
 /// checker reads.
 #[derive(Clone, Debug)]
@@ -590,6 +621,46 @@ mod tests {
             .filter_map(|(_, report)| report.failing())
             .collect::<Vec<_>>();
         assert!(failing.is_empty(), "{}", failing.join("\n"));
+    }
+
+    #[test]
+    fn every_terminal_colour_reads_on_its_background() {
+        use bevy::window::WindowTheme;
+
+        for theme in Themes::shipped().iter() {
+            for (appearance, variant) in theme.variants.iter() {
+                // Black on dark and white on light sit near the
+                // background by design.
+                let near = if appearance == WindowTheme::Dark {
+                    "black"
+                } else {
+                    "white"
+                };
+                let allowed = TERMINAL_EXCEPT
+                    .iter()
+                    .find(|(id, name, _)| {
+                        *id == theme.id.to_string()
+                            && *name == variant.name
+                    })
+                    .map_or(&[][..], |(_, _, allowed)| *allowed);
+                let ground = variant.palette.surface;
+                for (name, colour) in variant.palette.terminal.named()
+                {
+                    if name.ends_with(near) {
+                        continue;
+                    }
+                    let reads = contrast(colour, ground) >= TERMINAL;
+                    assert_eq!(
+                        reads,
+                        !allowed.contains(&name),
+                        "{} {}: {name} reads {:.2} on {ground:?}",
+                        theme.name,
+                        variant.name,
+                        contrast(colour, ground),
+                    );
+                }
+            }
+        }
     }
 
     #[test]
