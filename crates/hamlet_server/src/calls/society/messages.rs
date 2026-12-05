@@ -17,7 +17,7 @@ use crate::conversations::tasks::{self, Origin};
 use crate::conversations::{Kind, briefs};
 use crate::core::Core;
 use crate::realm::change::done;
-use crate::society::agents::{self, EndHow};
+use crate::society::agents::{self, Effort, EndHow};
 use crate::society::rejection::Rejection;
 use crate::society::workers::{self, Start, Starter};
 use crate::society::{addresses, channels};
@@ -226,11 +226,30 @@ impl Core<'_, '_> {
         let StartWorker {
             task: brief,
             tools,
+            model,
+            effort,
             wait: waits,
         } = args;
         if tools.iter().any(|tool| Society::named(tool).is_some()) {
             return Ok(Step::of(Err(Rejection::WorkerTools)));
         }
+        if !model.is_empty()
+            && let Err(rejection) = self.named_model(&model)?
+        {
+            return Ok(Step::of(Err(rejection)));
+        }
+        let model = (!model.is_empty()).then_some(model);
+        let effort = match effort.as_str() {
+            "" => None,
+            level => match level.parse::<Effort>() {
+                Ok(effort) => Some(effort),
+                Err(_) => {
+                    return Ok(Step::of(Err(Rejection::NoEffort {
+                        level: level.to_owned(),
+                    })));
+                }
+            },
+        };
         let names = self.tools.catalogue.names();
         let db = self.realm.store().connection();
         let offered = place::tools(db, starter, Kind::Chat, &names)?;
@@ -261,11 +280,14 @@ impl Core<'_, '_> {
                         hamlet: None,
                         brief: brief.clone(),
                         tools,
-                        model: None,
+                        model,
                         waits,
                         call: Some((runtime, key)),
                     },
                 ));
+                if effort.is_some() {
+                    done!(agents::set_effort(cx, id, effort));
+                }
                 briefs::give(cx, env, id, &brief, &author, chief)?;
                 Ok(Ok(id))
             })?;

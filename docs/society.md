@@ -61,6 +61,7 @@ within the subtree with `reparent_agent` or a chief's `/reparent`).
 A worker is started for one task by any agent but a worker (`start_worker`)
 or by a chief (`/worker`). It has the built-in tools its starter gave it and
 no society tools, and ends with its answer, which goes back to its starter.
+It runs its starter's model and effort unless `start_worker` names others.
 
 ## Channels and messages
 

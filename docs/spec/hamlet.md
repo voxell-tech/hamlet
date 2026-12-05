@@ -269,7 +269,8 @@ started it, which ends when the task is answered.
 
 - Any agent but a worker starts one (`start_worker`), or a chief does
   (`/worker`). The starter says what it is to do and which of its own
-  built-in tools it may use.
+  built-in tools it may use, and may give it another model or effort; it
+  runs the starter's otherwise.
 - It has one conversation, with the task as its first input. Its last
   answer goes back to its starter: as the tool's answer when the starter
   waits, else as a response. A chief's worker answers in its own
