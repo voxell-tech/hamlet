@@ -917,6 +917,21 @@ const GROOVE: f32 = 0.6;
 const QUIET: [f32; 2] = [0.5, 0.7];
 
 impl HamletTheme {
+    /// The colour of the `index`th agent's line in a history's graph:
+    /// two neighbouring status hues mixed, so it reads as no status.
+    pub fn lane(&self, index: usize) -> Color {
+        let status = &self.palette.status;
+        let pairs = [
+            (status.merged, status.danger),
+            (status.success, status.info),
+            (status.warning, status.success),
+            (status.info, status.merged),
+            (status.attention, status.warning),
+        ];
+        let (one, two) = pairs[index % pairs.len()];
+        one.mark.mix(&two.mark, 0.5)
+    }
+
     /// How opaque the work behind a reply is drawn, so it blends into
     /// the panel in its own colours.
     pub fn quiet_opacity(&self) -> f32 {
