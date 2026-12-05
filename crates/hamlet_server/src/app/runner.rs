@@ -61,7 +61,10 @@ async fn serve(app: App) -> Result<()> {
     let mut fatal = None;
     while !server.has_exited() {
         match server.step(IDLE).await {
-            Ok(_) => {}
+            // Inputs that keep coming would otherwise hold back the
+            // tasks that read the runtimes' lines and the disk.
+            Ok(true) => tokio::task::yield_now().await,
+            Ok(false) => {}
             // A second while it stops ends the server where it is.
             Err(error) if fatal.is_some() => return Err(error.0),
             Err(error) => {
@@ -200,6 +203,7 @@ impl Server {
                 // fails alone.
                 for fire in fires {
                     self.run(Input::of(TimerFired(fire)))?;
+                    tokio::task::yield_now().await;
                 }
                 Ok(true)
             }
