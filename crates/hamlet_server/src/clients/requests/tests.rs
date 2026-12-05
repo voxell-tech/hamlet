@@ -1,9 +1,16 @@
+use std::time::Instant;
+
 use bevy_ecs::entity::Entity;
+use diesel::prelude::*;
 use hamlet_protocol::client::{Doing, ServerMessage, State, Update};
 use hamlet_protocol::runtime::{self, Block};
 use hamlet_store::ids::{Actor, AgentId};
+use hamlet_store::schema::{message, tool_call};
 
-use crate::conversations::{self, chats};
+use crate::app::clock;
+use crate::conversations::messages::{self, MessageKind};
+use crate::conversations::tasks::{self, Origin};
+use crate::conversations::{self, chats, items};
 use crate::runtimes::Runtime;
 use crate::runtimes::handlers::FromRuntime;
 use crate::society::addresses::wire_agent;
@@ -257,6 +264,102 @@ async fn an_input_that_keeps_a_change_sends_all_it_changed() {
             .iter()
             .any(|update| matches!(update, Update::Hamlet { .. })),
         "{changed:#?}"
+    );
+    let after = held(Some(shown), &sent);
+    assert_eq!(after, served.core().compose().unwrap());
+}
+
+#[tokio::test]
+async fn a_failure_read_into_memory_shows_its_agent_failed() {
+    let mut served = Served::new();
+    let agents = society(&mut served, 1, 2);
+    let mut core = served.core();
+    let conversation = core
+        .change(Actor::Realm, |cx, env| {
+            chats::current(cx, env, agents[1])
+        })
+        .unwrap();
+    let item = serde_json::from_value(serde_json::json!({
+        "at": 2,
+        "blocks": [{"type": "text", "text": "It broke."}],
+        "entry": "entry-1",
+        "kind": "assistant",
+        "stop": "error",
+        "text": "",
+    }))
+    .unwrap();
+    items::keep(core.realm.store().connection(), conversation, &item)
+        .unwrap();
+    served.settle();
+    let shown = held(None, &served.sent());
+    // As opening the chat does: read into memory, with no change.
+    served.core().live(conversation).unwrap();
+    served.settle();
+    let sent = served.sent();
+    let [Update::Agent { agent }] = &updates(&sent)[..] else {
+        panic!("one agent's update: {sent:#?}");
+    };
+    assert_eq!(agent.id, wire_agent(agents[1]));
+    assert!(agent.faulted);
+    let after = held(Some(shown), &sent);
+    assert_eq!(after, served.core().compose().unwrap());
+}
+
+#[tokio::test]
+async fn a_line_after_a_while_sends_what_the_clock_changed() {
+    let mut served = Served::new();
+    let agents = society(&mut served, 1, 3);
+    let (lead, child) = (agents[0], agents[1]);
+    let runtime = bind(&mut served, &agents[2..]);
+    let mut core = served.core();
+    core.change(Actor::Agent(lead), |cx, env| {
+        let from = chats::current(cx, env, lead)?;
+        let task = tasks::mint(cx, Origin::Notice, lead, None, None)?;
+        diesel::insert_into(tool_call::table)
+            .values((
+                tool_call::runtime.eq("pi"),
+                tool_call::key.eq("k1"),
+                tool_call::conversation.eq(from),
+                tool_call::digest.eq(Vec::<u8>::new()),
+                tool_call::tool.eq("notify"),
+            ))
+            .execute(cx.db)?;
+        messages::send(
+            cx,
+            env,
+            messages::Send {
+                kind: MessageKind::Notification,
+                runtime: "pi",
+                key: "k1",
+                sender: lead,
+                receiver: child,
+                from,
+                address: "",
+                task,
+                text: "Carry on.",
+                images: &[],
+            },
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    served.settle();
+    let shown = held(None, &served.sent());
+    // A week passes with no input: the channel grows over.
+    let mut core = served.core();
+    diesel::update(message::table)
+        .set(message::at.eq(clock::now() - clock::days(8)))
+        .execute(core.realm.store().connection())
+        .unwrap();
+    core.clients.composed_at =
+        Instant::now().checked_sub(super::FRESH);
+    served.run(live(runtime, "c-0", "Still reading."));
+    let sent = served.sent();
+    assert!(
+        updates(&sent)
+            .iter()
+            .any(|update| matches!(update, Update::Hamlet { .. })),
+        "{sent:#?}"
     );
     let after = held(Some(shown), &sent);
     assert_eq!(after, served.core().compose().unwrap());
