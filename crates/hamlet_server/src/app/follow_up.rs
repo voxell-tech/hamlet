@@ -18,7 +18,7 @@ use hamlet_protocol::runtime::{
     ErrorCode, ProtocolError, ServerMessage,
 };
 use hamlet_store::Db;
-use hamlet_store::ids::{Actor, ConversationId};
+use hamlet_store::ids::{Actor, AgentId, ConversationId};
 
 use super::failure::{self, Failure};
 use super::input::{InputOrigin, InputSender};
@@ -239,6 +239,9 @@ pub(crate) struct InputEffects {
     pub queues: BTreeSet<ConversationId>,
     /// The clients' view changed with no change kept.
     pub state_changed_outside_change: bool,
+    /// The agents whose activity changed with no change kept, which
+    /// changes their own views alone.
+    pub activity_changed: BTreeSet<AgentId>,
     /// The fault point a crash test stops at once the input is kept.
     pub crash_test_fault_point: Option<&'static str>,
 }
@@ -253,7 +256,9 @@ fn has_kept_jobs(effects: Res<InputEffects>) -> bool {
 
 /// Run condition for a change the clients may see.
 fn has_shown_change(effects: Res<InputEffects>) -> bool {
-    effects.change_kept || effects.state_changed_outside_change
+    effects.change_kept
+        || effects.state_changed_outside_change
+        || !effects.activity_changed.is_empty()
 }
 
 fn has_agents_or_hamlets_changed(effects: Res<InputEffects>) -> bool {

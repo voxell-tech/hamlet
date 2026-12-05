@@ -294,6 +294,12 @@ impl Core<'_, '_> {
         self.changed.state_changed_outside_change = true;
     }
 
+    /// Owes the clients `agent`'s view, sent once the input is kept:
+    /// for its activity, which changes outside a change.
+    pub(crate) fn publish_activity(&mut self, agent: AgentId) {
+        self.changed.activity_changed.insert(agent);
+    }
+
     /// The prompt of `conversation`'s next call, with no secret in
     /// it.
     pub(crate) fn prompt(

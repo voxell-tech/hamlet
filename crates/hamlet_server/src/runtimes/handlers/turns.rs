@@ -138,7 +138,7 @@ fn attempt(
                         &attempt.conversation,
                     )?;
                     core.live(conversation.id)?.activity.attempted();
-                    core.publish();
+                    core.publish_activity(conversation.agent);
                     let serving = core
                         .env
                         .settings

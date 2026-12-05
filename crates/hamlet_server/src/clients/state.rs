@@ -28,15 +28,20 @@ use crate::society::limits::{
 use crate::society::workers::Worker;
 use crate::society::{chiefs, hamlet_agents, hand, spend, workers};
 
-/// What composing the state reads besides the database.
-pub(crate) struct Sources<'a> {
+/// What composing an agent's view reads besides the database.
+pub(crate) struct AgentSources<'a> {
     pub layout: &'a Layout,
     pub env: &'a EffectiveSettings,
-    pub chief: String,
-    pub confinement: protocol::Confinement,
     pub activity: &'a BTreeMap<AgentId, Activity>,
     /// The agents whose branch holds what no dream took home yet.
     pub learned: &'a BTreeSet<AgentId>,
+}
+
+/// What composing the state reads besides the database.
+pub(crate) struct Sources<'a> {
+    pub agents: AgentSources<'a>,
+    pub chief: String,
+    pub confinement: protocol::Confinement,
     pub providers: Vec<protocol::ProviderView>,
     pub actions: Vec<protocol::Action>,
     pub settings_view: protocol::SettingsView,
@@ -76,7 +81,12 @@ pub(crate) fn compose(
         .select(Agent::as_select())
         .load::<Agent>(db)?;
     for found in &kept {
-        agents_shown.push(agent_view(db, sources, found, at)?);
+        agents_shown.push(agent_view(
+            db,
+            &sources.agents,
+            found,
+            at,
+        )?);
     }
     let mut hamlets_shown = Vec::new();
     let mut closed = Vec::new();
@@ -108,7 +118,9 @@ pub(crate) fn compose(
     for profile in city::all(db)? {
         let repository = match kept.remove(&profile.id) {
             Some(view) => view,
-            None => repository_view(sources.layout, profile.id)?,
+            None => {
+                repository_view(sources.agents.layout, profile.id)?
+            }
         };
         profiles_shown.push(profile_view(db, &profile, &repository)?);
         repositories.by_profile.insert(profile.id, repository);
@@ -126,13 +138,33 @@ pub(crate) fn compose(
         library: sources.library.clone(),
         limits: realm_limits(&limits::realm(db)?),
         providers: sources.providers.clone(),
-        realm: hamlet_os::fs::path::text(sources.layout.root()),
+        realm: hamlet_os::fs::path::text(
+            sources.agents.layout.root(),
+        ),
         revision,
         profiles: profiles_shown,
         settings: sources.settings_view.clone(),
         terminals: sources.terminals.clone(),
         waits: sources.waits.clone(),
     })
+}
+
+/// The view of agent `id` at `at`; none once it is erased.
+pub(crate) fn compose_agent(
+    db: &mut Db,
+    sources: &AgentSources<'_>,
+    id: AgentId,
+    at: i64,
+) -> Result<Option<protocol::Agent>> {
+    let found = agent::table
+        .find(id)
+        .filter(agent::erased.eq(false))
+        .select(Agent::as_select())
+        .first::<Agent>(db)
+        .optional()?;
+    found
+        .map(|found| agent_view(db, sources, &found, at))
+        .transpose()
 }
 
 fn wire_time(at: i64) -> u64 {
@@ -148,7 +180,7 @@ enum KindRow {
 
 fn agent_view(
     db: &mut Db,
-    sources: &Sources<'_>,
+    sources: &AgentSources<'_>,
     found: &Agent,
     at: i64,
 ) -> Result<protocol::Agent> {
