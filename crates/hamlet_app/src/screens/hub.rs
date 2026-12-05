@@ -4,6 +4,7 @@
 mod details;
 pub(crate) mod erasure;
 mod gone;
+mod history;
 mod memory;
 mod papers;
 mod rail;
@@ -65,6 +66,7 @@ pub fn plugin(app: &mut App) {
             visits::plugin,
             thread::plugin,
             erasure::plugin,
+            history::plugin,
         ))
         .init_resource::<CollapsedRails>()
         .init_resource::<Active>()
@@ -112,6 +114,8 @@ pub enum Showing {
     /// The whole of that agent's prompt.
     Prompt,
     Profile(Entity),
+    /// The whole history of a profile.
+    History(Entity),
     Hamlet(Entity),
     /// An agent that is gone.
     Gone(Entity),
@@ -424,7 +428,7 @@ pub(crate) fn show(world: &mut World, hub: Entity, showing: Showing) {
     }
     let tab = match showing {
         Showing::Hamlet(_) => rail::Tab::Hamlets,
-        Showing::Profile(_) => rail::Tab::City,
+        Showing::Profile(_) | Showing::History(_) => rail::Tab::City,
         _ => return,
     };
     rail::turn(world, hub, tab);
@@ -489,6 +493,7 @@ fn page(hub: Entity) -> impl View {
             Showing::Profile(profile) => {
                 profile::page(hub, *profile).boxed()
             }
+            Showing::History(profile) => history::page(hub, *profile),
             Showing::Thread => thread::living(hub).boxed(),
             Showing::Prompt => thread::prompt_page(hub).boxed(),
             Showing::Hamlet(hamlet) => {

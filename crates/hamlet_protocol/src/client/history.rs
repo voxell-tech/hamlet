@@ -90,7 +90,14 @@ pub struct VersionAt {
 /// What a diff is of: a commit against its first parent, or an
 /// agent's branch against where it left `main`.
 #[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
 )]
 #[serde(rename_all = "lowercase")]
 pub enum DiffOf {

@@ -5,11 +5,11 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::world::World;
 use bevy::text::EditableText;
-use bevy::ui::{AlignItems, UiRect, px};
+use bevy::ui::{AlignItems, Display, JustifyContent, UiRect, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
-    frame, label, menu_button, row, text_field,
+    BehaviorExt, FrameProps, MenuEntry, Span, TooltipExt, button,
+    column, frame, label, menu_button, rich, row, text_field,
 };
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
@@ -22,17 +22,18 @@ use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
     Fills, ICON, Looks, action, bad_action, bare, beside, buttons,
     crumb, crumb_slash, crumbs, filling, good_action, note,
-    scroll_area, text_input,
+    scroll_area, text_input, tinted_action,
 };
+use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::icons::Glyph;
+use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::platform::Wraps;
 use hamlet_ui::{AnyView, View, with_cx};
 
 use super::details::{section, section_line};
 use super::thread::dim;
-use super::{Showing, memory, open_hamlet, rail, show};
+use super::{Showing, history, memory, open_hamlet, rail, show};
 use crate::convo::talk_to;
-use crate::profile_tag::{learned_mark, learned_words};
 use crate::standing::Standing;
 use crate::{chat, world_menu};
 
@@ -61,6 +62,9 @@ pub struct Form {
     of: Option<Entity>,
     /// Whether the reason it may take is shown.
     more: bool,
+    /// Whether the actions that change the profile for good are
+    /// shown.
+    careful: bool,
 }
 
 impl Form {
@@ -71,9 +75,11 @@ impl Form {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
-enum Act {
+pub(super) enum Act {
     Tag,
-    /// A fork from a version, or from `main`.
+    /// A version of the commit a full id names.
+    TagAt(String),
+    /// A fork from a version or a commit, or from `main`.
     Fork(Option<String>),
     /// The taking of one file out of its whole history.
     Purge(String),
@@ -127,6 +133,9 @@ enum Place {
 #[derive(Clone, PartialEq)]
 struct HamletAgentShown {
     entity: Entity,
+    id: protocol::AgentId,
+    /// Its place among the profile's agents, which colours its line.
+    lane: usize,
     address: String,
     /// What it goes by, and where it stands in its hamlet.
     called: String,
@@ -134,6 +143,9 @@ struct HamletAgentShown {
     pin: Option<String>,
     /// Whether it holds what it learned that the profile lacks.
     learned: bool,
+    /// Its commits that `main` lacks and the files they change, once
+    /// the history is read.
+    ahead: Option<(usize, usize)>,
 }
 
 /// A profile and its agents as the page reads them.
@@ -143,56 +155,67 @@ struct Shown {
     profile: protocol::Profile,
     agents: Vec<HamletAgentShown>,
     allowed: Vec<&'static str>,
+    /// Its memory files, as the Hub's papers list them.
+    files: usize,
 }
 
-fn shown(world: &World, entity: Entity) -> Option<Shown> {
+fn shown(
+    world: &World,
+    hub: Entity,
+    entity: Entity,
+) -> Option<Shown> {
     let profile = world.get::<Profile>(entity)?.0.clone();
     let agents = profile
         .agents
         .iter()
-        .filter_map(|id| hamlet_client::realm::agent(world, *id))
-        .filter(|agent| {
-            hamlet_client::realm::id_of(world, *agent).is_some()
-        })
-        .map(|agent| {
-            let address = name_of(world, agent);
-            HamletAgentShown {
+        .enumerate()
+        .filter_map(|(lane, id)| {
+            let agent = hamlet_client::realm::agent(world, *id)?;
+            hamlet_client::realm::id_of(world, agent)?;
+            Some(HamletAgentShown {
                 entity: agent,
+                id: *id,
+                lane,
                 called: hamlet_client::realm::shown_of(world, agent),
                 place: place_of(world, agent),
                 pin: world.get::<Pin>(agent).map(|pin| pin.0.clone()),
                 learned: world.get::<Learned>(agent).is_some(),
-                address,
-            }
+                ahead: history::ahead_of(world, profile.id, *id),
+                address: name_of(world, agent),
+            })
         })
         .collect();
     let allowed = ACTIONS
         .into_iter()
         .filter(|name| Actions::is_allowed(world, name))
         .collect();
+    let files = world
+        .get::<super::Papers>(hub)
+        .map_or(0, |papers| papers.memory.len());
     Some(Shown {
         entity,
         profile,
         agents,
         allowed,
+        files,
     })
 }
 
 /// Gives the Hand a command about the profile.
-fn tell_hand(world: &mut World, text: String) {
+pub(super) fn tell_hand(world: &mut World, text: String) {
     chat::command(world, text);
 }
 
 /// Asks in `hub` for the words to do `act` to the profile it shows.
-fn ask(world: &mut World, hub: Entity, act: Act) {
-    let Some(Showing::Profile(profile)) = super::showing(world, hub)
-    else {
+pub(super) fn ask(world: &mut World, hub: Entity, act: Act) {
+    let Some(profile) = history::profile_shown(world, hub) else {
         return;
     };
     world.entity_mut(hub).insert(Form {
         act: Some(act),
         of: Some(profile),
         more: false,
+        careful: false,
     });
 }
 
@@ -236,6 +259,9 @@ fn command(
     }
     Some(match act {
         Act::Tag => format!("/tag {address} {first} {second}"),
+        Act::TagAt(at) => {
+            format!("/tag {address}@{at} {first} {second}")
+        }
         Act::Fork(Some(from)) => {
             format!("/fork {address}@{from} {first}")
         }
@@ -307,8 +333,13 @@ fn form(
             Some("version"),
             Some("note"),
         ),
+        Act::TagAt(at) => (
+            format!("Name commit {}, with a note.", short(at)),
+            Some("version"),
+            Some("note"),
+        ),
         Act::Fork(Some(from)) => (
-            format!("Make a new profile from {from}."),
+            format!("Make a new profile from {}.", short(from)),
             Some("new profile's name"),
             None,
         ),
@@ -337,8 +368,8 @@ fn form(
             Some("type its name"),
             None,
         ),
-        Act::Revert(_) => (
-            "Undo that version's commit of its main.".to_string(),
+        Act::Revert(to) => (
+            format!("Undo commit {} on its main.", short(to)),
             Some("why"),
             None,
         ),
@@ -432,6 +463,25 @@ fn form_view(
     .within(bare())
 }
 
+/// The first letters of a commit's full id, or a version's name
+/// whole.
+fn short(at: &str) -> &str {
+    let is_commit = at.len() >= 40
+        && at.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if is_commit { &at[..7] } else { at }
+}
+
+/// The form of the action asked for in `hub` about `profile` from its
+/// history.
+pub(super) fn history_form(
+    hub: Entity,
+    profile: Entity,
+    address: String,
+    name: String,
+) -> AnyView {
+    form_view(hub, profile, address, name, is_of_history).boxed()
+}
+
 /// Whether `act` changes the profile for good.
 fn is_careful(act: &Act) -> bool {
     matches!(act, Act::Purge(_) | Act::Remove | Act::Erase)
@@ -447,12 +497,18 @@ fn is_of_memory(act: &Act) -> bool {
     matches!(act, Act::Purge(_))
 }
 
-/// Whether `act` is done from the card of its versions.
-fn is_of_versions(act: &Act) -> bool {
-    matches!(act, Act::Tag | Act::Fork(Some(_)) | Act::Revert(_))
+/// Whether `act` is done from its history.
+fn is_of_history(act: &Act) -> bool {
+    matches!(
+        act,
+        Act::Tag
+            | Act::TagAt(_)
+            | Act::Fork(Some(_))
+            | Act::Revert(_)
+    )
 }
 
-/// Whether `act` is done from the buttons under the profile's name.
+/// Whether `act` is done from the menu beside the profile's name.
 fn is_of_header(act: &Act) -> bool {
     matches!(act, Act::Fork(None))
 }
@@ -476,29 +532,79 @@ fn standing(profile: &protocol::Profile) -> (&'static str, Tone) {
     }
 }
 
-/// The actions under its name that change where it stands.
-fn arrival(hub: Entity, shown: &Shown) -> AnyView {
+/// The side of the tile of the profile's house.
+const HOUSE: f32 = 44.0;
+
+/// Its house, name and counts, the action for where it stands, and
+/// the menu of the rest.
+fn head(hub: Entity, shown: &Shown) -> AnyView {
+    let profile = &shown.profile;
+    let counts = [
+        (shown.agents.len(), "agent", "agents"),
+        (shown.files, "file", "files"),
+        (profile.skills.len(), "skill", "skills"),
+        (profile.versions.len(), "version", "versions"),
+    ];
+    let name = profile.name.clone();
+    let mut menu = Vec::new();
+    let can = |name| shown.allowed.contains(&name);
+    if profile.left.is_none() && can("fork") {
+        menu.push(("Fork".to_string(), Act::Fork(None)));
+    }
+    let more = (!menu.is_empty())
+        .then(|| action_menu(hub, "What else can be done", menu));
+    let arrival = arrival(shown);
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let stats = counts
+            .iter()
+            .map(|(count, one, many)| {
+                row((
+                    label(count.to_string())
+                        .bold(true)
+                        .tone(Tone::Body),
+                    label(if *count == 1 { *one } else { *many })
+                        .tone(Tone::Faint),
+                ))
+                .gap(3.0)
+                .boxed()
+            })
+            .collect::<Vec<_>>();
+        let house =
+            row((glyph(Glyph::Hamlet, 22.0).tone(Tone::Accent),))
+                .width(px(HOUSE))
+                .height(px(HOUSE))
+                .shrink(0.0)
+                .justify(JustifyContent::Center)
+                .align(AlignItems::Center)
+                .fill(theme.palette.card)
+                .border(theme.space.border)
+                .border_color(theme.palette.mark)
+                .radius(theme.space.round_card)
+                .tooltip(|| note("Its house in the city"));
+        let mut parts = vec![
+            house.boxed(),
+            column((
+                label(name.clone()).size(theme.text.title).bold(true),
+                row(stats).gap(10.0).tagged(Wraps),
+            ))
+            .gap(2.0)
+            .grow(1.0)
+            .min_width(px(0.0))
+            .boxed(),
+            arrival,
+        ];
+        parts.extend(more);
+        row(parts).gap(12.0).align(AlignItems::Center)
+    })
+    .boxed()
+}
+
+/// The action that changes where it stands.
+fn arrival(shown: &Shown) -> AnyView {
     let address = profile_address(shown.profile.id);
     let can = |name| shown.allowed.contains(&name);
     let mut buttons_row = Vec::new();
-    if shown.profile.left.is_none() && can("fork") {
-        buttons_row.push(
-            action(
-                Glyph::Profile,
-                "New Profile from This One",
-                move |world| {
-                    ask(world, hub, Act::Fork(None));
-                },
-            )
-            .tooltip(|| {
-                note(
-                    "Start another profile knowing all this one \
-                     knows now",
-                )
-            })
-            .boxed(),
-        );
-    }
     match (&shown.profile.left, shown.profile.arrival) {
         (Some(_), _) => {
             if can("restore-profile") {
@@ -520,7 +626,7 @@ fn arrival(hub: Entity, shown: &Shown) -> AnyView {
             if can("move-house") {
                 let profile = shown.entity;
                 buttons_row.push(
-                    action(Glyph::Move, "Move House", move |world| {
+                    action(Glyph::Move, "Move", move |world| {
                         hamlet_realm::orders::carry_house(
                             world, profile,
                         );
@@ -541,7 +647,7 @@ fn arrival(hub: Entity, shown: &Shown) -> AnyView {
                 let address = address.clone();
                 buttons_row.push(good_action(
                     Glyph::Check,
-                    "Welcome into the City",
+                    "Welcome",
                     move |world| {
                         tell_hand(
                             world,
@@ -553,89 +659,6 @@ fn arrival(hub: Entity, shown: &Shown) -> AnyView {
         }
     }
     buttons(buttons_row).boxed()
-}
-
-/// The versions in their section, each with its menu.
-fn versions(hub: Entity, shown: &Shown) -> AnyView {
-    let can = |name| shown.allowed.contains(&name);
-    let address = profile_address(shown.profile.id);
-    let profile = shown.profile.name.clone();
-    let mut parts = Vec::new();
-    if shown.profile.versions.is_empty() {
-        parts.push(note("No version is named yet.").boxed());
-    }
-    // Newest first.
-    for version in shown.profile.versions.iter().rev() {
-        let name = version.name.clone();
-        let followers = shown
-            .agents
-            .iter()
-            .filter(|agent| {
-                agent.pin.as_deref() == Some(name.as_str())
-            })
-            .map(|agent| agent.called.clone())
-            .collect::<Vec<_>>();
-        let mut line = vec![
-            label(name.clone()).bold(true).boxed(),
-            dim(version.note.clone()).boxed(),
-        ];
-        if !followers.is_empty() {
-            line.push(
-                label(format!(
-                    "followed by {}",
-                    followers.join(", ")
-                ))
-                .tone(Tone::Accent)
-                .boxed(),
-            );
-        }
-        line.push(frame().grow(1.0).boxed());
-        let mut actions = Vec::new();
-        if can("fork") {
-            actions.push((
-                format!("Make a new profile from {name}"),
-                Act::Fork(Some(name.clone())),
-            ));
-        }
-        if can("revert") {
-            actions.push((
-                format!("Undo the change saved as {name}"),
-                Act::Revert(name.clone()),
-            ));
-        }
-        if !actions.is_empty() {
-            line.push(action_menu(
-                hub,
-                "What can be done from this version",
-                actions,
-            ));
-        }
-        parts.push(
-            row(line).gap(8.0).align(AlignItems::Center).boxed(),
-        );
-    }
-    let mut acts = Vec::new();
-    if can("tag") {
-        acts.push(
-            action(Glyph::Plus, "Save as a Version", move |world| {
-                ask(world, hub, Act::Tag);
-            })
-            .tooltip(|| note("Name what the profile knows now"))
-            .boxed(),
-        );
-    }
-    parts.push(buttons(acts).boxed());
-    parts.push(
-        form_view(
-            hub,
-            shown.entity,
-            address,
-            profile,
-            is_of_versions,
-        )
-        .boxed(),
-    );
-    section(Glyph::History, "Versions", None, column(parts).gap(4.0))
 }
 
 /// The "..." button that opens `actions`.
@@ -708,8 +731,9 @@ fn link(
         .boxed()
 }
 
-/// Its agents in their section, each with its version.
-fn agents(shown: &Shown) -> AnyView {
+/// Its agents in their section, each in the colour of its line in the
+/// history, with where its branch stands.
+fn agents(hub: Entity, shown: &Shown) -> AnyView {
     if shown.agents.is_empty() {
         return section_line(
             Glyph::HamletAgent,
@@ -718,83 +742,38 @@ fn agents(shown: &Shown) -> AnyView {
         );
     }
     let mut parts = Vec::new();
-    let pins = shown.allowed.contains(&"pin");
-    let mut names = vec!["main".to_string()];
-    names.extend(
-        shown.profile.versions.iter().map(|v| v.name.clone()),
-    );
-    // `main` is what the profile knows now.
-    let words = names
-        .iter()
-        .map(|name| match name.as_str() {
-            "main" => "Latest".to_string(),
-            version => version.to_string(),
-        })
-        .collect::<Vec<_>>();
     for shown_agent in &shown.agents {
+        let at = shown_agent.lane;
         let agent = shown_agent.entity;
         let address = shown_agent.address.clone();
-        let choices = names.clone();
-        // The version it follows now, main when it is not pinned.
-        let now = shown_agent
-            .pin
-            .as_ref()
-            .and_then(|pin| choices.iter().position(|v| v == pin))
-            .unwrap_or(0);
-        let mut line = vec![
-            button(label(shown_agent.called.clone()).bold(true))
-                .padding(UiRect::all(px(0.0)))
-                .variant(Variant::Text)
-                .tooltip({
-                    let address = address.clone();
-                    move || note(address.clone())
-                })
-                .on_activate(move |world| talk_to(world, agent))
-                .boxed(),
-        ];
-        if shown_agent.learned {
-            let words = learned_words(&shown.profile.name);
-            line.push(
-                row((learned_mark(),))
-                    .tooltip(move || note(words.clone()))
-                    .boxed(),
-            );
-        }
-        line.push(place_view(&shown_agent.place));
-        line.push(frame().grow(1.0).boxed());
-        if pins {
-            let picked = choices.clone();
-            line.push(
-                label("Version")
-                    .tone(Tone::Faint)
-                    .tooltip(|| {
-                        note(
-                            "The version of what the profile knows \
-                             that this agent works from",
-                        )
-                    })
-                    .boxed(),
-            );
-            line.push(
-                dropdown(
-                    words.clone(),
-                    Binding::new(now, move |world, chosen: usize| {
-                        if chosen != now
-                            && let Some(to) = picked.get(chosen)
-                        {
-                            tell_hand(
-                                world,
-                                format!("/pin {address} {to}"),
-                            );
-                        }
-                    }),
-                    Glyph::Chevron.image(ICON),
-                )
-                .boxed(),
-            );
-        }
+        let called = shown_agent.called.clone();
+        let name = with_cx(move |cx| {
+            let colour = cx.theme().lane(at);
+            button(
+                rich(vec![
+                    Span::new(called.clone()).color(colour).bold(),
+                ])
+                .wrap(false),
+            )
+            .padding(UiRect::all(px(0.0)))
+            .variant(Variant::Text)
+            .tooltip({
+                let address = address.clone();
+                move || note(address.clone())
+            })
+            .on_activate(move |world| talk_to(world, agent))
+        })
+        .boxed();
         parts.push(
-            row(line).gap(8.0).align(AlignItems::Center).boxed(),
+            row((
+                name,
+                place_view(&shown_agent.place),
+                frame().grow(1.0),
+                standing_chip(hub, shown, shown_agent),
+            ))
+            .gap(8.0)
+            .align(AlignItems::Center)
+            .boxed(),
         );
     }
     section(
@@ -803,6 +782,102 @@ fn agents(shown: &Shown) -> AnyView {
         None,
         column(parts).gap(4.0),
     )
+}
+
+/// What an agent's chip menu does.
+#[derive(Clone, PartialEq, Debug)]
+enum ChipChoice {
+    Changes,
+    /// A pin at a version, or `main` to follow it again.
+    Pin(String),
+}
+
+/// Where `agent`'s branch stands: ahead of `main`, pinned or at its
+/// latest, with a menu to see its changes and to pin it.
+fn standing_chip(
+    hub: Entity,
+    shown: &Shown,
+    agent: &HamletAgentShown,
+) -> AnyView {
+    let ahead =
+        agent.ahead.map_or(usize::from(agent.learned), |a| a.0);
+    let pin = agent.pin.clone();
+    let (which, kind, mut words) = match (ahead, &pin) {
+        (0, Some(pin)) => {
+            (Glyph::Pinned, StatusKind::Info, short(pin).to_string())
+        }
+        (0, None) => {
+            (Glyph::Check, StatusKind::Success, "latest".into())
+        }
+        (ahead, _) => (
+            Glyph::Ahead,
+            StatusKind::Attention,
+            format!("{ahead} ahead"),
+        ),
+    };
+    if ahead > 0
+        && let Some(pin) = &pin
+    {
+        words = format!("{words} - {}", short(pin));
+    }
+    let mut entries = Vec::<(MenuEntry, Option<ChipChoice>)>::new();
+    if ahead > 0 {
+        entries.push(("Changes".into(), Some(ChipChoice::Changes)));
+    }
+    if shown.allowed.contains(&"pin") && shown.profile.left.is_none()
+    {
+        if !shown.profile.versions.is_empty() {
+            entries.push((MenuEntry::section("Pin"), None));
+        }
+        for version in shown.profile.versions.iter().rev() {
+            entries.push((
+                version.name.clone().into(),
+                Some(ChipChoice::Pin(version.name.clone())),
+            ));
+        }
+        if pin.is_some() {
+            entries.push((
+                "Unpin".into(),
+                Some(ChipChoice::Pin("main".into())),
+            ));
+        }
+    }
+    let (titles, choices): (Vec<_>, Vec<_>) =
+        entries.into_iter().unzip();
+    let choices = choices.into_iter().flatten().collect::<Vec<_>>();
+    let (profile, id, address) =
+        (shown.entity, agent.id, agent.address.clone());
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let status = theme.palette.status.get(kind);
+        let choices = choices.clone();
+        let address = address.clone();
+        menu_button(
+            words.clone(),
+            titles.clone(),
+            move |world, at| match choices.get(at) {
+                Some(ChipChoice::Changes) => history::open(
+                    world,
+                    hub,
+                    profile,
+                    Some(protocol::DiffOf::Agent(id)),
+                    None,
+                ),
+                Some(ChipChoice::Pin(to)) => {
+                    tell_hand(world, format!("/pin {address} {to}"));
+                }
+                None => {}
+            },
+        )
+        .icon(which.image(ICON))
+        .padding(UiRect::axes(px(8.0), px(1.0)))
+        .fill(status.fill)
+        .border(theme.space.border)
+        .border_color(status.mark)
+        .radius(theme.text.small + 4.0)
+        .toned(kind.tone())
+    })
+    .boxed()
 }
 
 /// Its character, memory and skills, each in its section.
@@ -839,9 +914,10 @@ fn dream(
     move || {
         let address = address.clone();
         may.then(|| {
-            action(
-                Glyph::Rename,
-                "Note What Its Agents Learned",
+            tinted_action(
+                StatusKind::Merged,
+                Glyph::Moon,
+                "Dream",
                 move |world| {
                     tell_hand(world, format!("/dream {address}"));
                 },
@@ -857,25 +933,59 @@ fn dream(
     }
 }
 
-/// A memory file's menu, while one may be purged.
+/// A memory file's menu: its history, and its purge while one may be
+/// made.
 fn file_menu(shown: &Shown) -> memory::FileMenu {
     let may = shown.profile.left.is_none()
         && shown.allowed.contains(&"purge");
-    may.then_some(erase_menu)
+    Some(if may { erasing_menu } else { history_menu })
 }
 
-/// The menu that purges `path` from the history of the profile `hub`
-/// shows.
-fn erase_menu(hub: Entity, path: &str) -> AnyView {
-    action_menu(
-        hub,
-        "What can be done to this file",
-        vec![(
-            "Erase from Every Version".to_string(),
-            // The memory's paths are inside its folder.
-            Act::Purge(format!("memory/{path}")),
-        )],
-    )
+fn history_menu(hub: Entity, path: &str) -> AnyView {
+    file_actions(hub, path, false)
+}
+
+fn erasing_menu(hub: Entity, path: &str) -> AnyView {
+    file_actions(hub, path, true)
+}
+
+/// The menu of the memory file `path` of the profile `hub` shows: its
+/// history, and its purge from every commit when `erase`.
+fn file_actions(hub: Entity, path: &str, erase: bool) -> AnyView {
+    // The memory's paths are inside its folder.
+    let path = format!("memory/{path}");
+    let mut words = vec!["Show History"];
+    if erase {
+        words.push("Erase from Every Version");
+    }
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let path = path.clone();
+        menu_button("", words.clone(), move |world, at| match at {
+            0 => {
+                if let Some(profile) =
+                    history::profile_shown(world, hub)
+                {
+                    history::open(
+                        world,
+                        hub,
+                        profile,
+                        None,
+                        Some(path.clone()),
+                    );
+                }
+            }
+            _ => ask(world, hub, Act::Purge(path.clone())),
+        })
+        .icon(Glyph::More.image(ICON))
+        .padding(UiRect::axes(px(8.0), px(4.0)))
+        .fill(theme.palette.button)
+        .border(theme.space.border)
+        .border_color(theme.palette.mark)
+        .radius(theme.space.round)
+        .tooltip(|| note("What can be done to this file"))
+    })
+    .boxed()
 }
 
 /// What changes the profile for good, at the foot of its page.
@@ -891,13 +1001,9 @@ fn careful(hub: Entity, shown: &Shown) -> AnyView {
     {
         let address = address.clone();
         acts.push(
-            action(
-                Glyph::Anchor,
-                "Send to the Harbor",
-                move |world| {
-                    tell_hand(world, format!("/turn-away {address}"));
-                },
-            )
+            action(Glyph::Anchor, "Turn Away", move |world| {
+                tell_hand(world, format!("/turn-away {address}"));
+            })
             .tooltip(|| {
                 note(
                     "Takes its house out of the city. It waits at \
@@ -913,25 +1019,70 @@ fn careful(hub: Entity, shown: &Shown) -> AnyView {
         }));
     }
     if !living && can("erase-profile") {
-        acts.push(bad_action(
-            Glyph::Delete,
-            "Erase for Good",
-            move |world| {
-                ask(world, hub, Act::Erase);
-            },
-        ));
+        acts.push(bad_action(Glyph::Delete, "Erase", move |world| {
+            ask(world, hub, Act::Erase);
+        }));
     }
     if acts.is_empty() {
         return frame().boxed();
     }
-    let form =
-        form_view(hub, shown.entity, address, name, is_of_foot);
-    section(
-        Glyph::Stop,
-        "Careful",
-        None,
-        column((buttons(acts), form)).gap(4.0),
+    let profile = shown.entity;
+    let form = form_view(hub, profile, address, name, is_of_foot);
+    let is_open = move |form: Option<&Form>| {
+        form.is_some_and(|form| {
+            form.careful
+                || form.act_on(profile).is_some_and(is_of_foot)
+        })
+    };
+    let toggle = button(
+        row((
+            glyph(Glyph::Stop, ICON).tone(Tone::Critical),
+            label("Careful").tone(Tone::Dim),
+            frame().grow(1.0),
+            glyph(Glyph::Into, ICON).tone(Tone::Faint).rotation(
+                component::<Form, _>(hub, move |form| {
+                    if is_open(form) { 90.0 } else { 0.0 }
+                }),
+            ),
+        ))
+        .gap(8.0)
+        .align(AlignItems::Center)
+        .grow(1.0),
     )
+    .padding(UiRect::axes(px(0.0), px(4.0)))
+    .variant(Variant::Text)
+    .on_activate(move |world| {
+        if let Some(mut form) = world.get_mut::<Form>(hub) {
+            form.careful = !form.careful;
+        }
+    });
+    let body =
+        column((buttons(acts), form)).gap(4.0).display(component::<
+            Form,
+            _,
+        >(
+            hub,
+            move |form| {
+                if is_open(form) {
+                    Display::Flex
+                } else {
+                    Display::None
+                }
+            },
+        ));
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        column((
+            hamlet_ui::styles::hairline(theme.palette.hairline),
+            column((toggle, body))
+                .gap(theme.space.gap / 2.0)
+                .padding(UiRect::axes(
+                    px(theme.space.card_padding_x),
+                    px(theme.space.card_padding_y),
+                )),
+        ))
+    })
+    .boxed()
 }
 
 /// The profile's page in `hub`.
@@ -942,10 +1093,10 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
     let (stands, tone) = standing(&shown.profile);
     let standing = label(stands).tone(tone);
     let parts = (
-        arrival(hub, shown),
-        agents(shown),
+        head(hub, shown),
+        agents(hub, shown),
         knowledge(hub, shown),
-        versions(hub, shown),
+        history::section(hub, profile),
         careful(hub, shown),
     );
     with_cx(move |cx| {
@@ -953,7 +1104,7 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
             head,
             agents_part,
             [character_part, memory_part, skills_part],
-            versions_part,
+            history_part,
             careful_part,
         ) = parts;
         let section = cx.theme().space.section;
@@ -989,10 +1140,10 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
                 ),
                 column((
                     agents_part,
+                    history_part,
                     character_part,
                     memory_part,
                     skills_part,
-                    versions_part,
                     careful_part,
                 ))
                 .gap(0.0),
@@ -1007,8 +1158,7 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
 
 /// Does the action the form of the profile `hub` shows asks for.
 pub(super) fn submit(world: &mut World, hub: Entity) {
-    let Some(Showing::Profile(profile)) = super::showing(world, hub)
-    else {
+    let Some(profile) = history::profile_shown(world, hub) else {
         return;
     };
     let Some(act) = world
@@ -1018,17 +1168,18 @@ pub(super) fn submit(world: &mut World, hub: Entity) {
     else {
         return;
     };
-    let Some(shown) = shown(world, profile) else {
+    let Some(shown) =
+        world.get::<Profile>(profile).map(|p| p.0.clone())
+    else {
         return;
     };
-    let address = profile_address(shown.profile.id);
-    run(world, hub, &address, &shown.profile.name, &act);
+    let address = profile_address(shown.id);
+    run(world, hub, &address, &shown.name, &act);
 }
 
 /// Whether an action of the profile `hub` shows waits for its words.
 pub(super) fn asking(world: &World, hub: Entity) -> bool {
-    let Some(Showing::Profile(profile)) = super::showing(world, hub)
-    else {
+    let Some(profile) = history::profile_shown(world, hub) else {
         return false;
     };
     world
@@ -1039,7 +1190,7 @@ pub(super) fn asking(world: &World, hub: Entity) -> bool {
 /// The page of `profile` in `hub`.
 pub(super) fn page(hub: Entity, profile: Entity) -> impl View {
     keyed(
-        derived(move |world: &World| shown(world, profile))
+        derived(move |world: &World| shown(world, hub, profile))
             .when(every_frame()),
         move |shown| match shown {
             Some(shown) => body(hub, shown),
