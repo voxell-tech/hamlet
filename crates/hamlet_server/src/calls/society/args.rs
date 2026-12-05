@@ -46,7 +46,9 @@ pub(crate) struct Notify {
 pub(crate) struct Request {
     #[schemars(description = ADDRESS)]
     pub to: String,
-    /// The request.
+    /// The request. To hand work down: the goal, the files the
+    /// receiver alone may change, how to check the result, and what
+    /// to answer, with the paths and command output that show it.
     pub text: String,
     #[serde(default)]
     #[schemars(description = PATHS)]
