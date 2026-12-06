@@ -41,6 +41,7 @@ tells the client the server speaks its version.
 | Wrong token | `fault`; close **4001** |
 | A `v` not compatible with the server's | `fault` naming both versions; close **4002** |
 | A second hello | `fault`; stays open |
+| More than 64 MiB of messages wait for the server to take them in, or 1024 wait for the client to read them | close **1013**; the client connects again for a full `state` |
 | Unexpected connection failure | `fault`; close **1011** |
 
 A client-to-server WebSocket message holds at most **1 MiB**. An
