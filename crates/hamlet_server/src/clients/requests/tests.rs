@@ -161,6 +161,17 @@ fn updates(sent: &[ServerMessage]) -> Vec<Update> {
         .collect()
 }
 
+/// Asserts that `held` is `served`'s whole state. How much of a
+/// budget's period is gone moves with the clock alone, so a state
+/// sent a moment earlier may differ there.
+fn assert_whole(mut held: State, served: &mut Served) {
+    let whole = served.core().compose().unwrap();
+    for (held, whole) in held.hamlets.iter_mut().zip(&whole.hamlets) {
+        held.budget.gone = whole.budget.gone;
+    }
+    assert_eq!(held, whole);
+}
+
 #[tokio::test]
 async fn a_line_of_one_agent_sends_only_that_agent() {
     let mut served = Served::new();
@@ -175,7 +186,7 @@ async fn a_line_of_one_agent_sends_only_that_agent() {
     assert_eq!(agent.id, wire_agent(agents[0]));
     assert_eq!(agent.saying.text, "Reading the plan.");
     let after = held(Some(before), &sent);
-    assert_eq!(after, served.core().compose().unwrap());
+    assert_whole(after, &mut served);
 }
 
 #[tokio::test]
@@ -213,7 +224,7 @@ async fn a_kept_call_shows_what_its_agent_does() {
     };
     assert_eq!(agent.activity.doing, Doing::ReadFile);
     let after = held(Some(shown), &sent);
-    assert_eq!(after, served.core().compose().unwrap());
+    assert_whole(after, &mut served);
 }
 
 #[tokio::test]
@@ -266,7 +277,7 @@ async fn an_input_that_keeps_a_change_sends_all_it_changed() {
         "{changed:#?}"
     );
     let after = held(Some(shown), &sent);
-    assert_eq!(after, served.core().compose().unwrap());
+    assert_whole(after, &mut served);
 }
 
 #[tokio::test]
@@ -302,7 +313,7 @@ async fn a_failure_read_into_memory_shows_its_agent_failed() {
     assert_eq!(agent.id, wire_agent(agents[1]));
     assert!(agent.faulted);
     let after = held(Some(shown), &sent);
-    assert_eq!(after, served.core().compose().unwrap());
+    assert_whole(after, &mut served);
 }
 
 #[tokio::test]
@@ -362,5 +373,5 @@ async fn a_line_after_a_while_sends_what_the_clock_changed() {
         "{sent:#?}"
     );
     let after = held(Some(shown), &sent);
-    assert_eq!(after, served.core().compose().unwrap());
+    assert_whole(after, &mut served);
 }

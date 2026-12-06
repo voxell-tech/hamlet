@@ -4,7 +4,6 @@ use bevy_app::Startup;
 use bevy_ecs::message::Message;
 use bevy_ecs::schedule::{Schedule, Schedules};
 use hamlet_protocol::client::ServerMessage;
-use hamlet_sandbox::Isolation;
 use hamlet_store::ids::{Actor, AgentId, ChiefId};
 use hamlet_store::{Db, Store};
 use hamlet_testing::Scratch;
@@ -59,7 +58,6 @@ impl Served {
             home: dir.join("realm"),
             port: 0,
             faux: Some(dir.join("faux.json")),
-            isolation: Isolation::TESTING,
         });
         // `Startup` starts the runtimes, which run pi.
         app.world_mut()
