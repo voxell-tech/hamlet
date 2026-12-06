@@ -717,11 +717,13 @@ impl Core<'_, '_> {
             terminals,
             learned: &self.learned.0,
         };
+        let clients = &mut *self.clients;
         super::state::compose(
             db,
             &sources,
-            self.clients.state_epoch,
-            self.clients.state_revision,
+            &mut clients.repositories,
+            clients.state_epoch,
+            clients.state_revision,
             crate::app::clock::now(),
         )
     }
