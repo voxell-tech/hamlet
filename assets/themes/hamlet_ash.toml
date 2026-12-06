@@ -1,6 +1,7 @@
 # Hamlet in greys: neutral panels with the lamp's amber. Fifteen
 # colours for each variant, from which every role is derived in
-# crates/hamlet_ui/src/theme/derive.rs.
+# crates/hamlet_ui/src/theme/derive.rs, and the sixteen colours of its
+# terminal in `terminal`.
 name = "Hamlet Ash"
 
 [dark]
@@ -21,6 +22,24 @@ green = "#acd48c"
 blue = "#6fd6d2"
 purple = "#c9a3d9"
 
+[dark.terminal]
+black = "#2a2723"
+red = "#f0725e"
+green = "#a6cc84"
+yellow = "#eab55e"
+blue = "#7fa8d4"
+magenta = "#c59bd2"
+cyan = "#6cc6c0"
+white = "#cbc4b9"
+bright_black = "#7a7369"
+bright_red = "#ff9580"
+bright_green = "#c3e3a8"
+bright_yellow = "#fdd48a"
+bright_blue = "#a3c4e8"
+bright_magenta = "#ddbcea"
+bright_cyan = "#94e0dc"
+bright_white = "#f3efe7"
+
 # Embers by day: warm paper panels and white cards, near-black words,
 # and the lamp's amber deepened until it reads on paper.
 [light]
@@ -40,3 +59,21 @@ yellow = "#f8bd66"
 green = "#acd48c"
 blue = "#6fd6d2"
 purple = "#c9a3d9"
+
+[light.terminal]
+black = "#4f4843"
+red = "#c0392b"
+green = "#4f7a2c"
+yellow = "#946400"
+blue = "#2f6aa0"
+magenta = "#86559a"
+cyan = "#1d7a75"
+white = "#d6cec0"
+bright_black = "#6a625a"
+bright_red = "#a82d20"
+bright_green = "#3f6a1f"
+bright_yellow = "#7e5500"
+bright_blue = "#225a90"
+bright_magenta = "#72408a"
+bright_cyan = "#126863"
+bright_white = "#eee9e0"
