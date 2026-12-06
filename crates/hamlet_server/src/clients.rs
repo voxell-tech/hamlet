@@ -13,6 +13,7 @@ pub(crate) mod requests;
 pub(crate) mod state;
 
 use std::net::SocketAddr;
+use std::time::Instant;
 
 use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
@@ -370,6 +371,8 @@ pub(crate) struct Clients {
     pub sockets: Sockets,
     /// The state the clients were sent last.
     pub last_sent_state: Option<protocol::State>,
+    /// When [`Self::last_sent_state`] was last composed whole.
+    pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
     pub repositories: state::RepositoryViews,
@@ -387,11 +390,19 @@ impl Clients {
             connection_tasks: JoinSet::new(),
             sockets: Sockets::new()?,
             last_sent_state: None,
+            composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
             repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
+    }
+
+    /// Keeps `state`, composed whole now, as the state the clients
+    /// were sent last.
+    pub fn sent_whole(&mut self, state: protocol::State) {
+        self.last_sent_state = Some(state);
+        self.composed_at = Some(Instant::now());
     }
 
     /// Starts carrying `stream`; gives the connection to spawn.
