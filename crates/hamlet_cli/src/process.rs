@@ -480,12 +480,19 @@ fn window_command(app: &Path, address: &ServerAddress) -> Command {
         .env("HAMLET_TOKEN", &address.token);
     // The web engine fails when the window starts in System32, where
     // a scheduled task or a service starts what it opens, so the
-    // window starts in its own folder instead.
+    // window starts in its own folder instead. A relative HAMLET_VIEW
+    // still means the caller's folder.
     #[cfg(windows)]
     if let Some(folder) =
         app.parent().filter(|folder| !folder.as_os_str().is_empty())
     {
         command.current_dir(folder);
+        if let Some(view) = env::var_os("HAMLET_VIEW")
+            .filter(|view| Path::new(view).is_relative())
+            .and_then(|view| std::path::absolute(view).ok())
+        {
+            command.env("HAMLET_VIEW", view);
+        }
     }
     command
 }
@@ -1040,7 +1047,10 @@ pub async fn develop(
             address.url
         );
         let mut command = window_command(&app, &address);
-        command.env("HAMLET_VIEW", home.join("window"));
+        command.env(
+            "HAMLET_VIEW",
+            std::path::absolute(home.join("window"))?,
+        );
         // Bevy watches the files under CARGO_MANIFEST_DIR, which must
         // be the checkout for it to see the saved shaders and tuning.
         if hot {
