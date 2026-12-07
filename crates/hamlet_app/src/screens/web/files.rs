@@ -76,7 +76,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 fn window() -> DockWindowKind<HamletTheme> {
-    DockWindowKind::new("FILES", || flush_panel(contents()))
+    DockWindowKind::new("Files", || flush_panel(contents()))
         .icon(Glyph::Folder.image(ICON))
         .actions(|| actions().boxed())
 }
