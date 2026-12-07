@@ -4818,7 +4818,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_acceptance"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "futures",
@@ -4834,7 +4834,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "bevy",
@@ -4871,7 +4871,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_assets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy_app",
  "bevy_asset",
@@ -4886,7 +4886,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4906,7 +4906,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4928,7 +4928,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "bevy_app",
@@ -4955,7 +4955,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_git"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "gix",
@@ -4965,7 +4965,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_import"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "hamlet_protocol",
@@ -4978,7 +4978,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_os"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hamlet_testing",
  "pty-process",
@@ -4990,7 +4990,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hamlet_testing",
  "schemars",
@@ -5005,7 +5005,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_realm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "bevy",
@@ -5023,7 +5023,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_sandbox"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hamlet_os",
  "hamlet_testing",
@@ -5039,7 +5039,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "diesel",
@@ -5102,7 +5102,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_testing"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures",
  "hamlet_protocol",
@@ -5116,7 +5116,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_tray"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "hamlet_cli",
@@ -5128,7 +5128,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "accesskit",
  "bevy",
@@ -5146,7 +5146,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5162,7 +5162,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_vfx"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "bevy_hanabi",
@@ -5173,7 +5173,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_workspace"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "hamlet_testing",
@@ -5192,7 +5192,7 @@ dependencies = [
 
 [[package]]
 name = "hamlet_workspace_wire"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "hamlet_protocol",
