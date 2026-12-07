@@ -100,9 +100,11 @@ cargo xtask build --target x86_64-unknown-linux-gnu
 .github/scripts/package.sh x86_64-unknown-linux-gnu v0.1.0
 ```
 
-For macOS use `aarch64-apple-darwin`. For Windows see the workflow for
-the build command, and run the script in Git Bash. The script writes
-under `dist/`.
+For macOS use `aarch64-apple-darwin`, and for Windows
+`x86_64-pc-windows-msvc` with `RUSTFLAGS=-C target-feature=+crt-static`,
+running the script in Git Bash. Both add
+`--features hamlet_app/web --bin hamlet_web_helper` to the build. The
+script writes under `dist/`.
 
 `cargo xtask install` is for source development: it leaves pi in the
 build checkout, so keep that checkout or set `HAMLET_PI_HARNESS`.

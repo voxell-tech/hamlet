@@ -458,8 +458,11 @@ fn locked(subcommand: &str, args: &[&str]) -> Command {
     command
 }
 
+/// npm on `PATH`, which on Windows is a batch file that `Command`
+/// finds only by its full name.
 fn npm(args: &[&str]) -> Command {
-    let mut command = Command::new("npm");
+    let mut command =
+        Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });
     command.args(args).args(["--prefix", "harnesses/pi"]);
     command
 }
