@@ -8,10 +8,12 @@ pub(crate) mod connection;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
+mod history;
 pub(crate) mod requests;
 pub(crate) mod state;
 
 use std::net::SocketAddr;
+use std::time::Instant;
 
 use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
@@ -26,6 +28,7 @@ use hamlet_protocol::client::{
 };
 use hamlet_store::ids::ConversationId;
 use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::{Handle, Runtime};
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinSet};
 
@@ -365,10 +368,14 @@ pub(crate) struct Clients {
     /// Tells every connection to close, once the server closes.
     closing_signal: watch::Sender<bool>,
     pub connection_tasks: JoinSet<()>,
+    pub sockets: Sockets,
     /// The state the clients were sent last.
     pub last_sent_state: Option<protocol::State>,
+    /// When [`Self::last_sent_state`] was last composed whole.
+    pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
+    pub repositories: state::RepositoryViews,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
 }
@@ -381,11 +388,21 @@ impl Clients {
             inputs,
             closing_signal: watch::Sender::new(false),
             connection_tasks: JoinSet::new(),
+            sockets: Sockets::new()?,
             last_sent_state: None,
+            composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
+            repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
+    }
+
+    /// Keeps `state`, composed whole now, as the state the clients
+    /// were sent last.
+    pub fn sent_whole(&mut self, state: protocol::State) {
+        self.last_sent_state = Some(state);
+        self.composed_at = Some(Instant::now());
     }
 
     /// Starts carrying `stream`; gives the connection to spawn.
@@ -397,12 +414,43 @@ impl Clients {
             self.inputs.clone(),
             self.closing_signal.subscribe(),
             &mut self.connection_tasks,
+            self.sockets.handle(),
         )
     }
 
     /// Tells every connection to close.
     pub fn close_connections(&self) {
         self.closing_signal.send_replace(true);
+    }
+}
+
+/// The runtime that carries the clients' sockets on a thread of its
+/// own, so an update that runs long holds back no ping, pong or
+/// frame.
+pub(crate) struct Sockets(Option<Runtime>);
+
+impl Sockets {
+    fn new() -> Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("hamlet-sockets")
+            .enable_all()
+            .build()?;
+        Ok(Self(Some(runtime)))
+    }
+
+    pub fn handle(&self) -> &Handle {
+        self.0.as_ref().expect("runs until dropped").handle()
+    }
+}
+
+impl Drop for Sockets {
+    fn drop(&mut self) {
+        // The server drops it from inside its own runtime, where
+        // waiting on threads is not allowed.
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
     }
 }
 
@@ -415,14 +463,22 @@ pub(crate) struct Listening {
 }
 
 impl Listening {
-    /// Takes clients' connections from `listener`, sending each to
-    /// `inputs`.
+    /// Takes clients' connections from `listener` on `sockets`,
+    /// sending each to `inputs`.
     pub fn start(
-        listener: TcpListener,
+        listener: std::net::TcpListener,
+        sockets: &Handle,
         inputs: InputSender,
     ) -> Result<Self> {
         let address = listener.local_addr()?;
-        let accepting = tokio::spawn(async move {
+        listener.set_nonblocking(true)?;
+        // Registered with the sockets' runtime, so its streams are
+        // driven there.
+        let listener = {
+            let _entered = sockets.enter();
+            TcpListener::from_std(listener)?
+        };
+        let accepting = sockets.spawn(async move {
             loop {
                 if let Ok((stream, _)) = listener.accept().await
                     && inputs.send(ClientConnected(stream)).is_err()

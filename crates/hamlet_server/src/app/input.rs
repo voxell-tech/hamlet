@@ -63,6 +63,14 @@ impl InputSender {
     ) -> Result<(), RunnerGone> {
         self.0.send(Input::of(message)).map_err(|_| RunnerGone)
     }
+
+    /// A sender and the inputs it sends, for a test to take in or
+    /// leave waiting.
+    #[cfg(test)]
+    pub(crate) fn pair() -> (Self, mpsc::UnboundedReceiver<Input>) {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        (Self(sender), receiver)
+    }
 }
 
 /// The receiving end of the inputs, until the runner takes it.

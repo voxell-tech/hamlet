@@ -21,8 +21,14 @@ const ROLE: &str =
     "You are the realm's librarian. You keep the library of skills \
      every agent shares: you know what is on its shelves, you take \
      a skill offered only when it is useful to others, distinct \
-     from the shelves, clear enough to run and free of private \
-     names, keys and paths, and you never invent a skill.";
+     from the shelves, clear enough to run, shown to work on a real \
+     task, and free of private names, keys and paths, and you never \
+     invent a skill. You read its scripts as well as its SKILL.md, \
+     and refuse one whose scripts do what its SKILL.md does not say.";
+
+/// The most characters of an offered skill's files the librarian
+/// reads.
+const MOST_SHOWN: usize = 24_000;
 
 /// The owner of the errand that answers the call `key` of `runtime`.
 pub(crate) fn owner_of_call(runtime: &str, key: &str) -> String {
@@ -123,7 +129,11 @@ impl Core<'_, '_> {
         let SubmitSkill {
             skill: name,
             reason,
+            used,
         } = args;
+        if used.trim().is_empty() {
+            return Ok(Step::of(Err(Rejection::SkillUnused)));
+        }
         let plain = !name.is_empty()
             && name.bytes().all(|b| {
                 b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
@@ -191,15 +201,15 @@ impl Core<'_, '_> {
             .map(|(path, _)| path.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let shown = paper.chars().take(6000).collect::<String>();
+        let shown = shown(&files);
         let instructions = format!(
             "{}\n\nAnswer with ACCEPT or REFUSE as your first word, \
              then say why in a sentence or two.",
             self.librarian()?
         );
         let offered = format!(
-            "{by} offers the skill `{name}`: {reason}\n\nIts files: \
-             {listed}\n\nIts SKILL.md:\n{shown}"
+            "{by} offers the skill `{name}`: {reason}\n\nHow it was \
+             used: {used}\n\nIts files: {listed}{shown}"
         );
         let owner = judging(id.0);
         self.change(Actor::Agent(agent), |cx, env| {
@@ -218,6 +228,34 @@ impl Core<'_, '_> {
         })?;
         Ok(Step::Wait("The librarian is judging it.".into()))
     }
+}
+
+/// The text of a skill's `files` the librarian reads, SKILL.md first,
+/// up to `MOST_SHOWN` characters in all; other files that are not
+/// text are only listed.
+fn shown(files: &[(String, Vec<u8>)]) -> String {
+    let mut ordered = files.iter().collect::<Vec<_>>();
+    ordered.sort_by_key(|(path, _)| path != "SKILL.md");
+    let mut shown = String::new();
+    let mut left = MOST_SHOWN;
+    for (path, bytes) in ordered {
+        // SKILL.md is always shown, as its front matter was read:
+        // any byte that is not text is replaced.
+        let text = match std::str::from_utf8(bytes) {
+            Ok(text) => text.into(),
+            Err(_) if path == "SKILL.md" => {
+                String::from_utf8_lossy(bytes)
+            }
+            Err(_) => continue,
+        };
+        let part = text.chars().take(left).collect::<String>();
+        left -= part.chars().count();
+        shown.push_str(&format!("\n\nIts {path}:\n{part}"));
+        if left == 0 {
+            break;
+        }
+    }
+    shown
 }
 
 /// The files of the skill `name` in the worktree at `worktree`,

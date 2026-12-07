@@ -1,5 +1,6 @@
 # Hamlet's own theme: fifteen colours for each variant, from which
-# every role is derived in crates/hamlet_ui/src/theme/derive.rs.
+# every role is derived in crates/hamlet_ui/src/theme/derive.rs, and
+# the sixteen colours of its terminal in `terminal`.
 # base0 to base8 run from the background end to the text end: in dark
 # from the deepest background to the brightest text, in light from the
 # lightest paper to the darkest ink. `accent` names the hue that is
@@ -26,6 +27,24 @@ green = "#acd48c"
 blue = "#6fd6d2"
 purple = "#c9a3d9"
 
+[dark.terminal]
+black = "#2a2018"
+red = "#e0705a"
+green = "#a9c97f"
+yellow = "#e3b05a"
+blue = "#7fa3c9"
+magenta = "#c58fb5"
+cyan = "#74c2bb"
+white = "#d9cdb5"
+bright_black = "#7c6b55"
+bright_red = "#f4907a"
+bright_green = "#c3e09e"
+bright_yellow = "#f5cf7f"
+bright_blue = "#a1c0e0"
+bright_magenta = "#ddabd0"
+bright_cyan = "#9adcd5"
+bright_white = "#f6eedd"
+
 # Lamplight by day: the logo's cream for cards, its brown for words,
 # and its amber deepened until it reads on cream.
 [light]
@@ -45,3 +64,21 @@ yellow = "#ffbe62"
 green = "#acd48c"
 blue = "#6fd6d2"
 purple = "#c9a3d9"
+
+[light.terminal]
+black = "#4e3b28"
+red = "#b83a2a"
+green = "#4a7a2a"
+yellow = "#9a6508"
+blue = "#2f6a9c"
+magenta = "#8a5599"
+cyan = "#1f7a74"
+white = "#e1d0a6"
+bright_black = "#6f5535"
+bright_red = "#a62d1e"
+bright_green = "#3b6a1e"
+bright_yellow = "#855400"
+bright_blue = "#225a8c"
+bright_magenta = "#74408a"
+bright_cyan = "#136862"
+bright_white = "#f8f1d9"

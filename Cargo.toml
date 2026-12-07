@@ -58,8 +58,8 @@ bevy = { version = "0.20", default-features = false }
 bevy_hanabi = { git = "https://github.com/djeedai/bevy_hanabi", rev = "d277555d4a2350da6787245d15c56c62c739594d", default-features = false, features = ["3d"] }
 # Chromium for the Web panels, through our fork, held to a commit of
 # its `main` (ADR 0016).
-bevy_cef = { git = "https://github.com/voxell-tech/bevy_cef", rev = "598391414e475593491f0af92d33893b161f99f8" }
-bevy_cef_core = { git = "https://github.com/voxell-tech/bevy_cef", rev = "598391414e475593491f0af92d33893b161f99f8", default-features = false }
+bevy_cef = { git = "https://github.com/voxell-tech/bevy_cef", rev = "bcbcefdcc61c991405320cf88244340229c6c90b" }
+bevy_cef_core = { git = "https://github.com/voxell-tech/bevy_cef", rev = "bcbcefdcc61c991405320cf88244340229c6c90b", default-features = false }
 # The CEF bevy_cef is built on, and the crate that fetches its builds.
 cef = "=154.5.0"
 download-cef = "3"
@@ -118,6 +118,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 schemars = "1.2.3"
 serde_json = "1"
 sha2 = "0.10"
+similar = "2.7"
 strum = { version = "0.28", features = ["derive"] }
 thiserror = "2"
 # The server's log as JSON lines, through `bevy_log`'s subscriber.

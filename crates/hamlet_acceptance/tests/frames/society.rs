@@ -161,7 +161,7 @@ async fn library() {
                 ),
                 call(
                     "submit_skill",
-                    json!({"skill":"map-iron","reason":"Useful maps"}),
+                    json!({"skill":"map-iron","reason":"Useful maps","used":"Mapped the docs."}),
                 ),
                 words("Shared."),
             ])

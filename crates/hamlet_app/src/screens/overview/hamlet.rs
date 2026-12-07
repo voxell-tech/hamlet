@@ -509,7 +509,7 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         if *workers {
             actions.push(action(
                 Glyph::Robot,
-                "Start a Worker",
+                "Start Worker",
                 move |world| {
                     forms::toggle(world, Asking::Worker(hamlet));
                 },
@@ -517,13 +517,9 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
         }
         // Taken up here, it is set down in the world.
         if *carry {
-            actions.push(action(
-                Glyph::Move,
-                "Move It",
-                move |world| {
-                    hamlet_realm::orders::carry(world, hamlet);
-                },
-            ));
+            actions.push(action(Glyph::Move, "Move", move |world| {
+                hamlet_realm::orders::carry(world, hamlet);
+            }));
         }
         // Its menu, as a right click on it opens.
         if *adds || *close {
