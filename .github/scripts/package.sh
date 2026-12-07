@@ -216,11 +216,11 @@ if $web; then
     --user-data-dir "$(native "$scratch/ide-user")"
     --server-data-dir "$(native "$scratch/ide-data")")
   pinned=()
-  while read -r id version sum _; do
+  while read -r id extension_version sum _; do
     [[ -z $id || $id == \#* ]] && continue
-    vsix=$id-$version.vsix
+    vsix=$id-$extension_version.vsix
     curl -fsSL --retry 3 -o "$scratch/$vsix" \
-      "https://open-vsx.org/api/${id%%.*}/${id#*.}/$version/file/$vsix"
+      "https://open-vsx.org/api/${id%%.*}/${id#*.}/$extension_version/file/$vsix"
     [[ $(sha256 "$scratch/$vsix") == "$sum" ]] || {
       echo "$vsix does not match the sum in web-ide-extensions.txt" >&2
       exit 1
@@ -366,7 +366,13 @@ ENTITLEMENTS
       sign --entitlements "$scratch/node.entitlements" "$bin/node"
       sign --entitlements "$scratch/node.entitlements" "$ide/node"
       # CEF's libraries first, then the framework that holds them.
-      sign_macho "$framework/Versions/A/Libraries"
+      # CEF's framework has no Versions folder: its libraries are in
+      # Libraries at its top.
+      [[ -d $framework/Libraries ]] || {
+        echo "CEF's framework has no Libraries folder" >&2
+        exit 1
+      }
+      sign_macho "$framework/Libraries"
       sign "$framework"
       sign --entitlements "$scratch/helper.entitlements" \
         "$bin/hamlet_web_helper"
