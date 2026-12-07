@@ -27,8 +27,10 @@ IDE's own command when a release is packaged.
   extensions, unpacked. These sizes are approximate.
 - A release's packaging downloads the IDE and the extensions, so it needs
   the network and checks each download against its checksum.
-- The release's signing covers CEF, the helper and the IDE's programs
-  when its secrets exist, as it does the rest of the app.
+- When its secrets exist, the release's signing covers CEF and the
+  helper, as it does the rest of the app. On macOS it covers the IDE's
+  programs too. On Windows they are not signed one by one: only the
+  installer that carries them is.
 - The Chromium sandbox, the missing H.264 and the shared browser session
   of ADR 0016 stand.
 - `CEF_PATH`, `HAMLET_WEB_IDE` and `HAMLET_WEB_IDE_EXTENSIONS` still
