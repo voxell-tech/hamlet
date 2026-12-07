@@ -118,7 +118,7 @@ exe=
 # Only Windows and macOS have the Web and Files panels.
 web=true
 [[ $target == *-linux-* ]] && web=false
-for binary in hamlet hamlet_server hamlet_app hamlet_launch; do
+for binary in hamlet hamlet_server hamlet_app hamlet_launch hamlet_tray; do
   cp "$built/$binary$exe" "$bin/"
 done
 $web && cp "$built/hamlet_web_helper$exe" "$bin/"
@@ -257,7 +257,7 @@ To install Hamlet without a terminal, use the installer for your system
 instead of this archive: Hamlet.dmg on macOS, the Setup .exe on Windows,
 the .deb or .rpm on Linux.
 
-This archive holds the same programs. Keep its layout: the four binaries,
+This archive holds the same programs. Keep its layout: the five binaries,
 Node and pi/ side by side, with pi/ under Hamlet.app/Contents/Resources
 on macOS. Node $required is included; HAMLET_NODE selects another.
 
@@ -273,6 +273,8 @@ Linux has no Web or Files panels, so none of this is packed there.
 hamlet_launch is what the installed app opens: it starts the server, or
 reuses the one running, and opens the window, showing any failure in a
 dialog. hamlet is the same from a terminal, and more: hamlet --help.
+hamlet_tray is Hamlet's icon in the tray while the server runs; its
+menu opens a window and stops the server.
 
 Sandbox: agents' commands run in MXC, Microsoft's process isolation. It needs
 Windows 11 24H2 build 26100.9278 or later, macOS 15 or later, or on Linux
@@ -376,7 +378,7 @@ ENTITLEMENTS
       sign "$framework"
       sign --entitlements "$scratch/helper.entitlements" \
         "$bin/hamlet_web_helper"
-      for binary in hamlet hamlet_server hamlet_app; do
+      for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
         sign "$bin/$binary"
       done
       sign "$app"
@@ -384,7 +386,7 @@ ENTITLEMENTS
       # Signed for this machine only. Without a developer's signature
       # the system asks before it opens the app the first time.
       codesign --force --sign - "$framework"
-      for binary in hamlet hamlet_server hamlet_app hamlet_web_helper; do
+      for binary in hamlet hamlet_server hamlet_app hamlet_tray hamlet_web_helper; do
         codesign --force --sign - "$bin/$binary"
       done
       codesign --force --sign - "$app"

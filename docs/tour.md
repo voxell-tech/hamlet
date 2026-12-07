@@ -51,6 +51,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
+| `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |

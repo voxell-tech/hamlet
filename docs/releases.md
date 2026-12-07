@@ -11,10 +11,10 @@ programs:
 | Linux | `.deb` and `.rpm` | `.tar.gz` |
 | Windows | `Hamlet-<version>-Setup.exe` | `.zip` |
 
-Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`, the
-`node` of `harnesses/pi/.nvmrc`, `pi/` with its production
-`node_modules`, and licenses. The Windows and macOS releases also hold
-the web engine, `hamlet_web_helper` and the Files panel's IDE
+Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
+`hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
+production `node_modules`, and licenses. The Windows and macOS releases
+also hold the web engine, `hamlet_web_helper` and the Files panel's IDE
 ([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's

@@ -16,6 +16,11 @@ ignore = [
     # with it and has no release without it; dropped once
     # modelcontextprotocol/rust-sdk#1474 is released.
     { id = "RUSTSEC-2026-0543", reason = "rmcp pulls it in; no release without it" },
+    # zbus 5's parts, which zbus 6 took back in. ksni, the tray's
+    # StatusNotifierItem on Linux, has no release on zbus 6.
+    { id = "RUSTSEC-2026-0370", reason = "ksni pulls in zvariant through zbus 5; no release on zbus 6" },
+    { id = "RUSTSEC-2026-0371", reason = "ksni pulls in zbus_names through zbus 5; no release on zbus 6" },
+    { id = "RUSTSEC-2026-0372", reason = "ksni pulls in zvariant_derive through zbus 5; no release on zbus 6" },
 ]
 
 [licenses]
@@ -34,6 +39,11 @@ allow = [
     "MIT-0",
     "Unicode-3.0",
     "Zlib",
+]
+exceptions = [
+    # The tray's StatusNotifierItem on Linux, given to the public
+    # domain.
+    { allow = ["Unlicense"], crate = "ksni" },
 ]
 
 [bans]

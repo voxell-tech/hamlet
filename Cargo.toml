@@ -33,6 +33,7 @@ hamlet_sandbox = { version = "0.1.0", path = "crates/hamlet_sandbox" }
 hamlet_workspace_wire = { version = "0.1.0", path = "crates/hamlet_workspace_wire" }
 hamlet_update = { version = "0.1.0", path = "crates/hamlet_update" }
 hamlet_import = { version = "0.1.0", path = "crates/hamlet_import" }
+hamlet_cli = { version = "0.1.0", path = "crates/hamlet_cli" }
 
 # fynix
 bevy_fynix = { path = "vendor/fynix/crates/bevy_fynix" }
@@ -121,6 +122,9 @@ sha2 = "0.10"
 similar = "2.7"
 strum = { version = "0.28", features = ["derive"] }
 thiserror = "2"
+# The icon in the tray. On Linux, freedesktop's StatusNotifierItem
+# over D-Bus, with no GTK to build or install.
+tray-icon = { version = "0.27", default-features = false, features = ["ksni"] }
 # The server's log as JSON lines, through `bevy_log`'s subscriber.
 tracing-subscriber = { version = "0.3.20", features = ["json"] }
 unicode-segmentation = "1"

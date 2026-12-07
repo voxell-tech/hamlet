@@ -1,0 +1,22 @@
+[package]
+name = "hamlet_tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Hamlet's icon in the tray, or the menu bar on a Mac, while the realm's server serves"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+hamlet_cli.workspace = true
+image.workspace = true
+tokio.workspace = true
+tray-icon.workspace = true
+
+# Windows and macOS give a tray's events to a loop on its thread.
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+winit.workspace = true
