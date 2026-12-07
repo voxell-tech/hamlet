@@ -115,12 +115,24 @@ fn reply(
     })
 }
 
-/// The variable that names the `openvscode-server` script to run.
+/// The variable that names the `openvscode-server` script to run,
+/// in place of the one a release ships in `web-ide`.
 pub(crate) const PROGRAM: &str = "HAMLET_WEB_IDE";
 
 /// The variable that names a folder of extensions to give every web
-/// IDE, such as the viewers for PDF and slides.
+/// IDE, such as the viewers for PDF and slides, in place of the
+/// `web-ide-extensions` folder a release ships.
 pub(crate) const EXTENSIONS: &str = "HAMLET_WEB_IDE_EXTENSIONS";
+
+/// The script of the web IDE a release ships, beside the server.
+const SHIPPED_PROGRAM: &str = if cfg!(windows) {
+    "web-ide/bin/openvscode-server.cmd"
+} else {
+    "web-ide/bin/openvscode-server"
+};
+
+/// The folder of extensions a release ships, beside the server.
+const SHIPPED_EXTENSIONS: &str = "web-ide-extensions";
 
 /// The settings every web IDE starts with: an explorer and an
 /// editor, without the chat, git, debug and the like. They go where
@@ -303,6 +315,46 @@ enum Address {
     },
 }
 
+/// Where a release may ship `relative`: beside the server in
+/// `directory`, or on macOS in the app's resources.
+fn shipped_in(directory: &Path, relative: &str) -> [PathBuf; 2] {
+    [
+        directory.join(relative),
+        directory.join("../Resources").join(relative),
+    ]
+}
+
+/// The environment's variable `name`, unless it is empty.
+fn set(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The first of the places a release ships `relative` that `exists`.
+fn shipped(
+    relative: &str,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    shipped_in(executable.parent()?, relative)
+        .into_iter()
+        .find(|path| exists(path))
+}
+
+/// The web IDE script to run: the one `HAMLET_WEB_IDE` names, else
+/// the one a release ships.
+fn program() -> Option<PathBuf> {
+    set(PROGRAM).or_else(|| shipped(SHIPPED_PROGRAM, Path::is_file))
+}
+
+/// The folder of extensions to give: the one
+/// `HAMLET_WEB_IDE_EXTENSIONS` names, else the one a release ships.
+fn extensions() -> Option<PathBuf> {
+    set(EXTENSIONS)
+        .or_else(|| shipped(SHIPPED_EXTENSIONS, Path::is_dir))
+}
+
 /// The address of a web IDE on `hamlet`'s folders, started if it
 /// does not run; or why there is none.
 fn address(
@@ -318,15 +370,16 @@ fn address(
     if let Some(address) = ides.alive(hamlet, &folders, theme) {
         return Ok(Address::Now(address));
     }
-    let Some(program) = std::env::var_os(PROGRAM) else {
+    let Some(program) = program() else {
         return Ok(Address::Now(Err(format!(
             "No web IDE is set up: {PROGRAM} names no \
-             openvscode-server."
+             openvscode-server, and none is shipped beside the \
+             server."
         ))));
     };
     let started = match start(
         &core.tools.sandbox.0,
-        Path::new(&program),
+        &program,
         folders,
         theme,
         core.realm.layout().root(),
@@ -514,8 +567,8 @@ fn prepare(
         std::fs::remove_dir_all(extensions)?;
     }
     std::fs::create_dir_all(extensions)?;
-    if let Some(from) = std::env::var_os(EXTENSIONS) {
-        copy_all(Path::new(&from), extensions)?;
+    if let Some(from) = self::extensions() {
+        copy_all(&from, extensions)?;
     }
     Ok(())
 }
@@ -644,6 +697,18 @@ fn workspace(folders: &Folders) -> String {
     .to_string()
 }
 
+/// `path` as the path of the URI the page opens: on Windows, where
+/// `C:/x` reads as `/C:/x`.
+fn uri_path(path: &Path) -> String {
+    let text = text(path);
+    match text.as_bytes() {
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => {
+            format!("/{text}")
+        }
+        _ => text,
+    }
+}
+
 /// The address of the server on `port` with `token`, opened on
 /// `opened`. A workspace's address also lists its folders and which
 /// are past, for the page's own parts.
@@ -655,7 +720,7 @@ fn open_address(port: u16, token: &str, opened: &Opened) -> String {
     query.append_pair("tkn", token);
     match opened {
         Opened::Folder(folder) => {
-            query.append_pair("folder", &text(folder));
+            query.append_pair("folder", &uri_path(folder));
         }
         Opened::Workspace(file, folders) => {
             let roots = folders
@@ -663,16 +728,18 @@ fn open_address(port: u16, token: &str, opened: &Opened) -> String {
                 .into_iter()
                 .map(|(folder, past, name)| {
                     serde_json::json!({
-                        "path": text(folder),
+                        "path": uri_path(folder),
                         "past": past,
                         "name": name,
                     })
                 })
                 .collect::<Vec<_>>();
-            query.append_pair("workspace", &text(file)).append_pair(
-                "roots",
-                &serde_json::Value::from(roots).to_string(),
-            );
+            query
+                .append_pair("workspace", &uri_path(file))
+                .append_pair(
+                    "roots",
+                    &serde_json::Value::from(roots).to_string(),
+                );
         }
     }
     drop(query);
@@ -693,6 +760,18 @@ mod tests {
         assert_eq!(
             address,
             "http://127.0.0.1:3000/?tkn=abc&folder=%2Ftmp%2Fmy+folder"
+        );
+    }
+
+    #[test]
+    fn a_drive_letter_path_is_a_uri_path_under_a_root() {
+        assert_eq!(
+            uri_path(Path::new("C:/Users/a/proj")),
+            "/C:/Users/a/proj"
+        );
+        assert_eq!(
+            uri_path(Path::new("/home/a/proj")),
+            "/home/a/proj"
         );
     }
 
