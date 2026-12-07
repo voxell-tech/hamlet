@@ -91,11 +91,19 @@ async fn find(name: &str) -> Option<PathBuf> {
 }
 
 /// Relays each connection to `listener` to a connection of its own
-/// to the pipe `name`. The connections end with the task.
+/// to the pipe `name`. The connections end with the task. A failed
+/// accept, such as a connection reset before it was taken, ends only
+/// that connection.
 async fn relay(listener: Listener, name: String) {
     let mut path: Option<PathBuf> = None;
     let mut connections = JoinSet::new();
-    while let Ok((mut stream, _)) = listener.accept().await {
+    loop {
+        let Ok((mut stream, _)) = listener.accept().await else {
+            // Paced, so an error that lasts, such as no handles
+            // left, does not spin.
+            sleep(Duration::from_millis(50)).await;
+            continue;
+        };
         while connections.try_join_next().is_some() {}
         if path.is_none() {
             path = find(&name).await;

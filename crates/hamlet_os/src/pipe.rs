@@ -15,8 +15,8 @@ use tokio::net::windows::named_pipe::{
 };
 use tokio::time::{Instant, sleep};
 use windows_sys::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_PIPE_BUSY,
-    INVALID_HANDLE_VALUE,
+    ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, ERROR_PATH_NOT_FOUND,
+    ERROR_PIPE_BUSY, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FindClose, FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW,
@@ -82,7 +82,7 @@ fn names(folder: &Path) -> io::Result<Vec<OsString>> {
         };
     }
     let mut found = Vec::new();
-    loop {
+    let ended = loop {
         let len = data
             .cFileName
             .iter()
@@ -91,12 +91,15 @@ fn names(folder: &Path) -> io::Result<Vec<OsString>> {
         found.push(OsString::from_wide(&data.cFileName[..len]));
         // SAFETY: `find` is open, and the call writes only `data`.
         if unsafe { FindNextFileW(find, &mut data) } == 0 {
-            break;
+            break io::Error::last_os_error();
         }
-    }
+    };
     // SAFETY: `find` is open and closed once.
     unsafe { FindClose(find) };
-    Ok(found)
+    match ended.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_NO_MORE_FILES) => Ok(found),
+        _ => Err(ended),
+    }
 }
 
 #[cfg(test)]
