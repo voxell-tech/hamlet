@@ -3,11 +3,12 @@
 //! sandbox with the folders it works on alone to write. The folders
 //! it worked on before show too, read-only. It listens on this
 //! machine only and takes a token, which the address it gives holds.
-//! It is drawn in the colours of the window that asked last, which
-//! it takes at once.
+//! On Windows the sandbox's container keeps the host out of its
+//! loopback, so the server listens on a named pipe and a port here
+//! relays to it. It is drawn in the colours of the window that asked
+//! last, which it takes at once.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,9 +25,7 @@ use hamlet_protocol::client::{self as protocol, ServerMessage};
 use hamlet_sandbox::{Env, Policy, Sandbox, Spawned, host_env};
 use hamlet_store::ids::HamletId;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::net::TcpStream;
 use tokio::task::AbortHandle;
-use tokio::time::{Instant, sleep};
 use url::Url;
 
 use crate::app::input::AddHandler;
@@ -34,6 +33,16 @@ use crate::app::tasks::BackgroundResult;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
 use crate::society::{authority, hamlets};
+
+#[cfg(not(windows))]
+mod loopback;
+#[cfg(windows)]
+mod pipe;
+
+#[cfg(not(windows))]
+use loopback::{Listen, Reach};
+#[cfg(windows)]
+use pipe::{Listen, Reach};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<WebIdes>()
@@ -58,12 +67,12 @@ fn asked(
                     core.answer(client, reply(to, answer))?;
                 }
                 Address::Starting {
-                    port,
+                    reach,
                     address,
                     alive,
                 } => {
                     core.later.spawn(async move {
-                        let answer = match listening(port).await {
+                        let answer = match reach.listening().await {
                             true => Ok(address),
                             false => {
                                 // The next ask starts another.
@@ -194,7 +203,7 @@ impl Folders {
 }
 
 struct Running {
-    port: u16,
+    reach: Reach,
     /// The folders it was started on; it starts anew when they
     /// change, since the sandbox's are fixed.
     folders: Folders,
@@ -204,6 +213,9 @@ struct Running {
     alive: Arc<AtomicBool>,
     /// The task that owns the server's processes, which end with it.
     task: AbortHandle,
+    /// The task that relays the port to the server's pipe, on
+    /// Windows.
+    relay: Option<AbortHandle>,
     /// Its settings, rewritten when another theme is asked for.
     settings: PathBuf,
     /// The theme they hold.
@@ -216,6 +228,9 @@ struct Running {
 impl Drop for Running {
     fn drop(&mut self) {
         self.task.abort();
+        if let Some(relay) = &self.relay {
+            relay.abort();
+        }
     }
 }
 
@@ -278,11 +293,11 @@ async fn drain(mut output: impl AsyncRead + Unpin) {
 }
 
 /// A web IDE's address, or why there is none, now; or the one that
-/// just started, once it listens on `port`.
+/// just started, once it listens at `reach`.
 enum Address {
     Now(Result<String, String>),
     Starting {
-        port: u16,
+        reach: Reach,
         address: String,
         alive: Arc<AtomicBool>,
     },
@@ -320,7 +335,7 @@ fn address(
         Err(words) => return Ok(Address::Now(Err(words))),
     };
     let starting = Address::Starting {
-        port: started.port,
+        reach: started.reach.clone(),
         address: started.address.clone(),
         alive: started.alive.clone(),
     };
@@ -389,8 +404,8 @@ fn start(
                     window."
             .into());
     }
-    let port = free_port().map_err(|error| {
-        format!("No port is free for the web IDE: {error}")
+    let listen = Listen::new().map_err(|error| {
+        format!("The web IDE has nowhere to listen: {error}")
     })?;
     let token = format!(
         "{}{}",
@@ -445,7 +460,7 @@ fn start(
         .spawn_server(
             &arguments(
                 program,
-                port,
+                &listen,
                 &token_file,
                 &data,
                 &extensions,
@@ -459,6 +474,9 @@ fn start(
         .map_err(|error| {
             format!("The web IDE could not start: {error}")
         })?;
+    let (reach, relay) = listen.serve().map_err(|error| {
+        format!("The web IDE could not be reached: {error}")
+    })?;
     let alive = Arc::new(AtomicBool::new(true));
     let ended = alive.clone();
     let task = tokio::spawn(async move {
@@ -469,11 +487,12 @@ fn start(
     })
     .abort_handle();
     Ok(Running {
-        port,
-        address: open_address(port, &token, &opened),
+        address: open_address(reach.port(), &token, &opened),
+        reach,
         folders,
         alive,
         task,
+        relay,
         settings: data.join("Machine").join("settings.json"),
         theme: theme.cloned(),
         _env: env,
@@ -571,20 +590,17 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The command line of a server on `port`.
+/// The command line of a server that listens as `listen` says.
 fn arguments(
     program: &Path,
-    port: u16,
+    listen: &Listen,
     token_file: &Path,
     data: &Path,
     extensions: &Path,
 ) -> Vec<String> {
-    vec![
-        text(program),
-        "--host".into(),
-        "127.0.0.1".into(),
-        "--port".into(),
-        port.to_string(),
+    let mut words = vec![text(program)];
+    words.extend(listen.arguments());
+    words.extend([
         "--connection-token-file".into(),
         text(token_file),
         "--user-data-dir".into(),
@@ -595,26 +611,8 @@ fn arguments(
         "off".into(),
         "--accept-server-license-terms".into(),
         "--disable-workspace-trust".into(),
-    ]
-}
-
-/// A port nothing listens on now.
-fn free_port() -> std::io::Result<u16> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    Ok(listener.local_addr()?.port())
-}
-
-/// Whether something listens on `port` within [`LISTEN_WITHIN`].
-async fn listening(port: u16) -> bool {
-    let until = Instant::now() + LISTEN_WITHIN;
-    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    while Instant::now() < until {
-        if TcpStream::connect(at).await.is_ok() {
-            return true;
-        }
-        sleep(Duration::from_millis(200)).await;
-    }
-    false
+    ]);
+    words
 }
 
 /// What a web IDE opens: the project alone, or a workspace file of
@@ -771,7 +769,7 @@ mod tests {
     fn the_token_is_given_in_a_file_and_never_on_the_command_line() {
         let words = arguments(
             Path::new("/opt/code/bin/openvscode-server"),
-            3000,
+            &Listen::new().unwrap(),
             Path::new("/tmp/t/token"),
             Path::new("/tmp/t/data"),
             Path::new("/tmp/t/extensions"),
@@ -780,9 +778,23 @@ mod tests {
             words.contains(&"--connection-token-file".to_owned())
         );
         assert!(!words.contains(&"--connection-token".to_owned()));
-        assert_eq!(
-            words[1..5],
-            ["--host", "127.0.0.1", "--port", "3000"]
-        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_server_listens_on_the_loopback() {
+        let listen = Listen::new().unwrap();
+        let words = listen.arguments();
+        assert_eq!(words[..3], ["--host", "127.0.0.1", "--port"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_server_listens_on_a_pipe_of_its_own() {
+        let first = Listen::new().unwrap().arguments();
+        let second = Listen::new().unwrap().arguments();
+        assert_eq!(first[0], "--socket-path");
+        assert!(first[1].starts_with(r"\\.\pipe\hamlet-ide-"));
+        assert_ne!(first[1], second[1]);
     }
 }

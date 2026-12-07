@@ -78,7 +78,14 @@ approval does not remove filesystem confinement.
   not run. A command with the network open also needs `slirp4netns`,
   `unshare` and `nsenter` (util-linux), `ip` (iproute2), `iptables` and
   `ip6tables`, and conntrack in the kernel; one with the network closed
-  needs none of them.
+  needs none of them. On Windows the container's loopback is closed to
+  the host, so the web IDE listens on a named pipe in the container's
+  namespace, which the server relays to a port on the host's
+  `localhost`.
+- MXC's UI policy is denied on Linux and macOS. On Windows a command may
+  make Win32k calls, since MXC's default turns them off and then any
+  program that loads `user32` (Node, PowerShell, `whoami`) fails to
+  start. The clipboard and input injection stay closed to it.
 - The environment is the policy's complete one and nothing is inherited;
   `TEMP`, `TMP` and `TMPDIR` name the private temporary folder.
 - A command is one string MXC runs: `exec 'arg' ...` through `sh -c` on
