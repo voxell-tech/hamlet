@@ -269,7 +269,8 @@ started it, which ends when the task is answered.
 
 - Any agent but a worker starts one (`start_worker`), or a chief does
   (`/worker`). The starter says what it is to do and which of its own
-  built-in tools it may use.
+  built-in tools it may use, and may give it another model or effort; it
+  runs the starter's otherwise.
 - It has one conversation, with the task as its first input. Its last
   answer goes back to its starter: as the tool's answer when the starter
   waits, else as a response. A chief's worker answers in its own
@@ -310,7 +311,9 @@ past work and not instructions. The absorbed agent's conversation stays as
 it was, so a split (H20) gives it back unchanged.
 
 **H7.** An agent working on a chief's task cannot be ended or merged by a
-parent until it has answered, nor for [0] minutes after.
+parent until it has answered, nor for [0] minutes after. Once agents have
+ended or merged away three agents of a hamlet within an hour, the next end
+or merge an agent asks for waits for a chief.
 
 **H20.** A chief can bring back what left: an ended agent, a merged agent
 split out of the agent that absorbed it, a removed hamlet (H19) or an
@@ -390,7 +393,11 @@ after a rewind. An agent at rest with a request unanswered is shown waiting
 on its receiver. A request that fails comes back as an error response,
 given to the sender's model but starting no turn, its cause in plain words.
 A setup cause, such as no model or no credentials, is shown to the chief
-once for every agent it stops.
+once for every agent it stops. The sender is told how many inputs wait for
+the receiver before its message. Two agents send each other at most 20
+messages on one task, and an agent never sends another the same words
+without files twice on one task, unless the first was a request that
+failed; a chief's next line starts a new task.
 
 **H12.** Every message a chief sends starts a task, and the task follows
 every message and turn it causes, in every agent it reaches. A retry, a
@@ -416,7 +423,7 @@ Before every model call the budget is checked, and a turn that has run out
 stops, saying what ran out and who can change it. An agent reads what it may
 spend with `read_budget`: its hamlet's or the realm's spend against the
 budget, its own and its allowance. A chief can start the period again from
-nothing spent. No summary starts once the budget has run out.
+nothing spent, for the budget and every allowance it pays for. No summary starts once the budget has run out.
 
 **H44.** A parent or a chief can give an agent an allowance for the period.
 Before a model call, what the agent and everything under it have spent must
@@ -451,8 +458,9 @@ and the last dream of an agent ended with one, run whatever those say.
   new `main` into the branch.
 - **A profile's dream** tidies `main` itself, as one commit, at most once a
   day, for a profile with living agents.
-- An agent ended with a dream (`/end <address> dream`, `end_agent` with
-  `dream`) dreams once more, after its last reflection (C5) ends.
+- An agent ended with a dream (`/end <address> dream`, or `end_agent`
+  unless it says `dream: false`) dreams once more, after its last
+  reflection (C5) ends.
 - An agent's dream that ends is told in its conversation, and to the agent
   that ended it with a dream.
 - A chief can ask for any dream (`/dream`), and the Hand for one of a
@@ -491,8 +499,10 @@ can a profile's house in the city.
 
 **H33.** The library holds the skills every agent of the realm shares, as a
 repository whose `main` is checked out read-only for agents, starting with
-the starter skills. An agent offers one of its own skills with a reason
-(`submit_skill`). The librarian judges it in one model call, with no tools.
+the starter skills. An agent offers one of its own skills with a reason and
+the task it used it on and how that went (`submit_skill`). The librarian
+judges it in one model call, with no tools, reading its SKILL.md and its
+other text files, up to 24,000 characters in all.
 `ACCEPT` as the first word, without regard to case, shelves the skill;
 anything else refuses it. An accepted skill is committed to the library
 whole. Its unchanged worktree copy is removed when possible; later changes

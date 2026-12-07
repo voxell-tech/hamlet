@@ -1,6 +1,5 @@
 //! The change of an `edit` call: its file, count and lines.
 
-use bevy::color::{Alpha, Color};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -9,8 +8,7 @@ use bevy::ui::{
 };
 use bevy_fynix::tokens::{TextTokens, Tone};
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
-    label, row,
+    BehaviorExt, FrameProps, TooltipExt, button, column, label, row,
 };
 use bevy_fynix::{ScopedExt, ViewExt, component, keyed, resource};
 use hamlet_client::chats::{Entry, TalksTo, Transcript};
@@ -20,6 +18,9 @@ use hamlet_protocol::client::{
 use hamlet_ui::kinds::inset;
 use hamlet_ui::markdown::{Anchor, Area, PathLinks};
 use hamlet_ui::styles::{bare, note, small_rules, text_button};
+use hamlet_ui::widgets::diff::{
+    DiffLayout, DiffMark, diff_view, marked_rows,
+};
 use hamlet_ui::widgets::ellipsis::{Keep, one_line};
 use hamlet_ui::widgets::icons::{Glyph, glyph};
 use hamlet_ui::widgets::platform::MonoText;
@@ -95,69 +96,18 @@ fn flip(all: &mut Vec<Fold>, one: Fold) {
 
 /// The lines of a change, tinted across the plate, selected as one.
 fn block(lines: &[Line]) -> AnyView {
-    let lines = lines.to_vec();
-    with_cx(move |cx| {
-        let theme = cx.theme();
-        let size = theme.text.small;
-        let rows = lines
-            .iter()
-            .map(|line| {
-                let (lead, hue) = match line.mark {
-                    Mark::Space => (" ", None),
-                    Mark::Minus => {
-                        ("-", Some(theme.tone(Tone::Critical)))
-                    }
-                    Mark::Plus => ("+", Some(theme.palette.green)),
-                };
-                let (edge, fill) =
-                    hue.map_or((Color::NONE, Color::NONE), |hue| {
-                        (hue.with_alpha(EDGE), hue.with_alpha(TINT))
-                    });
-                let tone = match line.mark {
-                    Mark::Space => Tone::Dim,
-                    Mark::Minus | Mark::Plus => Tone::Body,
-                };
-                row((
-                    frame()
-                        .width(px(EDGE_WIDTH))
-                        .shrink(0.0)
-                        .fill(edge),
-                    row((label(lead)
-                        .size(size)
-                        .tone(Tone::Faint)
-                        .wrap(false)
-                        .tagged(MonoText),))
-                    .width(px(GUTTER))
-                    .shrink(0.0)
-                    .justify(JustifyContent::Center),
-                    label(line.text.clone())
-                        .size(size)
-                        .tone(tone)
-                        .tagged(MonoText),
-                ))
-                .gap(0.0)
-                .align(AlignItems::Stretch)
-                .min_width(px(0.0))
-                .padding(UiRect::right(px(PAD)))
-                .fill(fill)
-                .boxed()
-            })
-            .collect::<Vec<_>>();
-        column(rows).gap(0.0).min_width(px(0.0)).tagged(Area)
-    })
-    .boxed()
+    let rows = marked_rows(lines.iter().map(|line| {
+        let mark = match line.mark {
+            Mark::Space => DiffMark::Same,
+            Mark::Plus => DiffMark::Added,
+            Mark::Minus => DiffMark::Removed,
+        };
+        (mark, line.text.clone())
+    }));
+    diff_view(rows, DiffLayout::Unified).tagged(Area).boxed()
 }
 
-/// The opacity of a changed line's tint, and of its edge.
-const TINT: f32 = 0.12;
-const EDGE: f32 = 0.6;
-
-/// The width of a changed line's edge, and of its mark's column.
-const EDGE_WIDTH: f32 = 2.0;
-const GUTTER: f32 = 16.0;
-
-/// The room between a change's plate and its words, across and down.
-const PAD: f32 = 12.0;
+/// The room between a change's plate and its words, down.
 const DOWN: f32 = 4.0;
 
 /// The first `most` lines of `change` on their plate.
@@ -185,7 +135,7 @@ fn plate(
 }
 
 /// The room before a quiet line under a change's lines.
-const FOLD_PAD: f32 = EDGE_WIDTH + GUTTER;
+const FOLD_PAD: f32 = 18.0;
 
 /// `words` small, faint and on one line.
 fn quiet(words: String) -> impl View {

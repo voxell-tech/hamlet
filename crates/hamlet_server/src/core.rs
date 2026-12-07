@@ -294,6 +294,12 @@ impl Core<'_, '_> {
         self.changed.state_changed_outside_change = true;
     }
 
+    /// Owes the clients `agent`'s view, sent once the input is kept:
+    /// for its activity, which changes outside a change.
+    pub(crate) fn publish_activity(&mut self, agent: AgentId) {
+        self.changed.activity_changed.insert(agent);
+    }
+
     /// The prompt of `conversation`'s next call, with no secret in
     /// it.
     pub(crate) fn prompt(
@@ -328,8 +334,10 @@ impl Core<'_, '_> {
         let sandbox = &self.tools.sandbox;
         if self.remote.workspace.is_some() {
             protocol::Confinement::Remote
-        } else if sandbox.is_insecure() {
-            protocol::Confinement::Insecure
+        } else if let Some(reason) = sandbox.unavailable() {
+            protocol::Confinement::Unavailable {
+                reason: reason.into(),
+            }
         } else {
             protocol::Confinement::Sandbox {
                 name: sandbox.name().into(),

@@ -140,6 +140,9 @@ cargo test -p hamlet_server --features harness
 ### Sandbox
 
 After changing `crates/hamlet_sandbox/`, run the sandbox acceptance tests
-on Linux with working bubblewrap, git, curl and Python 3; they do not
-prove macOS Seatbelt. A Windows server runs only with `--insecure`;
-Linux and macOS refuse it.
+on Linux with `bwrap` 0.5.0 or later, `slirp4netns`, `iptables`,
+iproute2, git, curl, Python 3, `libssl-dev` and `pkg-config`; they do not prove the macOS (15 or later) or Windows
+(11 24H2 build 26100.9278 or later) sandboxes. A machine without MXC
+still runs a server, with its sandbox unavailable. Hosted Windows
+runners have no process isolation, so Windows tests run their commands
+with no confinement.

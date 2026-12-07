@@ -1,6 +1,7 @@
 //! The Web panels: each shows a web page under a bar of its address
 //! (ADR 0016). The addresses are kept with the view in every build;
-//! the panels are only in a macOS build with the `web` feature.
+//! the panels are only in a macOS or Windows build with the `web`
+//! feature.
 
 #[cfg(all(feature = "web", any(target_os = "macos", windows)))]
 mod agents;

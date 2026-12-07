@@ -2,7 +2,9 @@
 # Text, and its hues, with Mauve, its ports' default, as the accent.
 # Palette MIT licensed, copyright (c) 2021 Catppuccin. Fifteen
 # colours for each variant, from which every role is derived in
-# crates/hamlet_ui/src/theme/derive.rs.
+# crates/hamlet_ui/src/theme/derive.rs. The sixteen colours of each
+# `terminal` are Catppuccin's alacritty port (github.com/catppuccin/
+# alacritty), under the same licence.
 name = "Catppuccin"
 
 [light]
@@ -24,6 +26,24 @@ blue = "#1e66f5"
 purple = "#8839ef"
 accent = "purple"
 
+[light.terminal]
+black = "#5c5f77"
+red = "#d20f39"
+green = "#40a02b"
+yellow = "#df8e1d"
+blue = "#1e66f5"
+magenta = "#ea76cb"
+cyan = "#179299"
+white = "#acb0be"
+bright_black = "#6c6f85"
+bright_red = "#de293e"
+bright_green = "#49af3d"
+bright_yellow = "#eea02d"
+bright_blue = "#456eff"
+bright_magenta = "#fe85d8"
+bright_cyan = "#2d9fa8"
+bright_white = "#bcc0cc"
+
 [dark]
 name = "Mocha"
 base0 = "#11111b"
@@ -42,3 +62,21 @@ green = "#a6e3a1"
 blue = "#89b4fa"
 purple = "#cba6f7"
 accent = "purple"
+
+[dark.terminal]
+black = "#45475a"
+red = "#f38ba8"
+green = "#a6e3a1"
+yellow = "#f9e2af"
+blue = "#89b4fa"
+magenta = "#f5c2e7"
+cyan = "#94e2d5"
+white = "#a6adc8"
+bright_black = "#585b70"
+bright_red = "#f37799"
+bright_green = "#89d88b"
+bright_yellow = "#ebd391"
+bright_blue = "#74a8fc"
+bright_magenta = "#f2aede"
+bright_cyan = "#6bd7ca"
+bright_white = "#bac2de"

@@ -5,7 +5,6 @@
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
-use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -14,10 +13,9 @@ use hamlet_os::fs::{
     FileId, Follow, Kind, Mode, Open, Reached, Stat, SystemError,
     Unreached, system_error,
 };
-use hamlet_os::process::{self, Tree};
+use hamlet_os::process::{self, Limits};
 use hamlet_workspace_wire::Code;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
 use tokio::time::Instant;
 
 use super::Sandbox;
@@ -25,6 +23,8 @@ use super::policy::{
     Policy, SetupError, canon_text, directory_root, fixed_roots,
     is_readable, is_writable, policy_hash, private_tmp, temp_root,
 };
+use crate::child::{Child, Exit, Spawned, Stdin, Stdout};
+use crate::mxc::Input;
 use crate::scrub::Scrubber;
 
 /// How long output may still come once a command ended.
@@ -150,23 +150,24 @@ pub struct Ran {
 }
 
 /// A command that did not end by itself.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ExecError {
     /// It could not start.
+    #[error("{0}")]
     Spawn(String),
-    Timeout {
-        spill: Option<String>,
-    },
+    #[error("The command timed out.")]
+    Timeout { spill: Option<String> },
     /// Its complete output could not be kept.
+    #[error("{0}")]
     Spill(String),
 }
 
 /// A confined command that keeps running, with its pipes.
 pub struct Piped {
-    pub tree: Tree,
-    pub stdin: ChildStdin,
-    pub stdout: ChildStdout,
-    pub stderr: ChildStderr,
+    pub child: Child,
+    pub stdin: Stdin,
+    pub stdout: Stdout,
+    pub stderr: Stdout,
 }
 
 #[derive(Clone, Copy)]
@@ -256,30 +257,49 @@ impl Env {
         })
     }
 
-    /// `argv` confined to the policy on a terminal, with no limits
-    /// but the sandbox's: a shell there runs for as long as it is
-    /// used.
-    pub fn terminal(&self, argv: &[String]) -> crate::Confined {
-        self.sandbox.terminal(
-            &self.policy,
-            argv,
-            &self.cwd,
-            &self.tmp,
-        )
-    }
-
     /// Starts `argv` confined to the policy for as long as it is
     /// wanted, its input and outputs piped to the caller. The
     /// policy's CPU and process limits hold for it, and no wall limit
-    /// does; it ends when the tree drops.
+    /// does; it ends when the child drops.
     pub fn spawn_piped(
         &self,
         argv: &[String],
     ) -> Result<Piped, ExecError> {
+        let spawned =
+            self.spawn(argv, &self.policy.limits, Input::Piped)?;
+        Ok(Piped {
+            child: spawned.child,
+            stdin: spawned.stdin.ok_or_else(|| {
+                ExecError::Spawn("the command has no input".into())
+            })?,
+            stdout: spawned.stdout,
+            stderr: spawned.stderr,
+        })
+    }
+
+    /// Starts `argv` confined to the policy, reading nothing, under
+    /// `limits` instead of the policy's: a server there runs for as
+    /// long as it is wanted. It ends when the child drops.
+    pub fn spawn_server(
+        &self,
+        argv: &[String],
+        limits: &Limits,
+    ) -> Result<Spawned, ExecError> {
+        self.spawn(argv, limits, Input::Null)
+    }
+
+    fn spawn(
+        &self,
+        argv: &[String],
+        limits: &Limits,
+        input: Input,
+    ) -> Result<Spawned, ExecError> {
+        if let Some(reason) = self.sandbox.unavailable() {
+            return Err(ExecError::Spawn(reason.to_owned()));
+        }
         if let Some(refusal) = self.root_refusal() {
             return Err(ExecError::Spawn(refusal.message));
         }
-        let limits = &self.policy.limits;
         let wrapped = process::limited(limits, argv);
         if let Some(program) =
             wrapped.first().filter(|word| !self.is_on_path(word))
@@ -288,47 +308,22 @@ impl Env {
                 "{program}: command not found"
             )));
         }
-        let confined = self.sandbox.command(
-            &self.policy,
-            &wrapped,
-            &self.cwd,
-            &self.tmp,
-        );
         if fs::metadata(&self.cwd).is_err() {
             return Err(ExecError::Spawn(format!(
                 "Working directory does not exist: {}",
                 self.cwd
             )));
         }
-        let program = &confined.argv[0];
-        let (tree, stdin, stdout, stderr) = Tree::spawn_piped(
-            process::Command {
-                argv: &confined.argv,
-                env: &confined.env,
-                cwd: &self.cwd,
-                stdin: Stdio::piped(),
-            },
-            limits,
-        )
-        .map_err(|error| {
-            ExecError::Spawn(format!(
-                "spawn {program} {}",
-                errno_name(&error)
-            ))
-        })?;
-        Ok(Piped {
-            tree,
-            stdin,
-            stdout,
-            stderr,
-        })
-    }
-
-    /// `argv` confined to the policy, with no limits but the
-    /// sandbox's: a server there runs for as long as it is wanted.
-    pub fn confine(&self, argv: &[String]) -> crate::Confined {
         self.sandbox
-            .command(&self.policy, argv, &self.cwd, &self.tmp)
+            .spawn(
+                &self.policy,
+                &wrapped,
+                &self.cwd,
+                &self.tmp,
+                limits,
+                input,
+            )
+            .map_err(ExecError::Spawn)
     }
 
     pub fn cwd(&self) -> &str {
@@ -627,7 +622,7 @@ impl Env {
             .map_err(|error| ExecError::Spill(error.message))?;
         match ran? {
             Ended::Exited(status) => Ok(Ran {
-                exit_code: exit_code(&status),
+                exit_code: status.code(),
                 spill: spilled,
             }),
             Ended::TimedOut => {
@@ -643,24 +638,10 @@ impl Env {
         leftovers: &Leftovers,
         output: &mut (impl FnMut(&str) + Send),
     ) -> Result<Ended, ExecError> {
-        if let Some(refusal) = self.root_refusal() {
-            return Err(ExecError::Spawn(refusal.message));
+        if let Some(reason) = self.sandbox.unavailable() {
+            return Err(ExecError::Spawn(reason.to_owned()));
         }
         let limits = &self.policy.limits;
-        let wrapped = process::limited(limits, launch.argv());
-        if let Some(program) =
-            wrapped.first().filter(|word| !self.is_on_path(word))
-        {
-            return Err(ExecError::Spawn(format!(
-                "{program}: command not found"
-            )));
-        }
-        let confined = self.sandbox.command(
-            &self.policy,
-            &wrapped,
-            &self.cwd,
-            &self.tmp,
-        );
         let timeout =
             timeout.min(Duration::from_secs(limits.wall_secs));
         if fs::metadata(&self.cwd).is_err() {
@@ -670,30 +651,20 @@ impl Env {
                 self.cwd
             )));
         }
-        let stdin = match launch {
-            Launch::Shell(_) => Stdio::null(),
+        let input = match launch {
+            Launch::Shell(_) => Input::Null,
             Launch::Program { input, .. } => self
                 .open_file(input)
-                .map(|(file, _)| Stdio::from(file))
+                .map(|(file, _)| Input::File(file))
                 .map_err(|error| ExecError::Spawn(error.message))?,
         };
-        let program = &confined.argv[0];
-        let (tree, stdout, stderr) = Tree::spawn(
-            process::Command {
-                argv: &confined.argv,
-                env: &confined.env,
-                cwd: &self.cwd,
-                stdin,
-            },
-            limits,
-        )
-        .map_err(|error| {
-            ExecError::Spawn(format!(
-                "spawn {program} {}",
-                errno_name(&error)
-            ))
-        })?;
-        let mut tree = Some(tree);
+        let Spawned {
+            child,
+            stdout,
+            stderr,
+            ..
+        } = self.spawn(launch.argv(), limits, input)?;
+        let mut child = Some(child);
         let mut stdout = Some(stdout);
         let mut stderr = Some(stderr);
         let mut decoders = [Decoder::default(), Decoder::default()];
@@ -735,21 +706,21 @@ impl Env {
                         }
                     }
                 }
-                ended = ended(&mut tree), if status.is_none() => {
+                ended = ended(&mut child), if status.is_none() => {
                     status = Some(ended);
                     grace = Instant::now() + EXIT_GRACE;
                     // A timed-out tree was killed whole, and is
                     // dropped at the end.
                     if !timed_out
-                        && let Some(left) = tree.take().and_then(Tree::release)
+                        && let Some(left) = child.take().and_then(Child::release)
                     {
                         leftovers.keep(left);
                     }
                 }
                 () = &mut deadline, if !timed_out && status.is_none() => {
                     timed_out = true;
-                    if let Some(tree) = &mut tree {
-                        tree.kill();
+                    if let Some(child) = &mut child {
+                        child.kill();
                     }
                 }
                 () = tokio::time::sleep_until(grace), if status.is_some() => {
@@ -782,13 +753,13 @@ impl Env {
 }
 
 enum Ended {
-    Exited(ExitStatus),
+    Exited(Exit),
     TimedOut,
 }
 
-async fn ended(tree: &mut Option<Tree>) -> io::Result<ExitStatus> {
-    match tree {
-        Some(tree) => tree.ended().await,
+async fn ended(child: &mut Option<Child>) -> io::Result<Exit> {
+    match child {
+        Some(child) => child.ended().await,
         None => std::future::pending().await,
     }
 }
@@ -961,43 +932,6 @@ fn info_of(name: &str, stat: &Stat) -> Result<FileInfo, FileError> {
         kind,
         size: stat.size,
     })
-}
-
-/// The exit code of a command, or 128 and the signal that ended it.
-fn exit_code(status: &ExitStatus) -> i32 {
-    if let Some(code) = status.code() {
-        return code;
-    }
-    #[cfg(unix)]
-    if let Some(signal) =
-        std::os::unix::process::ExitStatusExt::signal(status)
-    {
-        return 128 + signal;
-    }
-    1
-}
-
-/// How a probe ended: its exit code, or the signal that ended it.
-pub fn status_word(status: &ExitStatus) -> String {
-    if let Some(code) = status.code() {
-        return code.to_string();
-    }
-    #[cfg(unix)]
-    if let Some(signal) =
-        std::os::unix::process::ExitStatusExt::signal(status)
-    {
-        return match signal {
-            1 => "SIGHUP".into(),
-            2 => "SIGINT".into(),
-            6 => "SIGABRT".into(),
-            9 => "SIGKILL".into(),
-            11 => "SIGSEGV".into(),
-            13 => "SIGPIPE".into(),
-            15 => "SIGTERM".into(),
-            other => format!("SIG{other}"),
-        };
-    }
-    "ended without an exit code or signal".into()
 }
 
 pub fn errno_name(error: &io::Error) -> &'static str {
@@ -1256,5 +1190,27 @@ mod tests {
             said(env.write_file("pipe", "x").unwrap_err()),
             (Code::Invalid, "Not a regular file".into())
         );
+    }
+
+    #[test]
+    fn an_unavailable_sandbox_refuses_a_command_with_its_reason() {
+        let scratch = Scratch::new("env-unavailable");
+        let (folder, house) =
+            (scratch.join("folder"), scratch.join("house"));
+        for each in [&folder, &house] {
+            fs::create_dir_all(each).unwrap();
+        }
+        let env = Env::new(
+            &text(&folder),
+            open_policy(&folder, &house, &scratch.join("home"), &[]),
+            Sandbox(crate::Kind::Unavailable("no sandbox here")),
+        )
+        .unwrap();
+        let refused =
+            env.spawn_piped(&["true".to_owned()]).err().unwrap();
+        assert!(matches!(
+            refused,
+            ExecError::Spawn(words) if words == "no sandbox here"
+        ));
     }
 }

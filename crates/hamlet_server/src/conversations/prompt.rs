@@ -173,9 +173,9 @@ fn machine(
             "none. A chief gave you full access: your commands are \
              not confined and reach whatever the chief's account can"
         }
-        Confinement::Insecure => {
-            "none. Commands are not confined: they reach whatever \
-             the chief's account can"
+        Confinement::Unavailable { .. } => {
+            "unavailable. Your commands, MCP servers and tools added \
+             by hand do not run, and say why when you try them"
         }
         Confinement::Sandbox { name } => name,
     };

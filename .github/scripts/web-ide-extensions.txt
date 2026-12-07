@@ -1,0 +1,19 @@
+# The extensions the web IDE ships with, installed by package.sh from
+# Open VSX. One per line: <publisher.name> <version> <sha256 of the .vsix>.
+# Blank lines and lines starting with # are skipped.
+adamraichu.font-viewer 1.1.1 d13e60c711646fe32e7fae5aa14e0e36d11b86ca84e47e56f4185586ca93c923
+adamraichu.pdf-viewer 1.1.2 7eecadcaeb733acfef4a92e89a7fa2db56b344da592ae489428930fe7fd67f7a
+adamraichu.zip-viewer 3.18.0 376503ca8db1f2613778b1cb668379de5ac27984e9837753364a510d5bd2fc39
+assettoollabs.mesh-viewer-vscode 0.6.0 7320d3d359188932f6338688cf34e85c5a3c7d654c305ac761e9e8cdd5e75e60
+bierner.markdown-mermaid 1.32.1 91c99eee8b7299e41efa708e20bd01a6fa13206cc4e627b43253e75c0343f442
+fefeding.vscode-pptx 0.1.32 2901563b3d39887d0f01df587ba20d20eeca05ca49824cc1ef527fc72dcf0f08
+hediet.vscode-drawio 1.6.6 48f7129d2ecb9d12f981d889215b0568dede71cad41d28fdb906084199659b43
+jxn.sqlite-xplore 0.2.4 65b08d725c83d910d387d1f47bd81903ee9042bbbaaa730fc79d4f5ebe2b2ef2
+kleinicke.tiff-visualizer 1.11.4 ae39f1c8c11b74cf8f3cb1212d1f63743d087f5a3541eafd3ab8e97cd0e85f8e
+ms-vscode.hexeditor 1.11.1 8315290fb532d65ed179ae9c418e76b8dc26682114df7fae94e3783165b31f13
+muhammad-ahmad.xlsx-viewer 2.0.9 62ba3dd180b03abffaf86752e0c0c03e71c7797b0159fdc87edb4cd70a1cf22e
+pomdtr.excalidraw-editor 3.9.0 ace49cd4bef49779257242ab6758740069a3fc0b09c9c52e4fad3c52c10a6416
+repreng.csv 1.5.2 8e3dc016152ce46ec57bc5c0a93144e442b396a4bcff40681ef87f3b06dc8a10
+shahiowlkumar.docxreader 1.4.2 efd11e3bdb30f8ff67f248b964324c9e89f4c5bc15fd7bc682ece2ecf3e9b96e
+tamasfe.even-better-toml 0.21.2 f3dc44f1c551edef397a79f0f8c5db4066c6a547e210b5c3cec4400bf173b008
+tintinweb.graphviz-interactive-preview 0.3.5 6f0ab941f71781c73adb7b5c562f540efde2d9479481af58b393f86b352b2961

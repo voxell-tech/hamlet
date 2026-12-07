@@ -41,6 +41,7 @@ tells the client the server speaks its version.
 | Wrong token | `fault`; close **4001** |
 | A `v` not compatible with the server's | `fault` naming both versions; close **4002** |
 | A second hello | `fault`; stays open |
+| More than 64 MiB of messages wait for the server to take them in, or 1024 wait for the client to read them | close **1013**; the client connects again for a full `state` |
 | Unexpected connection failure | `fault`; close **1011** |
 
 A client-to-server WebSocket message holds at most **1 MiB**. An
@@ -110,7 +111,7 @@ messages and watch failures can answer with `fault` (see
 | `move-worktrees` | Copy worktrees to the workspace chosen in Settings |
 | `terminal` | Open, type into, resize, watch, rename or close a terminal |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
-| `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed; `reply` of kind `address`, or `error` |
+| `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
 
 Limits a client must respect on `say`: at most 20 images, each within
@@ -131,9 +132,9 @@ is never sent, and a `null` value in `put` keeps the one the entry has.
 
 `terminal` is discriminated by `op` (`open`, `input`, `rename`,
 `resize`, `watch`, `unwatch`, `close`); see `terminals`. `open` starts
-the chief's own login shell, with no sandbox. Columns and rows are 1 to
-1000; `data` holds at most 65536 bytes. `input`, `resize` and `unwatch`
-carry no `id` and get no answer.
+the chief's own shell (their login shell; PowerShell on Windows), with
+no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
+bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
 
 ### Questions and answers
 
@@ -151,11 +152,19 @@ before questions or answers are stored or sent.
 
 `edit` is discriminated by `doc` (`charter`, `character`, `memory`,
 `limits`, `settings`, `catalogue`), `read` by `what` (`prompt`,
-`models`, `image`, `papers`, `charter`) and `login` by its one field
-(`start`, `reply`, `cancel`, `forget`); their types are in `documents`, `limits`,
-`settings` and `chat`. A rejected `edit` changes nothing and replies
-with an error. `charter` with `null` restores the built-in one; an empty
-memory `text` removes the file.
+`models`, `image`, `papers`, `charter`, `history`, `diff`) and `login`
+by its one field (`start`, `reply`, `cancel`, `forget`); their types are
+in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
+`edit` changes nothing and replies with an error. `charter` with `null`
+restores the built-in one; an empty memory `text` removes the file.
+
+`history` answers with a profile's latest 300 commits across `main` and
+its agents' branches, each before its parents, with the branches' tips,
+the branch commit each agent's last dream took home, and the versions'
+commits. `diff` answers with the files a commit
+changed against its first parent, or an agent's branch against where it
+left `main`: each side as text, or `binary`, or `large` past 256 KiB.
+Both read an archived profile too.
 
 Login sessions belong to the initiating connection; disconnecting
 cancels them. The provider `claude` signs in with `method:
@@ -191,8 +200,8 @@ ends resize a screen with `hamlet_protocol::screen::resize`.
 
 `Update` replaces the named view or removes it. Library and
 closed-hamlet list changes, and hamlet removal, send a whole `state`
-instead. `Confinement` (`sandbox`, `insecure` or `remote`) says what
-keeps agents' commands from the rest of the machine. `SettingsView.workspace`
+instead. `Confinement` (`sandbox`, `unavailable` with a `reason`, or `remote`)
+says what keeps agents' commands from the rest of the machine. `SettingsView.workspace`
 never holds the token. `Hamlet`, `Agent`, `Wait`, `Grant`, `Profile`,
 `SettingsView`, `ProviderView` and `TerminalView` are complete views in
 `hamlet_protocol`. A signed-in `ProviderView` carries `limits` once its

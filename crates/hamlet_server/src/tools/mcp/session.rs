@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use bevy_ecs::message::Message;
 use bevy_log::{debug, warn};
-use hamlet_os::process::Tree;
 use hamlet_sandbox::scrub::{Scrubber, scrub_text};
-use hamlet_sandbox::{Env, ExecError, Piped, Policy, Sandbox};
+use hamlet_sandbox::{
+    Child, Env, ExecError, Exit, Piped, Policy, Sandbox, Stdout,
+};
 use rmcp::model::{
     ClientCapabilities, ClientConfig, Implementation,
     SubscriptionFilter,
@@ -34,7 +35,6 @@ use serde_json::{Value, json};
 use tokio::io::{
     AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader,
 };
-use tokio::process::ChildStderr;
 use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
@@ -266,7 +266,7 @@ async fn program(
         }
     };
     let Piped {
-        mut tree,
+        mut child,
         stdin,
         stdout,
         stderr,
@@ -284,7 +284,7 @@ async fn program(
     };
     let reader = Reader::start(stderr, launch);
     let ran = Ran {
-        tree: Some(&mut tree),
+        child: Some(&mut child),
         launch,
         inputs,
         policy: env.policy_hash().to_owned(),
@@ -292,7 +292,7 @@ async fn program(
     };
     let stop = ran.serve((stdout, stdin)).await;
     // Its error output closes once every process of it has ended.
-    drop(tree);
+    drop(child);
     (stop, reader.said().await)
 }
 
@@ -349,7 +349,7 @@ async fn remote(
     }
     let config = config.custom_headers(custom);
     let ran = Ran {
-        tree: None,
+        child: None,
         launch,
         inputs,
         policy: "remote".into(),
@@ -397,7 +397,7 @@ async fn signed_in_manager(
 /// A started server, its process when it has one, and what it is
 /// reported to.
 struct Ran<'a> {
-    tree: Option<&'a mut Tree>,
+    child: Option<&'a mut Child>,
     launch: &'a Launch,
     inputs: &'a InputSender,
     /// The hash of the policy it runs under, or `remote`.
@@ -420,7 +420,7 @@ impl Ran<'_> {
             Client { changed }.serve(transport),
         );
         let client = tokio::select! {
-            ended = ended(&mut self.tree) => return Stop::Ended(word(ended)),
+            ended = ended(&mut self.child) => return Stop::Ended(word(ended)),
             started = started => match started {
                 Ok(Ok(client)) => client,
                 Ok(Err(error)) if needs_sign_in(&error) => return Stop::SignIn,
@@ -442,7 +442,7 @@ impl Ran<'_> {
         tokio::pin!(closed);
         loop {
             tokio::select! {
-                ended = ended(&mut self.tree) => return Stop::Ended(word(ended)),
+                ended = ended(&mut self.child) => return Stop::Ended(word(ended)),
                 () = &mut closed => return self.exit_or(Stop::Closed).await,
                 Some(()) = changes.recv() => {}
                 Some(()) = next(&mut subscription) => {}
@@ -476,7 +476,7 @@ impl Ran<'_> {
 
     /// How the process ended, once it ends soon; else `stop`.
     async fn exit_or(mut self, stop: Stop) -> Stop {
-        match tokio::time::timeout(EXITING, ended(&mut self.tree))
+        match tokio::time::timeout(EXITING, ended(&mut self.child))
             .await
         {
             Ok(ended) => Stop::Ended(word(ended)),
@@ -485,12 +485,12 @@ impl Ran<'_> {
     }
 }
 
-/// How the process `tree` ended; never when there is none.
+/// How the process `child` ended; never when there is none.
 async fn ended(
-    tree: &mut Option<&mut Tree>,
-) -> std::io::Result<std::process::ExitStatus> {
-    match tree {
-        Some(tree) => tree.ended().await,
+    child: &mut Option<&mut Child>,
+) -> std::io::Result<Exit> {
+    match child {
+        Some(child) => child.ended().await,
         None => std::future::pending().await,
     }
 }
@@ -591,12 +591,10 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 /// The words of how a server's process ended.
-fn word(ended: std::io::Result<std::process::ExitStatus>) -> String {
+fn word(ended: std::io::Result<Exit>) -> String {
     match ended {
-        Ok(status) => match status.code() {
-            Some(code) => format!("exit code {code}"),
-            None => hamlet_sandbox::status_word(&status),
-        },
+        Ok(Exit::Code(code)) => format!("exit code {code}"),
+        Ok(exit) => exit.word(),
         Err(error) => error.to_string(),
     }
 }
@@ -634,7 +632,7 @@ struct Reader {
 impl Reader {
     /// Logs each line of `stderr` without the server's secrets, and
     /// keeps the last of them.
-    fn start(stderr: ChildStderr, launch: &Launch) -> Self {
+    fn start(stderr: Stdout, launch: &Launch) -> Self {
         let task = tokio::spawn(read(
             stderr,
             launch.name.clone(),

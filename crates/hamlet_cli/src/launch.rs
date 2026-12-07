@@ -12,7 +12,7 @@ use hamlet_update::{Applied, Install};
 use rfd::{MessageButtons, MessageDialog, MessageLevel};
 use tokio::runtime::Runtime;
 
-use crate::process::{self, Isolation, NotReady};
+use crate::process::{self, NotReady};
 
 /// The longest text a dialog shows; the rest stays in the log.
 const LONGEST: usize = 1500;
@@ -68,8 +68,7 @@ fn update(runtime: &Runtime, file: &Path) -> Result<Applied> {
 /// Starts the home's server unless it serves, and opens the window on
 /// it.
 fn open(runtime: Runtime) -> Result<()> {
-    let address =
-        runtime.block_on(process::ensure(Isolation::Sandboxed));
+    let address = runtime.block_on(process::ensure());
     runtime.shutdown_background();
     let address = address?;
     // On Unix the window takes this process's place, so the Dock and

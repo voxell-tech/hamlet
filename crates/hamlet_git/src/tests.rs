@@ -204,7 +204,7 @@ fn versions_name_commits_and_resolve() {
         Some(first)
     );
     assert_eq!(repo.resolve("v9").unwrap(), None);
-    let history = repo.history(second, 10).unwrap();
+    let history = repo.history(&[second], 10).unwrap();
     assert_eq!(
         history.iter().map(|c| c.id).collect::<Vec<_>>(),
         [second, first]
@@ -344,7 +344,7 @@ fn a_fork_starts_from_a_version_of_another_profile() {
     let first =
         to.start_from(MAIN, &from, at, "forked", by(2)).unwrap();
     assert_eq!(to.files(first).unwrap(), from.files(at).unwrap());
-    assert_eq!(to.history(first, 10).unwrap().len(), 1);
+    assert_eq!(to.history(&[first], 10).unwrap().len(), 1);
 }
 
 #[test]
@@ -387,7 +387,7 @@ fn a_purge_leaves_nothing_of_the_path() {
     );
     for (branch, _, new) in &moved {
         assert_eq!(repo.tip(branch).unwrap(), Some(*new));
-        for commit in repo.history(*new, 100).unwrap() {
+        for commit in repo.history(&[*new], 100).unwrap() {
             assert_eq!(text(&repo, commit.id, "memory/key.md"), None);
             assert_eq!(
                 text(&repo, commit.id, "CHARACTER.md").as_deref(),

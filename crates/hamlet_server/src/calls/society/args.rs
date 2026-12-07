@@ -25,6 +25,10 @@ const PATHS: &str = "Files or folders in your worktree or your \
 const PROFILE: &str = "The profile's address, `profile#<id>`.";
 const HAMLET: &str = "The hamlet's id.";
 
+fn yes() -> bool {
+    true
+}
+
 /// Send a notification to an agent you have a channel to. It starts
 /// a turn of theirs; you do not wait, and expect no response.
 #[derive(Deserialize, JsonSchema)]
@@ -46,7 +50,9 @@ pub(crate) struct Notify {
 pub(crate) struct Request {
     #[schemars(description = ADDRESS)]
     pub to: String,
-    /// The request.
+    /// The request. To hand work down: the goal, the files the
+    /// receiver alone may change, how to check the result, and what
+    /// to answer, with the paths and command output that show it.
     pub text: String,
     #[serde(default)]
     #[schemars(description = PATHS)]
@@ -55,14 +61,26 @@ pub(crate) struct Request {
 
 /// Start a worker on a task: a helper with your tools that works in a
 /// scratch folder and where you work, then answers once. With `wait`,
-/// you wait for its answer; else it comes later as a response.
+/// you wait for its answer; else it comes later as a response. Suits
+/// reading, searching and checking; a cheaper model often does.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct StartWorker {
-    /// What the worker is to do, and what to answer.
+    /// What the worker is to do: the goal, the files it may change,
+    /// how to check the result, and what to answer, with the paths
+    /// and command output that show it.
     pub task: String,
     /// Your built-in tools it may use; all of them when left out.
     #[serde(default)]
     pub tools: Vec<String>,
+    /// Its model, as `provider::id`; yours when left out.
+    #[serde(default)]
+    pub model: String,
+    /// How hard its model thinks; yours when left out.
+    #[serde(default)]
+    #[schemars(extend("enum" = [
+        "off", "minimal", "low", "medium", "high", "xhigh", "max"
+    ]))]
+    pub effort: String,
     /// Wait for its answer.
     #[serde(default)]
     pub wait: bool,
@@ -77,6 +95,9 @@ pub(crate) struct SubmitSkill {
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
+    /// The task you used it on and how it went: the command you ran
+    /// and what it gave.
+    pub used: String,
 }
 
 /// Ask the chief to add an MCP server, a program whose tools every
@@ -199,14 +220,16 @@ pub(crate) struct MakeProfile {
     pub reason: String,
 }
 
-/// End an agent under you; its worktree and branch are archived. With
-/// `dream`, it reflects and dreams once more to bring what it learned
-/// home to its profile, and you are notified of what it brought.
+/// End an agent under you; its worktree and branch are archived. It
+/// reflects and dreams once more to bring what it learned home to its
+/// profile, and you are notified of what it brought.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EndAgent {
     #[schemars(description = ADDRESS)]
     pub agent: String,
-    #[serde(default)]
+    /// False ends it without its last dream, and its profile gets
+    /// nothing of what it learned.
+    #[serde(default = "yes")]
     pub dream: bool,
     #[serde(default)]
     #[schemars(description = REASON)]

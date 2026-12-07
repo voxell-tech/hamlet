@@ -76,16 +76,16 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// Probes the sandbox the agents' commands run in on this machine.
-fn open_sandbox(
-    options: Res<Options>,
-    mut commands: Commands,
-) -> Result {
-    let sandbox = Sandbox::open(options.isolation)?;
-    sandbox.probe()?;
+/// Probes the sandbox the agents' commands run in on this machine. A
+/// machine without one still serves: what would run in it is refused
+/// (C18).
+fn open_sandbox(mut commands: Commands) {
+    let sandbox = Sandbox::detect();
+    if let Some(reason) = sandbox.unavailable() {
+        warn!("{reason}");
+    }
     commands.insert_resource(Confined(sandbox));
     commands.insert_resource(Shells::local());
-    Ok(())
 }
 
 /// Opens the realm the options name, made if it is new, with its
@@ -230,6 +230,7 @@ fn open_clients(
 /// Listens for clients on the port the options name.
 fn listen(
     options: Res<Options>,
+    clients: Res<Clients>,
     inputs: Res<InputSender>,
     mut commands: Commands,
 ) -> Result {
@@ -237,10 +238,11 @@ fn listen(
         Ipv4Addr::LOCALHOST,
         options.port,
     ))?;
-    listener.set_nonblocking(true)?;
-    let listener = tokio::net::TcpListener::from_std(listener)?;
-    commands
-        .insert_resource(Listening::start(listener, inputs.clone())?);
+    commands.insert_resource(Listening::start(
+        listener,
+        clients.sockets.handle(),
+        inputs.clone(),
+    )?);
     Ok(())
 }
 

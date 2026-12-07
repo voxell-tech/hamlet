@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by [0021](0021-windows-and-macos-releases-ship-the-web-engine-and-the-files-ide.md) for what the releases ship
 ---
 
 # Web panels draw Chromium, through CEF, inside the window's scene
@@ -36,7 +36,7 @@ in [`docs/proposals/research/embedding-a-web-engine.md`](../proposals/research/e
 - CEF is a framework of about 340 MB that the window does not ship:
   it reads it from `CEF_PATH`, else fetches it from CEF's builds into
   the user's caches the first time a Web panel opens, and starts it
-  from the next launch. Its processes run `hamlet_web_helper`, which
+  when the window opens again, which it does itself after the fetch. Its processes run `hamlet_web_helper`, which
   is built beside the window. The macOS app is not yet signed and
   notarised for others' Macs, which CEF's helpers need.
 - Chromium's own sandbox is off: turning it on needs a helper linked

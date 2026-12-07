@@ -14,15 +14,19 @@ use crate::conversations::messages::{
     self, Message, MessageKind, Send,
 };
 use crate::conversations::tasks::{self, Origin};
-use crate::conversations::{Kind, briefs};
+use crate::conversations::{Kind, briefs, inputs};
 use crate::core::Core;
 use crate::realm::change::done;
-use crate::society::agents::{self, EndHow};
+use crate::society::agents::{self, Effort, EndHow};
 use crate::society::rejection::Rejection;
 use crate::society::workers::{self, Start, Starter};
 use crate::society::{addresses, channels};
 use crate::tools::builtin::{Network, Outcome};
 use crate::tools::catalogue::Society;
+
+/// The most messages two agents send each other on one task, so two
+/// that keep answering each other stop.
+const MOST_EXCHANGED: i64 = 20;
 
 impl Core<'_, '_> {
     pub(in crate::calls) fn send_notification(
@@ -101,6 +105,28 @@ impl Core<'_, '_> {
                 other,
             })));
         }
+        let task = self.task_of(call)?;
+        if let Some(task) = task {
+            let db = self.realm.store().connection();
+            let count =
+                messages::exchanged(db, sender, receiver, task)?;
+            if count >= MOST_EXCHANGED {
+                return Ok(Step::of(Err(
+                    Rejection::TooManyMessages { other, count },
+                )));
+            }
+            // Only words alone repeat: files land under new names, so
+            // a send with files is never the same twice.
+            if paths.is_empty()
+                && messages::repeats(
+                    db, sender, receiver, task, words,
+                )?
+            {
+                return Ok(Step::of(Err(Rejection::SameMessage {
+                    other,
+                })));
+            }
+        }
         let mut words = words.to_owned();
         let mut images = Vec::new();
         if !paths.is_empty() {
@@ -122,7 +148,6 @@ impl Core<'_, '_> {
                 }
             }
         }
-        let task = self.task_of(call)?;
         let (runtime, key) =
             (call.call.runtime.clone(), call.call.key.clone());
         let from = call.conversation.id;
@@ -193,7 +218,14 @@ impl Core<'_, '_> {
     /// The answer of the call that sent `found`.
     fn sent(&mut self, found: &Message) -> Result<Step> {
         let name = self.name(found.receiver)?;
-        let words = match found.kind {
+        let db = self.realm.store().connection();
+        let ahead = inputs::queued(db, found.to_conversation)?
+            .iter()
+            .position(|input| {
+                Some(&input.request) == found.input.as_ref()
+            })
+            .unwrap_or(0);
+        let mut words = match found.kind {
             MessageKind::Notification => format!("Sent to {name}."),
             MessageKind::Request => format!(
                 "Sent the request to {name}. Its response comes to \
@@ -201,6 +233,11 @@ impl Core<'_, '_> {
                  nothing else to do meanwhile."
             ),
         };
+        if ahead > 0 {
+            words.push_str(&format!(
+                " {ahead} other inputs wait for {name} before it."
+            ));
+        }
         Ok(Step::Done(reached(said(words), found.receiver)))
     }
 
@@ -226,11 +263,30 @@ impl Core<'_, '_> {
         let StartWorker {
             task: brief,
             tools,
+            model,
+            effort,
             wait: waits,
         } = args;
         if tools.iter().any(|tool| Society::named(tool).is_some()) {
             return Ok(Step::of(Err(Rejection::WorkerTools)));
         }
+        if !model.is_empty()
+            && let Err(rejection) = self.named_model(&model)?
+        {
+            return Ok(Step::of(Err(rejection)));
+        }
+        let model = (!model.is_empty()).then_some(model);
+        let effort = match effort.as_str() {
+            "" => None,
+            level => match level.parse::<Effort>() {
+                Ok(effort) => Some(effort),
+                Err(_) => {
+                    return Ok(Step::of(Err(Rejection::NoEffort {
+                        level: level.to_owned(),
+                    })));
+                }
+            },
+        };
         let names = self.tools.catalogue.names();
         let db = self.realm.store().connection();
         let offered = place::tools(db, starter, Kind::Chat, &names)?;
@@ -261,11 +317,14 @@ impl Core<'_, '_> {
                         hamlet: None,
                         brief: brief.clone(),
                         tools,
-                        model: None,
+                        model,
                         waits,
                         call: Some((runtime, key)),
                     },
                 ));
+                if effort.is_some() {
+                    done!(agents::set_effort(cx, id, effort));
+                }
                 briefs::give(cx, env, id, &brief, &author, chief)?;
                 Ok(Ok(id))
             })?;

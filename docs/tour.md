@@ -48,7 +48,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_server` | `hamlet_server`: the realm's society, conversations, the gate, budgets, tools, clients, credentials and harness supervision |
 | `hamlet_store` | The realm's database: `schema.sql`, opening and checking it, transactions, markers and jobs, the typed ids |
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
-| `hamlet_sandbox` | What confines a command: the bubblewrap and Seatbelt policies and secret scrubbing |
+| `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
@@ -83,13 +83,20 @@ in `hamlet_app/src/lib.rs`. Panels live in `hamlet_app/src/screens/` and
 register their dock window in `dock.rs`; they are built from
 `hamlet_ui`, which reads no client state.
 
-The Web panels are only in a macOS window built with `hamlet_app`'s
-`web` feature: `dev --web` builds it with `hamlet_web_helper` beside
-it, the process the engine starts for each page. Building it needs
-cmake and ninja on the path. The engine, CEF, is read from `CEF_PATH`,
-else from `~/Library/Caches/Hamlet/cef/<version>`, which a Web panel
-fetches into when it is not there; the window starts the engine at
-launch, so a fetched engine is used from the next one. Each page is
+The Web panels are only in a macOS or Windows window built with
+`hamlet_app`'s `web` feature, which the releases are: `dev --web`
+builds it with `hamlet_web_helper` beside it, the process the engine
+starts for each page. Building it needs cmake and ninja on the path.
+The engine, CEF, is read from `CEF_PATH`, else from the one a release
+holds beside the window, with its IDE
+([Releases](releases.md#the-web-engine-and-the-ide)). A macOS build
+from source with neither reads
+`~/Library/Caches/Hamlet/cef/<version>`, which a Web panel fetches into
+when it is not there; the window starts the engine only as it opens
+(Bevy takes no plugin after that), so once the fetch ends the window
+closes and opens itself again (`relaunch.rs`). On Windows, CEF's build
+copies the engine beside the window, which finds it there, so nothing
+is fetched. Each page is
 an entity of its own that `screens/web/page.rs` hangs off its panel's
 node while the panel is the tab in front, since the dock builds its
 nodes again as it changes.
@@ -140,7 +147,7 @@ and serves the realm again.
 | `clients/` | Connections, request handlers, the state and its changes, transcripts, documents and the chief's `/` commands |
 | `attachments/` | Images and files on a chief's line, and the inbox (C33, S29, H30) |
 | `tools/` | What agents' tools do: built-in, custom, MCP servers' and the society's catalogue |
-| `web_ide.rs` | One OpenVSCode Server per hamlet for the Files panel, on its folders, started by `web-ide` under the sandbox |
+| `web_ide.rs` | One OpenVSCode Server per hamlet for the Files panel, on its folders, started by `web-ide` under the sandbox, in the colours of the window that asked last |
 | `terminals/` | Shells on pseudo-terminals and each agent's commands terminal |
 | `providers/` | The model catalogue, provider requests and sign-ins, and what each provider last told of its plan's limits (`limits.rs`) |
 
@@ -181,6 +188,7 @@ Search the module names above first. The ones that are not obvious:
 | Web panels | `hamlet_app/src/screens/web.rs`, `screens/web/`, `web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
 | Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_app/src/screens/web/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
 | The Files panel | `hamlet_app/src/screens/web/files.rs`; `hamlet_server/src/web_ide.rs` |
+| The Files panel's colours | `hamlet_app/src/screens/web/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
 | Add to chat from a page | `hamlet_app/src/screens/web/files/context.rs`, `screens/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |

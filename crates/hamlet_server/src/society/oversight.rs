@@ -80,7 +80,8 @@ hamlet_store::named_text!(WaitKind);
 pub(crate) enum Danger {
     Network,
     Unconfined,
-    /// An act a chief keeps for itself (H22).
+    /// An act a chief keeps for itself (H22), or one of a burst of
+    /// ends and merges.
     Reserved,
     /// An edit in a hamlet's folder that the agent's permissions
     /// hold.
@@ -103,7 +104,7 @@ impl Danger {
         match self {
             Self::Network => "wants network access to run",
             Self::Unconfined => "wants to run outside the sandbox:",
-            Self::Reserved => "wants to do what you reserved:",
+            Self::Reserved => "wants to do what waits for you:",
             Self::Edit => "wants to edit",
             Self::Command => "wants to run",
             Self::Send => "wants to send files:",

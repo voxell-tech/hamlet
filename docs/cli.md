@@ -32,12 +32,12 @@ server. An installed app opens `hamlet_launch`, which does the same
 
 | Command | Does |
 |---|---|
-| `hamlet [--insecure]` | Serves the realm in the background or reuses its server, and opens a window |
+| `hamlet` | Serves the realm in the background or reuses its server, and opens a window |
 | `hamlet stop` | Stops the realm's server in order |
 | `hamlet status` | Reports whether it runs |
-| `hamlet server [--port <n>] [--faux <script.json>] [--insecure]` | Starts a server on a realm; a faux script answers offline for tests and demos |
+| `hamlet server [--port <n>] [--faux <script.json>]` | Starts a server on a realm; a faux script answers offline for tests and demos |
 | `hamlet chat [--to <hand\|agent#<id>\|lead@<hamlet>>] [--attach <path>]...` | Chats in the terminal; each `--attach` goes with the first line |
-| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--insecure] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
+| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
 | `hamlet window` | Opens a window connected to a running server |
 | `hamlet import [--file <export>] [--all] [--sessions]` | Lists projects other programs worked on; `--file` reads a ChatGPT or Claude export |
 | `hamlet import [--file <export>] [--all] --suggested \| <project or conversation id>...` | Brings in projects, each as a hamlet with an agent per conversation, or one conversation by id (C35) |
@@ -56,10 +56,13 @@ Import finds Claude Code's conversations under `CLAUDE_CONFIG_DIR` or
 port; bare `hamlet` uses a free port. Remote clients use `HAMLET_SERVER`
 and `HAMLET_TOKEN` through an SSH tunnel.
 
-Windows has no sandbox, so a Windows server starts only with
-`--insecure`, and agents' commands then reach whatever the account can
-(C18). Linux and macOS refuse the flag. On Windows, `hamlet stop` ends
-the server's process, and the job it runs in ends pi and every command.
+A server starts on any machine. Where MXC cannot run, the sandbox is
+unavailable and the commands of agents without Full access are refused
+with the reason (C18,
+[`sandbox.md`](sandbox.md#an-unavailable-sandbox)). Bare `hamlet` prints
+the reason when the server it starts or reuses has no sandbox. On Windows,
+`hamlet stop` ends the server's process, and the job it runs in ends pi
+and every command.
 
 ## Typed commands
 

@@ -209,14 +209,24 @@ async fn a_command_writes_only_in_its_house_and_reaches_the_network_only_with_le
         std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let reach = json!({
-        "command": format!("echo > /dev/tcp/127.0.0.1/{port} && echo reached"),
+        "command": format!(
+            "echo started; echo > /dev/tcp/127.0.0.1/{port} && echo reached"
+        ),
     });
     let closed =
         call(&place, Network::Closed, "bash", reach.clone()).await;
     let open = call(&place, Network::Open, "bash", reach).await;
     assert!(closed.error);
     assert!(!closed.text.contains("reached"));
-    assert_eq!(open.text, "reached\n");
+    // A Linux sandbox's network is its own: out, not to the host's
+    // `localhost`.
+    if Sandbox::testing().shares_host_network() {
+        assert_eq!(open.text, "started\nreached\n");
+    } else {
+        assert!(open.error);
+        assert!(open.text.contains("started"));
+        assert!(!open.text.contains("reached"));
+    }
 }
 
 // A shared folder not made yet has nothing to read, and stops no
