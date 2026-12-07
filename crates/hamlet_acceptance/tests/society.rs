@@ -131,7 +131,7 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
                 ),
                 (
                     "end_agent",
-                    json!({"agent":"agent#4", "reason": "finished"}),
+                    json!({"agent":"agent#4", "dream": false, "reason": "finished"}),
                 ),
                 ("read_record", json!({"hamlet": "{{docs}}"})),
                 (

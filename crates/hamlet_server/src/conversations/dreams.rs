@@ -675,13 +675,18 @@ impl Core<'_, '_> {
                      what any agent of `{label}` would want to \
                      know: move or merge it into the checkout's \
                      memory/ and skills/, written for a reader who \
-                     was not there. Keep in your worktree what only \
-                     this agent needs. Tidy as you go: one fact in \
-                     one place, nothing stale, the root memory \
-                     files short, and a true `description:` on \
-                     every memory file. Do not change CHARACTER.md. \
-                     When done, answer in one line what you brought \
-                     home, or `Nothing to bring home.`",
+                     was not there, with where it came from. Bring \
+                     only what was checked or seen to work; a claim \
+                     an agent or a web page made stays behind. Keep \
+                     in your worktree what only this agent needs. \
+                     Edit in small steps, never rewriting a file \
+                     whole: add, merge what is said twice, and \
+                     remove what turned out wrong or stale. Keep \
+                     the root memory files short and a true \
+                     `description:` on every memory file. Do not \
+                     change CHARACTER.md. When done, answer in one \
+                     line what you brought home, or `Nothing to \
+                     bring home.`",
                     worktree.display(),
                     checkout.display()
                 )
@@ -689,12 +694,14 @@ impl Core<'_, '_> {
             None => format!(
                 "You are tidying the knowledge of the profile \
                  `{label}`, checked out at {}: its memory/ and \
-                 skills/. Merge what is said twice, correct or \
-                 remove what is stale, keep the root memory files \
-                 short and every memory file's `description:` true, \
-                 and make each memory folder's MEMORY.md describe \
-                 it. Do not change CHARACTER.md. Answer in one line \
-                 what you changed, or `Nothing to tidy.`",
+                 skills/. Edit in small steps, never rewriting a \
+                 file whole: merge what is said twice, correct or \
+                 remove what is wrong or stale, keep the root \
+                 memory files short and every memory file's \
+                 `description:` true, and make each memory folder's \
+                 MEMORY.md describe it. Do not change CHARACTER.md. \
+                 Answer in one line what you changed, or `Nothing \
+                 to tidy.`",
                 checkout.display()
             ),
         };

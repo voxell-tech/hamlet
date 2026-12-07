@@ -287,6 +287,12 @@ impl Core<'_, '_> {
                     to: id,
                 })
             }
+            Read::History { profile, id } => {
+                return self.read_history(client, id, profile);
+            }
+            Read::Diff { profile, of, id } => {
+                return self.read_diff(client, id, profile, of);
+            }
             Read::Models { id, .. } => self.catalogue_read(&id)?,
             Read::Papers { of, id, .. } => {
                 let layout = self.realm.layout().clone();

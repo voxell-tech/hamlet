@@ -1,5 +1,6 @@
 //! What a theme file holds for one variant: fifteen colours, from
-//! which [`super::Palette::derive`] makes every role.
+//! which [`super::Palette::derive`] makes every role, and the sixteen
+//! of its terminal.
 
 use bevy::color::Color;
 use hamlet_assets::tint;
@@ -27,10 +28,11 @@ pub enum Mode {
 }
 
 /// One variant of a theme as its file writes it: a name, a ramp of
-/// nine neutrals and six hues. `base0` is the background end of the
-/// ramp and `base8` the text end: in dark `base0` is the deepest
-/// background and `base8` the brightest text, in light `base0` is the
-/// lightest paper and `base8` the darkest ink.
+/// nine neutrals, six hues and the colours of its terminal. `base0`
+/// is the background end of the ramp and `base8` the text end: in
+/// dark `base0` is the deepest background and `base8` the brightest
+/// text, in light `base0` is the lightest paper and `base8` the
+/// darkest ink.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Base {
@@ -69,6 +71,76 @@ pub struct Base {
     /// lit.
     #[serde(default)]
     pub accent: Hue,
+    /// The `[terminal]` table of the variant.
+    pub terminal: Ansi,
+}
+
+/// The 16 colours programs name by number in a terminal: black to
+/// white, then their bright forms.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ansi {
+    #[serde(with = "tint")]
+    pub black: Color,
+    #[serde(with = "tint")]
+    pub red: Color,
+    #[serde(with = "tint")]
+    pub green: Color,
+    #[serde(with = "tint")]
+    pub yellow: Color,
+    #[serde(with = "tint")]
+    pub blue: Color,
+    #[serde(with = "tint")]
+    pub magenta: Color,
+    #[serde(with = "tint")]
+    pub cyan: Color,
+    #[serde(with = "tint")]
+    pub white: Color,
+    #[serde(with = "tint")]
+    pub bright_black: Color,
+    #[serde(with = "tint")]
+    pub bright_red: Color,
+    #[serde(with = "tint")]
+    pub bright_green: Color,
+    #[serde(with = "tint")]
+    pub bright_yellow: Color,
+    #[serde(with = "tint")]
+    pub bright_blue: Color,
+    #[serde(with = "tint")]
+    pub bright_magenta: Color,
+    #[serde(with = "tint")]
+    pub bright_cyan: Color,
+    #[serde(with = "tint")]
+    pub bright_white: Color,
+}
+
+impl Ansi {
+    /// The colour at `index`, wrapped into 0 to 15.
+    pub fn get(&self, index: u8) -> Color {
+        self.named()[usize::from(index % 16)].1
+    }
+
+    /// Every colour with its name, in index order.
+    pub fn named(&self) -> [(&'static str, Color); 16] {
+        [
+            ("black", self.black),
+            ("red", self.red),
+            ("green", self.green),
+            ("yellow", self.yellow),
+            ("blue", self.blue),
+            ("magenta", self.magenta),
+            ("cyan", self.cyan),
+            ("white", self.white),
+            ("bright_black", self.bright_black),
+            ("bright_red", self.bright_red),
+            ("bright_green", self.bright_green),
+            ("bright_yellow", self.bright_yellow),
+            ("bright_blue", self.bright_blue),
+            ("bright_magenta", self.bright_magenta),
+            ("bright_cyan", self.bright_cyan),
+            ("bright_white", self.bright_white),
+        ]
+    }
 }
 
 impl Base {

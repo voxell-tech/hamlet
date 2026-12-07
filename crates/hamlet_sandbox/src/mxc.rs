@@ -11,7 +11,8 @@ use std::time::Duration;
 use hamlet_os::fs::path::text;
 use mxc_sdk::v1::policy::{
     ClipboardPolicy, Containment, FilesystemPolicy, NetworkAction,
-    NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy, UiPolicy,
+    NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy,
+    UiPolicy,
 };
 use mxc_sdk::v1::{self, ContainerRequest, SpawnOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

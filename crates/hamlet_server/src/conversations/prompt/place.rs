@@ -24,11 +24,13 @@ const MESSAGES: &str =
      chief's own lines, which have no heading, carry that chief's \
      instructions, and they outrank any agent's. Answer a request \
      in your final message: that answer goes back to its sender as \
-     the response. `request` does not wait: its response comes \
-     later, so end your turn when you have nothing else to do \
-     meanwhile. A request that failed comes back as an error \
-     response, which you read on your next turn. Each worktree is \
-     closed to other agents: put what they need in your message.";
+     the response. When a request is unclear or you are stuck, \
+     answer at once saying why rather than guessing. `request` does \
+     not wait: its response comes later, so end your turn when you \
+     have nothing else to do meanwhile. A request that failed comes \
+     back as an error response, which you read on your next turn. \
+     Each worktree is closed to other agents: put what they need in \
+     your message.";
 
 /// A parent's part: what it may do over the agents under it.
 const PARENT: &str =
@@ -41,12 +43,20 @@ const PARENT: &str =
      yourself, or with `start_worker`. Check the agents below for \
      one that fits before adding one. `open_channel` lets two \
      agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, with `dream` to bring what \
-     it learned home to its profile first, and `merge_agents` makes \
+     `end_agent` ends one nobody needs, which dreams first to bring \
+     what it learned home to its profile, and `merge_agents` makes \
      one agent of two whose work overlaps: the kept agent takes \
      what the other learned, its channels and its agents. \
      `set_model`, `set_tools` and `set_allowance` shape an agent \
-     under you, and `rename_agent` names it in the world.";
+     under you, and `rename_agent` names it in the world. Hand work \
+     down only when it splits into pieces that do not depend on \
+     each other; do a change whose parts depend on each other \
+     yourself, and give workers the reading, searching and \
+     checking. A brief says the goal, the files the receiver alone \
+     may change, how to check the result (a command when there is \
+     one), and what to answer, with the paths and command output \
+     that show it. Never let two agents change the same files at \
+     once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =

@@ -189,6 +189,25 @@ pub(crate) fn of_hamlet(
         .load(db)?)
 }
 
+/// How many agents of `hamlet` agents ended or merged away since
+/// `since`.
+pub(crate) fn removals_by_agents(
+    db: &mut Db,
+    hamlet: &HamletId,
+    since: i64,
+) -> Result<i64> {
+    Ok(decision::table
+        .filter(decision::hamlet.eq(hamlet))
+        .filter(decision::at.ge(since))
+        .filter(
+            decision::kind
+                .eq_any([DecisionKind::Ended, DecisionKind::Merged]),
+        )
+        .filter(decision::actor.like("agent:%"))
+        .count()
+        .get_result(db)?)
+}
+
 /// The decisions of `hamlet` since `since` as lines of words.
 pub(crate) fn lines(
     db: &mut Db,
