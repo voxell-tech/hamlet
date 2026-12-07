@@ -86,11 +86,15 @@ The Web panels are only in a macOS or Windows window built with
 `hamlet_app`'s `web` feature, which the releases are: `dev --web`
 builds it with `hamlet_web_helper` beside it, the process the engine
 starts for each page. Building it needs cmake and ninja on the path.
-The engine, CEF, is read from `CEF_PATH`, else from
+The engine, CEF, is read from `CEF_PATH`, else from the one a release
+holds beside the window, with its IDE
+([Releases](releases.md#the-web-engine-and-the-ide)). A macOS build
+from source with neither reads
 `~/Library/Caches/Hamlet/cef/<version>`, which a Web panel fetches into
 when it is not there; the window starts the engine at launch, so a
-fetched engine is used from the next one. A release holds its own CEF
-and IDE ([Releases](releases.md#the-web-engine-and-the-ide)). Each page is
+fetched engine is used from the next one. On Windows, CEF's build
+copies the engine beside the window, which finds it there, so nothing
+is fetched. Each page is
 an entity of its own that `screens/web/page.rs` hangs off its panel's
 node while the panel is the tab in front, since the dock builds its
 nodes again as it changes.

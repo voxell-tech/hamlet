@@ -55,7 +55,8 @@ Linux releases have neither: web panels are not built on Linux.
   `web-ide-extensions/` beside it.
 
 The server finds the IDE and its extensions there. `HAMLET_WEB_IDE`,
-the IDE's `bin/openvscode-server` start script, and
+the IDE's `bin/openvscode-server` start script
+(`bin/openvscode-server.cmd` on Windows), and
 `HAMLET_WEB_IDE_EXTENSIONS`, the extensions folder, name others for
 development, and `CEF_PATH` names another CEF for the window.
 
