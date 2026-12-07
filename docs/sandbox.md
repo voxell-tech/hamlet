@@ -92,13 +92,16 @@ is open, and the trust evaluation service that certificate checks use.
 ## Terminals
 
 `crates/hamlet_server/src/terminals/shell.rs` starts shells on
-pseudo-terminals. A terminal a person opens is the chief's own login
-shell, run by the server's account with no sandbox, as any terminal
-emulator's is. Only the chief opens one; no agent tool reaches it, and
-nothing the chief types is gated. Agents have no shells of their own:
-each `bash` call runs under the sandbox, and the agent's commands
-terminal only shows it, read-only. The chief's shell always runs on the
-server's machine, whichever workspace the agents use.
+pseudo-terminals: a pty on Unix, a ConPTY on Windows. A terminal a
+person opens is the chief's own login shell, run by the server's account
+with no sandbox, as any terminal emulator's is. On Windows that is the
+first shell the agents' tools offer, PowerShell (`pwsh`, else Windows
+PowerShell) or Git Bash, else `cmd`, started in `%USERPROFILE%`. Only
+the chief opens one; no agent tool reaches it, and nothing the chief
+types is gated. Agents have no shells of their own: each `bash` call
+runs under the sandbox, and the agent's commands terminal only shows it,
+read-only. The chief's shell always runs on the server's machine,
+whichever workspace the agents use.
 
 ## The folders a hamlet works on
 

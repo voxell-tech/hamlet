@@ -132,9 +132,9 @@ is never sent, and a `null` value in `put` keeps the one the entry has.
 
 `terminal` is discriminated by `op` (`open`, `input`, `rename`,
 `resize`, `watch`, `unwatch`, `close`); see `terminals`. `open` starts
-the chief's own login shell, with no sandbox. Columns and rows are 1 to
-1000; `data` holds at most 65536 bytes. `input`, `resize` and `unwatch`
-carry no `id` and get no answer.
+the chief's own shell (their login shell; PowerShell on Windows), with
+no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
+bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
 
 ### Questions and answers
 
