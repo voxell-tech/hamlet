@@ -65,10 +65,11 @@ impl Held {
         loop {
             // Answering after the handle is open shows that the
             // handle names the server, not a process given its id
-            // since.
+            // since, unless the held process has ended by then.
             match inspect(home).await {
                 Ok(Some((again, address)))
-                    if again.pid == record.pid =>
+                    if again.pid == record.pid
+                        && !process.has_ended(Duration::ZERO)? =>
                 {
                     return Ok(Some(Self {
                         home: home.to_path_buf(),

@@ -15,7 +15,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::process::{Child, ExitCode};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use hamlet_cli::process::server::{Condition, Held};
@@ -379,8 +379,15 @@ fn probe(shown: &Shown, wake: impl Wake) -> Result<()> {
     let server = shown.server.clone();
     std::thread::spawn(move || {
         let mut misses = 0;
+        let mut next = Instant::now() + PROBE;
         loop {
-            std::thread::sleep(PROBE);
+            // A silent server's ask takes time of its own, so the
+            // asks start PROBE apart rather than PROBE after the
+            // last.
+            std::thread::sleep(
+                next.saturating_duration_since(Instant::now()),
+            );
+            next += PROBE;
             let condition = runtime.block_on(server.condition());
             misses = match condition {
                 Condition::Silent => misses + 1,

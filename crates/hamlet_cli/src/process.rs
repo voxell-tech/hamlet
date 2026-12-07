@@ -814,8 +814,13 @@ async fn local_service(
     }
     let Some((record, address)) = found else {
         let stale = running(home)?.is_some();
-        if stale && action == ServiceAction::Stop {
-            fs::remove_file(home.join("server.json"))?;
+        if action == ServiceAction::Stop {
+            if stale {
+                fs::remove_file(home.join("server.json"))?;
+            }
+            // A tray can still be closing its windows after its
+            // server has gone.
+            tray::gone(home).await;
         }
         println!(
             "hamlet: {}not running",
@@ -1159,6 +1164,11 @@ pub async fn develop(
                 .arg("--close-windows")
                 .env("HAMLET_APP", &app)
                 .env("HAMLET_VIEW", home.join("window"));
+            // The windows it opens inherit this, as the first one
+            // does.
+            if hot {
+                command.env("CARGO_MANIFEST_DIR", repo());
+            }
             if let Err(error) = command.spawn() {
                 eprintln!("hamlet: serving without a tray: {error}");
             }

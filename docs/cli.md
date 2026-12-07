@@ -99,7 +99,8 @@ links and pictures resolve there, never into the server's realm folder.
 ## The tray
 
 Bare `hamlet`, `hamlet_launch` and `hamlet dev` also start
-`hamlet_tray`, found by `HAMLET_TRAY`, then beside the CLI, then PATH;
+`hamlet_tray`, found by `HAMLET_TRAY`, then beside the CLI, then PATH
+(`hamlet dev` looks beside its window instead of the last two);
 a copy without it serves the same. It puts Hamlet's
 icon in the tray, or the menu bar on a Mac, while the realm's server
 runs, so a server with no window open is still seen. Its menu opens a
