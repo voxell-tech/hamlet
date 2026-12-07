@@ -200,6 +200,11 @@ without waiting the six hours; it still publishes nothing when the last
 nightly is already that commit. A run by hand without it only uploads
 workflow artifacts.
 
+hamlet.gg reads the releases when it is built. Once a release or a
+nightly is published, the workflow sends `voxell-tech/hamlet_site` the
+`hamlet-changed` dispatch, which builds it again, when the repository
+has the secret `SITE_DISPATCH_TOKEN`; the site also builds every hour.
+
 A stable release is made on GitHub's releases page: draft a release
 with a new tag such as `v0.2.0` on the commit to ship, usually the
 nightly's, which nightly copies have run, and publish it. The tag
