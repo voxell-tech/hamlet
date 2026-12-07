@@ -34,6 +34,11 @@
 # published build's programs, and the secret HAMLET_UPDATE_SIGNING_KEY,
 # the private key in PEM, signs the release's latest.json. Without them
 # a release neither looks for updates nor offers one.
+#
+# A published release has hamlet.gg built again, through the secret
+# SITE_DISPATCH_TOKEN, a fine-grained token with read and write access
+# to the contents of voxell-tech/hamlet_site. Without it the site finds
+# the release on its hourly build.
 name: Release
 
 on:
@@ -330,7 +335,7 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         shell: bash
-        run: cargo build --release --locked -p hamlet_cli --bin hamlet --bin hamlet_launch -p hamlet_server --bin hamlet_server -p hamlet_app --bin hamlet_app --bin hamlet_web_helper --features hamlet_app/web -p hamlet_tray --bin hamlet_tray --target "$TARGET"
+        run: cargo xtask build --target "$TARGET" --features hamlet_app/web --bin hamlet_web_helper
 
       # CEF's build script copies its runtime files beside the programs,
       # but it does not run again on a warm cache, and the cache drops
@@ -540,3 +545,21 @@ jobs:
                 gh release delete-asset nightly "$name" --repo "$REPO" --yes
               fi
             done
+
+      # The site links the newest release's files, which it reads when
+      # it is built, so it is built again once they are all there. A
+      # site that is not told is only late, so a failure here is a
+      # warning.
+      - name: Tell the site
+        env:
+          SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$SITE_DISPATCH_TOKEN" ]; then
+            echo "No SITE_DISPATCH_TOKEN: the site picks up the release on its hourly build."
+            exit 0
+          fi
+          if ! GH_TOKEN=$SITE_DISPATCH_TOKEN gh api \
+            repos/voxell-tech/hamlet_site/dispatches \
+            -f event_type=hamlet-changed; then
+            echo "::warning::The site was not told of $VERSION; it picks it up on its hourly build."
+          fi

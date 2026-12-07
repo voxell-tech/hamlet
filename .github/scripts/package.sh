@@ -402,8 +402,16 @@ ENTITLEMENTS
     ditto "$app" "$image/Hamlet.app"
     ln -s /Applications "$image/Applications"
     dmg=dist/Hamlet-$version.dmg
-    hdiutil create -volname Hamlet -srcfolder "$image" -ov \
-      -format UDZO "$dmg"
+    # hdiutil fails with "Resource busy" while macOS still scans the
+    # files just copied, so it is given a few tries.
+    for try in 1 2 3 4 5; do
+      if hdiutil create -volname Hamlet -srcfolder "$image" -ov \
+        -format UDZO "$dmg"; then
+        break
+      fi
+      [[ $try -lt 5 ]] || exit 1
+      sleep $((try * 10))
+    done
     if [[ -n ${APPLE_SIGNING_IDENTITY:-} ]]; then
       codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dmg"
       if [[ -n ${APPLE_ID:-} ]]; then

@@ -100,9 +100,11 @@ cargo xtask build --target x86_64-unknown-linux-gnu
 .github/scripts/package.sh x86_64-unknown-linux-gnu v0.1.0
 ```
 
-For macOS use `aarch64-apple-darwin`. For Windows see the workflow for
-the build command, and run the script in Git Bash. The script writes
-under `dist/`.
+For macOS use `aarch64-apple-darwin`, and for Windows
+`x86_64-pc-windows-msvc` with `RUSTFLAGS=-C target-feature=+crt-static`,
+running the script in Git Bash. Both add
+`--features hamlet_app/web --bin hamlet_web_helper` to the build. The
+script writes under `dist/`.
 
 `cargo xtask install` is for source development: it leaves pi in the
 build checkout, so keep that checkout or set `HAMLET_PI_HARNESS`.
@@ -197,6 +199,11 @@ workflow from the Actions tab with **nightly** ticked does the same
 without waiting the six hours; it still publishes nothing when the last
 nightly is already that commit. A run by hand without it only uploads
 workflow artifacts.
+
+hamlet.gg reads the releases when it is built. Once a release or a
+nightly is published, the workflow sends `voxell-tech/hamlet_site` the
+`hamlet-changed` dispatch, which builds it again, when the repository
+has the secret `SITE_DISPATCH_TOKEN`; the site also builds every hour.
 
 A stable release is made on GitHub's releases page: draft a release
 with a new tag such as `v0.2.0` on the commit to ship, usually the
