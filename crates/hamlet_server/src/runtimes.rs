@@ -93,6 +93,21 @@ pub(crate) struct Runtime {
     restart_at: Option<Instant>,
 }
 
+impl Runtime {
+    /// The runtime kept as `id`, not started.
+    pub fn down(id: String) -> Self {
+        Self {
+            id,
+            phase: Phase::Down,
+            process: None,
+            process_generation: 0,
+            consecutive_failures: 0,
+            ready_at: None,
+            restart_at: None,
+        }
+    }
+}
+
 /// A line to a runtime, until it is written or, for a request,
 /// answered.
 #[derive(Component)]
@@ -230,15 +245,7 @@ impl Runtimes<'_, '_> {
         for (id, begun) in kept {
             let Some(entity) = self.find(&id) else {
                 let entity = self.commands.spawn_empty().id();
-                let mut runtime = Runtime {
-                    id,
-                    phase: Phase::Down,
-                    process: None,
-                    process_generation: 0,
-                    consecutive_failures: 0,
-                    ready_at: None,
-                    restart_at: None,
-                };
+                let mut runtime = Runtime::down(id);
                 launch(
                     &self.harness,
                     &mut runtime,

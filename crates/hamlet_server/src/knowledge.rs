@@ -4,6 +4,7 @@
 pub(crate) mod dreams;
 mod edits;
 pub(crate) mod folder;
+pub(crate) mod history;
 pub(crate) mod library;
 mod merges;
 pub(crate) mod papers;

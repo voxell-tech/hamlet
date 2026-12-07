@@ -131,7 +131,7 @@ impl Default for Heartbeat {
 
 #[derive(Resource)]
 struct Bridge {
-    incoming: mpsc::Receiver<Incoming>,
+    incoming: mpsc::UnboundedReceiver<Incoming>,
     outgoing: mpsc::Sender<Vec<protocol::ClientMessage>>,
     task: JoinHandle<()>,
 }
@@ -154,21 +154,22 @@ enum Incoming {
     Frame(protocol::ServerMessage),
 }
 
-/// The connect task's end of the incoming channel.
+/// The connect task's end of the incoming channel. It never waits on
+/// the window, so a window that falls behind still reads the socket
+/// and answers the server's pings.
 struct Handoff {
-    sender: mpsc::Sender<Incoming>,
+    sender: mpsc::UnboundedSender<Incoming>,
     wake: Option<Wake>,
 }
 
 impl Handoff {
-    async fn send(
+    fn send(
         &self,
         incoming: Incoming,
     ) -> Result<(), mpsc::error::SendError<()>> {
         // The error drops the frame: nobody is left to read it.
         self.sender
             .send(incoming)
-            .await
             .map_err(|_| mpsc::error::SendError(()))?;
         if let Some(wake) = &self.wake {
             wake.call();
@@ -235,7 +236,7 @@ fn can_open(
 /// Spawns the connect task, which shares the [`Wake`] if there is
 /// one.
 fn open(world: &mut World) {
-    let (sender, incoming) = mpsc::channel(256);
+    let (sender, incoming) = mpsc::unbounded_channel();
     let (outgoing, requests) = mpsc::channel(1);
     let frames = Handoff {
         sender,
@@ -365,7 +366,7 @@ async fn connect(
     heartbeat: Heartbeat,
 ) {
     if let Err(address) = validate(&server.url) {
-        let _ = frames.send(Incoming::Invalid(address)).await;
+        let _ = frames.send(Incoming::Invalid(address));
         return;
     }
     let mut delay = retry.first.min(retry.cap);
@@ -384,7 +385,6 @@ async fn connect(
             if socket.send(wire(&hello)).await.is_ok() {
                 if frames
                     .send(Incoming::Connected { again: answered })
-                    .await
                     .is_err()
                 {
                     return;
@@ -401,13 +401,12 @@ async fn connect(
                 )
                 .await
                 {
-                    let _ =
-                        frames.send(Incoming::Refused(text)).await;
+                    let _ = frames.send(Incoming::Refused(text));
                     return;
                 }
             }
         }
-        if frames.send(Incoming::Lost { answered }).await.is_err() {
+        if frames.send(Incoming::Lost { answered }).is_err() {
             return;
         }
         tokio::time::sleep(delay).await;
@@ -499,7 +498,6 @@ async fn exchange(
                         }
                         if frames
                             .send(Incoming::Frame(message))
-                            .await
                             .is_err()
                         {
                             return None;

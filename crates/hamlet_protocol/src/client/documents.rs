@@ -4,8 +4,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{
-    AgentId, Endpoint, ImageBytes, ImageId, ImageInput, ImageSize,
-    Listed, Price, ProfileId, RequestId, Skill,
+    AgentId, Diff, DiffOf, Endpoint, History, ImageBytes, ImageId,
+    ImageInput, ImageSize, Listed, Price, ProfileId, RequestId,
+    Skill,
 };
 
 #[derive(
@@ -187,6 +188,14 @@ pub enum Read {
     },
     #[serde(rename = "charter")]
     Charter { id: RequestId },
+    #[serde(rename = "history")]
+    History { profile: ProfileId, id: RequestId },
+    #[serde(rename = "diff")]
+    Diff {
+        profile: ProfileId,
+        of: DiffOf,
+        id: RequestId,
+    },
     #[serde(rename = "image")]
     Image {
         id: RequestId,
@@ -222,6 +231,14 @@ pub enum ReadResult {
     },
     Charter {
         charter: Charter,
+        to: RequestId,
+    },
+    History {
+        history: History,
+        to: RequestId,
+    },
+    Diff {
+        diff: Diff,
         to: RequestId,
     },
 }

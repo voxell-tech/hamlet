@@ -305,7 +305,8 @@ model as an image, made to fit the model's limits (S30), when the model
 takes images; otherwise it answers in words that the file is an image.
 
 **C5.** An agent reflects after every [10] answered turns of a chief's
-lines in its conversation, including retries, when a chief asks it to, and
+lines and other agents' messages in its conversation, including retries,
+when a chief asks it to, and
 on owed turns when the server stops in an orderly way. An agent ended with a
 dream first reflects once more on any unreflected turns, or on a
 conversation brought in (C35) and never reflected. Zero means the agent

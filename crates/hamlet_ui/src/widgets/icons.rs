@@ -73,14 +73,34 @@ const BOLT: [[f32; 2]; 6] = [
 /// once.
 const SPIN_PERIOD: f64 = 1.2;
 
-/// The head of a pin: a cap, a neck and a flange, above its needle.
+/// The head of a pin leaning right: a cap, a neck and a flange, above
+/// its needle.
 const PIN: [[f32; 2]; 6] = [
-    [6.0, 2.0],
-    [10.0, 2.0],
-    [10.0, 6.0],
-    [12.0, 9.0],
-    [4.0, 9.0],
-    [6.0, 6.0],
+    [9.72, 2.57],
+    [12.79, 5.14],
+    [10.22, 8.2],
+    [9.82, 11.79],
+    [3.69, 6.64],
+    [7.15, 5.63],
+];
+
+/// The funnel of a filter, from its rim to its spout and back.
+const FILTER: [[f32; 2]; 6] = [
+    [2.5, 3.0],
+    [13.5, 3.0],
+    [9.25, 8.25],
+    [9.25, 12.75],
+    [6.75, 13.75],
+    [6.75, 8.25],
+];
+
+/// The outline of a tag, its point to the lower right.
+const TAG: [[f32; 2]; 5] = [
+    [2.75, 2.75],
+    [8.0, 2.75],
+    [13.5, 8.25],
+    [8.25, 13.5],
+    [2.75, 8.0],
 ];
 
 pub fn plugin(app: &mut App) {
@@ -261,6 +281,20 @@ pub enum Glyph {
     /// Angle brackets around a slash: a page's code, as its
     /// developer tools show it.
     Code,
+    /// A tag: a version of a profile.
+    Tag,
+    /// One line branching in two: a new profile from another.
+    Fork,
+    /// A branch rising past its trunk: an agent ahead of its profile.
+    Ahead,
+    /// An arrow hooked back: a commit undone.
+    Undo,
+    /// Two sheets: a copy.
+    Copy,
+    /// A funnel: what a list shows.
+    Filter,
+    /// Chevrons apart: lines folded away, to be shown.
+    Unfold,
 }
 
 /// A part of an icon, in the units of its square, y downward. Angles
@@ -289,7 +323,7 @@ enum Shape {
 
 impl Glyph {
     /// Every icon.
-    pub const ALL: [Glyph; 82] = [
+    pub const ALL: [Glyph; 89] = [
         Glyph::Plus,
         Glyph::Cross,
         Glyph::Check,
@@ -372,6 +406,13 @@ impl Glyph {
         Glyph::ShieldOff,
         Glyph::Crop,
         Glyph::Code,
+        Glyph::Tag,
+        Glyph::Fork,
+        Glyph::Ahead,
+        Glyph::Undo,
+        Glyph::Copy,
+        Glyph::Filter,
+        Glyph::Unfold,
     ];
 
     /// Its image for a side of `size`, to be tinted.
@@ -868,10 +909,14 @@ impl Glyph {
                     [13.5, 12.0],
                 ]),
             ],
-            Glyph::Pin => &[Loop(&PIN), Line(8.0, 9.0, 8.0, 14.5)],
-            Glyph::Pinned => {
-                &[Loop(&PIN), Fill(&PIN), Line(8.0, 9.0, 8.0, 14.5)]
+            Glyph::Pin => {
+                &[Loop(&PIN), Line(6.76, 9.22, 3.22, 13.43)]
             }
+            Glyph::Pinned => &[
+                Loop(&PIN),
+                Fill(&PIN),
+                Line(6.76, 9.22, 3.22, 13.43),
+            ],
             Glyph::Terminal => &[
                 Round(1.75, 2.75, 14.25, 13.25, 1.5),
                 Path(&[[4.5, 6.0], [6.75, 8.0], [4.5, 10.0]]),
@@ -912,6 +957,36 @@ impl Glyph {
                 Path(&[[5.0, 4.5], [1.5, 8.0], [5.0, 11.5]]),
                 Path(&[[11.0, 4.5], [14.5, 8.0], [11.0, 11.5]]),
                 Line(9.25, 3.0, 6.75, 13.0),
+            ],
+            Glyph::Tag => &[Loop(&TAG), Dot(5.6, 5.6, 1.1)],
+            Glyph::Fork => &[
+                Dot(4.0, 12.5, 1.6),
+                Dot(4.0, 3.5, 1.6),
+                Ring(12.0, 3.5, 1.6),
+                Line(4.0, 5.1, 4.0, 10.9),
+                Curve(4.0, 10.0, 12.0, 10.0, 12.0, 5.1),
+            ],
+            Glyph::Ahead => &[
+                Line(4.5, 13.5, 4.5, 2.5),
+                Curve(4.5, 11.0, 11.5, 10.0, 11.5, 3.0),
+                Path(&[[9.25, 5.0], [11.5, 2.75], [13.75, 5.0]]),
+            ],
+            Glyph::Undo => &[
+                Path(&[[5.5, 3.0], [2.75, 5.75], [5.5, 8.5]]),
+                Line(2.75, 5.75, 9.5, 5.75),
+                Arc(9.5, 9.25, 3.5, 270.0, 450.0),
+                Line(9.5, 12.75, 6.5, 12.75),
+            ],
+            Glyph::Copy => &[
+                Round(5.5, 5.5, 13.5, 13.5, 1.5),
+                Arc(4.0, 4.0, 1.5, 180.0, 270.0),
+                Line(4.0, 2.5, 10.5, 2.5),
+                Line(2.5, 4.0, 2.5, 10.5),
+            ],
+            Glyph::Filter => &[Loop(&FILTER)],
+            Glyph::Unfold => &[
+                Path(&[[5.0, 5.5], [8.0, 2.5], [11.0, 5.5]]),
+                Path(&[[5.0, 10.5], [8.0, 13.5], [11.0, 10.5]]),
             ],
         }
     }

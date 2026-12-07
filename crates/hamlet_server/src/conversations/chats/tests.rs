@@ -92,7 +92,7 @@ fn a_failed_request_comes_back_without_a_turn() {
     let (lead, bo) =
         (founded.agent, realm.add_agent(&founded, "bo").agent);
     let env = env();
-    realm
+    let task = realm
         .by(Actor::Agent(lead), |cx| {
             let from = current(cx, &env, lead)?;
             let task =
@@ -119,9 +119,14 @@ fn a_failed_request_comes_back_without_a_turn() {
                 images: &[],
             };
             messages::send(cx, &env, send)?;
-            Ok(Ok(()))
+            Ok(Ok(task))
         })
         .unwrap();
+    let repeats = |realm: &mut Realm| {
+        messages::repeats(realm.db(), lead, bo, task, "Carry on.")
+            .unwrap()
+    };
+    assert!(repeats(&mut realm));
     let theirs = of(realm.db(), bo).unwrap().unwrap();
     let request = inputs::queued(realm.db(), theirs).unwrap()[0]
         .request
@@ -152,4 +157,6 @@ fn a_failed_request_comes_back_without_a_turn() {
     };
     assert_eq!(response.kind, InputKind::ErrorResponse);
     assert!(!inputs::is_busy(realm.db(), ours).unwrap());
+    // A request that failed may be sent again.
+    assert!(!repeats(&mut realm));
 }

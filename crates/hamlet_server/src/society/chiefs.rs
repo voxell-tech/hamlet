@@ -1,5 +1,7 @@
 //! The humans the realm answers to.
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_store::Db;
@@ -43,6 +45,15 @@ pub(crate) fn find(
         .select(Chief::as_select())
         .first(db)
         .optional()?)
+}
+
+/// Every chief's name, by id.
+pub(crate) fn names(db: &mut Db) -> Result<HashMap<ChiefId, String>> {
+    Ok(chief::table
+        .select((chief::id, chief::name))
+        .load::<(ChiefId, String)>(db)?
+        .into_iter()
+        .collect())
 }
 
 /// The chief who came first, who keeps what no other chief does.
