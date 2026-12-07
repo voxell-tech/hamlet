@@ -69,7 +69,10 @@ impl Fetch {
 pub(super) enum State {
     Idle,
     /// The bytes fetched so far, and of the whole archive when known.
-    Fetching { bytes: u64, total: Option<u64> },
+    Fetching {
+        bytes: u64,
+        total: Option<u64>,
+    },
     Fetched,
     Failed(String),
     /// The engine is on this machine, but the helper it starts for
