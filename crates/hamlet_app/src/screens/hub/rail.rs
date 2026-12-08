@@ -16,6 +16,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
+use bevy::input_focus::InputFocus;
 use bevy::math::Rect;
 use bevy::picking::events::{
     PointerDrag, PointerDragEnd, PointerDragStart,
@@ -388,7 +389,7 @@ pub struct Rail {
 struct Filtering(Option<(Rect, Entity)>);
 
 /// A hamlet's row in the menu of hamlets to show, whose Only shows
-/// while the pointer is on it.
+/// while the pointer is on it or the keyboard focus is within it.
 #[derive(Component, Default)]
 #[require(Hovered)]
 struct FilterRow;
@@ -1947,18 +1948,28 @@ fn filter_row(
     .boxed()
 }
 
-/// Shows each Only while the pointer is on its row.
+/// Shows each Only while the pointer is on its row or the keyboard
+/// focus is within it, so Tab can reach it.
 fn show_only(
     rows: Query<&Hovered, With<FilterRow>>,
     parents: Query<&ChildOf>,
+    focus: Option<Res<InputFocus>>,
     mut onlys: Query<(Entity, &mut Visibility), With<Only>>,
 ) {
+    let focused = focus.as_deref().and_then(InputFocus::get);
     for (only, mut shown) in &mut onlys {
-        let hovered = parents
-            .iter_ancestors(only)
-            .find_map(|up| rows.get(up).ok())
-            .is_some_and(|hovered| hovered.0);
-        shown.set_if_neq(match hovered {
+        let Some((row, hovered)) =
+            parents.iter_ancestors(only).find_map(|up| {
+                rows.get(up).ok().map(|hovered| (up, hovered.0))
+            })
+        else {
+            continue;
+        };
+        let within = focused.is_some_and(|at| {
+            at == row
+                || parents.iter_ancestors(at).any(|up| up == row)
+        });
+        shown.set_if_neq(match hovered || within {
             true => Visibility::Inherited,
             false => Visibility::Hidden,
         });
@@ -2798,5 +2809,65 @@ mod tests {
         app.update();
         let parts = app.world().get::<Parts>(second).unwrap();
         assert!(!parts.over.is_empty());
+    }
+
+    #[test]
+    fn a_closed_hubs_hidden_hamlets_go_even_with_no_hub_of_its_own() {
+        let mut app = panel_app();
+        app.add_plugins(plugin);
+        let hub = crate::testing::hub(&mut app);
+        app.update();
+        let docked = app
+            .world()
+            .get::<super::super::Hub>(hub)
+            .unwrap()
+            .0
+            .clone();
+        let hidden = || BTreeSet::from(["ada".to_owned()]);
+        app.world_mut()
+            .resource_mut::<super::super::HiddenHamlets>()
+            .0
+            .extend([
+                (docked.clone(), hidden()),
+                ("hub-9".to_owned(), hidden()),
+            ]);
+        app.world_mut()
+            .run_system_cached(super::super::keep_hubs)
+            .unwrap();
+        let kept =
+            &app.world().resource::<super::super::HiddenHamlets>().0;
+        assert_eq!(kept.keys().collect::<Vec<_>>(), [&docked]);
+    }
+
+    #[test]
+    fn only_shows_while_the_row_has_the_pointer_or_the_focus() {
+        use bevy::input_focus::FocusCause;
+
+        let mut app = panel_app();
+        app.init_resource::<InputFocus>();
+        let world = app.world_mut();
+        let row = world.spawn(FilterRow).id();
+        let flip = world.spawn(ChildOf(row)).id();
+        let only = world
+            .spawn((Only, Visibility::Hidden, ChildOf(row)))
+            .id();
+        let elsewhere = world.spawn_empty().id();
+        let shown = |app: &mut App| {
+            app.world_mut().run_system_cached(show_only).unwrap();
+            *app.world().get::<Visibility>(only).unwrap()
+        };
+        assert_eq!(shown(&mut app), Visibility::Hidden);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(elsewhere, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Hidden);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(flip, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Inherited);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(only, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Inherited);
+        app.world_mut().resource_mut::<InputFocus>().clear();
+        app.world_mut().entity_mut(row).insert(Hovered(true));
+        assert_eq!(shown(&mut app), Visibility::Inherited);
     }
 }

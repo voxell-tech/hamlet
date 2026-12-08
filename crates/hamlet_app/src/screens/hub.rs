@@ -328,12 +328,25 @@ fn keep_hubs(world: &mut World) {
         })
         .cloned()
         .collect::<Vec<_>>();
-    for (hub, id) in gone {
+    for (hub, _) in gone {
         crate::chat::close_merged(world, hub);
         world.despawn(hub);
-        if world.resource::<HiddenHamlets>().0.contains_key(&id) {
-            world.resource_mut::<HiddenHamlets>().0.remove(&id);
-        }
+    }
+    // A closed Hub's choices go too, with or without an entity: after
+    // a relaunch a hidden desk's Hub has none until it is shown.
+    let desks = world.get_resource::<Desks>();
+    let stale = world
+        .resource::<HiddenHamlets>()
+        .0
+        .keys()
+        .filter(|id| {
+            !docked.contains(id)
+                && !desks.is_some_and(|d| d.holds(id))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    for id in stale {
+        world.resource_mut::<HiddenHamlets>().0.remove(&id);
     }
     let collapsed = world
         .get_resource::<CollapsedRails>()
