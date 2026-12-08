@@ -76,6 +76,7 @@ pub(crate) enum DecisionKind {
     Allowance,
     Pinned,
     AgentNamed,
+    Purpose,
     Channel,
     Unchannel,
     ChannelAgreed,
@@ -261,6 +262,7 @@ impl DecisionKind {
             Self::ChannelRefused => "refused a channel for",
             Self::Pinned => "pinned",
             Self::AgentNamed | Self::ProfileNamed => "renamed",
+            Self::Purpose => "changed the purpose of",
             Self::MadeProfile => "made a profile of the city of",
             _ => "changed",
         }

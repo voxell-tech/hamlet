@@ -168,8 +168,9 @@ reason: it waits for a chief whatever the agent's permissions, and the
 folder is added only if the chief allows it.
 
 **C21.** Each agent of a hamlet has permissions of its own, which only a
-chief sets. A new agent starts with its parent's, a lead with Supervised,
-and Full access is never handed down. They are named as T3 Code names its
+chief sets: with `/permissions`, or by allowing a parent's or the Hand's
+`set_permissions`, which always waits for a chief. A new agent starts with
+its parent's, a lead with Supervised, and Full access is never handed down. They are named as T3 Code names its
 own:
 
 - **Supervised**, the first level: each edit of a folder and each command

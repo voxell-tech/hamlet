@@ -263,6 +263,20 @@ pub(crate) struct SetModel {
     pub reason: String,
 }
 
+/// Set how far an agent under you goes without asking a chief; a
+/// chief approves it first. `supervised`: each edit and command
+/// waits; `accept-edits`: edits run, commands wait; `auto`: edits and
+/// commands run in the sandbox; `full`: no sandbox, network open.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct SetPermissions {
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    #[schemars(extend("enum" = [
+        "supervised", "accept-edits", "auto", "full"
+    ]))]
+    pub permissions: String,
+}
+
 /// Turn tools off or back on for an agent under you; `mcp__<server>`
 /// names every tool of an MCP server.
 #[derive(Deserialize, JsonSchema)]
@@ -300,6 +314,19 @@ pub(crate) struct RenameAgent {
     /// At most 24 letters.
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    #[schemars(description = REASON)]
+    pub reason: String,
+}
+
+/// Change what an agent under you is for. Its purpose is shown to it
+/// in its place and to everyone who looks at it.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct SetPurpose {
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    /// What it is for now, in a few words or lines.
+    pub purpose: String,
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
@@ -458,7 +485,16 @@ pub(crate) struct ResetBudget {
 }
 
 /// Set one limit of a hamlet, or of the realm, by its section and key
-/// in the Settings; a chief approves it first.
+/// in the Settings; a chief approves it first. A hamlet's: `budget`
+/// `cost` (dollars or null), `minutes` (whole number or null),
+/// `period` (`day` or `month`); `channel` `price` (dollars), `most`,
+/// `growsOverDays` (whole numbers); `reserved` `add`, `channels`,
+/// `end`, `merge` (true or false); `asking` `questions`, `refusals`
+/// (whole numbers), `review` (`always`, `remote` or `never`); and
+/// with no section `model` (a model or null), `toldDays`,
+/// `protectedMinutes` (whole numbers). The realm's: the `budget`
+/// keys, and `channelsBetween` (true or false) with no section. An
+/// agent's permissions are not limits: `set_permissions` sets them.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditLimits {
     /// The hamlet's id; the realm's limits when left out.
@@ -847,9 +883,11 @@ called!(
     EndAgent,
     MergeAgents,
     SetModel,
+    SetPermissions,
     SetTools,
     SetAllowance,
     RenameAgent,
+    SetPurpose,
     OpenChannel,
     CloseChannel,
     ReparentAgent,

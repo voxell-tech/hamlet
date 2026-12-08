@@ -120,6 +120,10 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
                     json!({"agent":"agent#3", "name": "Spade", "reason": "short"}),
                 ),
                 (
+                    "set_purpose",
+                    json!({"agent":"agent#3", "purpose": "dig deeper", "reason": "new job"}),
+                ),
+                (
                     "open_channel",
                     json!({"a": "agent#3", "b": "agent#4", "reason": "share"}),
                 ),
@@ -153,6 +157,17 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
     let cy = s.chief.agent("agent#3").unwrap();
     assert_eq!((cy.kind, cy.parent), (AgentKind::Hamlet, Some(ada)));
     assert_eq!(cy.name.as_deref(), Some("Spade"));
+    assert_eq!(cy.purpose, "dig deeper");
+    // A chief changes a purpose too.
+    assert_eq!(
+        s.chief.command(ada, "/purpose agent#3 haul").await,
+        "`agent#3` has a new purpose."
+    );
+    s.chief
+        .until("the purpose shown", |c| {
+            c.agent("agent#3").is_some_and(|cy| cy.purpose == "haul")
+        })
+        .await;
     // A chief above it names it too, and an empty name takes its name
     // away.
     assert_eq!(

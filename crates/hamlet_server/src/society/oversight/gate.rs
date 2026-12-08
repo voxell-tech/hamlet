@@ -333,6 +333,11 @@ fn reach(call: &Call, standing: &Standing) -> Verdict {
             tool: Society::ProposeFolder,
             ..
         } => Verdict::Hold(Danger::Folder),
+        // So are an agent's permissions (C21).
+        Call::Society {
+            tool: Society::SetPermissions,
+            ..
+        } => Verdict::Hold(Danger::Reserved),
         Call::Read | Call::Society { .. } | Call::Other { .. } => {
             Verdict::Run { net: false }
         }
@@ -748,6 +753,25 @@ mod tests {
         assert_eq!(
             program(&standing, acts),
             Verdict::Run { net: true }
+        );
+    }
+
+    #[test]
+    fn setting_permissions_waits_for_a_chief_whatever_the_standing() {
+        let call = Call::Society {
+            tool: Society::SetPermissions,
+            args: serde_json::json!({
+                "agent": "agent#2",
+                "permissions": "auto",
+            }),
+        };
+        let standing = Standing {
+            net: true,
+            ..Standing::default()
+        };
+        assert_eq!(
+            reach(&call, &standing),
+            Verdict::Hold(Danger::Reserved)
         );
     }
 
