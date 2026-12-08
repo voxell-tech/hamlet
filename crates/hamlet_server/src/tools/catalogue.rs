@@ -23,6 +23,7 @@ pub(crate) enum Society {
     EndAgent,
     MergeAgents,
     SetModel,
+    SetPermissions,
     SetTools,
     SetAllowance,
     RenameAgent,
@@ -175,7 +176,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 66] = {
+pub(crate) const FACTS: [Facts; 67] = {
     use Offered::{
         Chats, Everyone, HamletAgents, Hand, Leads, Parents,
     };
@@ -206,6 +207,9 @@ pub(crate) const FACTS: [Facts; 66] = {
         facts(S::MergeAgents, "merge_agents", Parents)
             .reserved(Reserve::Limit(Limit::Merge)),
         facts(S::SetModel, "set_model", Parents),
+        // Only a chief sets permissions (C21): the gate holds every
+        // call for one.
+        facts(S::SetPermissions, "set_permissions", Parents),
         facts(S::SetTools, "set_tools", Parents),
         facts(S::SetAllowance, "set_allowance", Parents),
         facts(S::RenameAgent, "rename_agent", Parents),

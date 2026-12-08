@@ -352,7 +352,18 @@ pub(crate) enum Rejection {
     BadMcp { why: String },
     #[error("{why}")]
     BadLimits { why: String },
-    #[error("Those limits do not fit their form.")]
+    #[error(
+        "Those limits do not fit their form. A hamlet's are \
+         `budget` `cost` (dollars or null), `minutes` (or null), \
+         `period` (`day` or `month`); `channel` `price` (dollars), \
+         `most`, `growsOverDays`; `reserved` `add`, `channels`, \
+         `end`, `merge` (true or false); `asking` `questions`, \
+         `refusals`, `review` (`always`, `remote` or `never`); and \
+         with no section `model`, `toldDays`, `protectedMinutes`. \
+         The realm's are the `budget` keys, and `channelsBetween` \
+         with no section. An agent's permissions are not limits: \
+         `set_permissions` sets them."
+    )]
     LimitsUnfit,
     #[error("Those settings do not fit their form.")]
     SettingsUnfit,

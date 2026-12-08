@@ -19,7 +19,7 @@ use self::args::{
     AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
     FoundHamlet, MakeProfile, MergeAgents, ProposeFolder, ReadRecord,
     RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
-    SetLead, SetModel, SetTools,
+    SetLead, SetModel, SetPermissions, SetTools,
 };
 use super::looks::Look;
 use super::{Call, rejected, said};
@@ -28,6 +28,7 @@ use crate::core::Core;
 use crate::knowledge::{promotion, versions};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::settings::EffectiveSettings;
+use crate::society::access::Access;
 use crate::society::addresses::{self, Reach};
 use crate::society::agents::{self, AgentKind, EndHow};
 use crate::society::hamlet_agents::{
@@ -241,6 +242,31 @@ impl Core<'_, '_> {
                         },
                     )?
                     .map(|()| words))
+                })
+            }
+            Called::SetPermissions(SetPermissions {
+                agent: address,
+                permissions,
+            }) => {
+                // The gate held this for a chief, who agreed (C21).
+                let hamlet_agent =
+                    done!(self.child(call, &address, here));
+                let Ok(access) = permissions.parse::<Access>() else {
+                    reject!(Rejection::NoAccess);
+                };
+                let name = self.name(hamlet_agent)?;
+                self.carry(call, |cx, _| {
+                    Ok(hamlet_agents::set_access(
+                        cx,
+                        hamlet_agent,
+                        access,
+                    )?
+                    .map(|()| {
+                        format!(
+                            "{name} has {} permissions now.",
+                            access.label()
+                        )
+                    }))
                 })
             }
             Called::SetTools(SetTools {
