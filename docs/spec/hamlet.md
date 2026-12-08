@@ -532,6 +532,10 @@ skill out (`/unshelve`).
 - it is a call of an MCP tool that may change something outside the realm,
   whatever its agent's permissions (C36).
 
+A call that names an agent as a lead (`lead`, `lead@<hamlet id>`) waits
+showing that agent's `agent#<id>` and name, and acts on that agent once a
+chief allows it, though the hamlet's lead has changed since.
+
 A chief answers: allow it once; allow edits, commands or the calls of one
 MCP tool for the rest of the agent's conversation, which a rewind's fork
 does not inherit (C27); allow it

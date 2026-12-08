@@ -12,6 +12,8 @@ use serde_json::Value;
 use crate::society::rejection::Rejection;
 use crate::tools::catalogue::{FACTS, Society};
 
+/// How a description of an argument that names an agent begins.
+const AN_ADDRESS: &str = "An agent's address";
 const ADDRESS: &str = "An agent's address: `hand`, `lead`, \
                        `lead@<hamlet id>`, `agent#<id>` or \
                        `worker#<id>`.";
@@ -937,6 +939,31 @@ called!(
     Unshelve,
 );
 
+/// The arguments of `tool` that name an agent: those described as an
+/// agent's address, and the agent a new one answers to.
+pub(crate) fn agent_fields(tool: Society) -> Vec<String> {
+    let Some(schema) = schema(tool) else {
+        return Vec::new();
+    };
+    let Some(Value::Object(properties)) =
+        schema.to_value().get("properties").cloned()
+    else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .filter(|(field, property)| {
+            let described = property
+                .get("description")
+                .and_then(Value::as_str)
+                .is_some_and(|text| text.starts_with(AN_ADDRESS));
+            described
+                || (tool == Society::AddAgent && field == "under")
+        })
+        .map(|(field, _)| field)
+        .collect()
+}
+
 /// The arguments kept untrimmed.
 const VERBATIM: [&str; 1] = ["content"];
 
@@ -1049,4 +1076,39 @@ fn unwrapped(text: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields(tool: Society) -> Vec<String> {
+        let mut fields = agent_fields(tool);
+        fields.sort();
+        fields
+    }
+
+    #[test]
+    fn the_arguments_that_name_an_agent_are_found_by_tool() {
+        assert_eq!(fields(Society::SetPermissions), ["agent"]);
+        assert_eq!(fields(Society::EndAgent), ["agent"]);
+        assert_eq!(
+            fields(Society::MergeAgents),
+            ["absorbed", "into"]
+        );
+        assert_eq!(fields(Society::OpenChannel), ["a", "b"]);
+        assert_eq!(fields(Society::CloseChannel), ["a", "b"]);
+        assert_eq!(fields(Society::AgreeChannel), ["mine", "theirs"]);
+        assert_eq!(fields(Society::Notify), ["to"]);
+        assert_eq!(fields(Society::Request), ["to"]);
+        assert_eq!(
+            fields(Society::ReparentAgent),
+            ["agent", "under"]
+        );
+        assert_eq!(fields(Society::AddAgent), ["under"]);
+        assert_eq!(fields(Society::EraseAgent), ["agent"]);
+        assert_eq!(fields(Society::RestoreAgent), ["agent"]);
+        assert!(fields(Society::StartWorker).is_empty());
+        assert!(fields(Society::RequestChief).is_empty());
+    }
 }
