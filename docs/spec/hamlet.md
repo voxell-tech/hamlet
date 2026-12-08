@@ -252,6 +252,10 @@ parents make it. An agent with agents under it is a parent.
   models, turn their tools off, give them allowances, and open and close
   channels among them. Every agent of a hamlet has these tools (H35), so any
   of them can become a parent.
+- A parent sends work to the agent under it that owns the area, even small
+  work, and does work itself, or with a worker, only when no agent under it
+  owns the area. A task is split only into pieces that do not depend on each
+  other, and two agents never change the same files at once.
 - The Hand is above every lead, and a chief overrules anything (H23).
 - A chief, the Hand, or an agent above both can move an agent, and all
   under it, under another living agent of its hamlet (`reparent_agent`,
