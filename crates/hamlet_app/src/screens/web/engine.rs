@@ -2,8 +2,8 @@
 //! helper both read this file, so they agree on it.
 //!
 //! A release ships CEF: on Windows beside the window, on macOS in the
-//! app's `Frameworks` folder. Only a build run from source fetches
-//! it.
+//! app's `Frameworks` folder, where the window and its helper apps
+//! both find it. Only a build run from source fetches it.
 
 use std::path::PathBuf;
 
@@ -36,7 +36,8 @@ pub fn fetched_framework() -> Option<PathBuf> {
 
 /// The CEF a release ships with the window: on Windows the window's
 /// own folder, once `libcef.dll` is in it, on macOS the framework in
-/// the app's `Frameworks` folder.
+/// the app's `Frameworks` folder, found from the window in
+/// `Contents/MacOS` or from a helper in `Frameworks/<name>.app`.
 #[cfg(windows)]
 pub fn bundled() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -50,14 +51,23 @@ pub fn bundled() -> Option<PathBuf> {
 #[cfg(not(windows))]
 pub fn bundled() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let framework = exe
-        .parent()?
-        .parent()?
-        .join("Frameworks/Chromium Embedded Framework.framework");
-    framework
-        .join("Chromium Embedded Framework")
-        .exists()
-        .then_some(framework)
+    // The window sits in `<app>/Contents/MacOS`, so `Frameworks` is
+    // beside `MacOS`. A helper sits in `Frameworks/<name>.app/
+    // Contents/MacOS`, so `Frameworks` is four folders up.
+    let from_window = exe
+        .ancestors()
+        .nth(2)
+        .map(|contents| contents.join("Frameworks"));
+    let from_helper = exe.ancestors().nth(4).map(PathBuf::from);
+    from_window
+        .into_iter()
+        .chain(from_helper)
+        .map(|frameworks| {
+            frameworks.join("Chromium Embedded Framework.framework")
+        })
+        .find(|framework| {
+            framework.join("Chromium Embedded Framework").exists()
+        })
 }
 
 /// Where CEF is: where `CEF_FRAMEWORK_DIR` or `CEF_PATH` says, else
