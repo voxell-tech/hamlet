@@ -305,6 +305,19 @@ pub(crate) struct RenameAgent {
     pub reason: String,
 }
 
+/// Change what an agent under you is for. Its purpose is shown to it
+/// in its place and to everyone who looks at it.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct SetPurpose {
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    /// What it is for now, in a few words or lines.
+    pub purpose: String,
+    #[serde(default)]
+    #[schemars(description = REASON)]
+    pub reason: String,
+}
+
 /// Open a channel between you and another agent of your hamlet, or
 /// between two agents under you, so they can send each other
 /// notifications and requests. Between hamlets, leads use
@@ -850,6 +863,7 @@ called!(
     SetTools,
     SetAllowance,
     RenameAgent,
+    SetPurpose,
     OpenChannel,
     CloseChannel,
     ReparentAgent,

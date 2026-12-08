@@ -49,6 +49,7 @@ the chief is talking to.
 | `/model <address> <model\|none> [reason]`, `/tools <address> -<tool> +<tool>`, `/allowance <address> <dollars\|none>` | An agent's model, tools and allowance (H29, H41, H44) |
 | `/effort <address> <off\|minimal\|low\|medium\|high\|xhigh\|max\|none>`, `/fast <address> <on\|off>` | How hard an agent's model thinks, and whether it asks for the provider's fast tier (H29a) |
 | `/name-agent <address> [name]` | What an agent or a worker is called in the world, or none to go by its own again (H46) |
+| `/purpose <address> <purpose>` | What an agent is for (H40) |
 | `/channel <address> <address> [reason]`, `/unchannel <address> <address> [reason]` | Open or close a channel between two agents (H3) |
 | `/worker <task>` | Start a worker on a task in the hamlet (H42) |
 | `/folder <add <folder>\|drop <folder>\|none>` | The folders the hamlet works on (C20) |
@@ -215,7 +216,9 @@ with a branch of its profile's repository and a worktree of its own (C8).
   chief of. The Hand adds one of any chief's profile, and a parent of any
   profile of its hamlet's chiefs. A parent says what the agent is for; a
   chief may leave the purpose out, and the agent takes the first line of the
-  first message it is given as its purpose. A hamlet holds at most its tier
+  first message it is given as its purpose. A chief, the Hand or a parent
+  above an agent can change its purpose later, with a reason kept in the
+  record. A hamlet holds at most its tier
   of living agents, the whole tree counted, workers not.
 - **Its branch** `agents/<agent id>` starts at `main`, or at its pin.
 - **Its worktree** is a checkout of its branch, without `CHARACTER.md`, plus
@@ -569,7 +572,7 @@ only the tools in its own row:
 |---|---|
 | Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8) |
 | Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_tools`, `set_allowance`, `rename_agent` (H46), `reparent_agent` (H41), `open_channel`, `close_channel` |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
 | A lead, when other hamlets live | `agree_channel` |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `move_house`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
