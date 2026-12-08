@@ -13,7 +13,7 @@ use hamlet_client::realm::{
     self as agents, Chief, Identity, Kind, Left,
 };
 use hamlet_protocol::client as protocol;
-use hamlet_realm::pick::{Selected, Thing, bring_into_view, select};
+use hamlet_realm::pick::{Selected, Thing, select};
 
 use crate::hub::{self, Showing};
 
@@ -182,7 +182,9 @@ pub(crate) fn talk_to(world: &mut World, agent: Entity) {
 }
 
 /// Points the chat of the Hub just pressed in back at the Hand, else
-/// the following Hub's, which also brings its tower into view.
+/// the following Hub's, which also selects its tower. The camera
+/// stays where it is: the tower is no place to look at, and F still
+/// goes there.
 pub(crate) fn talk_to_hand(world: &mut World) {
     let Some(hand) = agents::hand(world) else {
         return;
@@ -204,7 +206,6 @@ pub(crate) fn talk_to_hand(world: &mut World) {
         select(world, Some(Thing::Hand));
     }
     hub::show(world, hub, Showing::Thread);
-    bring_into_view(world, Thing::Hand);
 }
 
 /// Points the following Hub's chat at the agent `to`.
