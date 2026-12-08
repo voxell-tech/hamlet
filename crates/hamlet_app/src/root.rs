@@ -134,6 +134,7 @@ fn root() -> impl View {
                 crate::toasts::stack(),
                 menu::open_menu(),
                 crate::screens::terminal::open_menu(),
+                crate::hub::filter_menu(),
                 crate::select::quote_button(),
                 crate::screens::viewer::view(),
                 desk::popups(),

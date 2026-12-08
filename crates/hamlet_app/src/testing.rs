@@ -166,6 +166,7 @@ pub(crate) fn keeping(app: &mut App, folder: PathBuf) {
         .init_resource::<crate::screens::terminal::Folds>()
         .init_resource::<crate::screens::terminal::Pins>()
         .init_resource::<crate::hub::CollapsedRails>()
+        .init_resource::<crate::hub::HiddenHamlets>()
         .init_resource::<crate::updates::UpdateChannel>()
         .init_resource::<crate::screens::web::Addresses>()
         .init_resource::<crate::screens::web::AgentTabs>()

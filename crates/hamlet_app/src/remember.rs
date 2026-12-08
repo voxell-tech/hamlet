@@ -159,6 +159,9 @@ pub struct View {
     /// The Hub panels whose rails are collapsed.
     #[serde(default)]
     collapsed_rails: BTreeSet<String>,
+    /// The hamlets each Hub's rail hides, by panel id and hamlet id.
+    #[serde(default)]
+    hidden_hamlets: BTreeMap<String, BTreeSet<String>>,
     /// The update channel as the chief picked it; none until a pick.
     #[serde(
         default,
@@ -382,6 +385,7 @@ pub fn restore(world: &mut World) {
     world.insert_resource(terminal::Folds(view.terminal_folds));
     world.insert_resource(terminal::Pins(view.terminal_pins));
     world.insert_resource(hub::CollapsedRails(view.collapsed_rails));
+    world.insert_resource(hub::HiddenHamlets(view.hidden_hamlets));
     world.insert_resource(web::Addresses(view.web_addresses));
     world.insert_resource(web::AgentTabs(view.web_agents));
     world.insert_resource(web::Titles(view.web_titles));
@@ -452,13 +456,14 @@ pub fn keep(
         Res<web::AgentTabs>,
         Res<web::Titles>,
     ),
-    (fog, far, wind, appearance, zoom, rails, channel): (
+    (fog, far, wind, appearance, zoom, rails, hidden, channel): (
         Res<VolumetricFogSettings>,
         Res<DistanceFogSettings>,
         Res<WindChoice>,
         Res<Appearance>,
         Res<Zoom>,
         Res<hub::CollapsedRails>,
+        Res<hub::HiddenHamlets>,
         Res<UpdateChannel>,
     ),
     mut written: Local<Option<View>>,
@@ -483,6 +488,7 @@ pub fn keep(
         || folds.is_changed()
         || pins.is_changed()
         || rails.is_changed()
+        || hidden.is_changed()
         || channel.is_changed()
         || addresses.is_changed()
         || agents.is_changed()
@@ -519,6 +525,7 @@ pub fn keep(
         terminal_folds: folds.0.clone(),
         terminal_pins: pins.0.clone(),
         collapsed_rails: rails.0.clone(),
+        hidden_hamlets: hidden.0.clone(),
         update_channel: channel.0,
         web_addresses: addresses
             .0
@@ -609,6 +616,10 @@ mod tests {
             )]),
             terminal_pins: BTreeSet::from(["agent#2".into()]),
             collapsed_rails: BTreeSet::from(["hub".into()]),
+            hidden_hamlets: BTreeMap::from([(
+                "hub-2".into(),
+                BTreeSet::from(["h-91c0".into()]),
+            )]),
             update_channel: Some(Channel::Nightly),
             web_addresses: BTreeMap::from([(
                 "web-2".into(),

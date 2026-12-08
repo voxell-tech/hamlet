@@ -9,12 +9,12 @@ mod memory;
 mod papers;
 mod rail;
 
-pub(crate) use self::rail::guides;
+pub(crate) use self::rail::{filter_menu, guides};
 mod profile;
 pub(crate) mod thread;
 mod visits;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::app::{App, Update};
 use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
@@ -128,6 +128,14 @@ pub enum Showing {
 /// keeps them.
 #[derive(Resource, Default, PartialEq, Clone)]
 pub(crate) struct CollapsedRails(pub(crate) BTreeSet<String>);
+
+/// The ids of the hamlets each Hub's rail hides, by the Hub's panel
+/// id, as the view keeps them. A closed Hub's are dropped, so a new
+/// Hub given its id shows every hamlet.
+#[derive(Resource, Default, PartialEq, Clone)]
+pub(crate) struct HiddenHamlets(
+    pub(crate) BTreeMap<String, BTreeSet<String>>,
+);
 
 /// The dock window of the Hub `id`.
 pub fn window(id: &str) -> DockWindowKind<HamletTheme> {
@@ -318,11 +326,27 @@ fn keep_hubs(world: &mut World) {
             !docked.contains(id)
                 && !desks.is_some_and(|d| d.holds(id))
         })
-        .map(|(entity, _)| *entity)
+        .cloned()
         .collect::<Vec<_>>();
-    for hub in gone {
+    for (hub, _) in gone {
         crate::chat::close_merged(world, hub);
         world.despawn(hub);
+    }
+    // A closed Hub's choices go too, with or without an entity: after
+    // a relaunch a hidden desk's Hub has none until it is shown.
+    let desks = world.get_resource::<Desks>();
+    let stale = world
+        .resource::<HiddenHamlets>()
+        .0
+        .keys()
+        .filter(|id| {
+            !docked.contains(id)
+                && !desks.is_some_and(|d| d.holds(id))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    for id in stale {
+        world.resource_mut::<HiddenHamlets>().0.remove(&id);
     }
     let collapsed = world
         .get_resource::<CollapsedRails>()
