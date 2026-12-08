@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use hamlet_os::fs::path::text;
 use mxc_sdk::v1::policy::{
-    Containment, FilesystemPolicy, NetworkAction,
+    ClipboardPolicy, Containment, FilesystemPolicy, NetworkAction,
     NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy,
+    UiPolicy,
 };
 use mxc_sdk::v1::{self, ContainerRequest, SpawnOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -330,7 +331,19 @@ fn request(
     }
     request.environment = Some(env.into_iter().collect());
     request.inherit_default_environment = Some(false);
+    request.ui = Some(ui());
     request
+}
+
+/// What a command may do with the desktop: on Windows it may load
+/// `user32`, which MXC's default denies, so that Node, PowerShell and
+/// the like start at all; the clipboard and input stay closed to it.
+fn ui() -> UiPolicy {
+    UiPolicy {
+        disable: !cfg!(windows),
+        clipboard: ClipboardPolicy::None,
+        allow_input_injection: false,
+    }
 }
 
 /// The files `policy` lets a command read and write. MXC lets a deny

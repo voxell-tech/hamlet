@@ -1,6 +1,7 @@
 //! The loop's answers to client messages.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
@@ -8,7 +9,7 @@ use bevy_ecs::lifecycle::Remove;
 use bevy_ecs::observer::On;
 use hamlet_protocol::client::{
     self as protocol, ChatRef, ClientMessage, ImportProject,
-    RequestId, ServerMessage, Transcript,
+    RequestId, ServerMessage, Transcript, Update,
 };
 use hamlet_protocol::runtime;
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
@@ -27,6 +28,14 @@ use crate::realm::change::{Done, done};
 use crate::society::agents::Effort;
 use crate::society::authority;
 use crate::society::rejection::Rejection;
+
+#[cfg(test)]
+mod tests;
+
+/// The longest the clients go without a whole compose while only
+/// agents' activity changes, so what changes with the clock alone,
+/// such as a channel growing over, reaches them within it.
+const FRESH: Duration = Duration::from_secs(5);
 
 /// The answer to a compaction asked of a conversation.
 pub(crate) const COMPACTING: &str =
@@ -141,7 +150,7 @@ impl Core<'_, '_> {
                     found.welcomed = true;
                 }
                 let state = self.compose()?;
-                self.clients.last_sent_state = Some(state.clone());
+                self.clients.sent_whole(state.clone());
                 self.answer(client, ServerMessage::State(state))?;
                 Ok(None)
             }
@@ -466,6 +475,8 @@ impl Core<'_, '_> {
             )?);
             fold.context = self.measured.remove(&conversation);
             fold.take();
+            // What it read can show its agent working or failed.
+            self.publish_activity(agent);
             self.live.insert(
                 conversation,
                 Live {
@@ -607,41 +618,115 @@ impl Core<'_, '_> {
             self.clients.last_sent_state = None;
             return Ok(());
         }
-        let state = self.compose()?;
-        let message = match self
-            .clients
-            .last_sent_state
-            .as_ref()
-            .and_then(|old| changes(old, &state))
-        {
-            Some(updates) if updates.is_empty() => return Ok(()),
-            Some(updates) => {
-                self.clients.state_revision += 1;
-                ServerMessage::Change(protocol::Changes {
-                    changes: updates,
-                    epoch: self.clients.state_epoch,
-                    revision: self.clients.state_revision,
-                })
-            }
+        let updates = match self.activity_updates()? {
+            Some(updates) => updates,
             None => {
-                self.clients.state_epoch = crate::app::clock::now();
-                self.clients.state_revision = 0;
-                let mut whole = state.clone();
-                whole.epoch = self.clients.state_epoch;
-                whole.revision = 0;
-                ServerMessage::State(whole)
+                let state = self.compose()?;
+                let updates = self
+                    .clients
+                    .last_sent_state
+                    .as_ref()
+                    .and_then(|old| changes(old, &state));
+                let Some(updates) = updates else {
+                    self.clients.state_epoch =
+                        crate::app::clock::now();
+                    self.clients.state_revision = 0;
+                    let mut whole = state.clone();
+                    whole.epoch = self.clients.state_epoch;
+                    whole.revision = 0;
+                    self.clients.sent_whole(state);
+                    let message = ServerMessage::State(whole);
+                    return self
+                        .connections
+                        .broadcast(&self.credentials, &message);
+                };
+                self.clients.sent_whole(state);
+                updates
             }
         };
-        self.clients.last_sent_state = Some(state);
+        if updates.is_empty() {
+            return Ok(());
+        }
+        self.clients.state_revision += 1;
+        let message = ServerMessage::Change(protocol::Changes {
+            changes: updates,
+            epoch: self.clients.state_epoch,
+            revision: self.clients.state_revision,
+        });
         self.connections.broadcast(&self.credentials, &message)
     }
 
-    /// The state as it is now.
-    pub(crate) fn compose(&mut self) -> Result<protocol::State> {
-        // What each agent does: a working conversation's activity,
-        // else one whose last turn failed.
+    /// The updates to the state the clients were sent last when the
+    /// input changed only agents' activity: each such agent's view,
+    /// composed alone, where it differs. None when only a whole
+    /// compose tells what changed, or once it is [`FRESH`] old.
+    fn activity_updates(&mut self) -> Result<Option<Vec<Update>>> {
+        let effects = &*self.changed;
+        let stale = self
+            .clients
+            .composed_at
+            .is_none_or(|at| at.elapsed() >= FRESH);
+        if effects.change_kept
+            || effects.state_changed_outside_change
+            || stale
+        {
+            return Ok(None);
+        }
+        let agents = effects.activity_changed.clone();
+        let activity =
+            self.activity(|agent| agents.contains(&agent))?;
+        let Some(sent) = self.clients.last_sent_state.as_mut() else {
+            return Ok(None);
+        };
+        let layout = self.realm.layout().clone();
+        let sources = super::state::AgentSources {
+            layout: &layout,
+            env: &self.env,
+            activity: &activity,
+            learned: &self.learned.0,
+        };
+        let db = self.realm.store().connection();
+        let at = crate::app::clock::now();
+        // No view is replaced until every one is found: otherwise a
+        // whole compose follows, and it compares with what the
+        // clients hold.
+        let mut views = Vec::new();
+        for agent in agents {
+            let Some(view) =
+                super::state::compose_agent(db, &sources, agent, at)?
+            else {
+                return Ok(None);
+            };
+            let Some(place) = sent
+                .agents
+                .iter()
+                .position(|shown| shown.id == view.id)
+            else {
+                return Ok(None);
+            };
+            views.push((place, view));
+        }
+        let mut updates = Vec::new();
+        for (place, view) in views {
+            if sent.agents[place] != view {
+                sent.agents[place].clone_from(&view);
+                updates.push(Update::Agent { agent: view });
+            }
+        }
+        Ok(Some(updates))
+    }
+
+    /// What each agent that `wanted` keeps does: a working
+    /// conversation's activity, else one whose last turn failed.
+    fn activity(
+        &mut self,
+        wanted: impl Fn(AgentId) -> bool,
+    ) -> Result<BTreeMap<AgentId, Activity>> {
         let mut activity = BTreeMap::<AgentId, Activity>::new();
         for (&conversation, live) in self.live.iter() {
+            if !wanted(live.agent) {
+                continue;
+            }
             let shown = &live.activity;
             if !shown.working && !shown.faulted {
                 continue;
@@ -665,6 +750,12 @@ impl Core<'_, '_> {
                 activity.insert(live.agent, shown.clone());
             }
         }
+        Ok(activity)
+    }
+
+    /// The state as it is now.
+    pub(crate) fn compose(&mut self) -> Result<protocol::State> {
+        let activity = self.activity(|_| true)?;
         self.prune_terminals()?;
         let terminals = self.terminals.views();
         let chief = self.realm.chief();
@@ -704,18 +795,20 @@ impl Core<'_, '_> {
             });
         }
         let sources = super::state::Sources {
-            layout: &layout,
-            env: &self.env,
+            agents: super::state::AgentSources {
+                layout: &layout,
+                env: &self.env,
+                activity: &activity,
+                learned: &self.learned.0,
+            },
             chief: chief_name,
             confinement,
-            activity: &activity,
             providers,
             actions: self.actions.listed(),
             settings_view,
             waits,
             library,
             terminals,
-            learned: &self.learned.0,
         };
         let clients = &mut *self.clients;
         super::state::compose(

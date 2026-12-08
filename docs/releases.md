@@ -11,9 +11,11 @@ programs:
 | Linux | `.deb` and `.rpm` | `.tar.gz` |
 | Windows | `Hamlet-<version>-Setup.exe` | `.zip` |
 
-Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`, the
-`node` of `harnesses/pi/.nvmrc`, `pi/` with its production
-`node_modules`, and licenses.
+Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
+`hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
+production `node_modules`, and licenses. The Windows and macOS releases
+also hold the web engine, `hamlet_web_helper` and the Files panel's IDE
+([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
 `Contents/Resources/pi/src/main.ts`, then the checkout it was built
@@ -30,6 +32,39 @@ into its runtime's folder, `harnesses/pi-<id>/claude-program/` in the
 realm: the files its `package-lock.json` names for that computer and C
 library, each checked against the lockfile's integrity. Sign-ins and
 calls share one download.
+
+## The web engine and the IDE
+
+The Windows and macOS releases are built with `hamlet_app`'s `web`
+feature and hold CEF 154, which Web panels draw through, and the Files
+panel's IDE, so neither is fetched on first use
+([ADR 0021](adr/0021-windows-and-macos-releases-ship-the-web-engine-and-the-files-ide.md)).
+Linux releases have neither: web panels are not built on Linux.
+
+- CEF's runtime files and `locales/` sit beside `hamlet_app.exe` on
+  Windows, with `hamlet_web_helper.exe` and CEF's `CREDITS.html` as
+  `LICENSE-cef.html`. On macOS CEF is
+  `Hamlet.app/Contents/Frameworks/Chromium Embedded Framework.framework`
+  and the helper is in `Contents/MacOS`.
+- The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
+  published there as the release `hamlet-ide-v1.109.5-2`. It is the
+  folder `web-ide/` beside the programs on Windows and
+  `Contents/Resources/web-ide` on macOS, and runs on its own `node`.
+- Its viewer extensions come from Open VSX, pinned with a checksum in
+  `.github/scripts/web-ide-extensions.txt`, and are installed into
+  `web-ide-extensions/` beside it.
+
+The server finds the IDE and its extensions there. `HAMLET_WEB_IDE`,
+the IDE's `bin/openvscode-server` start script
+(`bin/openvscode-server.cmd` on Windows), and
+`HAMLET_WEB_IDE_EXTENSIONS`, the extensions folder, name others for
+development, and `CEF_PATH` names another CEF for the window.
+
+CEF adds about 420 MB unpacked on Windows, `libcef.dll` being about
+277 MB of it, the IDE about 245 MB and its extensions about 316 MB.
+
+To bump: CEF follows the `cef` crate's version; the IDE follows the
+`oss-code` tag in `package.sh`; the extensions follow the pinned list.
 
 ## The launcher
 
@@ -65,9 +100,11 @@ cargo xtask build --target x86_64-unknown-linux-gnu
 .github/scripts/package.sh x86_64-unknown-linux-gnu v0.1.0
 ```
 
-For macOS use `aarch64-apple-darwin`. For Windows see the workflow for
-the build command, and run the script in Git Bash. The script writes
-under `dist/`.
+For macOS use `aarch64-apple-darwin`, and for Windows
+`x86_64-pc-windows-msvc` with `RUSTFLAGS=-C target-feature=+crt-static`,
+running the script in Git Bash. Both add
+`--features hamlet_app/web --bin hamlet_web_helper` to the build. The
+script writes under `dist/`.
 
 `cargo xtask install` is for source development: it leaves pi in the
 build checkout, so keep that checkout or set `HAMLET_PI_HARNESS`.
@@ -162,6 +199,11 @@ workflow from the Actions tab with **nightly** ticked does the same
 without waiting the six hours; it still publishes nothing when the last
 nightly is already that commit. A run by hand without it only uploads
 workflow artifacts.
+
+hamlet.gg reads the releases when it is built. Once a release or a
+nightly is published, the workflow sends `voxell-tech/hamlet_site` the
+`hamlet-changed` dispatch, which builds it again, when the repository
+has the secret `SITE_DISPATCH_TOKEN`; the site also builds every hour.
 
 A stable release is made on GitHub's releases page: draft a release
 with a new tag such as `v0.2.0` on the commit to ship, usually the

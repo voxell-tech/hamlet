@@ -1,5 +1,9 @@
 //! Where the web engine, CEF, is on this machine. The window and its
 //! helper both read this file, so they agree on it.
+//!
+//! A release ships CEF: on Windows beside the window, on macOS in the
+//! app's `Frameworks` folder. Only a build run from source fetches
+//! it.
 
 use std::path::PathBuf;
 
@@ -30,12 +34,40 @@ pub fn fetched_framework() -> Option<PathBuf> {
     Some(fetched()?.join(kind))
 }
 
-/// Where CEF is: where `CEF_PATH` or `CEF_FRAMEWORK_DIR` says, else
-/// where it was fetched, once it has been.
+/// The CEF a release ships with the window: on Windows the window's
+/// own folder, once `libcef.dll` is in it, on macOS the framework in
+/// the app's `Frameworks` folder.
+#[cfg(windows)]
+pub fn bundled() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let folder = exe.parent()?;
+    folder
+        .join("libcef.dll")
+        .exists()
+        .then(|| folder.to_path_buf())
+}
+
+#[cfg(not(windows))]
+pub fn bundled() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let framework = exe
+        .parent()?
+        .parent()?
+        .join("Frameworks/Chromium Embedded Framework.framework");
+    framework
+        .join("Chromium Embedded Framework")
+        .exists()
+        .then_some(framework)
+}
+
+/// Where CEF is: where `CEF_FRAMEWORK_DIR` or `CEF_PATH` says, else
+/// the one a release ships, else where it was fetched, once it has
+/// been.
 pub fn located() -> Option<PathBuf> {
     std::env::var_os("CEF_FRAMEWORK_DIR")
         .or_else(|| std::env::var_os("CEF_PATH"))
         .map(PathBuf::from)
+        .or_else(bundled)
         .or_else(|| {
             fetched_framework().filter(|framework| {
                 framework

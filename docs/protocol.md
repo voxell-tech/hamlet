@@ -111,7 +111,7 @@ messages and watch failures can answer with `fault` (see
 | `move-worktrees` | Copy worktrees to the workspace chosen in Settings |
 | `terminal` | Open, type into, resize, watch, rename or close a terminal |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
-| `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed; `reply` of kind `address`, or `error` |
+| `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
 
 Limits a client must respect on `say`: at most 20 images, each within
@@ -132,9 +132,9 @@ is never sent, and a `null` value in `put` keeps the one the entry has.
 
 `terminal` is discriminated by `op` (`open`, `input`, `rename`,
 `resize`, `watch`, `unwatch`, `close`); see `terminals`. `open` starts
-the chief's own login shell, with no sandbox. Columns and rows are 1 to
-1000; `data` holds at most 65536 bytes. `input`, `resize` and `unwatch`
-carry no `id` and get no answer.
+the chief's own shell (their login shell; PowerShell on Windows), with
+no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
+bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
 
 ### Questions and answers
 

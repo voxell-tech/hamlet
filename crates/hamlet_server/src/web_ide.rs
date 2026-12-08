@@ -3,9 +3,12 @@
 //! sandbox with the folders it works on alone to write. The folders
 //! it worked on before show too, read-only. It listens on this
 //! machine only and takes a token, which the address it gives holds.
+//! On Windows the sandbox's container keeps the host out of its
+//! loopback, so the server listens on a named pipe and a port here
+//! relays to it. It is drawn in the colours of the window that asked
+//! last, which it takes at once.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,9 +25,7 @@ use hamlet_protocol::client::{self as protocol, ServerMessage};
 use hamlet_sandbox::{Env, Policy, Sandbox, Spawned, host_env};
 use hamlet_store::ids::HamletId;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::net::TcpStream;
 use tokio::task::AbortHandle;
-use tokio::time::{Instant, sleep};
 use url::Url;
 
 use crate::app::input::AddHandler;
@@ -32,6 +33,16 @@ use crate::app::tasks::BackgroundResult;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
 use crate::society::{authority, hamlets};
+
+#[cfg(not(windows))]
+mod loopback;
+#[cfg(windows)]
+mod pipe;
+
+#[cfg(not(windows))]
+use loopback::{Listen, Reach};
+#[cfg(windows)]
+use pipe::{Listen, Reach};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<WebIdes>()
@@ -50,17 +61,18 @@ fn asked(
         .try_for_each(|FromClient { client, request }| {
             let to = request.id.clone();
             let hamlet = HamletId(request.hamlet.clone());
-            match address(&mut core, &mut ides, &hamlet)? {
+            let theme = request.theme.as_ref();
+            match address(&mut core, &mut ides, &hamlet, theme)? {
                 Address::Now(answer) => {
                     core.answer(client, reply(to, answer))?;
                 }
                 Address::Starting {
-                    port,
+                    reach,
                     address,
                     alive,
                 } => {
                     core.later.spawn(async move {
-                        let answer = match listening(port).await {
+                        let answer = match reach.listening().await {
                             true => Ok(address),
                             false => {
                                 // The next ask starts another.
@@ -103,18 +115,35 @@ fn reply(
     })
 }
 
-/// The variable that names the `openvscode-server` script to run.
+/// The variable that names the `openvscode-server` script to run,
+/// in place of the one a release ships in `web-ide`.
 pub(crate) const PROGRAM: &str = "HAMLET_WEB_IDE";
 
 /// The variable that names a folder of extensions to give every web
-/// IDE, such as the viewers for PDF and slides.
+/// IDE, such as the viewers for PDF and slides, in place of the
+/// `web-ide-extensions` folder a release ships.
 pub(crate) const EXTENSIONS: &str = "HAMLET_WEB_IDE_EXTENSIONS";
+
+/// The script of the web IDE a release ships, beside the server.
+const SHIPPED_PROGRAM: &str = if cfg!(windows) {
+    "web-ide/bin/openvscode-server.cmd"
+} else {
+    "web-ide/bin/openvscode-server"
+};
+
+/// The folder of extensions a release ships, beside the server.
+const SHIPPED_EXTENSIONS: &str = "web-ide-extensions";
 
 /// The settings every web IDE starts with: an explorer and an
 /// editor, without the chat, git, debug and the like. They go where
 /// the server keeps its machine's settings, since the browser keeps
 /// the user's own.
 const SETTINGS: &str = include_str!("web_ide/settings.json");
+
+/// The themes of Hamlet's server that the colours a window gives
+/// are laid over: its dark one and its light one.
+const DARK_THEME: &str = "Hamlet Lamplight";
+const LIGHT_THEME: &str = "Hamlet Parchment";
 
 /// How long a server may take to listen after it starts.
 const LISTEN_WITHIN: Duration = Duration::from_secs(20);
@@ -186,7 +215,7 @@ impl Folders {
 }
 
 struct Running {
-    port: u16,
+    reach: Reach,
     /// The folders it was started on; it starts anew when they
     /// change, since the sandbox's are fixed.
     folders: Folders,
@@ -196,6 +225,13 @@ struct Running {
     alive: Arc<AtomicBool>,
     /// The task that owns the server's processes, which end with it.
     task: AbortHandle,
+    /// The task that relays the port to the server's pipe, on
+    /// Windows.
+    relay: Option<AbortHandle>,
+    /// Its settings, rewritten when another theme is asked for.
+    settings: PathBuf,
+    /// The theme they hold.
+    theme: Option<protocol::WebIdeTheme>,
     /// Kept while the server runs: its private temp folder, which
     /// holds its settings.
     _env: Env,
@@ -204,25 +240,57 @@ struct Running {
 impl Drop for Running {
     fn drop(&mut self) {
         self.task.abort();
+        if let Some(relay) = &self.relay {
+            relay.abort();
+        }
     }
 }
 
 impl WebIdes {
-    /// The address of `hamlet`'s server, if one runs on `folders`.
-    /// One on other folders is ended.
+    /// The address of `hamlet`'s server, if one runs on `folders`,
+    /// drawn in `theme` from now. One on other folders is ended.
     fn alive(
         &mut self,
         hamlet: &HamletId,
         folders: &Folders,
-    ) -> Option<String> {
-        let running = self.running.get(hamlet)?;
+        theme: Option<&protocol::WebIdeTheme>,
+    ) -> Option<Result<String, String>> {
+        let running = self.running.get_mut(hamlet)?;
         if running.alive.load(Ordering::Relaxed)
             && running.folders == *folders
         {
-            return Some(running.address.clone());
+            return Some(
+                running
+                    .retheme(theme)
+                    .map(|()| running.address.clone()),
+            );
         }
         self.running.remove(hamlet);
         None
+    }
+}
+
+impl Running {
+    /// Draws the server in `theme`, which it takes without a reload;
+    /// asked for without a theme, it keeps the one it has.
+    fn retheme(
+        &mut self,
+        theme: Option<&protocol::WebIdeTheme>,
+    ) -> Result<(), String> {
+        if theme.is_none() || theme == self.theme.as_ref() {
+            return Ok(());
+        }
+        // Written in place: the server watches the file.
+        std::fs::write(&self.settings, settings(theme)).map_err(
+            |error| {
+                format!(
+                    "The web IDE's colours could not be written: \
+                     {error}"
+                )
+            },
+        )?;
+        self.theme = theme.cloned();
+        Ok(())
     }
 }
 
@@ -237,14 +305,54 @@ async fn drain(mut output: impl AsyncRead + Unpin) {
 }
 
 /// A web IDE's address, or why there is none, now; or the one that
-/// just started, once it listens on `port`.
+/// just started, once it listens at `reach`.
 enum Address {
     Now(Result<String, String>),
     Starting {
-        port: u16,
+        reach: Reach,
         address: String,
         alive: Arc<AtomicBool>,
     },
+}
+
+/// Where a release may ship `relative`: beside the server in
+/// `directory`, or on macOS in the app's resources.
+fn shipped_in(directory: &Path, relative: &str) -> [PathBuf; 2] {
+    [
+        directory.join(relative),
+        directory.join("../Resources").join(relative),
+    ]
+}
+
+/// The environment's variable `name`, unless it is empty.
+fn set(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The first of the places a release ships `relative` that `exists`.
+fn shipped(
+    relative: &str,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    shipped_in(executable.parent()?, relative)
+        .into_iter()
+        .find(|path| exists(path))
+}
+
+/// The web IDE script to run: the one `HAMLET_WEB_IDE` names, else
+/// the one a release ships.
+fn program() -> Option<PathBuf> {
+    set(PROGRAM).or_else(|| shipped(SHIPPED_PROGRAM, Path::is_file))
+}
+
+/// The folder of extensions to give: the one
+/// `HAMLET_WEB_IDE_EXTENSIONS` names, else the one a release ships.
+fn extensions() -> Option<PathBuf> {
+    set(EXTENSIONS)
+        .or_else(|| shipped(SHIPPED_EXTENSIONS, Path::is_dir))
 }
 
 /// The address of a web IDE on `hamlet`'s folders, started if it
@@ -253,31 +361,34 @@ fn address(
     core: &mut Core<'_, '_>,
     ides: &mut WebIdes,
     hamlet: &HamletId,
+    theme: Option<&protocol::WebIdeTheme>,
 ) -> Result<Address> {
     let folders = match folders_of(core, hamlet)? {
         Ok(folders) => folders,
         Err(words) => return Ok(Address::Now(Err(words))),
     };
-    if let Some(address) = ides.alive(hamlet, &folders) {
-        return Ok(Address::Now(Ok(address)));
+    if let Some(address) = ides.alive(hamlet, &folders, theme) {
+        return Ok(Address::Now(address));
     }
-    let Some(program) = std::env::var_os(PROGRAM) else {
+    let Some(program) = program() else {
         return Ok(Address::Now(Err(format!(
             "No web IDE is set up: {PROGRAM} names no \
-             openvscode-server."
+             openvscode-server, and none is shipped beside the \
+             server."
         ))));
     };
     let started = match start(
         &core.tools.sandbox.0,
-        Path::new(&program),
+        &program,
         folders,
+        theme,
         core.realm.layout().root(),
     ) {
         Ok(started) => started,
         Err(words) => return Ok(Address::Now(Err(words))),
     };
     let starting = Address::Starting {
-        port: started.port,
+        reach: started.reach.clone(),
         address: started.address.clone(),
         alive: started.alive.clone(),
     };
@@ -325,12 +436,13 @@ fn folders_of(
     Ok(Ok(Folders { working, past }))
 }
 
-/// Starts `program` on `folders`, confined to write those worked on
-/// alone and to read all but `realm`.
+/// Starts `program` on `folders` in `theme`, confined to write those
+/// worked on alone and to read all but `realm`.
 fn start(
     sandbox: &Sandbox,
     program: &Path,
     folders: Folders,
+    theme: Option<&protocol::WebIdeTheme>,
     realm: &Path,
 ) -> Result<Running, String> {
     if let Some(reason) = sandbox.unavailable() {
@@ -345,8 +457,8 @@ fn start(
                     window."
             .into());
     }
-    let port = free_port().map_err(|error| {
-        format!("No port is free for the web IDE: {error}")
+    let listen = Listen::new().map_err(|error| {
+        format!("The web IDE has nowhere to listen: {error}")
     })?;
     let token = format!(
         "{}{}",
@@ -373,7 +485,7 @@ fn start(
     })?;
     let (data, extensions) =
         (tmp.join("data"), tmp.join("extensions"));
-    prepare(&data, &extensions).map_err(|error| {
+    prepare(&data, &extensions, theme).map_err(|error| {
         format!(
             "The web IDE's settings could not be written: {error}"
         )
@@ -401,7 +513,7 @@ fn start(
         .spawn_server(
             &arguments(
                 program,
-                port,
+                &listen,
                 &token_file,
                 &data,
                 &extensions,
@@ -415,6 +527,9 @@ fn start(
         .map_err(|error| {
             format!("The web IDE could not start: {error}")
         })?;
+    let (reach, relay) = listen.serve().map_err(|error| {
+        format!("The web IDE could not be reached: {error}")
+    })?;
     let alive = Arc::new(AtomicBool::new(true));
     let ended = alive.clone();
     let task = tokio::spawn(async move {
@@ -425,30 +540,85 @@ fn start(
     })
     .abort_handle();
     Ok(Running {
-        port,
-        address: open_address(port, &token, &opened),
+        address: open_address(reach.port(), &token, &opened),
+        reach,
         folders,
         alive,
         task,
+        relay,
+        settings: data.join("Machine").join("settings.json"),
+        theme: theme.cloned(),
         _env: env,
     })
 }
 
-/// Writes the settings into `data` and copies the
+/// Writes the settings in `theme` into `data` and copies the
 /// extensions to give into `extensions`, which the server may write.
-fn prepare(data: &Path, extensions: &Path) -> std::io::Result<()> {
+fn prepare(
+    data: &Path,
+    extensions: &Path,
+    theme: Option<&protocol::WebIdeTheme>,
+) -> std::io::Result<()> {
     let machine = data.join("Machine");
     std::fs::create_dir_all(&machine)?;
-    std::fs::write(machine.join("settings.json"), SETTINGS)?;
+    std::fs::write(machine.join("settings.json"), settings(theme))?;
     // Begun anew, so an extension no longer given is gone.
     if extensions.exists() {
         std::fs::remove_dir_all(extensions)?;
     }
     std::fs::create_dir_all(extensions)?;
-    if let Some(from) = std::env::var_os(EXTENSIONS) {
-        copy_all(Path::new(&from), extensions)?;
+    if let Some(from) = self::extensions() {
+        copy_all(&from, extensions)?;
     }
     Ok(())
+}
+
+/// The settings a server starts with, drawn in `theme`: its colours
+/// laid over Hamlet's dark or light theme, whichever it is, rather
+/// than the one the computer is in.
+fn settings(theme: Option<&protocol::WebIdeTheme>) -> String {
+    let mut settings: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(SETTINGS)
+            .expect("the settings are JSON");
+    if let Some(theme) = theme {
+        let rules = theme
+            .tokens
+            .iter()
+            .map(|token| {
+                let mut look = serde_json::Map::new();
+                if let Some(colour) = &token.foreground {
+                    look.insert(
+                        "foreground".into(),
+                        colour.clone().into(),
+                    );
+                }
+                if let Some(style) = &token.font_style {
+                    look.insert(
+                        "fontStyle".into(),
+                        style.clone().into(),
+                    );
+                }
+                serde_json::json!({
+                    "scope": token.scope,
+                    "settings": look,
+                })
+            })
+            .collect::<Vec<_>>();
+        let shown = if theme.dark { DARK_THEME } else { LIGHT_THEME };
+        settings.extend([
+            ("window.autoDetectColorScheme".into(), false.into()),
+            ("workbench.colorTheme".into(), shown.into()),
+            (
+                "workbench.colorCustomizations".into(),
+                serde_json::json!(theme.colors),
+            ),
+            (
+                "editor.tokenColorCustomizations".into(),
+                serde_json::json!({ "textMateRules": rules }),
+            ),
+        ]);
+    }
+    serde_json::to_string_pretty(&settings).expect("JSON writes")
 }
 
 /// Copies the files and folders in `from` into `to`. The server's
@@ -473,20 +643,17 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The command line of a server on `port`.
+/// The command line of a server that listens as `listen` says.
 fn arguments(
     program: &Path,
-    port: u16,
+    listen: &Listen,
     token_file: &Path,
     data: &Path,
     extensions: &Path,
 ) -> Vec<String> {
-    vec![
-        text(program),
-        "--host".into(),
-        "127.0.0.1".into(),
-        "--port".into(),
-        port.to_string(),
+    let mut words = vec![text(program)];
+    words.extend(listen.arguments());
+    words.extend([
         "--connection-token-file".into(),
         text(token_file),
         "--user-data-dir".into(),
@@ -497,26 +664,8 @@ fn arguments(
         "off".into(),
         "--accept-server-license-terms".into(),
         "--disable-workspace-trust".into(),
-    ]
-}
-
-/// A port nothing listens on now.
-fn free_port() -> std::io::Result<u16> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    Ok(listener.local_addr()?.port())
-}
-
-/// Whether something listens on `port` within [`LISTEN_WITHIN`].
-async fn listening(port: u16) -> bool {
-    let until = Instant::now() + LISTEN_WITHIN;
-    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    while Instant::now() < until {
-        if TcpStream::connect(at).await.is_ok() {
-            return true;
-        }
-        sleep(Duration::from_millis(200)).await;
-    }
-    false
+    ]);
+    words
 }
 
 /// What a web IDE opens: the project alone, or a workspace file of
@@ -548,6 +697,18 @@ fn workspace(folders: &Folders) -> String {
     .to_string()
 }
 
+/// `path` as the path of the URI the page opens: on Windows, where
+/// `C:/x` reads as `/C:/x`.
+fn uri_path(path: &Path) -> String {
+    let text = text(path);
+    match text.as_bytes() {
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => {
+            format!("/{text}")
+        }
+        _ => text,
+    }
+}
+
 /// The address of the server on `port` with `token`, opened on
 /// `opened`. A workspace's address also lists its folders and which
 /// are past, for the page's own parts.
@@ -559,7 +720,7 @@ fn open_address(port: u16, token: &str, opened: &Opened) -> String {
     query.append_pair("tkn", token);
     match opened {
         Opened::Folder(folder) => {
-            query.append_pair("folder", &text(folder));
+            query.append_pair("folder", &uri_path(folder));
         }
         Opened::Workspace(file, folders) => {
             let roots = folders
@@ -567,16 +728,18 @@ fn open_address(port: u16, token: &str, opened: &Opened) -> String {
                 .into_iter()
                 .map(|(folder, past, name)| {
                     serde_json::json!({
-                        "path": text(folder),
+                        "path": uri_path(folder),
                         "past": past,
                         "name": name,
                     })
                 })
                 .collect::<Vec<_>>();
-            query.append_pair("workspace", &text(file)).append_pair(
-                "roots",
-                &serde_json::Value::from(roots).to_string(),
-            );
+            query
+                .append_pair("workspace", &uri_path(file))
+                .append_pair(
+                    "roots",
+                    &serde_json::Value::from(roots).to_string(),
+                );
         }
     }
     drop(query);
@@ -597,6 +760,18 @@ mod tests {
         assert_eq!(
             address,
             "http://127.0.0.1:3000/?tkn=abc&folder=%2Ftmp%2Fmy+folder"
+        );
+    }
+
+    #[test]
+    fn a_drive_letter_path_is_a_uri_path_under_a_root() {
+        assert_eq!(
+            uri_path(Path::new("C:/Users/a/proj")),
+            "/C:/Users/a/proj"
+        );
+        assert_eq!(
+            uri_path(Path::new("/home/a/proj")),
+            "/home/a/proj"
         );
     }
 
@@ -673,7 +848,7 @@ mod tests {
     fn the_token_is_given_in_a_file_and_never_on_the_command_line() {
         let words = arguments(
             Path::new("/opt/code/bin/openvscode-server"),
-            3000,
+            &Listen::new().unwrap(),
             Path::new("/tmp/t/token"),
             Path::new("/tmp/t/data"),
             Path::new("/tmp/t/extensions"),
@@ -682,9 +857,23 @@ mod tests {
             words.contains(&"--connection-token-file".to_owned())
         );
         assert!(!words.contains(&"--connection-token".to_owned()));
-        assert_eq!(
-            words[1..5],
-            ["--host", "127.0.0.1", "--port", "3000"]
-        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_server_listens_on_the_loopback() {
+        let listen = Listen::new().unwrap();
+        let words = listen.arguments();
+        assert_eq!(words[..3], ["--host", "127.0.0.1", "--port"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_server_listens_on_a_pipe_of_its_own() {
+        let first = Listen::new().unwrap().arguments();
+        let second = Listen::new().unwrap().arguments();
+        assert_eq!(first[0], "--socket-path");
+        assert!(first[1].starts_with(r"\\.\pipe\hamlet-ide-"));
+        assert_ne!(first[1], second[1]);
     }
 }

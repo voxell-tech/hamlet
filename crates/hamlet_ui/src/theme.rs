@@ -36,7 +36,7 @@ use bevy_fynix::tokens::{
 use hamlet_assets::{File, Tuning, TuningPlugin, tint};
 use serde::{Deserialize, Serialize};
 
-pub use self::base::{Base, Hue, Mode};
+pub use self::base::{Ansi, Base, Hue, Mode};
 use self::contrast::Part;
 pub(crate) use self::derive::deepen;
 pub use self::themes::{Theme, ThemeId, Themes, Variant, Variants};
@@ -186,7 +186,7 @@ impl Tuning for Measures {
 }
 
 /// Every colour of one variant, as [`Palette::derive`] makes them
-/// from the fifteen colours of a theme file.
+/// from the fifteen colours of a theme file, and its terminal's.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct Palette {
     /// A panel's background, the darkest surface but for a text
@@ -294,6 +294,50 @@ pub struct Palette {
     /// What each status is drawn in.
     #[serde(skip)]
     pub status: Statuses,
+    /// The colours of a terminal, as the file of the theme gives
+    /// them.
+    #[serde(skip)]
+    pub terminal: Ansi,
+    /// What each kind of word in code is drawn in.
+    #[serde(skip)]
+    pub syntax: Syntax,
+}
+
+/// The inks of code, one hue of the theme for each kind of word,
+/// each moved until it reads on the code's grounds. Plain words take
+/// the body text.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Syntax {
+    /// `fn`, `if`, `return`: purple.
+    pub keyword: Color,
+    /// Strings: green.
+    pub string: Color,
+    /// Numbers and constants: orange.
+    pub number: Color,
+    /// Functions and methods: blue.
+    pub function: Color,
+    /// Types and classes: yellow.
+    pub kind: Color,
+    /// Tags and what is invalid: red.
+    pub tag: Color,
+    /// Comments: the ramp's mark, quieter than dim text, which over
+    /// paper is all but the body once it reads on every fill.
+    pub comment: Color,
+}
+
+impl Syntax {
+    /// Each ink by name.
+    pub fn named(&self) -> [(&'static str, Color); 7] {
+        [
+            ("keyword", self.keyword),
+            ("string", self.string),
+            ("number", self.number),
+            ("function", self.function),
+            ("kind", self.kind),
+            ("tag", self.tag),
+            ("comment", self.comment),
+        ]
+    }
 }
 
 /// How one status is drawn: its mark for icons, dots and bars, its
@@ -435,8 +479,11 @@ impl Palette {
             green,
             green_deep,
             shadow,
-            // Checked by its own pairs in `contrast::Report`.
+            // Checked by their own pairs in `contrast::Report`.
             status: _,
+            // Checked by its own test in `contrast`.
+            terminal: _,
+            syntax: _,
         } = *self;
         [
             ("surface", Part::Panel, surface),
@@ -612,74 +659,23 @@ pub struct TerminalLook {
     pub list: f32,
     /// The seconds a new size is held before the terminal takes it.
     pub settle: f32,
-    /// Text with no colour of its own.
-    #[serde(with = "tint")]
+    /// Text with no colour of its own. Taken from the theme.
+    #[serde(skip)]
     pub foreground: Color,
-    /// Behind text with no colour of its own.
-    #[serde(with = "tint")]
+    /// Behind text with no colour of its own. Taken from the theme.
+    #[serde(skip)]
     pub background: Color,
-    #[serde(with = "tint")]
+    /// The cursor's border. Taken from the theme.
+    #[serde(skip)]
     pub cursor: Color,
-    /// Behind the cells chosen with the pointer.
-    #[serde(with = "tint")]
+    /// Behind the cells chosen with the pointer. Taken from the
+    /// theme.
+    #[serde(skip)]
     pub selection: Color,
-    #[serde(with = "tint")]
-    pub black: Color,
-    #[serde(with = "tint")]
-    pub red: Color,
-    #[serde(with = "tint")]
-    pub green: Color,
-    #[serde(with = "tint")]
-    pub yellow: Color,
-    #[serde(with = "tint")]
-    pub blue: Color,
-    #[serde(with = "tint")]
-    pub magenta: Color,
-    #[serde(with = "tint")]
-    pub cyan: Color,
-    #[serde(with = "tint")]
-    pub white: Color,
-    #[serde(with = "tint")]
-    pub bright_black: Color,
-    #[serde(with = "tint")]
-    pub bright_red: Color,
-    #[serde(with = "tint")]
-    pub bright_green: Color,
-    #[serde(with = "tint")]
-    pub bright_yellow: Color,
-    #[serde(with = "tint")]
-    pub bright_blue: Color,
-    #[serde(with = "tint")]
-    pub bright_magenta: Color,
-    #[serde(with = "tint")]
-    pub bright_cyan: Color,
-    #[serde(with = "tint")]
-    pub bright_white: Color,
-}
-
-impl TerminalLook {
-    /// One of the 16 colours programs name by number: black to white,
-    /// then their bright forms.
-    pub fn ansi(&self, index: u8) -> Color {
-        [
-            self.black,
-            self.red,
-            self.green,
-            self.yellow,
-            self.blue,
-            self.magenta,
-            self.cyan,
-            self.white,
-            self.bright_black,
-            self.bright_red,
-            self.bright_green,
-            self.bright_yellow,
-            self.bright_blue,
-            self.bright_magenta,
-            self.bright_cyan,
-            self.bright_white,
-        ][usize::from(index % 16)]
-    }
+    /// The 16 colours programs name by number. Taken from the
+    /// theme.
+    #[serde(skip)]
+    pub ansi: Ansi,
 }
 
 /// Another theme is shown than the one the panels were built with.
@@ -722,6 +718,14 @@ impl HamletTheme {
             motion,
             terminal,
         } = measures.clone();
+        let terminal = TerminalLook {
+            foreground: palette.text,
+            background: palette.surface,
+            cursor: palette.accent,
+            selection: palette.text_selection,
+            ansi: palette.terminal,
+            ..terminal
+        };
         Self {
             palette,
             text,

@@ -36,6 +36,11 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs i
 [InstallDelete]
 ; An update replaces pi whole, so no module an older pi had is left.
 Type: filesandordirs; Name: "{app}\pi"
+; Likewise the IDE, its extensions and CEF's locales, so no file a
+; newer one dropped is left.
+Type: filesandordirs; Name: "{app}\web-ide"
+Type: filesandordirs; Name: "{app}\web-ide-extensions"
+Type: filesandordirs; Name: "{app}\locales"
 
 [Icons]
 Name: "{autoprograms}\Hamlet"; Filename: "{app}\hamlet_launch.exe"; IconFilename: "{app}\hamlet.ico"
