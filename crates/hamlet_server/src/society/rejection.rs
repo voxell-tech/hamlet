@@ -354,14 +354,16 @@ pub(crate) enum Rejection {
     BadLimits { why: String },
     #[error(
         "Those limits do not fit their form. A hamlet's are \
-         `budget` `cost` (dollars or null), `minutes` (or null), \
-         `period` (`day` or `month`); `channel` `price` (dollars), \
-         `most`, `growsOverDays`; `reserved` `add`, `channels`, \
-         `end`, `merge` (true or false); `asking` `questions`, \
-         `refusals`, `review` (`always`, `remote` or `never`); and \
-         with no section `model`, `toldDays`, `protectedMinutes`. \
-         The realm's are the `budget` keys, and `channelsBetween` \
-         with no section. An agent's permissions are not limits: \
+         `budget` `cost` (dollars or null), `minutes` (whole number \
+         or null), `period` (`day` or `month`); `channel` `price` \
+         (dollars), `most`, `growsOverDays` (whole numbers); \
+         `reserved` `add`, `channels`, `end`, `merge` (true or \
+         false); `asking` `questions`, `refusals` (whole numbers), \
+         `review` (`always`, `remote` or `never`); and with no \
+         section `model` (a model or null), `toldDays`, \
+         `protectedMinutes` (whole numbers). The realm's are the \
+         `budget` keys, and `channelsBetween` (true or false) with \
+         no section. An agent's permissions are not limits: \
          `set_permissions` sets them."
     )]
     LimitsUnfit,
