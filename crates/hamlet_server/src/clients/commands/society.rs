@@ -147,6 +147,12 @@ pub(super) const SOCIETY: &[Command] = &[
         run: name_agent,
     },
     Command {
+        name: "purpose",
+        usage: "/purpose <address> <purpose>",
+        does: "Change what an agent is for",
+        run: purpose,
+    },
+    Command {
         name: "tools",
         usage: "/tools <address> -<tool> +<tool>",
         does: "Turn an agent's tools off or back on",
@@ -762,6 +768,20 @@ fn name_agent(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         }
         None => format!("`{text}` goes by its own name again."),
     }))
+}
+
+fn purpose(core: &mut Core<'_, '_>, line: &Line) -> Answer {
+    let Some(text) = line.words().first().copied() else {
+        return usage(core, line);
+    };
+    let agent =
+        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
+    done!(core.directs(agent));
+    let purpose = line.tail(1);
+    let done = core.attempt(by(core), |cx, _| {
+        hamlet_agents::set_purpose(cx, agent, &purpose, "")
+    })?;
+    Ok(done.map(|()| format!("`{text}` has a new purpose.")))
 }
 
 fn tools(core: &mut Core<'_, '_>, line: &Line) -> Answer {

@@ -19,7 +19,7 @@ use self::args::{
     AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
     FoundHamlet, MakeProfile, MergeAgents, ProposeFolder, ReadRecord,
     RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
-    SetLead, SetModel, SetTools,
+    SetLead, SetModel, SetPurpose, SetTools,
 };
 use super::looks::Look;
 use super::{Call, rejected, said};
@@ -311,6 +311,26 @@ impl Core<'_, '_> {
                         &reason,
                     )?
                     .map(|()| words))
+                })
+            }
+            Called::SetPurpose(SetPurpose {
+                agent: address,
+                purpose,
+                reason,
+            }) => {
+                let hamlet_agent =
+                    done!(self.child(call, &address, here));
+                let name = self.name(hamlet_agent)?;
+                self.carry(call, |cx, _| {
+                    Ok(hamlet_agents::set_purpose(
+                        cx,
+                        hamlet_agent,
+                        &purpose,
+                        &reason,
+                    )?
+                    .map(|()| {
+                        format!("Changed the purpose of {name}.")
+                    }))
                 })
             }
             Called::OpenChannel(args::OpenChannel {
