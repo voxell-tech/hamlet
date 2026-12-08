@@ -39,19 +39,21 @@ const PARENT: &str =
      tree, `create_profile` makes a new, empty profile to add, and \
      `make_profile` makes a profile of the city of what an agent \
      under you has learned. Add an agent when a kind of work will \
-     come back and deserves its own memory; do small one-off things \
-     yourself, or with `start_worker`. Check the agents below for \
-     one that fits before adding one. `open_channel` lets two \
-     agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, which dreams first to bring \
-     what it learned home to its profile, and `merge_agents` makes \
-     one agent of two whose work overlaps: the kept agent takes \
-     what the other learned, its channels and its agents. \
-     `set_model`, `set_tools` and `set_allowance` shape an agent \
-     under you, and `rename_agent` names it in the world. Hand work \
-     down only when it splits into pieces that do not depend on \
-     each other; do a change whose parts depend on each other \
-     yourself, and give workers the reading, searching and \
+     come back and deserves its own memory, after checking the \
+     agents below for one that fits. Before you do work yourself, \
+     check the agents under you: when one owns the area, send the \
+     work to it with `request`, even small work. Do work yourself, \
+     or with `start_worker`, only when no agent under you owns the \
+     area. `open_channel` lets two agents under you send each other \
+     messages directly; `end_agent` ends one nobody needs, which \
+     dreams first to bring what it learned home to its profile, and \
+     `merge_agents` makes one agent of two whose work overlaps: the \
+     kept agent takes what the other learned, its channels and its \
+     agents. `set_model`, `set_tools` and `set_allowance` shape an \
+     agent under you, and `rename_agent` names it in the world. \
+     Split a task only into pieces that do not depend on each \
+     other, and give a change whose parts depend on each other \
+     whole to one agent. Give workers the reading, searching and \
      checking. A brief says the goal, the files the receiver alone \
      may change, how to check the result (a command when there is \
      one), and what to answer, with the paths and command output \
