@@ -129,10 +129,19 @@ fn begin(
         toasts.note(
             StatusKind::Danger,
             "Hamlet did not update".into(),
-            format!(
-                "The update to {version} did not install. Hamlet \
-                 offers it again."
-            ),
+            match hamlet_update::setup_log()
+                .filter(|log| log.is_file())
+            {
+                Some(log) => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again. The installer wrote {}.",
+                    log.display()
+                ),
+                None => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again."
+                ),
+            },
             time.elapsed_secs(),
         );
     }
@@ -399,7 +408,8 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// Notes the attempt and starts `hamlet_launch --update file`.
+/// Notes the attempt and starts `hamlet_launch --update file`, after
+/// this window on Windows.
 fn hand_over(version: Version, file: &Path) -> Result<()> {
     let launcher = std::env::current_exe()?.with_file_name(format!(
         "hamlet_launch{}",
@@ -412,6 +422,16 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Windows replaces no program that runs, so the launcher waits
+    // for this window to end first. The window's server is about to
+    // stop, so the launcher, and the installer it runs, are not given
+    // it.
+    #[cfg(windows)]
+    command
+        .arg("--after")
+        .arg(std::process::id().to_string())
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN");
     // Its own group, so it outlives a terminal the window was opened
     // from.
     #[cfg(unix)]

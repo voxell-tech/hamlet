@@ -147,17 +147,30 @@ version is newer. It keeps the downloaded file only if its SHA-256 and
 length match.
 
 Restart hands the file to `hamlet_launch --update <file>`, which stops
-the realm's server and puts the update in place:
+the realm's server and puts the update in place. On Windows the window
+passes its process as `--after <pid>` and the launcher waits for it to
+end, thirty seconds at most, before it stops the server; the launcher
+and the installer are given no `HAMLET_SERVER` or `HAMLET_TOKEN`, which
+would make `hamlet stop` refuse and Hamlet open again on a server that
+is gone:
 
 - macOS: the new app takes the old one's place once `codesign` finds it
   whole and, when the old app was signed by a developer, signed by the
   same team.
-- Windows: the installer runs silently.
+- Windows: the installer runs silently, with its log in
+  `%LOCALAPPDATA%\Hamlet\updates\setup.log`. Before it removes or
+  copies anything it runs `hamlet stop`, without `HAMLET_SERVER` and
+  `HAMLET_TOKEN` however it was started, asks every program of the
+  install folder that has a window to close it, and waits twenty
+  seconds for them all to end. When one still runs, it fails with the
+  old install whole. A failed silent update opens the copy that is
+  there again.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
 
 When the update fails, a dialog says why and the copy that is there
-opens. An archive or a build from source cannot replace itself: its
-toast links to the release's page.
+opens. When the installer fails, the next start says that Hamlet did
+not update, and on Windows where the log is. An archive or a build from
+source cannot replace itself: its toast links to the release's page.
 
 Only a release looks: the workflow gives a published build the public
 key, from the repository variable `HAMLET_UPDATE_KEY`, and a build

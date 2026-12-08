@@ -1,6 +1,7 @@
 //! Putting a downloaded update in place, the way its platform
 //! installs Hamlet.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
@@ -122,7 +123,19 @@ fn team(app: &Path) -> Option<String> {
 /// holds Hamlet's files open, and `RELAUNCH` has it open Hamlet once
 /// it is done (`hamlet.iss`).
 fn setup(file: &Path) -> Result<Applied> {
-    Command::new(file)
+    setup_command(file)
+        .spawn()
+        .context("Cannot run the installer")?;
+    Ok(Applied::Handed)
+}
+
+/// The installer `file` as `setup` runs it. It runs `hamlet stop` and
+/// opens Hamlet again, which a server named in the environment would
+/// make refuse to stop and open on a server that is gone, so it is
+/// not given one.
+fn setup_command(file: &Path) -> Command {
+    let mut command = Command::new(file);
+    command
         .args([
             "/VERYSILENT",
             "/SUPPRESSMSGBOXES",
@@ -130,9 +143,14 @@ fn setup(file: &Path) -> Result<Applied> {
             "/CLOSEAPPLICATIONS",
             "/RELAUNCH=yes",
         ])
-        .spawn()
-        .context("Cannot run the installer")?;
-    Ok(Applied::Handed)
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN");
+    if let Some(log) = crate::setup_log() {
+        let mut flag = OsString::from("/LOG=");
+        flag.push(log);
+        command.arg(flag);
+    }
+    command
 }
 
 /// Installs the package `file` with `tool`, as root through pkexec,
@@ -155,5 +173,22 @@ fn package(tool: &[&str], file: &Path) -> Result<Applied> {
             "The update was not installed: {} {status}.",
             tool[0]
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installer_is_given_no_server() {
+        let command = setup_command(Path::new("Setup.exe"));
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&"HAMLET_SERVER".to_owned()));
+        assert!(removed.contains(&"HAMLET_TOKEN".to_owned()));
     }
 }
