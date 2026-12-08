@@ -85,12 +85,14 @@ impl Waits {
 /// An ask waiting for its page to load.
 struct Wait {
     id: RequestId,
-    net: bool,
     until: Duration,
 }
 
-/// Whether each agent's page may be on another machine, as its
-/// agent's last ask said, by panel id.
+/// Whether each agent's page may be on another machine, as the ask
+/// that opened its page said, by panel id. The asks that read, wait
+/// on or act in the page do not change it: they are never made with
+/// the network, so the page would otherwise lose it at its first
+/// read.
 #[derive(Resource, Default)]
 struct Nets(BTreeMap<String, bool>);
 
@@ -205,12 +207,12 @@ fn act(world: &mut World) {
             continue;
         };
         page::wake(world, &panel);
-        world
-            .resource_mut::<Nets>()
-            .0
-            .insert(panel.0.clone(), ask.net);
         match ask.act {
             WebAct::Open { address } => {
+                world
+                    .resource_mut::<Nets>()
+                    .0
+                    .insert(panel.0.clone(), ask.net);
                 world
                     .resource_mut::<Addresses>()
                     .0
@@ -218,11 +220,7 @@ fn act(world: &mut World) {
                 page::navigate(world, &panel, address);
                 let until = world.resource::<Time<Real>>().elapsed()
                     + LOAD_WITHIN;
-                let wait = Wait {
-                    id: ask.id,
-                    net: ask.net,
-                    until,
-                };
+                let wait = Wait { id: ask.id, until };
                 if let Some(old) = world
                     .resource_mut::<Waits>()
                     .0
@@ -260,11 +258,7 @@ fn act(world: &mut World) {
                     let until =
                         world.resource::<Time<Real>>().elapsed()
                             + Duration::from_secs(u64::from(seconds));
-                    let wait = Wait {
-                        id: ask.id,
-                        net: ask.net,
-                        until,
-                    };
+                    let wait = Wait { id: ask.id, until };
                     world
                         .resource_mut::<Waits>()
                         .0
@@ -441,9 +435,7 @@ fn loaded(
         // network, however it got there: opened, or by a click.
         let agents =
             world.resource::<AgentTabs>().0.contains_key(&panel.0);
-        let net = wait.as_ref().map(|wait| wait.net).or_else(|| {
-            world.resource::<Nets>().0.get(&panel.0).copied()
-        });
+        let net = world.resource::<Nets>().0.get(&panel.0).copied();
         if agents
             && net == Some(false)
             && !is_on_this_machine(&address)
