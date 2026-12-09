@@ -2,13 +2,13 @@
 //! copied in a file manager, and raw picture data such as a
 //! screenshot, and written for what is copied.
 //!
-//! Every use of the system's clipboard is made by [`serve`], an
+//! Every use of the system's clipboard is made by `serve`, an
 //! exclusive system: on the main thread, while no other system runs.
 //! The clipboard is not for several threads at once: on macOS the
 //! pasteboard raises an exception when two of them touch it, and in
 //! this process that exception ends in a crash. Bevy's own
 //! `Clipboard` is a resource that systems borrow
-//! mutably, so its users never run beside [`serve`] either.
+//! mutably, so its users never run beside `serve` either.
 
 use std::path::PathBuf;
 
