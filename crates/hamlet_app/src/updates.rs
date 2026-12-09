@@ -129,10 +129,20 @@ fn begin(
         toasts.note(
             StatusKind::Danger,
             "Hamlet did not update".into(),
-            format!(
-                "The update to {version} did not install. Hamlet \
-                 offers it again."
-            ),
+            match hamlet_update::setup_log()
+                .filter(|log| log.is_file())
+            {
+                Some(log) => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again. The installer wrote \
+                     what happened in {}.",
+                    log.display()
+                ),
+                None => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again."
+                ),
+            },
             time.elapsed_secs(),
         );
     }
@@ -429,9 +439,8 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
         "hamlet_launch{}",
         std::env::consts::EXE_SUFFIX
     ));
-    let mut command = launcher_command(&launcher, file);
     hamlet_update::attempting(&version)?;
-    command.spawn().with_context(|| {
+    launcher_command(&launcher, file).spawn().with_context(|| {
         format!("Cannot run {}", launcher.display())
     })?;
     Ok(())

@@ -118,11 +118,15 @@ fn team(app: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Hands the installer `file` the update, silently. It closes what
-/// holds Hamlet's files open, and `RELAUNCH` has it open Hamlet once
-/// it is done (`hamlet.iss`).
-fn setup(file: &Path) -> Result<Applied> {
-    Command::new(file)
+/// The installer `file` run silently, logging to `log` when it is
+/// given. It closes what holds Hamlet's files open, and `RELAUNCH`
+/// has it open Hamlet once it is done (`hamlet.iss`). It does not
+/// inherit the server the window was opened on: the installer stops
+/// the realm's server, and opens Hamlet on the realm's, which a
+/// `HAMLET_SERVER` would send to one that is gone.
+fn setup_command(file: &Path, log: Option<&Path>) -> Command {
+    let mut command = Command::new(file);
+    command
         .args([
             "/VERYSILENT",
             "/SUPPRESSMSGBOXES",
@@ -130,6 +134,33 @@ fn setup(file: &Path) -> Result<Applied> {
             "/CLOSEAPPLICATIONS",
             "/RELAUNCH=yes",
         ])
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN");
+    if let Some(log) = log {
+        // Setup reads the path quoted, as `/LOG="<path>"`.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(format!("/LOG=\"{}\"", log.display()));
+        }
+        #[cfg(not(windows))]
+        {
+            let mut argument = std::ffi::OsString::from("/LOG=");
+            argument.push(log);
+            command.arg(argument);
+        }
+    }
+    command
+}
+
+/// Hands the installer `file` the update, which it logs to
+/// [`crate::setup_log`].
+fn setup(file: &Path) -> Result<Applied> {
+    let log = crate::setup_log();
+    if let Some(folder) = log.as_deref().and_then(Path::parent) {
+        std::fs::create_dir_all(folder)?;
+    }
+    setup_command(file, log.as_deref())
         .spawn()
         .context("Cannot run the installer")?;
     Ok(Applied::Handed)
@@ -155,5 +186,38 @@ fn package(tool: &[&str], file: &Path) -> Result<Applied> {
             "The update was not installed: {} {status}.",
             tool[0]
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::*;
+
+    #[test]
+    fn the_installer_is_silent_logs_and_does_not_inherit_a_server() {
+        let command = setup_command(
+            Path::new("Setup.exe"),
+            Some(Path::new("a b")),
+        );
+        let args = command.get_args().collect::<Vec<_>>();
+        assert!(args.contains(&OsStr::new("/VERYSILENT")));
+        assert!(args.contains(&OsStr::new("/RELAUNCH=yes")));
+        #[cfg(not(windows))]
+        assert_eq!(args.last(), Some(&OsStr::new("/LOG=a b")));
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        let command = setup_command(Path::new("Setup.exe"), None);
+        assert!(
+            !command
+                .get_args()
+                .any(|arg| arg.to_string_lossy().starts_with("/LOG"))
+        );
     }
 }
