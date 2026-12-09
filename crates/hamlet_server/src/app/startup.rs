@@ -262,6 +262,7 @@ fn publish_address(
         "pid": std::process::id(),
         "started": started,
         "confinement": confinement,
+        "version": hamlet_update::current().to_string(),
     });
     write_whole(&layout.server(), &serde_json::to_vec(&address)?)?;
     core.commands.insert_resource(Published(layout.server()));

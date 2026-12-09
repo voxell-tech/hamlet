@@ -29,6 +29,7 @@ hamlet_os.workspace = true
 hamlet_protocol.workspace = true
 hamlet_sandbox.workspace = true
 hamlet_store.workspace = true
+hamlet_update.workspace = true
 hamlet_workspace_wire.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true

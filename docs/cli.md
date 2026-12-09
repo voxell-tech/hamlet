@@ -26,8 +26,13 @@ Bare `hamlet` starts the realm's server in the background, or reuses its
 running server, and opens a window. The realm's folder is `HAMLET_HOME`,
 else `~/.hamlet`; the server appends output to `<folder>/server.log`.
 Closing the window or terminal stops no agent; `hamlet stop` stops the
-server. An installed app opens `hamlet_launch`, which does the same
-(see [releases](releases.md#the-launcher) and
+server, whichever build it is. A running server is the realm's when it
+takes the realm's token, and its build is the version in `server.json`.
+Bare `hamlet` reuses a server of its own build, stops one of an older
+version, of no version or of its version with a state it cannot read,
+and starts its own; a server of a newer version keeps running, and
+`hamlet` fails, naming both versions. An installed app opens `hamlet_launch`, which does
+the same (see [releases](releases.md#the-launcher) and
 [updates](releases.md#updates)).
 
 | Command | Does |
