@@ -92,9 +92,27 @@ struct Wait {
 /// that opened its page said, by panel id. The asks that read, wait
 /// on or act in the page do not change it: they are never made with
 /// the network, so the page would otherwise lose it at its first
-/// read.
+/// read. A page restored from the view has none until an ask that
+/// opens it or any other ask comes: that one keeps the page without
+/// the network, as the asks that are not opens are made.
 #[derive(Resource, Default)]
 struct Nets(BTreeMap<String, bool>);
+
+impl Nets {
+    /// Records the network an ask came with: an open sets it, any
+    /// other ask only fills in a page that has none, so a page
+    /// restored with the view is never left outside the guard.
+    fn keep(&mut self, panel: &str, net: bool, opens: bool) {
+        match opens {
+            true => {
+                self.0.insert(panel.to_owned(), net);
+            }
+            false => {
+                self.0.entry(panel.to_owned()).or_insert(net);
+            }
+        }
+    }
+}
 
 /// Whether a page is loading, as the engine last said.
 #[derive(Component)]
@@ -207,12 +225,13 @@ fn act(world: &mut World) {
             continue;
         };
         page::wake(world, &panel);
+        world.resource_mut::<Nets>().keep(
+            &panel.0,
+            ask.net,
+            matches!(ask.act, WebAct::Open { .. }),
+        );
         match ask.act {
             WebAct::Open { address } => {
-                world
-                    .resource_mut::<Nets>()
-                    .0
-                    .insert(panel.0.clone(), ask.net);
                 world
                     .resource_mut::<Addresses>()
                     .0
@@ -577,5 +596,27 @@ fn name_agents(world: &mut World) {
         .collect::<BTreeMap<_, _>>();
     if world.resource::<AgentNames>().0 != names {
         world.resource_mut::<AgentNames>().0 = names;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Nets;
+
+    #[test]
+    fn a_page_opened_with_the_network_keeps_it_through_later_asks() {
+        let mut nets = Nets::default();
+        nets.keep("web-2", true, true);
+        nets.keep("web-2", false, false);
+        assert_eq!(nets.0.get("web-2"), Some(&true));
+        nets.keep("web-2", false, true);
+        assert_eq!(nets.0.get("web-2"), Some(&false));
+    }
+
+    #[test]
+    fn a_restored_page_has_no_network_after_its_first_ask() {
+        let mut nets = Nets::default();
+        nets.keep("web-2", false, false);
+        assert_eq!(nets.0.get("web-2"), Some(&false));
     }
 }
