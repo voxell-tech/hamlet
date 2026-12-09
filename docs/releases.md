@@ -162,6 +162,11 @@ the realm's server and puts the update in place:
 - Windows: the installer runs silently.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
 
+The window does not give the launcher the `HAMLET_SERVER` and
+`HAMLET_TOKEN` it was opened on, and the launcher opens Hamlet again on the
+realm's own server, started anew, whatever those name: the update stopped
+that server.
+
 When the update fails, a dialog says why and the copy that is there
 opens. An archive or a build from source cannot replace itself: its
 toast links to the release's page.
