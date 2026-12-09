@@ -480,6 +480,10 @@ ENTITLEMENTS
   *-windows-*)
     (cd "$scratch" && 7z a -bso0 "$name.zip" "$name")
     mv "$scratch/$name.zip" "dist/$name.zip"
+    # ISCC cannot read a path over 260 characters, and the deepest
+    # extension file under a nightly's folder name passes it.
+    mv "$stage" "$scratch/s"
+    stage=$scratch/s
     cp brand/hamlet-icon.ico "$stage/hamlet.ico"
     iscc=$(command -v iscc || echo "/c/Program Files (x86)/Inno Setup 6/ISCC.exe")
     # Git's bash would turn each /option into a path; ISCC then reads
