@@ -471,10 +471,18 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
         assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        let args = command.get_args().collect::<Vec<_>>();
+        assert_eq!(args[..2], ["--update", "update.zip"]);
+        #[cfg(windows)]
         assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            ["--update", "update.zip"]
+            args[2..],
+            [
+                OsStr::new("--after"),
+                OsStr::new(&std::process::id().to_string())
+            ]
         );
+        #[cfg(not(windows))]
+        assert_eq!(args.len(), 2);
     }
 
     /// The window with toasts and a way to the looks, the end of it
