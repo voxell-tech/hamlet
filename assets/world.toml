@@ -184,6 +184,27 @@ line = 48
 width = 420.0
 lift = 30.0
 
+# What stirs in the realm, read from far: a marker over each house
+# of an agent at work, one waiting for the chief or one that failed,
+# and a count over each hamlet's common. Shown from `from`, in full
+# at `to`, in camera distance, where the balloons and the signs are
+# gone; the counts come after, as the names go.
+[beacons]
+from = 110.0
+to = 200.0
+count_from = 200.0
+count_to = 300.0
+dot = 10.0
+ring = 16.0
+ring_edge = 3.0
+glow = 14.0
+glow_share = 0.55
+working = "#7fd1b9"
+needs_you = "#f2b35a"
+failed = "#e0674f"
+paper = "#1b1510"
+ink = "#f2e7d0"
+
 [bubbles]
 width = 220.0
 size = 13.0
