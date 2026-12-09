@@ -732,15 +732,24 @@ async fn start(home: &Path) -> Result<(Running, ServerAddress)> {
 pub async fn ensure() -> Result<ServerAddress> {
     match discovery::choose(nonempty)? {
         Chosen::At(address) => Ok(address),
-        Chosen::Home(home) => {
-            let address = match inspect(&home).await? {
-                Some((_, address)) => address,
-                None => start(&home).await?.1,
-            };
-            tray::open(&home);
-            Ok(address)
-        }
+        Chosen::Home(home) => ensure_in(&home).await,
     }
+}
+
+/// The local home's server, started unless it serves, with its tray,
+/// whatever `HAMLET_SERVER` says: after an update, which stopped the
+/// home's server, the one the old window was open on is gone.
+pub async fn ensure_local() -> Result<ServerAddress> {
+    ensure_in(&home()?).await
+}
+
+async fn ensure_in(home: &Path) -> Result<ServerAddress> {
+    let address = match inspect(home).await? {
+        Some((_, address)) => address,
+        None => start(home).await?.1,
+    };
+    tray::open(home);
+    Ok(address)
 }
 
 /// Stops the local home's server, if one serves, whichever server

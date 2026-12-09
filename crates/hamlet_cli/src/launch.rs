@@ -32,6 +32,7 @@ pub fn run() -> i32 {
         .build()
         .map_err(anyhow::Error::from)
         .and_then(|runtime| {
+            let updating = update.is_some();
             if let Some(update) = update {
                 match self::update(&runtime, &update) {
                     Ok(Applied::Handed) => return Ok(()),
@@ -43,7 +44,7 @@ pub fn run() -> i32 {
                     }
                 }
             }
-            open(runtime)
+            open(runtime, updating)
         });
     match opened {
         Ok(()) => 0,
@@ -106,9 +107,17 @@ fn update(runtime: &Runtime, update: &Update) -> Result<Applied> {
 }
 
 /// Starts the home's server unless it serves, and opens the window on
-/// it.
-fn open(runtime: Runtime) -> Result<()> {
-    let address = runtime.block_on(process::ensure());
+/// it; after an update, on the home's whatever `HAMLET_SERVER` names,
+/// as the update stopped the home's server and the one named is the
+/// one the old window was open on.
+fn open(runtime: Runtime, updated: bool) -> Result<()> {
+    let address = runtime.block_on(async {
+        if updated {
+            process::ensure_local().await
+        } else {
+            process::ensure().await
+        }
+    });
     runtime.shutdown_background();
     let address = address?;
     // On Unix the window takes this process's place, so the Dock and

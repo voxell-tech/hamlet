@@ -60,6 +60,22 @@ Filename: "{cmd}"; Parameters: "/c ""set HAMLET_SERVER=& set HAMLET_TOKEN=& ""{a
 Filename: "{cmd}"; Parameters: "/c ""set HAMLET_SERVER=& set HAMLET_TOKEN=& ""{app}\hamlet.exe"" stop"""; Flags: runhidden waituntilterminated; RunOnceId: "StopServer"
 
 [Code]
+function SetEnvironmentVariable(Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+// An update Hamlet ran itself comes from a window opened on a server,
+// which an older Hamlet passes down in HAMLET_SERVER and HAMLET_TOKEN.
+// They would make "hamlet stop" refuse, as it cannot stop a server
+// elsewhere, so Setup would abort with no one to see it, and would
+// send the Hamlet it opens again to a server that is gone. Setup works
+// on the home's server, so it passes them on to none.
+function InitializeSetup: Boolean;
+begin
+  SetEnvironmentVariable('HAMLET_SERVER', '');
+  SetEnvironmentVariable('HAMLET_TOKEN', '');
+  Result := True;
+end;
+
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|no}') = 'yes';

@@ -187,8 +187,8 @@ pub fn folder() -> Option<PathBuf> {
     Some(cache.join("updates"))
 }
 
-/// Where the Windows installer writes its log, which says why an
-/// update did not install.
+/// The file a Windows installer logs an update to, which says why one
+/// did not install.
 pub fn setup_log() -> Option<PathBuf> {
     Some(folder()?.join("setup.log"))
 }

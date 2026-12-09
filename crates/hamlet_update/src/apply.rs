@@ -1,7 +1,6 @@
 //! Putting a downloaded update in place, the way its platform
 //! installs Hamlet.
 
-use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
@@ -119,21 +118,13 @@ fn team(app: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Hands the installer `file` the update, silently. It closes what
-/// holds Hamlet's files open, and `RELAUNCH` has it open Hamlet once
-/// it is done (`hamlet.iss`).
-fn setup(file: &Path) -> Result<Applied> {
-    setup_command(file)
-        .spawn()
-        .context("Cannot run the installer")?;
-    Ok(Applied::Handed)
-}
-
-/// The installer `file` as `setup` runs it. It runs `hamlet stop` and
-/// opens Hamlet again, which a server named in the environment would
-/// make refuse to stop and open on a server that is gone, so it is
-/// not given one.
-fn setup_command(file: &Path) -> Command {
+/// The installer `file` run silently, logging to `log` when it is
+/// given. It closes what holds Hamlet's files open, and `RELAUNCH`
+/// has it open Hamlet once it is done (`hamlet.iss`). It does not
+/// inherit the server the window was opened on: the installer stops
+/// the realm's server, and opens Hamlet on the realm's, which a
+/// `HAMLET_SERVER` would send to one that is gone.
+fn setup_command(file: &Path, log: Option<&Path>) -> Command {
     let mut command = Command::new(file);
     command
         .args([
@@ -145,12 +136,34 @@ fn setup_command(file: &Path) -> Command {
         ])
         .env_remove("HAMLET_SERVER")
         .env_remove("HAMLET_TOKEN");
-    if let Some(log) = crate::setup_log() {
-        let mut flag = OsString::from("/LOG=");
-        flag.push(log);
-        command.arg(flag);
+    if let Some(log) = log {
+        // Setup reads the path quoted, as `/LOG="<path>"`.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(format!("/LOG=\"{}\"", log.display()));
+        }
+        #[cfg(not(windows))]
+        {
+            let mut argument = std::ffi::OsString::from("/LOG=");
+            argument.push(log);
+            command.arg(argument);
+        }
     }
     command
+}
+
+/// Hands the installer `file` the update, which it logs to
+/// [`crate::setup_log`].
+fn setup(file: &Path) -> Result<Applied> {
+    let log = crate::setup_log();
+    if let Some(folder) = log.as_deref().and_then(Path::parent) {
+        std::fs::create_dir_all(folder)?;
+    }
+    setup_command(file, log.as_deref())
+        .spawn()
+        .context("Cannot run the installer")?;
+    Ok(Applied::Handed)
 }
 
 /// Installs the package `file` with `tool`, as root through pkexec,
@@ -178,17 +191,33 @@ fn package(tool: &[&str], file: &Path) -> Result<Applied> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
     use super::*;
 
     #[test]
-    fn installer_is_given_no_server() {
-        let command = setup_command(Path::new("Setup.exe"));
+    fn the_installer_is_silent_logs_and_does_not_inherit_a_server() {
+        let command = setup_command(
+            Path::new("Setup.exe"),
+            Some(Path::new("a b")),
+        );
+        let args = command.get_args().collect::<Vec<_>>();
+        assert!(args.contains(&OsStr::new("/VERYSILENT")));
+        assert!(args.contains(&OsStr::new("/RELAUNCH=yes")));
+        #[cfg(not(windows))]
+        assert_eq!(args.last(), Some(&OsStr::new("/LOG=a b")));
         let removed = command
             .get_envs()
             .filter(|(_, value)| value.is_none())
-            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .map(|(name, _)| name)
             .collect::<Vec<_>>();
-        assert!(removed.contains(&"HAMLET_SERVER".to_owned()));
-        assert!(removed.contains(&"HAMLET_TOKEN".to_owned()));
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        let command = setup_command(Path::new("Setup.exe"), None);
+        assert!(
+            !command
+                .get_args()
+                .any(|arg| arg.to_string_lossy().starts_with("/LOG"))
+        );
     }
 }
