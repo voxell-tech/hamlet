@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use hamlet_store::ids::Actor;
+use serde_json::{Map, Value};
 
 use super::held::{self, State};
 use super::looks::Look;
@@ -129,8 +130,19 @@ impl Core<'_, '_> {
                 acts: false,
             })
             .or_else(|| self.tools.mcp.reach_of(call.tool));
-        let classified =
-            gate::call_of(call.tool, &call.args(), added);
+        // A chief sees, and a call acts on, the agents it names by
+        // alias as they are now.
+        let pinned = match self.pinned(call, at.hamlet.as_ref())? {
+            Ok(pinned) => pinned,
+            Err(rejection) => {
+                return Ok(Err(
+                    self.block(call, rejection.to_string())?
+                ));
+            }
+        };
+        let args =
+            Value::Object(pinned.into_iter().collect::<Map<_, _>>());
+        let classified = gate::call_of(call.tool, &args, added);
         match classified {
             gate::Call::Society {
                 tool: tool @ (Society::Notify | Society::Request),
@@ -154,7 +166,7 @@ impl Core<'_, '_> {
         call: &Call<'_>,
         at: &Workplace,
         tool: Society,
-        args: serde_json::Value,
+        args: Value,
     ) -> Classified {
         // Arguments that do not fit are rejected once the call runs.
         let paths = match Called::read(tool, call.arguments) {
@@ -313,6 +325,13 @@ impl Core<'_, '_> {
             }
             _ => (None, false),
         };
+        let resolved = match &classified {
+            gate::Call::Society { args, .. }
+            | gate::Call::Parcel { args, .. } => {
+                Some(args.to_string())
+            }
+            _ => None,
+        };
         let about = self
             .credentials
             .scrub_text(&gate::call_text(&classified));
@@ -389,6 +408,9 @@ impl Core<'_, '_> {
                         },
                     )?;
                     held::hold(cx.db, &runtime, &key, wait, change)?;
+                    if let Some(resolved) = resolved {
+                        held::pin(cx.db, &runtime, &key, &resolved)?;
+                    }
                     Decision::Wait(WAITING)
                 }
             })

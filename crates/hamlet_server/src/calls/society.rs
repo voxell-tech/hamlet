@@ -9,11 +9,14 @@ mod profiles;
 mod realm;
 pub(crate) mod welcome;
 
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use hamlet_protocol::client::Choice;
 use hamlet_store::ids::{
     Actor, AgentId, ChiefId, HamletId, ProfileId, TaskId,
 };
+use serde_json::Value;
 
 use self::args::{
     AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
@@ -22,7 +25,7 @@ use self::args::{
     SetLead, SetModel, SetPermissions, SetPurpose, SetTools,
 };
 use super::looks::Look;
-use super::{Call, rejected, said};
+use super::{Call, held, rejected, said};
 use crate::conversations::dreams::Notify;
 use crate::core::Core;
 use crate::knowledge::{promotion, versions};
@@ -87,7 +90,20 @@ impl Core<'_, '_> {
         call: &Call<'_>,
         tool: Society,
     ) -> Result<Step> {
-        let called = match Called::read(tool, call.arguments) {
+        // What a chief approved is the call's arguments as they were
+        // when it was held, not as an alias reads now (H11).
+        let db = self.realm.store().connection();
+        let held =
+            held::kept(db, &call.call.runtime, &call.call.key)?
+                .and_then(|kept| kept.resolved)
+                .and_then(|resolved| {
+                    serde_json::from_str::<BTreeMap<String, Value>>(
+                        &resolved,
+                    )
+                    .ok()
+                });
+        let arguments = held.as_ref().unwrap_or(call.arguments);
+        let called = match Called::read(tool, arguments) {
             Ok(called) => called,
             Err(rejection) => return Ok(Step::of(Err(rejection))),
         };

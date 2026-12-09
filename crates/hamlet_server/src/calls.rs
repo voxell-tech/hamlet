@@ -7,6 +7,7 @@ mod held;
 pub(crate) mod looks;
 mod objections;
 mod permissions;
+mod pinning;
 pub(crate) mod place;
 pub(crate) mod reviews;
 pub(crate) mod society;
@@ -20,7 +21,7 @@ use bevy_ecs::entity::Entity;
 use hamlet_protocol::runtime::{self, ServerMessage};
 use hamlet_store::ids::{Actor, ConversationId};
 use hamlet_store::marker::{Identity, Request};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use self::held::State;
 use self::looks::Look;
@@ -128,14 +129,6 @@ struct Call<'a> {
     arguments: &'a BTreeMap<String, Value>,
     /// Its request as its marker keeps it.
     request: Request,
-}
-
-impl Call<'_> {
-    fn args(&self) -> Value {
-        Value::Object(
-            self.arguments.clone().into_iter().collect::<Map<_, _>>(),
-        )
-    }
 }
 
 /// The gate's decision on a call.
