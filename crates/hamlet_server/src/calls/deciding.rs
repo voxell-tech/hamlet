@@ -132,7 +132,14 @@ impl Core<'_, '_> {
             .or_else(|| self.tools.mcp.reach_of(call.tool));
         // A chief sees, and a call acts on, the agents it names by
         // alias as they are now.
-        let pinned = self.pinned(call, at.hamlet.as_ref())?;
+        let pinned = match self.pinned(call, at.hamlet.as_ref())? {
+            Ok(pinned) => pinned,
+            Err(rejection) => {
+                return Ok(Err(
+                    self.block(call, rejection.to_string())?
+                ));
+            }
+        };
         let args =
             Value::Object(pinned.into_iter().collect::<Map<_, _>>());
         let classified = gate::call_of(call.tool, &args, added);

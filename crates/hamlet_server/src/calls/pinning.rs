@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::Result;
 use hamlet_protocol::address::Address;
 use hamlet_store::ids::HamletId;
 use serde_json::Value;
@@ -11,6 +10,7 @@ use serde_json::Value;
 use super::Call;
 use super::society::args::agent_fields;
 use crate::core::Core;
+use crate::realm::change::{Done, done};
 use crate::society::addresses;
 
 impl Core<'_, '_> {
@@ -18,16 +18,16 @@ impl Core<'_, '_> {
     /// (`lead` or `lead@<hamlet id>`) given as its `agent#<id>` and
     /// name, read from `here`. A chief approves the agent it shows,
     /// and the call then acts on it, though the hamlet's lead changes
-    /// while it waits. An address that names no agent now stays as
-    /// it is, for the call to reject.
+    /// while it waits. An address that names no agent now is
+    /// rejected, before a chief is asked to approve the call.
     pub(super) fn pinned(
         &mut self,
         call: &Call<'_>,
         here: Option<&HamletId>,
-    ) -> Result<BTreeMap<String, Value>> {
+    ) -> Done<BTreeMap<String, Value>> {
         let mut arguments = call.arguments.clone();
         let Some(tool) = call.society else {
-            return Ok(arguments);
+            return Ok(Ok(arguments));
         };
         for field in agent_fields(tool) {
             let Some(Value::String(text)) = arguments.get(&field)
@@ -40,12 +40,10 @@ impl Core<'_, '_> {
             ) {
                 continue;
             }
-            let Ok(agent) = self.named(text, here)? else {
-                continue;
-            };
+            let agent = done!(self.named(text, here));
             let shown = self.name(agent)?;
             arguments.insert(field, Value::String(shown));
         }
-        Ok(arguments)
+        Ok(Ok(arguments))
     }
 }

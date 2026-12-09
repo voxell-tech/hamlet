@@ -472,3 +472,32 @@ async fn a_held_call_acts_on_the_agent_the_chief_saw_not_the_one_an_alias_names_
         Access::Full
     );
 }
+
+#[tokio::test]
+async fn an_alias_that_names_no_agent_is_rejected_before_a_chief_is_asked()
+ {
+    let mut s = Session::start(Faux::new().agent(
+        1,
+        [
+            call(
+                "set_permissions",
+                json!({
+                    "agent": "lead@no-such-hamlet",
+                    "permissions": "full"
+                }),
+            ),
+            words("Done."),
+        ],
+    ))
+    .await;
+    let hand = s.hand();
+    let now = chat(hand);
+    s.chief.open(&now).await;
+    s.chief.tell(hand, "Give the lead full access.").await;
+    s.chief.shows(&now, "Done.").await;
+    assert!(s.chief.waits().is_empty(), "{:?}", s.chief.waits());
+    assert_ne!(
+        s.chief.agent("agent#1").unwrap().access,
+        Access::Full
+    );
+}

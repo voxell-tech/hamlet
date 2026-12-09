@@ -538,7 +538,8 @@ skill out (`/unshelve`).
 
 A call that names an agent as a lead (`lead`, `lead@<hamlet id>`) waits
 showing that agent's `agent#<id>` and name, and acts on that agent once a
-chief allows it, though the hamlet's lead has changed since.
+chief allows it, though the hamlet's lead has changed since. An alias
+that names no agent is rejected at once, with no wait for a chief.
 
 A chief answers: allow it once; allow edits, commands or the calls of one
 MCP tool for the rest of the agent's conversation, which a rewind's fork
