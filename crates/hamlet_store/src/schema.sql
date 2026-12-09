@@ -653,6 +653,10 @@ CREATE TABLE tool_call (
     how TEXT,
     text TEXT,
     change TEXT CHECK (change IS NULL OR json_valid(change)),
+    -- The arguments of a held society call, with each agent it names
+    -- by an alias such as `lead` given as its `agent#<id>`, so that
+    -- the call acts on the agent a chief approved.
+    resolved TEXT CHECK (resolved IS NULL OR json_valid(resolved)),
     PRIMARY KEY (runtime, key)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX tool_call_wait ON tool_call(wait);
