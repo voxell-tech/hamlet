@@ -16,7 +16,7 @@
 watch them work in a small 3D world where each agent is a robot. Free
 and open-source forever.
 
-https://github.com/user-attachments/assets/97d8dd7a-8b37-4a27-9885-89eab2415afa
+https://github.com/user-attachments/assets/1c1e3da2-aef8-4a8f-965d-e89607500459
 
 ## Features
 
