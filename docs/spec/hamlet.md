@@ -574,7 +574,7 @@ only the tools in its own row:
 
 | Who | Tools |
 |---|---|
-| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8) |
+| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11) |
 | Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
 | A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
 | A lead, when other hamlets live | `agree_channel` |
@@ -583,6 +583,10 @@ only the tools in its own row:
 | A worker | None of the society's |
 | A dream | None of the society's |
 | A librarian's call or a review | No tools |
+
+`read_realm` lists the profiles the agent may add. It also shows newcomers
+to the Hand, and the other hamlets, their leads and their agent counts
+to the Hand and leads.
 
 The offered tools follow the agent's current role when the tree or the
 realm changes. A tool called by the wrong role refuses in words. Offering

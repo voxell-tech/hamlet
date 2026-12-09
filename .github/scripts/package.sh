@@ -121,7 +121,10 @@ web=true
 for binary in hamlet hamlet_server hamlet_app hamlet_launch hamlet_tray; do
   cp "$built/$binary$exe" "$bin/"
 done
-$web && cp "$built/hamlet_web_helper$exe" "$bin/"
+# On macOS the helper is not a plain program but five bundles, made below.
+if $web && [[ $target != *-apple-darwin ]]; then
+  cp "$built/hamlet_web_helper$exe" "$bin/"
+fi
 # The server runs pi with the Node beside it.
 if [[ -n $exe ]]; then
   cp "$node_dir/node.exe" "$bin/"
@@ -264,7 +267,10 @@ on macOS. Node $required is included; HAMLET_NODE selects another.
 Windows and macOS also have the Web and Files panels, which need more
 beside the programs: hamlet_web_helper, web-ide/ (the IDE the Files panel
 shows) and web-ide-extensions/ (its extensions), with web-ide/ and
-web-ide-extensions/ under Hamlet.app/Contents/Resources on macOS. The
+web-ide-extensions/ under Hamlet.app/Contents/Resources on macOS. There
+hamlet_web_helper is five small apps, Hamlet Helper.app and its (GPU),
+(Renderer), (Plugin) and (Alerts) variants, under Hamlet.app/Contents/Frameworks,
+because Chromium starts its processes from apps of those names. The
 web engine, CEF, is the files of its runtime and locales/ beside the
 programs on Windows, and Chromium Embedded Framework.framework under
 Hamlet.app/Contents/Frameworks on macOS. Its license is LICENSE-cef.html.
@@ -305,6 +311,45 @@ case $target in
     done
     iconutil -c icns "$icons" -o "$app/Contents/Resources/Hamlet.icns"
 
+    # The web engine's helper, as the five apps Chromium starts its
+    # processes from: it finds the variants beside the main one by name.
+    helper_app() {
+      local name=$1 id=$2
+      local helper="$app/Contents/Frameworks/$name.app"
+      mkdir -p "$helper/Contents/MacOS"
+      cp "$built/hamlet_web_helper" "$helper/Contents/MacOS/$name"
+      cat > "$helper/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleIdentifier</key><string>$id</string>
+  <key>CFBundleExecutable</key><string>$name</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$named_version</string>
+  <key>CFBundleVersion</key><string>$named_version</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
+PLIST
+    }
+    helper_names=("Hamlet Helper" "Hamlet Helper (GPU)"
+      "Hamlet Helper (Renderer)" "Hamlet Helper (Plugin)"
+      "Hamlet Helper (Alerts)")
+    helper_ids=(gg.hamlet.app.helper gg.hamlet.app.helper.gpu
+      gg.hamlet.app.helper.renderer gg.hamlet.app.helper.plugin
+      gg.hamlet.app.helper.alerts)
+    [[ -f $built/hamlet_web_helper ]] || {
+      echo "hamlet_web_helper is not in $built" >&2
+      exit 1
+    }
+    for i in "${!helper_names[@]}"; do
+      helper_app "${helper_names[$i]}" "${helper_ids[$i]}"
+    done
+
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -327,7 +372,7 @@ PLIST
       # A Developer ID signature with the hardened runtime, which
       # notarization asks of every program in the app, pi's native
       # modules and the IDE's among them. Node compiles JavaScript as it
-      # runs, and so does the web engine's helper, which also loads
+      # runs, and so do the web engine's helper apps, which also load
       # CEF's libraries. hamlet_app loads CEF's framework too, but the
       # same Developer ID signs both, which library validation accepts.
       cat > "$scratch/node.entitlements" <<ENTITLEMENTS
@@ -376,8 +421,15 @@ ENTITLEMENTS
       }
       sign_macho "$framework/Libraries"
       sign "$framework"
-      sign --entitlements "$scratch/helper.entitlements" \
-        "$bin/hamlet_web_helper"
+      # Each helper app: its program, then the app that holds it, with
+      # the entitlements on both, as signing the app signs its program
+      # again.
+      for helper in "${helper_names[@]}"; do
+        sign --entitlements "$scratch/helper.entitlements" \
+          "$app/Contents/Frameworks/$helper.app/Contents/MacOS/$helper"
+        sign --entitlements "$scratch/helper.entitlements" \
+          "$app/Contents/Frameworks/$helper.app"
+      done
       for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
         sign "$bin/$binary"
       done
@@ -386,7 +438,10 @@ ENTITLEMENTS
       # Signed for this machine only. Without a developer's signature
       # the system asks before it opens the app the first time.
       codesign --force --sign - "$framework"
-      for binary in hamlet hamlet_server hamlet_app hamlet_tray hamlet_web_helper; do
+      for helper in "${helper_names[@]}"; do
+        codesign --force --sign - "$app/Contents/Frameworks/$helper.app"
+      done
+      for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
         codesign --force --sign - "$bin/$binary"
       done
       codesign --force --sign - "$app"

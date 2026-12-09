@@ -14,7 +14,8 @@ programs:
 Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
 `hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
 production `node_modules`, and licenses. The Windows and macOS releases
-also hold the web engine, `hamlet_web_helper` and the Files panel's IDE
+also hold the web engine, `hamlet_web_helper` (on macOS as helper apps)
+and the Files panel's IDE
 ([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
@@ -45,7 +46,13 @@ Linux releases have neither: web panels are not built on Linux.
   Windows, with `hamlet_web_helper.exe` and CEF's `CREDITS.html` as
   `LICENSE-cef.html`. On macOS CEF is
   `Hamlet.app/Contents/Frameworks/Chromium Embedded Framework.framework`
-  and the helper is in `Contents/MacOS`.
+  and the helper is five apps beside it in `Contents/Frameworks`:
+  `Hamlet Helper.app` and its `(GPU)`, `(Renderer)`, `(Plugin)` and
+  `(Alerts)` variants, each holding a copy of `hamlet_web_helper` named
+  as its app. Chromium finds the variants from the main one's path, and
+  starts no renderer from a plain program in `Contents/MacOS`. Each is
+  signed, with the helper's entitlements, before the framework's
+  signature is sealed into the app.
 - The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
   published there as the release `hamlet-ide-v1.109.5-2`. It is the
   folder `web-ide/` beside the programs on Windows and
@@ -155,12 +162,12 @@ the realm's server and puts the update in place:
 - Windows: the installer runs silently and writes its log to
   `%LOCALAPPDATA%\Hamlet\updates\setup.log`, which the toast of an update
   that did not install names.
-
-The window, the launcher and the installer pass on no `HAMLET_SERVER` or
-`HAMLET_TOKEN`: they work on the realm's server, and one the window was
-opened on would make `hamlet stop` refuse and send the new window to a
-server that is gone.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
+
+The window does not give the launcher, nor the launcher the installer, the
+`HAMLET_SERVER` and `HAMLET_TOKEN` it was opened on, and Hamlet opens again
+on the realm's own server, started anew, whatever those name: the update
+stopped that server.
 
 When the update fails, a dialog says why and the copy that is there
 opens. An archive or a build from source cannot replace itself: its

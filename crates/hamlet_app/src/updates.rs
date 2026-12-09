@@ -409,9 +409,10 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// `hamlet_launch --update file`, which does not inherit the server
-/// this window is open on: it stops the realm's server and opens
-/// Hamlet on the realm's, never on one that is gone.
+/// `hamlet_launch --update file`. The window is open on the server
+/// it was given in `HAMLET_SERVER` and `HAMLET_TOKEN`, which the
+/// update is about to stop, so the launcher is not given them: it
+/// opens Hamlet again on the realm's server, started anew.
 fn launcher_command(launcher: &Path, file: &Path) -> Command {
     let mut command = Command::new(launcher);
     command
@@ -453,10 +454,10 @@ mod tests {
     use crate::testing::{all_words, panel_app};
 
     #[test]
-    fn the_launcher_does_not_inherit_the_server_of_the_window() {
+    fn the_launcher_is_not_given_the_server_the_window_is_open_on() {
         let command = launcher_command(
             Path::new("hamlet_launch"),
-            Path::new("Setup.exe"),
+            Path::new("update.zip"),
         );
         let removed = command
             .get_envs()
@@ -467,7 +468,7 @@ mod tests {
         assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
-            ["--update", "Setup.exe"]
+            ["--update", "update.zip"]
         );
     }
 

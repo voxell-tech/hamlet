@@ -17,13 +17,16 @@ pub struct Lens<'w, 's> {
         With<WorldCamera>,
     >,
     now: TransformHelper<'w, 's>,
+    zoom: Option<Res<'w, UiScale>>,
 }
 
 impl Lens<'_, '_> {
-    /// The world's camera and where it stands.
-    pub(crate) fn camera(&self) -> (&Camera, GlobalTransform) {
+    /// The world's camera, as a label places itself by it, and where
+    /// it stands.
+    pub(crate) fn camera(&self) -> (Projector<'_>, GlobalTransform) {
         let (entity, camera, was) = *self.camera;
-        (camera, self.stands(entity, was))
+        let zoom = self.zoom.as_ref().map_or(1.0, |zoom| zoom.0);
+        (Projector { camera, zoom }, self.stands(entity, was))
     }
 
     /// The transform of `entity` as of this frame. `was` is the one
@@ -35,6 +38,34 @@ impl Lens<'_, '_> {
     ) -> GlobalTransform {
         self.now.compute_global_transform(entity).unwrap_or(*was)
     }
+}
+
+/// The world's camera, which works out where a label goes.
+pub(crate) struct Projector<'a> {
+    camera: &'a Camera,
+    /// The panels' zoom, [`UiScale`].
+    zoom: f32,
+}
+
+impl Projector<'_> {
+    /// Where `at` in the world shows in the panel, in the pixels a
+    /// label's `left` and `top` are in, or none while it is behind
+    /// the camera.
+    pub(crate) fn world_to_panel(
+        &self,
+        view: &GlobalTransform,
+        at: Vec3,
+    ) -> Option<Vec2> {
+        let point = self.camera.world_to_viewport(view, at).ok()?;
+        Some(in_panel_pixels(point, self.zoom))
+    }
+}
+
+/// `point` of the world's picture, in the window's logical pixels,
+/// in the pixels of the panels, which [`UiScale`] makes `zoom`
+/// window pixels each.
+pub(crate) fn in_panel_pixels(point: Vec2, zoom: f32) -> Vec2 {
+    point / zoom.max(f32::EPSILON)
 }
 
 /// The top left of a label `computed` big that hangs `gap` pixels
@@ -85,5 +116,36 @@ pub(crate) fn put(node: &mut Mut<Node>, corner: Vec2) {
     if (node.left, node.top) != (left, top) {
         node.left = left;
         node.top = top;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_is_in_panel_pixels_at_any_zoom() {
+        let point = Vec2::new(300.0, 150.0);
+        assert_eq!(in_panel_pixels(point, 1.0), point);
+        assert_eq!(
+            in_panel_pixels(point, 1.5),
+            Vec2::new(200.0, 100.0)
+        );
+        assert_eq!(
+            in_panel_pixels(point, 0.5),
+            Vec2::new(600.0, 300.0)
+        );
+    }
+
+    #[test]
+    fn a_label_placed_by_a_point_is_drawn_back_over_it() {
+        // `px` is multiplied by the zoom when the node is laid out.
+        for zoom in [0.8, 1.0, 1.5, 2.0] {
+            let point = Vec2::new(412.0, 233.0);
+            let placed = in_panel_pixels(point, zoom);
+            assert!(
+                (placed * zoom - point).abs().max_element() < 1e-3
+            );
+        }
     }
 }

@@ -122,7 +122,7 @@ fn team(app: &Path) -> Option<String> {
 /// given. It closes what holds Hamlet's files open, and `RELAUNCH`
 /// has it open Hamlet once it is done (`hamlet.iss`). It does not
 /// inherit the server the window was opened on: the installer stops
-/// the home's server, and opens Hamlet on the home's, which a
+/// the realm's server, and opens Hamlet on the realm's, which a
 /// `HAMLET_SERVER` would send to one that is gone.
 fn setup_command(file: &Path, log: Option<&Path>) -> Command {
     let mut command = Command::new(file);

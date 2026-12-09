@@ -53,6 +53,9 @@ pub enum Keep {
     /// text whose end tells it apart, as a path does. The cut falls
     /// in its last word where the words before it fit.
     Ends,
+    /// Its end alone, from a word on, with nothing in front of it:
+    /// for words that are written on, where the newest are wanted.
+    End,
 }
 
 /// `text` on one line, its first `most` letters, ending in an
@@ -124,13 +127,16 @@ impl Ellipsis {
         if whole <= room + 0.5 {
             return self.full.clone();
         }
+        if self.keep == Keep::End {
+            return self.last_words(whole, room);
+        }
         // Before the ellipsis is laid out, a guess wider than it.
         let room = room - self.dots.unwrap_or(tall);
         let within = |most: f32| {
             self.stops.iter().take_while(move |&&(_, x)| x <= most)
         };
         let (head, head_x) = match self.keep {
-            Keep::Start => within(room).last(),
+            Keep::Start | Keep::End => within(room).last(),
             // The words before the last whole where they leave it
             // room, else up to a space, else up to a letter.
             Keep::Ends => {
@@ -150,7 +156,7 @@ impl Ellipsis {
         .copied()
         .unwrap_or_default();
         match self.keep {
-            Keep::Start => {
+            Keep::Start | Keep::End => {
                 format!("{}{DOTS}", self.full[..head].trim_end())
             }
             Keep::Ends => {
@@ -167,6 +173,27 @@ impl Ellipsis {
                 )
             }
         }
+    }
+}
+
+impl Ellipsis {
+    /// The last words of `full` that fit `room`, starting at a word
+    /// where one does, without a mark that the start was left out.
+    fn last_words(&self, whole: f32, room: f32) -> String {
+        let from = whole - room;
+        let at = self
+            .stops
+            .iter()
+            .find(|&&(_, x)| x >= from)
+            .map_or(self.full.len(), |&(at, _)| at);
+        // A word cut in two starts at the next one, if there is one.
+        let start = match self.full[..at].ends_with(' ') {
+            true => at,
+            false => self.full[at..]
+                .find(' ')
+                .map_or(at, |space| at + space + 1),
+        };
+        self.full[start..].trim_start().to_owned()
     }
 }
 
@@ -336,6 +363,77 @@ mod tests {
             "grep -n row-0 ...rchard/1.md"
         );
         assert_eq!(ellipsis.fitted(400.0, 0.0), full);
+    }
+
+    #[test]
+    fn the_end_is_kept_from_a_word_with_no_mark() {
+        let full = "the model thinks about the newest words";
+        let ellipsis = Ellipsis {
+            keep: Keep::End,
+            full: full.to_string(),
+            stops: (1..=full.len())
+                .map(|at| (at, at as f32 * 10.0))
+                .collect(),
+            dots: Some(30.0),
+            ..Ellipsis::default()
+        };
+        // The cut falls in a word, so the text starts at the next
+        // one.
+        assert_eq!(ellipsis.fitted(170.0, 0.0), "the newest words");
+        assert_eq!(
+            ellipsis.fitted(250.0, 0.0),
+            "about the newest words"
+        );
+        assert_eq!(ellipsis.fitted(1000.0, 0.0), full);
+    }
+
+    #[test]
+    fn the_last_words_show_in_a_narrow_room_and_a_wide_one() {
+        use bevy::ecs::hierarchy::ChildOf;
+        use bevy::text::TextLayout;
+        use bevy::ui::px;
+
+        let said =
+            "I will look at the folder and then write the plan";
+        let mut app = crate::testing::ui_app(800, 1.0);
+        app.add_plugins(plugin);
+        let room = app
+            .world_mut()
+            .spawn(Node {
+                width: px(120.0),
+                ..Node::default()
+            })
+            .id();
+        let name = app
+            .world_mut()
+            .spawn((
+                Text::new(said),
+                TextLayout::default().with_no_wrap(),
+                Node {
+                    min_width: px(0.0),
+                    max_width: Val::Percent(100.0),
+                    ..Node::default()
+                },
+                Ellipsis {
+                    keep: Keep::End,
+                    ..Ellipsis::default()
+                },
+                ChildOf(room),
+            ))
+            .id();
+        let shown = |app: &mut App, width: f32| {
+            app.world_mut().get_mut::<Node>(room).unwrap().width =
+                px(width);
+            for _ in 0..5 {
+                app.update();
+            }
+            app.world().get::<Text>(name).unwrap().0.clone()
+        };
+        let narrow = shown(&mut app, 120.0);
+        assert!(said.ends_with(&narrow), "{narrow}");
+        assert!(narrow.len() < said.len());
+        assert!(!narrow.contains(DOTS) && !narrow.contains('…'));
+        assert_eq!(shown(&mut app, 2000.0), said);
     }
 
     #[test]

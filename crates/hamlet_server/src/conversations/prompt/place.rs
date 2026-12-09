@@ -76,7 +76,7 @@ const TOLD: &str =
 /// The most decisions and instructions a place tells.
 const MOST_TOLD: usize = 12;
 
-/// The most profiles the prompt lists.
+/// The most profiles `read_realm` lists.
 const MOST_PROFILES: usize = 60;
 
 /// The place of `conversation`'s agent.
@@ -129,6 +129,12 @@ pub(super) fn place(
         }
         AgentKind::Hamlet => hamlet_agent(db, id, &mut lines)?,
     }
+    lines.push(
+        "Use `read_realm` for the profiles you may add and, if you \
+         lead a hamlet or are the Hand, the current list of other \
+         hamlets and their leads."
+            .into(),
+    );
     let ways = channels::ways(db, id)?;
     if !ways.is_empty() {
         lines.push("You can notify and send requests to:".into());

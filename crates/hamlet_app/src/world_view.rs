@@ -35,6 +35,7 @@ use bevy_fynix::dock::{DockTree, DockWindowKind};
 use bevy_fynix::views::{BehaviorExt, FrameProps, column, frame};
 use hamlet_client::realm::Busy;
 use hamlet_client::waits::Waiting;
+use hamlet_realm::beacon::{Badge, Beacon};
 use hamlet_realm::bubble::Bubble;
 use hamlet_realm::hand::Readout;
 use hamlet_realm::needs::NeedTag;
@@ -380,6 +381,8 @@ pub(crate) fn adopt_tags(
             With<NeedTag>,
             With<Bubble>,
             With<Readout>,
+            With<Beacon>,
+            With<Badge>,
         )>,
     >,
     mut away: Local<Option<Entity>>,

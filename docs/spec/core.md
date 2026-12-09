@@ -40,10 +40,10 @@ system prompt is built again from these parts, in this order:
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
 | The place | Who it is, who it answers to and who answers to it, its channels, the tools turned off for it, how its hamlet was run lately (H17) | The record |
-| The realm | The other hamlets, for the Hand and leads; the hamlets a chief can found, when there are none | The record |
 
-A changed part counts from the agent's next step. No part follows spending;
-an agent reads its budget with `read_budget` (H8, H35).
+A changed part counts from the agent's next step. Agents read spending
+with `read_budget` (H8, H35) and the current realm and city listings with
+`read_realm` (H35).
 
 A notification, a request or a response reaches the model under a bracketed
 heading naming what it is and its sender, as
