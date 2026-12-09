@@ -399,16 +399,17 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// Notes the attempt and starts `hamlet_launch --update file`.
-fn hand_over(version: Version, file: &Path) -> Result<()> {
-    let launcher = std::env::current_exe()?.with_file_name(format!(
-        "hamlet_launch{}",
-        std::env::consts::EXE_SUFFIX
-    ));
-    let mut command = Command::new(&launcher);
+/// `hamlet_launch --update file`. The window is open on the server
+/// it was given in `HAMLET_SERVER` and `HAMLET_TOKEN`, which the
+/// update is about to stop, so the launcher is not given them: it
+/// opens Hamlet again on the realm's server, started anew.
+fn launcher_command(launcher: &Path, file: &Path) -> Command {
+    let mut command = Command::new(launcher);
     command
         .arg("--update")
         .arg(file)
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -419,6 +420,16 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
         &mut command,
         0,
     );
+    command
+}
+
+/// Notes the attempt and starts `hamlet_launch --update file`.
+fn hand_over(version: Version, file: &Path) -> Result<()> {
+    let launcher = std::env::current_exe()?.with_file_name(format!(
+        "hamlet_launch{}",
+        std::env::consts::EXE_SUFFIX
+    ));
+    let mut command = launcher_command(&launcher, file);
     hamlet_update::attempting(&version)?;
     command.spawn().with_context(|| {
         format!("Cannot run {}", launcher.display())
@@ -428,8 +439,29 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
     use super::*;
     use crate::testing::{all_words, panel_app};
+
+    #[test]
+    fn the_launcher_is_not_given_the_server_the_window_is_open_on() {
+        let command = launcher_command(
+            Path::new("hamlet_launch"),
+            Path::new("update.zip"),
+        );
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["--update", "update.zip"]
+        );
+    }
 
     /// The window with toasts and a way to the looks, the end of it
     /// the looks would send on, and the end the asks arrive at.

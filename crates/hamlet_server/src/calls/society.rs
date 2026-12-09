@@ -582,6 +582,12 @@ impl Core<'_, '_> {
                 let db = self.realm.store().connection();
                 Ok(Ok(budget(db, agent)?))
             }
+            Called::ReadRealm(_) => {
+                let db = self.realm.store().connection();
+                Ok(Ok(crate::conversations::prompt::realm_state(
+                    db, agent,
+                )?))
+            }
             Called::RequestMcpServer(args) => {
                 self.request_mcp_server(call, args)
             }
