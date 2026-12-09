@@ -482,7 +482,7 @@ async fn an_alias_that_names_no_agent_is_rejected_before_a_chief_is_asked()
             call(
                 "set_permissions",
                 json!({
-                    "agent": "lead@no-such-hamlet",
+                    "agent": "lead@00000000-0000-4000-8000-000000000000",
                     "permissions": "full"
                 }),
             ),
@@ -496,8 +496,5 @@ async fn an_alias_that_names_no_agent_is_rejected_before_a_chief_is_asked()
     s.chief.tell(hand, "Give the lead full access.").await;
     s.chief.shows(&now, "Done.").await;
     assert!(s.chief.waits().is_empty(), "{:?}", s.chief.waits());
-    assert_ne!(
-        s.chief.agent("agent#1").unwrap().access,
-        Access::Full
-    );
+    assert_ne!(s.chief.agent("hand").unwrap().access, Access::Full);
 }
