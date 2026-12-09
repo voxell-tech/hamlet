@@ -30,16 +30,18 @@ which the waiting query takes. Claude Code makes its next request only once
 it has those results, so each of its requests is one call of pi, which the
 server allows first. Any other call starts a new query.
 
-**Sessions.** A query that answers its last call in full leaves its Claude
-Code session kept for the next input of the same pi session, with a digest
-of each of pi's messages it holds, the model and a digest of the system
-prompt. The next query resumes it, given only the new input, when pi's
-history before that input is just those messages and the model and system
-prompt are unchanged. Else (after a compaction, an edit or a changed
-prompt) it resumes a session written from pi's history, and the kept one is
-removed. The system prompt has no part that follows spending (C11), so it
-stays the same between inputs. Kept sessions live in the runtime's memory:
-a restarted runtime writes the history again once per conversation.
+**Sessions.** At a completed answer or a tool wait, the harness keeps a
+checkpoint linking pi's conversation to the Claude Code transcript. The
+checkpoint survives a runtime restart. It records the model and digests
+of pi's history, instructions and tools. Message digests compare JSON
+objects independently of key order so the server's scrubbing round trip
+preserves reuse. The harness consumes the checkpoint before continuing
+the transcript. When a parked process has exited, the harness appends
+pi's tool results if the Claude transcript still ends at the matching
+tool calls, then resumes it. If validation fails, the harness writes a
+replacement from pi's history and removes the superseded transcript.
+The runtime logs the resume or rebuild decision with the call's cache
+counts.
 
 **Sign-in.** The provider runs `claude auth login` with `BROWSER` set to a
 one-line script that writes the sign-in link to a file, and sends only that
@@ -78,8 +80,9 @@ the agents do though the plan bills no tokens.
 
 ## Consequences
 
-- An input after a compaction, a changed model or system prompt, or the
-  first after a runtime restarts, resends the conversation uncached.
+- An input after a compaction or a change to the model, instructions or
+  tools may rebuild the conversation's cache. Agents look up the current
+  realm and city with `read_realm` (C11).
 - The sign-in completes only in a browser on the server's machine, since
   the Claude program listens there for Anthropic's answer.
 - Signing out in Hamlet forgets the marker, not the Claude program's login.

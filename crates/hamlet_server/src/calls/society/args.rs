@@ -144,6 +144,11 @@ pub(crate) struct RequestLibrarian {
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadBudget {}
 
+/// Read the profiles you may add, and the other hamlets and their
+/// leads if you are a lead or the Hand.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadRealm {}
+
 /// Object to the chief's instruction you are working on, with your
 /// reason. The chief rules: go on, or withdraw it.
 #[derive(Deserialize, JsonSchema)]
@@ -875,6 +880,7 @@ called!(
     RequestLibrarian,
     RequestMcpServer,
     ReadBudget,
+    ReadRealm,
     Object,
     ProposeFolder,
     CreateProfile,
