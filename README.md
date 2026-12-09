@@ -17,7 +17,7 @@ watch them work in a small 3D world where each agent is a robot. Free
 and open-source forever.
 
 <p align="center">
-  <img src="brand/screens/hamlet-window.png" alt="The Hamlet window" width="860">
+  <img src="brand/screens/hero.webp" alt="An orbit over a hamlet: robots at work in a small 3D world.">
 </p>
 
 ## Features
