@@ -3,10 +3,15 @@
 //! then the window on it. Opened that way it has no terminal, so a
 //! failure is shown in a dialog too. Given `--update <file>`, it
 //! first waits for the process `--after <pid>` names, stops the
-//! server and puts that update in place (docs/releases.md#updates).
+//! server and puts that update in place, then on Unix hands on to the
+//! launcher the update put at its path (docs/releases.md#updates).
 
 use std::ffi::OsString;
+#[cfg(unix)]
+use std::path::Path;
 use std::path::PathBuf;
+#[cfg(unix)]
+use std::process::Command;
 
 use anyhow::{Context, Result};
 use hamlet_update::{Applied, Install};
@@ -34,9 +39,24 @@ pub fn run() -> i32 {
         .and_then(|runtime| {
             let updating = update.is_some();
             if let Some(update) = update {
+                // Linux names a program replaced while it runs
+                // "... (deleted)", so its path is noted first.
+                #[cfg(unix)]
+                let launcher = std::env::current_exe().ok();
                 match self::update(&runtime, &update) {
                     Ok(Applied::Handed) => return Ok(()),
-                    Ok(Applied::Installed) => {}
+                    Ok(Applied::Installed) => {
+                        #[cfg(unix)]
+                        if let Some(launcher) = launcher {
+                            use std::os::unix::process::CommandExt;
+                            let error =
+                                updated_launcher(&launcher).exec();
+                            eprintln!(
+                                "Error: cannot run {}: {error}",
+                                launcher.display()
+                            );
+                        }
+                    }
                     // The copy that is there opens all the same.
                     Err(error) => {
                         eprintln!("Error: {error:#}");
@@ -106,6 +126,16 @@ fn update(runtime: &Runtime, update: &Update) -> Result<Applied> {
     hamlet_update::apply(&update.file, &Install::here())
 }
 
+#[cfg(unix)]
+fn updated_launcher(launcher: &Path) -> Command {
+    let mut command = Command::new(launcher);
+    // The update stopped the server the old window was open on.
+    command
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN");
+    command
+}
+
 /// Starts the home's server unless it serves, and opens the window on
 /// it; after an update, on the home's whatever `HAMLET_SERVER` names,
 /// as the update stopped the home's server and the one named is the
@@ -157,4 +187,24 @@ pub fn show(title: &str, error: &anyhow::Error) {
         .set_description(text)
         .set_buttons(MessageButtons::Ok)
         .show();
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::*;
+
+    #[test]
+    fn the_updated_launcher_is_not_given_the_stopped_server() {
+        let command = updated_launcher(Path::new("hamlet_launch"));
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        assert_eq!(command.get_args().count(), 0);
+    }
 }
