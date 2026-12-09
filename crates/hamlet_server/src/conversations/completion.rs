@@ -168,11 +168,7 @@ pub(crate) fn follow(
         && last == Last::Done
         && input.mark()?.is_work_turn()
     {
-        reflections::answered(
-            cx,
-            conversation,
-            env.settings.reflect_every,
-        )?;
+        reflections::answered(cx, conversation)?;
     }
     if kept.kind == Kind::Chat
         && last == Last::Failed

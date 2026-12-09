@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use hamlet_acceptance::{Faux, Home, QUIET, Wire, chat, fold, realm};
+use hamlet_acceptance::{Faux, Home, Wire, chat, fold, realm};
 use hamlet_protocol::client::{
     AgentId, ClientMessage, Item, RequestId, ServerMessage, State,
     VERSION,
@@ -32,7 +32,7 @@ impl Capture {
 
     /// Serves `home`, for a scenario that needs its paths first.
     pub async fn start_in(mut home: Home, faux: Faux) -> Self {
-        let server = home.serve(&faux, QUIET).await;
+        let server = home.serve(&faux, &[]).await;
         Self::join(home, server).await
     }
 

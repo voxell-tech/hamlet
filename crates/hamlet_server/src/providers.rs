@@ -203,6 +203,13 @@ impl Providers {
             .collect()
     }
 
+    /// The tokens `model`'s context holds, as its runtime is told.
+    pub fn window(&self, model: &ModelRef) -> Option<u64> {
+        self.listed(&model.provider, &model.id)
+            .context_window
+            .filter(|n| *n > 0)
+    }
+
     /// The listing of `model` of `provider`; the empty one when it is
     /// not listed.
     fn listed(&self, provider: &str, model: &str) -> Listing {

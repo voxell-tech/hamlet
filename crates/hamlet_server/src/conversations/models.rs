@@ -86,17 +86,25 @@ fn named(
             hand::model(db)?.unwrap_or_else(|| settings.model.clone())
         }
         AgentKind::Hamlet => {
+            // Its own choice, else its hamlet's model, else the
+            // default of its office it kept, else the realm's now.
             let found = hamlet_agents::get(db, agent)?;
-            match found.model {
+            if let Some(model) = found.chosen_model() {
+                return Ok(model.to_owned());
+            }
+            match limits::of(db, &found.hamlet)?.model {
                 Some(model) => model,
-                None => limits::of(db, &found.hamlet)?
-                    .model
-                    .unwrap_or_else(|| settings.model.clone()),
+                None => found.model.unwrap_or_else(|| {
+                    settings
+                        .new_agent_model(found.parent.is_none())
+                        .to_owned()
+                }),
             }
         }
         AgentKind::Worker => {
             let worker = workers::get(db, agent)?;
-            match (worker.model, worker.starter) {
+            let realm = settings.worker_model().map(String::from);
+            match (worker.model.or(realm), worker.starter) {
                 (Some(model), _) => model,
                 (None, Some(starter)) => {
                     named(db, settings, starter)?

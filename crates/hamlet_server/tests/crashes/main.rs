@@ -28,13 +28,13 @@ struct Realm {
 }
 
 impl Realm {
-    /// A new realm, whose agents do not reflect between turns.
+    /// A new realm.
     fn new() -> Self {
         Self {
             home: Scratch::new("crash-home"),
             side: Scratch::new("crash-side"),
             started: 0,
-            env: vec![("HAMLET_REFLECT_EVERY".into(), "0".into())],
+            env: Vec::new(),
         }
     }
 

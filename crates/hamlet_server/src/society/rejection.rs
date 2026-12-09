@@ -335,8 +335,8 @@ pub(crate) enum Rejection {
          `name` for a blank agent, not both."
     )]
     AddBoth,
-    #[error("Reflect after zero or more turns.")]
-    BadReflectEvery,
+    #[error("Compact at zero or more tokens.")]
+    BadContextCap,
     #[error("A blank profile needs a character to start from.")]
     NoCharacter,
     #[error("{why}")]

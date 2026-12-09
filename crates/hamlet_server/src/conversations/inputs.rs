@@ -413,6 +413,14 @@ pub(crate) fn is_running(
     db: &mut Db,
     conversation: ConversationId,
 ) -> Result<bool> {
+    Ok(running(db, conversation)?.is_some())
+}
+
+/// The input of the turn `conversation` runs now, if any.
+pub(crate) fn running(
+    db: &mut Db,
+    conversation: ConversationId,
+) -> Result<Option<Input>> {
     Ok(input::table
         .filter(input::conversation.eq(conversation))
         .filter(input::state.eq(State::Admitted))
@@ -422,9 +430,10 @@ pub(crate) fn is_running(
                 .ne(Status::Done)
                 .and(input::status.ne(Status::Unanswered))),
         )
-        .count()
-        .get_result::<i64>(db)?
-        > 0)
+        .order(input::ordinal)
+        .select(Input::as_select())
+        .first(db)
+        .optional()?)
 }
 
 /// The input whose turn `conversation` runs now, which a chief's line
@@ -446,6 +455,31 @@ pub(crate) fn running_turn(
         .select(Input::as_select())
         .first(db)
         .optional()?)
+}
+
+/// The inputs of the turn `conversation` runs now: the one that began
+/// it and the lines that steer it.
+pub(crate) fn in_turn(
+    db: &mut Db,
+    conversation: ConversationId,
+) -> Result<Vec<Input>> {
+    Ok(input::table
+        .filter(input::conversation.eq(conversation))
+        .filter(input::state.ne(State::Dropped))
+        .filter(input::kind.ne_all(NOT_TURNS))
+        .filter(
+            input::state
+                .eq(State::Admitted)
+                .or(input::steer.eq(true)),
+        )
+        .filter(
+            input::status.is_null().or(input::status
+                .ne(Status::Done)
+                .and(input::status.ne(Status::Unanswered))),
+        )
+        .order(input::ordinal)
+        .select(Input::as_select())
+        .load(db)?)
 }
 
 /// Makes the kept input `request` a steer, which `owed` sends into

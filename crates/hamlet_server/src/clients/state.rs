@@ -290,7 +290,9 @@ fn agent_view(
     };
     let own_model = match &row {
         KindRow::Hand => hand::model(db)?,
-        KindRow::Hamlet(agent) => agent.model.clone(),
+        KindRow::Hamlet(agent) => {
+            agent.chosen_model().map(String::from)
+        }
         KindRow::Worker(worker) => worker.model.clone(),
     };
     let (pin, name, allowance, tools_off) = match row {

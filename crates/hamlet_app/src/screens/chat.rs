@@ -517,6 +517,7 @@ pub(crate) fn send(
     to_end(world, hub);
     crate::chief::spoke(world, hub, agent);
     let request = protocol::RequestId::new();
+    let defer_compaction = compacting::take_deferred(world, hub);
     world.trigger(ChiefMessage {
         request: request.clone(),
         to,
@@ -524,6 +525,7 @@ pub(crate) fn send(
         images,
         files,
         queue,
+        defer_compaction,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =
@@ -842,6 +844,7 @@ fn message_bar_in(
     .tagged(crate::world_menu::Hook::Composer);
     column((
         compacting::line(hub),
+        compacting::due_line(hub),
         held::line(hub),
         card,
         // One line kept, so a notice does not lift the field.

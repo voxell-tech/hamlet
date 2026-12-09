@@ -23,6 +23,7 @@ pub fn plugin(app: &mut App) {
                 let message = message.event();
                 outbox.push(protocol::ClientMessage::Say(
                     protocol::Say {
+                        defer_compaction: message.defer_compaction,
                         files: message.files.clone(),
                         id: message.request.clone(),
                         images: message.images.clone(),
@@ -171,6 +172,8 @@ pub struct ChiefMessage {
     /// Whether the line waits for the agent's running turn to end,
     /// instead of steering it.
     pub queue: bool,
+    /// Whether the line's turn keeps the whole conversation (C28).
+    pub defer_compaction: bool,
 }
 
 impl ChiefMessage {
@@ -183,6 +186,7 @@ impl ChiefMessage {
             images: Vec::new(),
             files: Vec::new(),
             queue: false,
+            defer_compaction: false,
         }
     }
 }

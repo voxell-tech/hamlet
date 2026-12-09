@@ -30,7 +30,6 @@ async fn start(home: &mut Home, fixture: &Scratch) -> Server {
         .serve_providers(&[
             ("HAMLET_PI_HARNESS", entry.to_str().unwrap()),
             ("HAMLET_OAUTH_FIXTURE", fixture.to_str().unwrap()),
-            ("HAMLET_REFLECT_EVERY", "0"),
             ("HAMLET_MODEL", "chatgpt::offline"),
             ("OPENAI_API_KEY", "ambient-must-not-be-used"),
         ])

@@ -251,12 +251,28 @@ before (H11). What waited for a chief from the part taken out lapses.
 
 **C28.** Compaction reserves 20% of the model's window for an answer. When
 the conversation's estimated size is above the window less that reserve, a
-request waits for a summary; half the reserve before that threshold, a
-summary starts in the background. Compaction needs an earlier part it can
+request waits for a summary, whatever the realm's point below asks: this
+guards against overflow. Compaction needs an earlier part it can
 summarise, keeps the most recent 20000 tokens of whole messages, and
 replaces the earlier part sent to the model with its summary. The stored
 conversation stays whole and shows the summary where it was made, folded. A
 context-overflow error also triggers compaction and one more attempt.
+
+The realm also caps a conversation's size [200000 tokens; 0 for none]. Its
+compaction point is the cap or the window less a quarter, whichever is
+less, for the model the agent runs now. A conversation that comes to rest
+at its point is compacted as its next turn begins, after a chat reflects
+(C5) and any reflection still queued has run; a turn that runs a quarter
+past the point has it compacted at once. Neither compacts a reflection's
+turn, or one the chief kept the whole conversation for, by the line that
+began it or one steering it: when a chat is at its point, the window says
+the next message compacts it, and a chief can keep it whole for that one
+message. A summary that fails is asked for again at the next of these. A
+conversation that waits near its point [three quarters of it], whose
+model's prompt cache holds [an hour] (a Claude subscription's), is
+compacted [5 minutes] before that cache would let go, if it is still near
+its point under the settings then. An agent reads what a summary replaced
+with `read_history` (H35).
 
 An empty reply cut off for length with fewer than 1024 output tokens, other
 than a reflection, has the conversation summarised and is asked for once
@@ -317,24 +333,24 @@ tool and a short summary, and are never given to the model.
 model as an image, made to fit the model's limits (S30), when the model
 takes images; otherwise it answers in words that the file is an image.
 
-**C5.** An agent reflects after every [10] answered turns of a chief's
-lines and other agents' messages in its conversation, including retries,
-when a chief asks it to, and
-on owed turns when the server stops in an orderly way. An agent ended with a
-dream first reflects once more on any unreflected turns, or on a
-conversation brought in (C35) and never reflected. Zero means the agent
-reflects only when a chief asks it to. An automatic reflection is queued
-behind inputs already waiting, and reflects on those turns too. A client's
-end of input triggers no reflection.
+**C5.** An agent reflects before its conversation is compacted (C28):
+when its chat comes to rest at its compaction point, or waits to be
+compacted before its prompt cache lets go, having answered a chief's line
+or another agent's message since it last reflected. It also reflects when
+a chief asks it to, and, ended with a dream, once more on any turns not
+reflected on, or on a conversation brought in (C35) and never reflected. An
+automatic reflection is queued behind inputs already waiting, and reflects
+on those turns too; its own turn is never compacted. A client's end of input
+triggers no reflection.
 
-When the count is nonzero, an orderly close submits owed reflections and
-waits up to 120 s for those able to run. A running chief turn is suspended
-promptly; its owed reflection stays queued. Unfinished work carries on at
-the next start. A second stop signal closes at once.
+An orderly close suspends a running chief turn promptly. Unfinished work
+carries on at the next start. A second stop signal closes at once.
 
-The agent is asked to keep in its memory what is worth remembering and to
-save or improve a skill for anything likely to come up again. The worktree
-reaches its profile by a dream (H43).
+The agent is asked to keep in its memory what is worth remembering, reading
+what a summary replaced with `read_history`, and to save or improve a skill
+for anything likely to come up again. The charter also asks it to keep a
+memory in the turn it learns it. The worktree reaches its profile by a
+dream (H43).
 
 ## What is recorded and shown
 

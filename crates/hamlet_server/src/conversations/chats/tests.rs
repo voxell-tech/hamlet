@@ -210,7 +210,10 @@ fn queue_to(realm: &mut Realm, agent: AgentId, id: &str) -> Said {
                 chief,
                 id,
                 &Line::words("Later."),
-                true,
+                Delivery {
+                    queue: true,
+                    defer_compaction: false,
+                },
             )?))
         })
         .unwrap()

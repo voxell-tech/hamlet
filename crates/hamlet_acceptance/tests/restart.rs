@@ -23,7 +23,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
             words("Finished."),
         ],
     );
-    let mut server = home.serve(&held, QUIET).await;
+    let mut server = home.serve(&held, &[]).await;
     let mut chief = Client::join(&server).await;
     let hand = chief.hand();
     chief
@@ -42,7 +42,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
     server.kill();
 
     let server = home
-        .serve(&Faux::new().agent(2, [words("Finished.")]), QUIET)
+        .serve(&Faux::new().agent(2, [words("Finished.")]), &[])
         .await;
     let mut chief = Client::join(&server).await;
     let after = chief.realm();
@@ -95,7 +95,7 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
     let items = s.chief.items(&now);
 
     assert_eq!(s.server.stop().await, Some(0));
-    let server = s.home.serve(&Faux::new(), QUIET).await;
+    let server = s.home.serve(&Faux::new(), &[]).await;
     let mut chief = Client::join(&server).await;
     let after = chief.realm();
     assert_eq!(addresses(&after), addresses(&before));

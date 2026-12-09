@@ -15,7 +15,7 @@ use super::FromRuntime;
 use crate::app::follow_up::InputEffects;
 use crate::app::input::AddHandler;
 use crate::conversations::inputs::{self, Resend, Status};
-use crate::conversations::{self, imports, items, turns};
+use crate::conversations::{self, compaction, imports, items, turns};
 use crate::core::Core;
 use crate::realm::Realm;
 use crate::runtimes::{Pending, Runtimes};
@@ -243,6 +243,7 @@ fn kept(
 fn live(
     mut heard: ResMut<Messages<FromRuntime<runtime::Live>>>,
     mut core: Core,
+    mut compactions: ResMut<compaction::Compactions>,
 ) -> Result {
     heard.drain().try_for_each(
         |FromRuntime {
@@ -255,6 +256,11 @@ fn live(
                 db,
                 &runtime,
                 &running.conversation,
+            )?;
+            core.follow_context(
+                &mut compactions,
+                &conversation,
+                &running,
             )?;
             // The size of a conversation at rest that is not in
             // memory waits beside it, so no transcript is read for

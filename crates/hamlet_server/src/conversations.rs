@@ -4,6 +4,7 @@
 pub(crate) mod activity;
 pub(crate) mod briefs;
 pub(crate) mod chats;
+pub(crate) mod compaction;
 pub(crate) mod completion;
 pub(crate) mod dreams;
 pub(crate) mod errands;
@@ -41,7 +42,7 @@ use crate::realm::change::Change;
 pub(crate) const QUEUED: &str = "queued:";
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
-    app.add_plugins(dreams::plugin);
+    app.add_plugins((compaction::plugin, dreams::plugin));
 }
 
 #[derive(

@@ -69,7 +69,7 @@ async fn confines_reads_writes_and_the_worktree_with_and_without_a_folder()
                     words("Checked."),
                 ],
             ),
-            QUIET,
+            &[],
         )
         .await;
         let ada = s.found("docs", "ada", "keep the docs").await;
@@ -144,7 +144,7 @@ async fn the_file_tools_keep_to_the_worktree_and_never_write_a_character()
                 words("Tried."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;
@@ -195,7 +195,7 @@ async fn reaches_a_listener_only_for_the_approved_network_call() {
                 words("Done."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;

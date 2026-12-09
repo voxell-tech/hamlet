@@ -213,7 +213,16 @@ impl Core<'_, '_> {
         });
         let said = self.change(Actor::Chief(chief), |cx, env| {
             chats::say_with(
-                cx, env, agent, chief, &request, &line, say.queue,
+                cx,
+                env,
+                agent,
+                chief,
+                &request,
+                &line,
+                chats::Delivery {
+                    queue: say.queue,
+                    defer_compaction: say.defer_compaction,
+                },
             )
         })?;
         self.connections.owe(
@@ -841,7 +850,11 @@ impl Core<'_, '_> {
         let settings = &self.env.settings;
         protocol::SettingsView {
             allow_net: settings.allow_net,
+            agent_model: settings.agent_model.clone(),
+            worker_model: settings.worker_model.clone(),
             character: settings.character.clone(),
+            context_cap: i64::try_from(settings.context_cap)
+                .unwrap_or(i64::MAX),
             effort: settings.effort.map(Effort::wire),
             endpoints: settings
                 .endpoints
@@ -856,8 +869,6 @@ impl Core<'_, '_> {
             mcp: self.tools.mcp.view(),
             model: settings.model.clone(),
             newcomers: settings.newcomers,
-            reflect_every: i64::try_from(settings.reflect_every)
-                .unwrap_or(0),
             unset: !settings.picked,
             workspace: protocol::SettingsViewWorkspace {
                 moving: self.remote.moving.clone(),

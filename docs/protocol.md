@@ -122,7 +122,9 @@ Files are copied into the agent's worktree under `inbox/` and are not
 given to the model as content. Uploads: an image is at most 20 MiB (PNG,
 JPEG, WebP or GIF), a file at most 256 MiB, and an `import-project`
 file at most 16 MiB (50 files, 128 MiB together). `/compact` typed
-through `say` does what `compact` does.
+through `say` does what `compact` does. A `say` with `deferCompaction`
+keeps the whole conversation for the line's turn, though it is past its
+compaction point (C28).
 
 `mcp` carries an `act` discriminated by `do` (`put`, `remove`,
 `restart`, `sign-in`, `find`, `import`); see `mcp`. A `sign-in` puts the
@@ -156,7 +158,10 @@ before questions or answers are stored or sent.
 by its one field (`start`, `reply`, `cancel`, `forget`); their types are
 in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
 `edit` changes nothing and replies with an error. `charter` with `null`
-restores the built-in one; an empty memory `text` removes the file.
+restores the built-in one; an empty memory `text` removes the file. The
+settings' `model`, `agentModel` and `workerModel` are the models the Hand
+and new leads, new agents under a parent, and workers run (H29); the
+first `model` saved ends setup.
 
 `history` answers with a profile's latest 300 commits across `main` and
 its agents' branches, each before its parents, with the branches' tips,
@@ -255,7 +260,11 @@ for one a stop holds.
 `stop` holds the queue until the chief's next `say`, which runs first,
 or `resume`; `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
-the tokens the model's context held when last measured.
+the tokens the model's context held when last measured. A client finds
+the compaction point from `context`, the model's window and the
+settings' `contextCap`: the cap or three quarters of the window,
+whichever is less, or three quarters of the window alone when the cap
+is 0.
 
 Without a watch, conversation activity appears only through realm
 `change` messages (activity, saying, spend, busy). Turns of

@@ -229,10 +229,7 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     // The command ends when its server goes.
     assert_eq!(chat.wait().await.code(), Some(1));
     let again = home
-        .serve(
-            &Faux::new().agent(1, [words("After restart.")]),
-            QUIET,
-        )
+        .serve(&Faux::new().agent(1, [words("After restart.")]), &[])
         .await;
     let chief = Client::join(&again).await;
     assert_eq!(chief.waits(), std::slice::from_ref(&wait));

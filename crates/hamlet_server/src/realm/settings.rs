@@ -59,13 +59,18 @@ impl Default for Dreams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Settings {
-    /// The realm's model, as `endpoint::model`; empty until the
-    /// chief picks one.
+    /// The realm's model, as `endpoint::model`, which the Hand and
+    /// new leads run; empty until the chief picks one.
     pub model: String,
+    /// The model a new agent under a parent runs; empty for `model`.
+    pub agent_model: String,
+    /// The model a worker runs unless it is given one; empty for its
+    /// starter's.
+    pub worker_model: String,
     pub endpoints: Vec<Endpoint>,
-    /// The answered turns after which an agent reflects; never for 0
-    /// (C5).
-    pub reflect_every: u64,
+    /// The tokens a conversation holds before it is compacted, at
+    /// most; 0 for the model's window alone (C28).
+    pub context_cap: u64,
     /// Whether every agent's commands may reach the network (C19).
     pub allow_net: bool,
     /// How hard models think unless an agent's own effort says
@@ -96,8 +101,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             model: String::new(),
+            agent_model: String::new(),
+            worker_model: String::new(),
             endpoints: Vec::new(),
-            reflect_every: 10,
+            context_cap: 200_000,
             allow_net: false,
             effort: None,
             dreams: Dreams::default(),
@@ -118,6 +125,20 @@ pub(crate) const CHARACTER: &str =
      it lasts.";
 
 impl Settings {
+    /// The model a new agent of a hamlet runs: `model` for a lead,
+    /// else `agent_model`.
+    pub fn new_agent_model(&self, lead: bool) -> &str {
+        match lead || self.agent_model.is_empty() {
+            true => &self.model,
+            false => &self.agent_model,
+        }
+    }
+
+    /// The model a worker runs unless it is given one.
+    pub fn worker_model(&self) -> Option<&str> {
+        Some(self.worker_model.as_str()).filter(|m| !m.is_empty())
+    }
+
     /// The endpoint the realm's model is served by.
     pub fn provider(&self) -> Option<&str> {
         self.model.split_once("::").map(|(provider, _)| provider)
@@ -170,13 +191,11 @@ pub(crate) struct Overrides {
     pub faux: bool,
     pub model: Option<String>,
     pub base_url: Option<String>,
-    pub reflect_every: Option<u64>,
     pub allow_net: Option<bool>,
 }
 
 impl Overrides {
-    /// `HAMLET_MODEL`, `HAMLET_BASE_URL`, `HAMLET_REFLECT_EVERY` and
-    /// `HAMLET_NET`.
+    /// `HAMLET_MODEL`, `HAMLET_BASE_URL` and `HAMLET_NET`.
     pub fn from_env(faux: bool) -> Self {
         let set =
             |name| std::env::var(name).ok().filter(|v| !v.is_empty());
@@ -184,8 +203,6 @@ impl Overrides {
             faux,
             model: set("HAMLET_MODEL"),
             base_url: set("HAMLET_BASE_URL"),
-            reflect_every: set("HAMLET_REFLECT_EVERY")
-                .and_then(|v| v.parse().ok()),
             allow_net: set("HAMLET_NET")
                 .map(|v| v == "1" || v == "true"),
         }
@@ -195,9 +212,6 @@ impl Overrides {
     pub fn apply(&self, mut settings: Settings) -> Settings {
         if let Some(model) = &self.model {
             settings.model.clone_from(model);
-        }
-        if let Some(every) = self.reflect_every {
-            settings.reflect_every = every;
         }
         if let Some(net) = self.allow_net {
             settings.allow_net = net;
@@ -243,11 +257,17 @@ impl Core<'_, '_> {
             settings.model = model;
             settings.picked = true;
         }
-        if let Some(every) = set.reflect_every {
-            let Ok(every) = u64::try_from(every) else {
-                reject!(Rejection::BadReflectEvery);
+        if let Some(model) = set.agent_model {
+            settings.agent_model = model;
+        }
+        if let Some(model) = set.worker_model {
+            settings.worker_model = model;
+        }
+        if let Some(cap) = set.context_cap {
+            let Ok(cap) = u64::try_from(cap) else {
+                reject!(Rejection::BadContextCap);
             };
-            settings.reflect_every = every;
+            settings.context_cap = cap;
         }
         if let Some(net) = set.allow_net {
             settings.allow_net = net;

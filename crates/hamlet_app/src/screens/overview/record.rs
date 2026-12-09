@@ -90,6 +90,7 @@ fn request(world: &mut World, hamlet: Entity, opening: bool) {
     };
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Say(protocol::Say {
+            defer_compaction: false,
             files: Vec::new(),
             id,
             images: Vec::new(),

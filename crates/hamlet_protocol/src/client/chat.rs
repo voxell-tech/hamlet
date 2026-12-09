@@ -13,6 +13,11 @@ use crate::client::{
 )]
 #[serde(deny_unknown_fields)]
 pub struct Say {
+    /// Whether the line's turn keeps the whole conversation, though
+    /// it is past its compaction point (C28).
+    #[serde(rename = "deferCompaction")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defer_compaction: bool,
     /// The files the line carries, each sent before it. They are
     /// saved for the agent; its model is not given them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
