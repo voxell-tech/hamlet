@@ -295,6 +295,19 @@ async fn wait_gone(pid: u32, home: &Path, sent: &str) -> Result<()> {
     Ok(())
 }
 
+/// Waits, thirty seconds at most, for the process `pid` to end.
+pub async fn wait_ended(pid: u32) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while is_alive(pid) {
+        anyhow::ensure!(
+            Instant::now() < deadline,
+            "Process {pid} is still running after 30 seconds."
+        );
+        sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
+}
+
 /// What stops `hamlet dev` and `hamlet server`: Ctrl-C and its kin.
 struct Stops {
     #[cfg(unix)]

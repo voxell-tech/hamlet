@@ -409,10 +409,11 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// `hamlet_launch --update file`. The window is open on the server
-/// it was given in `HAMLET_SERVER` and `HAMLET_TOKEN`, which the
-/// update is about to stop, so the launcher is not given them: it
-/// opens Hamlet again on the realm's server, started anew.
+/// `hamlet_launch --update file`, after this window on Windows. The
+/// window is open on the server it was given in `HAMLET_SERVER` and
+/// `HAMLET_TOKEN`, which the update is about to stop, so the launcher
+/// is not given them: it opens Hamlet again on the realm's server,
+/// started anew.
 fn launcher_command(launcher: &Path, file: &Path) -> Command {
     let mut command = Command::new(launcher);
     command
@@ -423,6 +424,10 @@ fn launcher_command(launcher: &Path, file: &Path) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Windows replaces no program that runs, so the launcher waits
+    // for this window to end first.
+    #[cfg(windows)]
+    command.arg("--after").arg(std::process::id().to_string());
     // Its own group, so it outlives a terminal the window was opened
     // from.
     #[cfg(unix)]
@@ -466,10 +471,18 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
         assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        let args = command.get_args().collect::<Vec<_>>();
+        assert_eq!(args[..2], ["--update", "update.zip"]);
+        #[cfg(windows)]
         assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            ["--update", "update.zip"]
+            args[2..],
+            [
+                OsStr::new("--after"),
+                OsStr::new(&std::process::id().to_string())
+            ]
         );
+        #[cfg(not(windows))]
+        assert_eq!(args.len(), 2);
     }
 
     /// The window with toasts and a way to the looks, the end of it

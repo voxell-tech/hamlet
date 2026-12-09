@@ -2,12 +2,13 @@
 //! Finder or a shortcut: the home's server, started unless it serves,
 //! then the window on it. Opened that way it has no terminal, so a
 //! failure is shown in a dialog too. Given `--update <file>`, it
-//! first stops the server and puts that update in place
-//! (docs/releases.md#updates).
+//! first waits for the process `--after <pid>` names, stops the
+//! server and puts that update in place (docs/releases.md#updates).
 
-use std::path::{Path, PathBuf};
+use std::ffi::OsString;
+use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use hamlet_update::{Applied, Install};
 use rfd::{MessageButtons, MessageDialog, MessageLevel};
 use tokio::runtime::Runtime;
@@ -20,15 +21,11 @@ const LONGEST: usize = 1500;
 /// Opens Hamlet, and gives the process's exit code.
 pub fn run() -> i32 {
     let mut args = std::env::args_os().skip(1);
-    let update = match (args.next(), args.next(), args.next()) {
-        (None, ..) => None,
-        (Some(flag), Some(file), None) if flag == "--update" => {
-            Some(PathBuf::from(file))
-        }
-        _ => {
-            eprintln!("usage: hamlet_launch [--update <file>]");
-            return 2;
-        }
+    let Ok(update) = Update::parse(&mut args) else {
+        eprintln!(
+            "usage: hamlet_launch [--update <file> [--after <pid>]]"
+        );
+        return 2;
     };
     let opened = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -36,8 +33,8 @@ pub fn run() -> i32 {
         .map_err(anyhow::Error::from)
         .and_then(|runtime| {
             let updating = update.is_some();
-            if let Some(file) = update {
-                match self::update(&runtime, &file) {
+            if let Some(update) = update {
+                match self::update(&runtime, &update) {
                     Ok(Applied::Handed) => return Ok(()),
                     Ok(Applied::Installed) => {}
                     // The copy that is there opens all the same.
@@ -59,11 +56,54 @@ pub fn run() -> i32 {
     }
 }
 
-/// Stops the home's server, which holds Hamlet's programs open, and
-/// puts the update in `file` in place.
-fn update(runtime: &Runtime, file: &Path) -> Result<Applied> {
+/// The update `--update` hands over.
+struct Update {
+    file: PathBuf,
+    /// The window that handed it over, which holds Hamlet's programs
+    /// open until it is gone.
+    after: Option<u32>,
+}
+
+impl Update {
+    /// The update `args` ask for, none when they are empty.
+    fn parse(
+        args: &mut impl Iterator<Item = OsString>,
+    ) -> Result<Option<Self>, ()> {
+        let Some(flag) = args.next() else {
+            return Ok(None);
+        };
+        if flag != "--update" {
+            return Err(());
+        }
+        let file = PathBuf::from(args.next().ok_or(())?);
+        let after = match args.next() {
+            None => None,
+            Some(flag) if flag == "--after" => Some(
+                args.next()
+                    .and_then(|pid| pid.to_str()?.parse().ok())
+                    .ok_or(())?,
+            ),
+            Some(_) => return Err(()),
+        };
+        match args.next() {
+            None => Ok(Some(Self { file, after })),
+            Some(_) => Err(()),
+        }
+    }
+}
+
+/// Waits for the window that handed the update over, stops the home's
+/// server, which holds Hamlet's programs open, and puts the update in
+/// place.
+fn update(runtime: &Runtime, update: &Update) -> Result<Applied> {
+    if let Some(pid) = update.after {
+        runtime.block_on(process::wait_ended(pid)).context(
+            "Hamlet's window did not close, so the update was not \
+             installed",
+        )?;
+    }
     runtime.block_on(process::stop_home())?;
-    hamlet_update::apply(file, &Install::here())
+    hamlet_update::apply(&update.file, &Install::here())
 }
 
 /// Starts the home's server unless it serves, and opens the window on
