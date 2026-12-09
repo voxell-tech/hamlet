@@ -53,9 +53,22 @@ const records =
     getSessionPath(session, normalizeProjectPath(process.cwd()), config);
 
 /** Writes `record` to the session. */
-function record(what) {
+let parentUuid;
+function record(what, uuid = randomUUID()) {
     mkdirSync(dirname(records), { recursive: true });
-    appendFileSync(records, `${JSON.stringify(what)}\n`);
+    appendFileSync(
+        records,
+        `${JSON.stringify({
+            ...what,
+            uuid,
+            parentUuid: parentUuid ?? null,
+            sessionId: session,
+            timestamp: new Date().toISOString(),
+            cwd: process.cwd(),
+            isSidechain: false,
+        })}\n`,
+    );
+    parentUuid = uuid;
 }
 const counter = `${scriptFile}.runs`;
 const run = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
@@ -81,12 +94,21 @@ function mcp(method, params) {
 
 async function steps(prompt) {
     const file = resumed === undefined ? undefined : sessionFile(resumed);
+    const history = file === undefined ? null : readFileSync(file, "utf8");
+    if (history !== null)
+        parentUuid = history
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line))
+            .findLast(
+                (row) => row.type === "user" || row.type === "assistant",
+            )?.uuid;
     note({
         run,
         prompt,
         session,
         resume: resumed ?? null,
-        resumed: file === undefined ? null : readFileSync(file, "utf8"),
+        resumed: history,
         config,
         apiKey: process.env.ANTHROPIC_API_KEY ?? null,
     });
@@ -105,6 +127,8 @@ async function steps(prompt) {
         output_style: "default",
     });
     record({ type: "user", message: { role: "user", content: prompt } });
+    let streamedId;
+    let streamedText = "";
     for (const step of script.runs[run] ?? []) {
         if (step.call !== undefined) {
             const answer = await mcp("tools/call", {
@@ -128,8 +152,25 @@ async function steps(prompt) {
             });
             continue;
         }
-        record(step.say);
-        out({ uuid: randomUUID(), ...step.say, session_id: session });
+        const uuid = randomUUID();
+        if (step.say.type === "assistant") record(step.say, uuid);
+        const event = step.say.event;
+        if (event?.type === "message_start") {
+            streamedId = event.message.id;
+            streamedText = "";
+        }
+        if (event?.delta?.type === "text_delta")
+            streamedText += event.delta.text;
+        if (event?.type === "message_stop")
+            record({
+                type: "assistant",
+                message: {
+                    id: streamedId,
+                    role: "assistant",
+                    content: [{ type: "text", text: streamedText }],
+                },
+            });
+        out({ uuid, ...step.say, session_id: session });
     }
 }
 

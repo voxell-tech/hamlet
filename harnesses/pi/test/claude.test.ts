@@ -56,12 +56,12 @@ function provider(runs: unknown[][], usage?: unknown) {
     if (model === undefined) throw new Error("no Claude model");
     // The provider keeps sessions by pi's, which outlive a test.
     const sessionId = randomUUID();
-    const call = (messages: Message[]) =>
+    const call = (messages: Message[], systemPrompt = "Be brief.") =>
         made
             .streamSimple(
                 model,
                 normalizeContext({
-                    systemPrompt: "Be brief.",
+                    systemPrompt,
                     messages,
                     tools: TOOLS,
                 }),
@@ -180,9 +180,21 @@ test("a tool call waits in its query for pi's result, and the next input resumes
         whole("You're welcome."),
     ]);
     const asked = user("Read a");
-    const calls = await call([asked]);
+    const firstAnswer = await call([asked]);
+    // The server's scrub round trip sorts object keys before pi keeps the answer.
+    const calls = {
+        ...firstAnswer,
+        content: [
+            {
+                arguments: { path: "a" },
+                id: "toolu_1",
+                name: "read",
+                type: "toolCall",
+            },
+        ],
+    } satisfies AssistantMessage;
     expect(calls.stopReason).toBe("toolUse");
-    expect(calls.content).toEqual([
+    expect(firstAnswer.content).toEqual([
         {
             type: "toolCall",
             id: "toolu_1",
@@ -209,7 +221,11 @@ test("a tool call waits in its query for pi's result, and the next input resumes
         { run: 0, result: { content: [{ type: "text", text: "hi" }] } },
     ]);
 
-    const thanks = await call([asked, calls, result, answered, user("Thanks")]);
+    const kept = {
+        ...answered,
+        content: [{ text: "It says hi.", type: "text" }],
+    } satisfies AssistantMessage;
+    const thanks = await call([asked, calls, result, kept, user("Thanks")]);
     expect(text(thanks)).toBe("You're welcome.");
     // The next input resumes the first query's own session, given only what is new.
     const first = String(noted()[0]?.session);
@@ -250,6 +266,20 @@ test("an input after a change to the history before it starts from pi's history 
     expect(second?.resume).not.toBe(first);
     expect(String(second?.resumed)).toContain("Hello, edited");
     // The first session is removed, and the new one kept.
+    await vi.waitFor(() =>
+        expect(sessions()).toEqual([`${String(second?.session)}.jsonl`]),
+    );
+});
+
+test("changed instructions use a new Claude session", async () => {
+    const { call } = provider([whole("Hi."), whole("Again, hi.")]);
+    const asked = user("Hello");
+    const hello = await call([asked]);
+    const first = noted()[0]?.session;
+    await call([asked, hello, user("Again")], "Answer in French.");
+    const second = noted()[1];
+    expect(second?.resume).not.toBe(first);
+    expect(String(second?.resumed)).toContain("Hello");
     await vi.waitFor(() =>
         expect(sessions()).toEqual([`${String(second?.session)}.jsonl`]),
     );
@@ -370,6 +400,85 @@ test("signing out runs the Claude program's own sign-out in its folder", async (
     if (program === undefined) throw new Error("no Claude program");
     await signOut(program, AbortSignal.timeout(10_000));
     expect(noted()).toEqual([{ logout: join(home, "claude") }]);
+});
+
+test("a tool wait can resume its saved Claude transcript after the runtime restarts", async () => {
+    const { call } = provider([
+        [
+            say({
+                type: "assistant",
+                message: {
+                    id: "msg_waiting",
+                    model: "claude-fake",
+                    content: [
+                        {
+                            type: "tool_use",
+                            id: "toolu_waiting",
+                            name: "mcp__hamlet__read",
+                            input: { path: "a" },
+                        },
+                    ],
+                    usage: { input_tokens: 20, output_tokens: 5 },
+                },
+            }),
+            {
+                call: {
+                    id: "toolu_waiting",
+                    name: "read",
+                    arguments: { path: "a" },
+                },
+            },
+        ],
+        whole("I read it."),
+        whole("You're welcome."),
+    ]);
+    // Shorten only the parking timer so the fake process closes before reloading the runtime.
+    const original = globalThis.setTimeout;
+    let expired!: () => void;
+    const timedOut = new Promise<void>((resolve) => {
+        expired = resolve;
+    });
+    const timer = vi
+        .spyOn(globalThis, "setTimeout")
+        .mockImplementation((fn, delay, ...args) =>
+            delay === 300_000
+                ? original(() => {
+                      fn(...args);
+                      expired();
+                  }, 20)
+                : original(fn, delay, ...args),
+        );
+    const asked = user("Read a");
+    const calls = await call([asked]).finally(() => timer.mockRestore());
+    expect(calls.stopReason).toBe("toolUse");
+    await timedOut;
+    const first = noted()[0]?.session;
+
+    vi.resetModules();
+    const result: Message = {
+        role: "toolResult",
+        toolCallId: "toolu_waiting",
+        toolName: "read",
+        content: [{ type: "text", text: "" }],
+        isError: false,
+        timestamp: 0,
+    };
+    const answered = await call([asked, calls, result]);
+    expect(text(answered)).toBe("I read it.");
+    const resumed = noted()[1];
+    expect(resumed?.resume).toBe(first);
+    expect(String(resumed?.resumed)).toContain("(read gave no output)");
+    expect(
+        String(resumed?.resumed).match(/"tool_use_id":"toolu_waiting"/g),
+    ).toHaveLength(1);
+
+    vi.resetModules();
+    const thanks = await call([asked, calls, result, answered, user("Thanks")]);
+    expect(text(thanks)).toBe("You're welcome.");
+    expect(noted()[2]).toMatchObject({
+        resume: first,
+        prompt: [{ type: "text", text: "Thanks" }],
+    });
 });
 
 function text(message: AssistantMessage): string {

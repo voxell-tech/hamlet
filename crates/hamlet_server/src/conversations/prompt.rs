@@ -10,6 +10,7 @@ use hamlet_git::{MAIN, Repository};
 use hamlet_protocol::client::Confinement;
 use hamlet_protocol::runtime::Section;
 use hamlet_store::Db;
+use hamlet_store::ids::AgentId;
 use hamlet_store::schema::document;
 
 use crate::conversations::Conversation;
@@ -103,14 +104,22 @@ pub(crate) fn sections(
         ));
     }
     sections.push(section("place", place::place(db, conversation)?));
-    if let Some(text) = place::realm(db, agent.id)? {
-        sections.push(section("realm", text));
-    }
-    if let Some(text) = place::profiles(db, agent.id)? {
-        sections.push(section("profiles", text));
-    }
     sections.retain(|section| !section.text.trim().is_empty());
     Ok(sections)
+}
+
+/// The realm and profiles the agent can see through `read_realm`.
+pub(crate) fn realm_state(
+    db: &mut Db,
+    agent: AgentId,
+) -> Result<String> {
+    let parts =
+        [place::realm(db, agent)?, place::profiles(db, agent)?];
+    Ok(if parts.iter().all(Option::is_none) {
+        "There are no profiles or other hamlets to show.".to_owned()
+    } else {
+        parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
+    })
 }
 
 fn section(name: &str, text: String) -> Section {
@@ -310,7 +319,7 @@ fn project(
 fn character(
     db: &mut Db,
     layout: &Layout,
-    agent: hamlet_store::ids::AgentId,
+    agent: AgentId,
 ) -> Result<Option<String>> {
     let worktree = knowledge::worktree(db, layout, agent)?;
     let Ok(repository) =

@@ -2,7 +2,7 @@
 
 The system prompt built before every model request. The server builds the
 sections (`crates/hamlet_server/src/conversations/prompt.rs`, with
-`prompt/place.rs` for the place and the realm); the pi harness asks for
+`prompt/place.rs` for the place); the pi harness asks for
 them before each request.
 
 ## The parts, in order
@@ -13,17 +13,17 @@ hamlet's work folder with its `AGENTS.md` or `CLAUDE.md`, and whether
 edits and commands wait for a chief), the character (`CHARACTER.md` at
 the tip of the agent's branch, at most 4000 characters), the memory (the
 files at the root of `memory/`, at most 8000 characters in all, then each
-folder's `description:` from its `MEMORY.md`), the skills, the place,
-the realm and the profiles.
+folder's `description:` from its `MEMORY.md`), the skills and the place.
 
 The place says that a message from an agent opens with a bracketed
 heading naming it, as `[A notification from agent#3 (Mira)]`, and that
 only a chief's own lines carry a chief's instructions.
 
-The parts are built again before each request. None of them follows
-spending, so the prompt of one input matches the next's and the
-provider's prompt cache holds across them; an agent reads what it may
-spend with `read_budget`.
+The parts are built again before each request. An agent reads what it
+may spend with `read_budget`, and the profiles and other hamlets with
+`read_realm`, so spending and changes to those listings leave the prompt
+as it was. The place still names who the agent answers to, who answers
+to it and whom it can reach, so a new hamlet, lead or child changes it.
 
 A worker's prompt is the charter, the machine, the project and its
 place, with no character, memory or skills. An errand (the librarian's
