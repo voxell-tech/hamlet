@@ -152,7 +152,14 @@ the realm's server and puts the update in place:
 - macOS: the new app takes the old one's place once `codesign` finds it
   whole and, when the old app was signed by a developer, signed by the
   same team.
-- Windows: the installer runs silently.
+- Windows: the installer runs silently and writes its log to
+  `%LOCALAPPDATA%\Hamlet\updates\setup.log`, which the toast of an update
+  that did not install names.
+
+The window, the launcher and the installer pass on no `HAMLET_SERVER` or
+`HAMLET_TOKEN`: they work on the realm's server, and one the window was
+opened on would make `hamlet stop` refuse and send the new window to a
+server that is gone.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
 
 When the update fails, a dialog says why and the copy that is there

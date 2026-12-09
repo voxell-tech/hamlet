@@ -129,10 +129,20 @@ fn begin(
         toasts.note(
             StatusKind::Danger,
             "Hamlet did not update".into(),
-            format!(
-                "The update to {version} did not install. Hamlet \
-                 offers it again."
-            ),
+            match hamlet_update::setup_log()
+                .filter(|log| log.is_file())
+            {
+                Some(log) => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again. The installer wrote \
+                     what happened in {}.",
+                    log.display()
+                ),
+                None => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again."
+                ),
+            },
             time.elapsed_secs(),
         );
     }
@@ -399,16 +409,16 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// Notes the attempt and starts `hamlet_launch --update file`.
-fn hand_over(version: Version, file: &Path) -> Result<()> {
-    let launcher = std::env::current_exe()?.with_file_name(format!(
-        "hamlet_launch{}",
-        std::env::consts::EXE_SUFFIX
-    ));
-    let mut command = Command::new(&launcher);
+/// `hamlet_launch --update file`, which does not inherit the server
+/// this window is open on: it stops the realm's server and opens
+/// Hamlet on the realm's, never on one that is gone.
+fn launcher_command(launcher: &Path, file: &Path) -> Command {
+    let mut command = Command::new(launcher);
     command
         .arg("--update")
         .arg(file)
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -419,8 +429,17 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
         &mut command,
         0,
     );
+    command
+}
+
+/// Notes the attempt and starts `hamlet_launch --update file`.
+fn hand_over(version: Version, file: &Path) -> Result<()> {
+    let launcher = std::env::current_exe()?.with_file_name(format!(
+        "hamlet_launch{}",
+        std::env::consts::EXE_SUFFIX
+    ));
     hamlet_update::attempting(&version)?;
-    command.spawn().with_context(|| {
+    launcher_command(&launcher, file).spawn().with_context(|| {
         format!("Cannot run {}", launcher.display())
     })?;
     Ok(())
@@ -428,8 +447,29 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
     use super::*;
     use crate::testing::{all_words, panel_app};
+
+    #[test]
+    fn the_launcher_does_not_inherit_the_server_of_the_window() {
+        let command = launcher_command(
+            Path::new("hamlet_launch"),
+            Path::new("Setup.exe"),
+        );
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["--update", "Setup.exe"]
+        );
+    }
 
     /// The window with toasts and a way to the looks, the end of it
     /// the looks would send on, and the end the asks arrive at.
