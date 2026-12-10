@@ -19,7 +19,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
     let held = Faux::new().agent(
         2,
         [
-            call("bash", json!({"command": "echo curl x >> out"})),
+            call("bash", json!({"command": "echo curl x >> out", "network": true})),
             words("Finished."),
         ],
     );

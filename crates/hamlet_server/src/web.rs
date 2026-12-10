@@ -23,6 +23,7 @@ use crate::app::input::AddHandler;
 use crate::calls::specs::spec;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
+use crate::society::oversight::overview::{REASON, reason_schema};
 use crate::tools::builtin::Outcome;
 use crate::tools::builtin::truncate::{
     MAX_BYTES, character_end, format_size,
@@ -117,6 +118,7 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
                         "The page's address. localhost:5173 and \
                          example.com are read as http and https.",
                 },
+                (REASON): reason_schema(),
             },
         }),
         ToolSpecReplay::Safe,

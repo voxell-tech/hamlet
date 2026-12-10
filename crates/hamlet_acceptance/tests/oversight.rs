@@ -12,15 +12,19 @@ fn bash(command: &str) -> hamlet_testing::Step {
     call("bash", json!({"command": command}))
 }
 
+fn networked(command: &str) -> hamlet_testing::Step {
+    call("bash", json!({"command": command, "network": true}))
+}
+
 #[tokio::test]
 async fn the_network_waits_for_a_chief_and_always_becomes_a_grant() {
     let mut s = Session::start(Faux::new().responses([
-        bash("echo curl one > one"),
-        bash("echo curl two > two"),
-        bash("echo curl three > three"),
+        networked("echo curl one > one"),
+        networked("echo curl two > two"),
+        networked("echo curl three > three"),
         words("Done."),
-        bash("echo curl four > four"),
-        bash("echo curl five > five"),
+        networked("echo curl four > four"),
+        networked("echo curl five > five"),
         words("Done again."),
     ]))
     .await;
@@ -106,12 +110,11 @@ async fn the_network_waits_for_a_chief_and_always_becomes_a_grant() {
 
 #[tokio::test]
 async fn the_settings_can_allow_the_network_to_every_agent() {
-    let mut s =
-        Session::start(Faux::new().responses([
-            bash("echo curl open > open"),
-            words("Done."),
-        ]))
-        .await;
+    let mut s = Session::start(Faux::new().responses([
+        networked("echo curl open > open"),
+        words("Done."),
+    ]))
+    .await;
     let hand = s.hand();
     let now = chat(hand);
     s.chief.open(&now).await;

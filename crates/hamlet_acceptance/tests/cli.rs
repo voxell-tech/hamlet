@@ -191,16 +191,16 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     let faux = Faux::new().agent(
         1,
         [
-            call("bash", json!({"command": "echo curl one > one"})),
+            call("bash", json!({"command": "echo curl one > one", "network": true})),
             words("Done."),
-            call("bash", json!({"command": "echo curl two > two"})),
+            call("bash", json!({"command": "echo curl two > two", "network": true})),
         ],
     );
     let mut s = Session::start(faux).await;
     let mut chat = Cli::start(s.home.path(), &["chat"], &[]);
     chat.write("Fetch the first.\n").await;
     chat.err_shows(
-        "NEEDS YOU: [approval] hand wants network access to run",
+        "NEEDS YOU: [approval] hand wants to use the internet",
     )
     .await;
     chat.write("/allow\n").await;
@@ -238,7 +238,7 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     assert_eq!(chief.waits(), std::slice::from_ref(&wait));
     let mut next = Cli::start(home.path(), &["chat"], &[]);
     next.err_shows(
-        "NEEDS YOU: [approval] hand wants network access to run",
+        "NEEDS YOU: [approval] hand wants to use the internet",
     )
     .await;
     next.write("/allow\n").await;

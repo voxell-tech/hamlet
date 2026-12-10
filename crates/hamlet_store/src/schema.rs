@@ -579,6 +579,7 @@ diesel::table! {
         text -> Nullable<Text>,
         chief -> Nullable<BigInt>,
         settled -> Nullable<BigInt>,
+        overview -> Nullable<Text>,
     }
 }
 

@@ -38,14 +38,18 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    /// One line of at most about `max` characters of the subject, a
-    /// command in it between backticks.
+    /// One line of at most about `max` characters of the reason it
+    /// gives, else of the subject, a command in it between backticks.
     pub fn line(&self, max: usize) -> String {
-        let flat = self
-            .subject
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let text = match &self.detail {
+            protocol::WaitDetail::Approval {
+                reason: Some(reason),
+                ..
+            } => reason,
+            _ => &self.subject,
+        };
+        let flat =
+            text.split_whitespace().collect::<Vec<_>>().join(" ");
         let objection =
             matches!(self.detail, protocol::WaitDetail::Objection {});
         // An objection's line has no name before it, so its subject
@@ -60,6 +64,23 @@ impl Waiting {
             None => flat,
         };
         match &self.detail {
+            protocol::WaitDetail::Approval {
+                says,
+                reason: Some(_),
+                ..
+            } => {
+                format!("{} {says}: {clipped}", self.shown)
+            }
+            // Their words name what they are about.
+            protocol::WaitDetail::Approval {
+                says,
+                danger:
+                    protocol::WaitDanger::Reserved
+                    | protocol::WaitDanger::Folder,
+                ..
+            } => {
+                format!("{} {says}", self.shown)
+            }
             protocol::WaitDetail::Approval { says, .. } => {
                 format!("{} {says} `{clipped}`", self.shown)
             }

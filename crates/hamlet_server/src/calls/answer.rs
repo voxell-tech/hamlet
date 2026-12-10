@@ -4,7 +4,7 @@ use anyhow::Result;
 use hamlet_protocol::client::{Choice, Permission, Pick};
 use hamlet_store::ids::{Actor, ChiefId, WaitId};
 
-use super::{chat_session, held};
+use super::held;
 use crate::app::follow_up::WakeHeldCall;
 use crate::conversations::{
     self, Conversation, chats, inputs, questions, tasks,
@@ -203,11 +203,14 @@ fn rule_calls(
         if ruling == Ruling::Always
             && let Some(danger @ (Danger::Edit | Danger::Command)) =
                 wait.danger
-            && let Some(session) = chat_session(conversation)
         {
-            gate::grant_session(cx.db, session, chief, danger)?;
+            gate::grant_session(
+                cx.db,
+                conversation.id,
+                chief,
+                danger,
+            )?;
         }
-        // A worker's conversation keeps it too, as its chat would.
         if ruling == Ruling::Always
             && wait.danger == Some(Danger::Act)
         {

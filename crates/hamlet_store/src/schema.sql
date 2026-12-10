@@ -635,7 +635,10 @@ CREATE TABLE wait (
     how TEXT,
     text TEXT,
     chief INTEGER REFERENCES chief(id),
-    settled INTEGER
+    settled INTEGER,
+    -- The plain words of an approval: what is asked, the agent's
+    -- reason and the risk.
+    overview TEXT CHECK (overview IS NULL OR json_valid(overview))
 ) STRICT;
 CREATE INDEX wait_open ON wait(open, agent);
 

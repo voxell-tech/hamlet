@@ -235,6 +235,22 @@ fn a_realm_opens_only_as_its_own_database() {
 }
 
 #[test]
+fn an_older_realm_gains_the_columns_added_since() {
+    let dir = Scratch::new("store-older");
+    let mut older = store(&dir);
+    for (table, column, _) in crate::ADDED {
+        diesel::sql_query(format!(
+            "ALTER TABLE {table} DROP COLUMN {column}"
+        ))
+        .execute(older.connection())
+        .unwrap();
+    }
+    drop(older);
+    let mut opened = Store::open(&dir.join("realm.sqlite")).unwrap();
+    assert!(crate::missing(opened.connection()).unwrap().is_empty());
+}
+
+#[test]
 fn a_marker_answers_its_request_and_refuses_another() {
     let dir = Scratch::new("store-marker");
     let mut store = store(&dir);

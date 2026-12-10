@@ -727,9 +727,13 @@ impl Screen {
         };
         let (by, subject) = (&wait.by, clip(&wait.subject));
         let (kind, line) = match &wait.detail {
-            WaitDetail::Approval { says, .. } => {
-                ("approval", format!("{by} {says} `{subject}`"))
-            }
+            WaitDetail::Approval { says, reason, .. } => (
+                "approval",
+                match reason {
+                    Some(reason) => format!("{by} {says}: {reason}"),
+                    None => format!("{by} {says} `{subject}`"),
+                },
+            ),
             WaitDetail::Objection {} => ("objection", subject),
             WaitDetail::Question { .. } => {
                 ("question", format!("{by} asks: {subject}"))

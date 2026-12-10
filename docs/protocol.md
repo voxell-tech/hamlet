@@ -260,7 +260,10 @@ against a chat's `turn` and `transcript` messages. A reset and its
 replacement transcript are sent together, with no message between them.
 
 A `Wait` has a `detail` discriminated by `kind`: `approval`, `fault`,
-`question`, `objection`, `newcomer` or `mcp-server` (see `waits`). A `check` replies in
+`question`, `objection`, `newcomer` or `mcp-server` (see `waits`). An
+`approval` has `reason`, what the agent says the call is for, `risk`,
+what makes it risky, and `effect`, what allowing it lets happen, each
+left out when there is none. A `check` replies in
 words and changes the connection status in settings; a model check
 waits at most 90 s. `what: "limits"` asks each signed-in provider that
 keeps limits how much is used, unless it told so in the last minute,
