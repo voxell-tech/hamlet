@@ -9,9 +9,7 @@ use super::looks::Look;
 use super::objections::OBJECTING;
 use super::place::{self, Workplace};
 use super::society::args::{Called, Notify, Request};
-use super::{
-    Call, Decision, NOBODY, STOPPED, WAITING, chat_session, society,
-};
+use super::{Call, Decision, NOBODY, STOPPED, WAITING, society};
 use crate::app::clock;
 use crate::core::Core;
 use crate::society::oversight::gate::{
@@ -340,10 +338,8 @@ impl Core<'_, '_> {
         let burst = self.is_burst(&classified, at)?;
         let db = self.realm.store().connection();
         let limits = society::limits_of(db, at.hamlet.as_ref())?;
-        let (edit, command) = match chat_session(&call.conversation) {
-            Some(session) => gate::session_granted(db, session)?,
-            None => (false, false),
-        };
+        let (edit, command) =
+            gate::session_granted(db, call.conversation.id)?;
         let acts =
             gate::tool_granted(db, call.conversation.id, call.tool)?;
         let standing = Standing {
