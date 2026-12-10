@@ -25,7 +25,9 @@ const SOME: f64 = 25.0;
 
 /// How a plan, or one of its windows, stands, from least to most in
 /// need of the chief.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 pub(crate) enum Mood {
     /// The provider does not say how much is used.
     Unknown,
