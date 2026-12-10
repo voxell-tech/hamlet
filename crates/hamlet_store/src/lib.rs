@@ -36,11 +36,18 @@ const SCHEMA: &str = include_str!("schema.sql");
 
 /// The columns added to the schema since its first release, as table,
 /// column and type. A database made without one gains it as it opens.
-const ADDED: [(&str, &str, &str); 1] = [(
-    "tool_call",
-    "resolved",
-    "TEXT CHECK (resolved IS NULL OR json_valid(resolved))",
-)];
+const ADDED: [(&str, &str, &str); 2] = [
+    (
+        "tool_call",
+        "resolved",
+        "TEXT CHECK (resolved IS NULL OR json_valid(resolved))",
+    ),
+    (
+        "wait",
+        "overview",
+        "TEXT CHECK (overview IS NULL OR json_valid(overview))",
+    ),
+];
 
 /// Stores a type as the text it converts into, read back by parsing
 /// it, as strum's `IntoStaticStr` and `EnumString` derive. The type

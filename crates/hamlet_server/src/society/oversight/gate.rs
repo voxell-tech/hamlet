@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Danger;
+use super::overview::REASON;
 use crate::society::limits::Reserved;
 use crate::tools::builtin::shell::Dialect;
 use crate::tools::catalogue::{Reserve, Society};
@@ -49,7 +50,7 @@ pub(crate) enum Call {
     Added {
         name: String,
         args: Value,
-        reach: Reach,
+        added: Added,
     },
     /// A web tool, with whether it reaches beyond this machine.
     Web {
@@ -72,12 +73,20 @@ pub(crate) struct Reach {
     pub acts: bool,
 }
 
+/// A tool added by hand or by an MCP server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Added {
+    pub reach: Reach,
+    /// It is offered with [`REASON`] beside its own arguments.
+    pub asks_reason: bool,
+}
+
 /// The call of `tool` with `args`; `added` when it is a tool added by
-/// hand or by an MCP server, with what it reaches.
+/// hand or by an MCP server.
 pub(crate) fn call_of(
     tool: &str,
     args: &Value,
-    added: Option<Reach>,
+    added: Option<Added>,
 ) -> Call {
     let text = |key: &str| {
         args.get(key)
@@ -85,17 +94,29 @@ pub(crate) fn call_of(
             .unwrap_or_default()
             .to_owned()
     };
-    if let Some(reach) = added {
+    // A call asked again for another reason is the same call.
+    let reasonless = || {
+        let mut args = args.clone();
+        if let Value::Object(args) = &mut args {
+            args.remove(REASON);
+        }
+        args
+    };
+    if let Some(added) = added {
         return Call::Added {
             name: tool.into(),
-            args: args.clone(),
-            reach,
+            args: if added.asks_reason {
+                reasonless()
+            } else {
+                args.clone()
+            },
+            added,
         };
     }
     if let Some(web) = crate::web::Tool::named(tool) {
         return Call::Web {
             name: tool.into(),
-            args: args.clone(),
+            args: reasonless(),
             net: crate::web::reaches_network(web, args),
         };
     }
@@ -373,7 +394,7 @@ fn reach(call: &Call, standing: &Standing) -> Verdict {
                 acts: false,
             },
         ),
-        Call::Added { reach, .. } => program(standing, *reach),
+        Call::Added { added, .. } => program(standing, added.reach),
     }
 }
 

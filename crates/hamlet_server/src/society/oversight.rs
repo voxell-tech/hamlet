@@ -1,6 +1,7 @@
 //! What waits for a chief (H11, H10, H34).
 
 pub(crate) mod gate;
+pub(crate) mod overview;
 
 use anyhow::{Context, Result};
 use diesel::deserialize::FromSqlRow;
@@ -22,6 +23,8 @@ use strum::{Display, EnumString, IntoStaticStr};
 use crate::conversations::{self, Kind};
 use crate::realm::change::Change;
 use crate::society::addresses::{self, wire_agent, wire_profile};
+use crate::society::oversight::overview::Overview;
+use crate::society::{hamlet_agents, workers};
 
 #[derive(
     Clone,
@@ -102,14 +105,14 @@ impl Danger {
     /// The words after the agent's name.
     pub fn says(self) -> &'static str {
         match self {
-            Self::Network => "wants network access to run",
-            Self::Unconfined => "wants to run outside the sandbox:",
-            Self::Reserved => "wants to do what waits for you:",
+            Self::Network => "wants to use the internet",
+            Self::Unconfined => "wants to run outside the sandbox",
+            Self::Reserved => "wants to do what waits for you",
             Self::Edit => "wants to edit",
-            Self::Command => "wants to run",
-            Self::Send => "wants to send files:",
-            Self::Act => "wants to use",
-            Self::Folder => "wants the hamlet to work on the folder",
+            Self::Command => "wants to run a command",
+            Self::Send => "wants to send files",
+            Self::Act => "wants to use a tool",
+            Self::Folder => "wants the hamlet to work on a folder",
         }
     }
 
@@ -228,6 +231,8 @@ pub(crate) struct Wait {
     pub setup: Option<String>,
     /// The MCP server a `mcp-server` wait asks for, as an [`Asked`].
     pub server: Option<String>,
+    /// The plain words of an approval, as an [`Overview`].
+    pub overview: Option<String>,
     pub since: i64,
     pub asked: i64,
     pub open: bool,
@@ -245,6 +250,16 @@ impl Wait {
     /// The MCP server it asks for.
     pub fn asked(&self) -> Result<Option<Asked>> {
         self.server
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(Into::into)
+    }
+
+    /// The plain words of an approval; none when it was raised before
+    /// they were kept.
+    pub fn overview(&self) -> Result<Option<Overview>> {
+        self.overview
             .as_deref()
             .map(serde_json::from_str)
             .transpose()
@@ -293,6 +308,8 @@ pub(crate) struct Raise {
     pub setup: Option<protocol::Setup>,
     /// The MCP server a `mcp-server` wait asks for.
     pub server: Option<Asked>,
+    /// The plain words of an approval.
+    pub overview: Option<Overview>,
 }
 
 /// An MCP server an agent asks for: its name and its entry.
@@ -356,6 +373,11 @@ pub(crate) fn raise(
                 .map(serde_json::to_string)
                 .transpose()?),
             wait::server.eq(&server),
+            wait::overview.eq(raise
+                .overview
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?),
             wait::since.eq(cx.at),
         ))
         .returning(wait::id)
@@ -457,7 +479,11 @@ pub(crate) fn line(wait: &Wait, by: &str, most: usize) -> String {
     let subject = clip(wait.subject(), most);
     match (wait.kind, wait.danger) {
         (WaitKind::Approval, Some(danger)) => {
-            format!("{by} {} `{subject}`", danger.says())
+            let says = wait.overview().ok().flatten().map_or_else(
+                || danger.says().to_owned(),
+                |overview| overview.says,
+            );
+            format!("{by} {says} `{subject}`")
         }
         (WaitKind::Approval, None) => {
             format!("{by} wants to `{subject}`")
@@ -494,6 +520,16 @@ pub(crate) fn views(db: &mut Db) -> Result<Vec<protocol::Wait>> {
     open(db)?.iter().map(|wait| view(db, wait)).collect()
 }
 
+/// Whether the commands of `agent` run outside the sandbox.
+fn is_unconfined(db: &mut Db, agent: AgentId) -> Result<bool> {
+    // A worker's run as those of the agent that started it.
+    let runs_as = workers::find(db, agent)?
+        .and_then(|worker| worker.starter)
+        .unwrap_or(agent);
+    Ok(hamlet_agents::find(db, runs_as)?
+        .is_some_and(|agent| agent.access.is_full()))
+}
+
 fn view(db: &mut Db, wait: &Wait) -> Result<protocol::Wait> {
     let by = match wait.agent {
         Some(agent) => addresses::address_of(db, agent)?,
@@ -514,12 +550,43 @@ fn view(db: &mut Db, wait: &Wait) -> Result<protocol::Wait> {
             let danger = wait.danger.with_context(|| {
                 format!("wait {} has no danger", wait.id)
             })?;
+            let Overview {
+                says,
+                reason,
+                risk,
+                effect,
+            } = wait.overview()?.unwrap_or_else(|| Overview {
+                says: match danger {
+                    // Windows show these with no subject.
+                    Danger::Reserved | Danger::Folder => format!(
+                        "{}: {}",
+                        danger.says(),
+                        clip(wait.subject(), 80)
+                    ),
+                    _ => danger.says().into(),
+                },
+                reason: None,
+                risk: None,
+                effect: None,
+            });
             WaitDetail::Approval {
                 always: danger
                     .lasting()
                     .filter(|_| answers.contains(&Choice::Always)),
                 danger: danger.wire(),
-                says: danger.says().into(),
+                says,
+                reason,
+                risk,
+                effect: match wait.agent {
+                    // Its agent has had full access since.
+                    Some(agent)
+                        if danger == Danger::Command
+                            && is_unconfined(db, agent)? =>
+                    {
+                        None
+                    }
+                    _ => effect,
+                },
             }
         }
         WaitKind::Fault => WaitDetail::Fault {

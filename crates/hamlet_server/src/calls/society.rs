@@ -692,6 +692,7 @@ impl Core<'_, '_> {
                     questions: None,
                     setup: None,
                     server: Some(asked),
+                    overview: None,
                 },
             )?;
             Ok(Ok(words))

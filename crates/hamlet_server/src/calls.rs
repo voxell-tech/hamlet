@@ -318,6 +318,7 @@ impl Core<'_, '_> {
                     questions: Some(questions),
                     setup: None,
                     server: None,
+                    overview: None,
                 },
             )?;
             held::hold(cx.db, &runtime, &key, wait, None)

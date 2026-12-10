@@ -197,6 +197,7 @@ impl Core<'_, '_> {
                     questions: None,
                     setup: None,
                     server: None,
+                    overview: None,
                 },
             )?;
             diesel::insert_into(objection::table)

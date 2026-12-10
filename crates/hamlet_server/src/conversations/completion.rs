@@ -403,6 +403,7 @@ fn reviewed(
             questions: None,
             setup: None,
             server: None,
+            overview: None,
         },
     )?;
     diesel::insert_into(objection::table)
@@ -478,6 +479,7 @@ fn fault(
             questions: None,
             setup,
             server: None,
+            overview: None,
         },
     )?;
     Ok(())

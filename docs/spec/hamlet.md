@@ -536,6 +536,10 @@ skill out (`/unshelve`).
 - it is a call of an MCP tool that may change something outside the realm,
   whatever its agent's permissions (C36).
 
+A wait opens with what is asked, in the server's plain words, and the
+reason the agent gave with the call (`reason_for_chief`), marked as the
+agent's own. The exact call is a step further, and a risky one is marked.
+
 A call that names an agent as a lead (`lead`, `lead@<hamlet id>`) waits
 showing that agent's `agent#<id>` and name, and acts on that agent once a
 chief allows it, though the hamlet's lead has changed since. An alias
