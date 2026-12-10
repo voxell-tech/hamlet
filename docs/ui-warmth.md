@@ -44,7 +44,7 @@ In `hamlet_ui/src/`:
   and holds each terminal colour to a minimum contrast on the terminal's
   background. A terminal's foreground, background, cursor and selection are
   the palette's `text`, `surface`, `accent` and `text_selection`.
-- `hamlet_app/src/appearance.rs` picks the theme from the chief's appearance
+- `hamlet_window/src/appearance.rs` picks the theme from the chief's appearance
   and the computer's color scheme.
 - `styles.rs` holds the styles of each kind of button and field.
 - `widgets/effects/` holds the behaviour: a control's warmth, press, flame

@@ -322,7 +322,7 @@ jobs:
       # dependencies on Linux.
       - name: Build on macOS
         if: runner.os == 'macOS'
-        run: cargo xtask build --target "$TARGET" --features hamlet_app/web --bin hamlet_web_helper
+        run: cargo xtask build --target "$TARGET" -p hamlet_web --features hamlet_web/web --bin hamlet_web_helper
 
       - name: Build on Linux
         if: runner.os == 'Linux'
@@ -335,7 +335,7 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         shell: bash
-        run: cargo xtask build --target "$TARGET" --features hamlet_app/web --bin hamlet_web_helper
+        run: cargo xtask build --target "$TARGET" -p hamlet_web --features hamlet_web/web --bin hamlet_web_helper
 
       # CEF's build script copies its runtime files beside the programs,
       # but it does not run again on a warm cache, and the cache drops

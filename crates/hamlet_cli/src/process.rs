@@ -1103,7 +1103,7 @@ pub async fn develop(
         features.push("hamlet_app/hot-reload");
     }
     if web {
-        features.push("hamlet_app/web");
+        features.push("hamlet_web/web");
     }
     let mut beside = vec!["hamlet_tray"];
     if web {

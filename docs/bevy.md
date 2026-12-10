@@ -97,7 +97,7 @@ Three orders are easy to get wrong:
   Bevy sends `FocusLost` in `PostUpdate`
   (`InputFocusSystems::FocusChangeEvents`) and fynix's observer commits
   the text then. Code that clears the focus and reads the text runs after
-  that set (`welcome::run_committed`), not after a count of frames.
+  that set (`hamlet_welcome::run_committed`), not after a count of frames.
 
 ## Plugins and panels
 
@@ -109,11 +109,12 @@ system. The pattern that fits: an ordinary system with queries and change
 detection writes a small `PartialEq` resource only when it differs, and
 the view binds to that resource (`hub::Papers`). A signal on
 `every_frame()` does its whole read each frame, and a dock tab that is
-not in front still runs its signals (see `roll.rs`).
+not in front still runs its signals (see `hamlet_core/src/roll.rs`).
 
 A command about a hamlet goes through `chat::decree`, to its lead; one
 about the realm through `chat::command`, to the Hand; `chat::send` is for
-what the chief typed in a Hub's field.
+what the chief typed in a Hub's field. Another part triggers
+`hamlet_society::orders::Decree`, which the chat sends.
 
 ## The server
 

@@ -17,9 +17,11 @@ use bevy::image::Image;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
 };
-use hamlet_app::cursor::{Inks, Mode, face, frames, hot, inks, side};
 use hamlet_realm::palette::Palette;
 use hamlet_ui::theme::HamletTheme;
+use hamlet_window::cursor::{
+    Inks, Mode, face, frames, hot, inks, side,
+};
 
 /// The colours of the sheet.
 struct Paper {

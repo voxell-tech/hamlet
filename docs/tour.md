@@ -50,7 +50,15 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
 | `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
-| `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
+| `hamlet_app` | `hamlet_app`, the window: `main.rs`, a `lib.rs` that only adds the parts' plugins, and the examples |
+| `hamlet_window` | The window's frame the parts plug into: the dock, desks, top bar and menus, pointer, appearance, closing, updates and the Appearance and Updates pages |
+| `hamlet_core` | What the window's parts are built on: Bevy, fynix, the widget kit and the client as one crate, the panels' steps and the counts of what changed (`roll.rs`) |
+| `hamlet_hub` | The Hub: the chat with agents, the realm's overview and the pages a Hub shows, the menu over the world's things and the toasts |
+| `hamlet_society` | What the realm and the Hub both show: what is picked (`pick.rs`, `selection.rs`), the chief's orders, who the chat is with and adding to it (`chat.rs`), each agent's paint and standing (a hamlet's too), the chief, the items of a thing's menu and the words for them |
+| `hamlet_settings` | The Settings panel and its pages: endpoints, models, MCP servers, agents, workspace, charter and realm limits; the registry other parts add pages to (`pages.rs`) and the models, plans and limits state (`models.rs`, `plans.rs`, `limits.rs`) |
+| `hamlet_terminal` | The Terminal panel: terminals of the realm's machines and agents' command logs |
+| `hamlet_welcome` | Welcome: first-run setup through the server's settings, models and logins, and the projects to bring in |
+| `hamlet_web` | The Web panels and the Files panel, drawn by Chromium, the agents' web tabs and `hamlet_web_helper`, the process the engine starts for each page |
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
@@ -60,7 +68,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera |
+| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera; in the window, the world's panel, the card over its things, the chief's page and the Sight page (`panels.rs`) |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -79,12 +87,37 @@ the scene, the generator, the chief's interactions and the bridge from
 client entities. The realm's steps before the world are `RealmSystems`
 in `hamlet_realm/src/stage.rs`, and [`bevy.md`](bevy.md#order) says what
 goes in each. The panels' steps before fynix mounts are `PanelSystems`
-in `hamlet_app/src/lib.rs`. Panels live in `hamlet_app/src/screens/` and
-register their dock window in `dock.rs`; they are built from
-`hamlet_ui`, which reads no client state.
+in `hamlet_core/src/panels.rs`. Panels live in `hamlet_hub`,
+`hamlet_settings`, `hamlet_terminal`, `hamlet_welcome`, `hamlet_web`
+and `hamlet_realm` (`panels.rs`) and register their dock window with
+`PanelAppExt` from `hamlet_core/src/panels.rs`; they are built from
+`hamlet_ui`, which reads no client state. A part other than
+`hamlet_app` reaches the Hamlet crates under it only through
+`hamlet_core`, as a plugin does, and may use another part;
+`hamlet_core/tests/layers.rs` fails when one names a crate under core.
+
+Every part uses `hamlet_core`, and `hamlet_app` adds them all. Beyond
+that, a part uses another only for what it names here; no part uses
+`hamlet_realm`, `hamlet_hub`, `hamlet_terminal`, `hamlet_welcome` or
+`hamlet_web`.
+
+| Part | Uses besides core |
+|---|---|
+| `hamlet_society` | nothing |
+| `hamlet_settings` | nothing |
+| `hamlet_window` | `hamlet_society`, to hold the world's Escape; `hamlet_settings`, to add its pages |
+| `hamlet_realm` | `hamlet_society`; `hamlet_settings`, to add its pages |
+| `hamlet_hub` | `hamlet_society`; `hamlet_settings`, for models, plans and limits |
+| `hamlet_terminal` | `hamlet_society`, for picks and a thing's menu items |
+| `hamlet_welcome` | `hamlet_settings`, for models and its pages |
+| `hamlet_web` | `hamlet_society`, to follow the chat and add to it |
+
+A part keeps its own section of the view with `RememberAppExt`
+(`hamlet_core/src/remember.rs`), and says where its panel starts with
+`PanelAppExt::start_panel`.
 
 The Web panels are only in a macOS or Windows window built with
-`hamlet_app`'s `web` feature, which the releases are: `dev --web`
+`hamlet_web`'s `web` feature, which the releases are: `dev --web`
 builds it with `hamlet_web_helper` beside it, the process the engine
 starts for each page. Building it needs cmake and ninja on the path.
 The engine, CEF, is read from `CEF_PATH`, else from the one a release
@@ -94,10 +127,10 @@ from source with neither reads
 `~/Library/Caches/Hamlet/cef/<version>`, which a Web panel fetches into
 when it is not there; the window starts the engine only as it opens
 (Bevy takes no plugin after that), so once the fetch ends the window
-closes and opens itself again (`relaunch.rs`). On Windows, CEF's build
-copies the engine beside the window, which finds it there, so nothing
-is fetched. Each page is
-an entity of its own that `screens/web/page.rs` hangs off its panel's
+closes and opens itself again (`hamlet_core/src/relaunch.rs`). On
+Windows, CEF's build copies the engine beside the window, which finds
+it there, so nothing is fetched. Each page is
+an entity of its own that `hamlet_web/src/page.rs` hangs off its panel's
 node while the panel is the tab in front, since the dock builds its
 nodes again as it changes.
 
@@ -172,28 +205,28 @@ Search the module names above first. The ones that are not obvious:
 
 | Change | Owner |
 |---|---|
-| What the chat field lists after `@`, `/`, `$` and `#` | `hamlet_protocol/src/signs.rs`; `hamlet_app/src/screens/chat/suggestions.rs` |
+| What the chat field lists after `@`, `/`, `$` and `#` | `hamlet_protocol/src/signs.rs`; `hamlet_hub/src/chat/suggestions.rs` |
 | An address's form | `hamlet_protocol/src/address.rs` |
 | Who may do what | `hamlet_server/src/society/authority.rs` |
 | The database's tables | `hamlet_store/src/schema.sql`, then `cargo test -p hamlet_store` |
-| MCP servers | `hamlet_server/src/tools/mcp.rs` and `mcp/`, `hamlet_cli/src/mcp.rs`, `hamlet_app/src/mcp.rs`; [`mcp.md`](mcp.md) |
+| MCP servers | `hamlet_server/src/tools/mcp.rs` and `mcp/`, `hamlet_cli/src/mcp.rs`, `hamlet_settings/src/mcp.rs`; [`mcp.md`](mcp.md) |
 | Folder, mode or tool reach | `hamlet_server/src/calls/place.rs`, `tools/builtin/environment.rs`, `hamlet_sandbox`; [`sandbox.md`](sandbox.md) |
 | Terminals | `hamlet_server/src/terminals/`; [`sandbox.md`](sandbox.md#terminals) |
 | CLI process discovery | `hamlet_cli/src/process.rs`; [`cli.md`](cli.md) |
 | Installers and archives | `.github/scripts/package.sh`, `.github/workflows/release.yml`; [`releases.md`](releases.md) |
-| Updates | `hamlet_update`, `hamlet_app/src/updates.rs`; [`releases.md`](releases.md#updates) |
+| Updates | `hamlet_update`, `hamlet_window/src/updates.rs`; [`releases.md`](releases.md#updates) |
 | Client protocol | `hamlet_protocol/src/client/`, then `cargo test -p hamlet_protocol`; [`protocol.md`](protocol.md) |
 | Runtime protocol | `hamlet_protocol/src/runtime/`, then `cargo test -p hamlet_protocol`; [`harness.md`](harness.md) |
-| The Hubs and desks | `hamlet_app/src/screens/hub.rs`, `desk.rs` |
-| Web panels | `hamlet_app/src/screens/web.rs`, `screens/web/`, `web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
-| Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_app/src/screens/web/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
-| The Files panel | `hamlet_app/src/screens/web/files.rs`; `hamlet_server/src/web_ide.rs` |
-| The Files panel's colours | `hamlet_app/src/screens/web/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
-| Add to chat from a page | `hamlet_app/src/screens/web/files/context.rs`, `screens/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
+| The Hubs and desks | `hamlet_hub/src/hub.rs`, `hamlet_window/src/desk.rs` |
+| Web panels | `hamlet_web/src/`, `src/bin/hamlet_web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
+| Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_web/src/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
+| The Files panel | `hamlet_web/src/files.rs`; `hamlet_server/src/web_ide.rs` |
+| The Files panel's colours | `hamlet_web/src/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
+| Add to chat from a page | `hamlet_web/src/files/context.rs`, `AddToChat` in `hamlet_society/src/chat.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |
-| World colors, size or timing | `assets/palette.toml`, `world.toml`, `vfx.toml`, `ui.toml` |
+| World colors, size or timing | `assets/palette.toml`, `world.toml`, `vfx.toml`, `ui.toml`, `chat.toml` |
 
 ## Tuning and previewing the window
 

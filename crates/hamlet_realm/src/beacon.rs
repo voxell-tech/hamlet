@@ -8,15 +8,16 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
-use hamlet_assets::tint;
-use hamlet_client::realm::{
+use hamlet_core::assets::tint;
+use hamlet_core::client::realm::{
     Busy, Faulted, Kind, Lead, Left, LivesIn,
 };
-use hamlet_client::waits::{RaisedBy, Waiting};
-use hamlet_protocol::client::AgentKind;
+use hamlet_core::client::waits::{RaisedBy, Waiting};
+use hamlet_core::protocol::client::AgentKind;
+use hamlet_society::pick::Thing;
 
 use super::label::{self, Lens};
-use super::pick::{Footprint, Named, Thing};
+use super::pick::{Footprint, Named};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<BeaconSettings>().add_systems(

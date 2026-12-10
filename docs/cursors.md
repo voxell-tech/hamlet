@@ -6,7 +6,7 @@ pressed or held is in the chief's glove, the same hand that lifts a robot in
 the world.
 
 `cargo run --example cursor_sheet` writes every cursor to one sheet, large and
-at its own size. `Mode` in `hamlet_app/src/cursor.rs` names them.
+at its own size. `Mode` in `hamlet_window/src/cursor.rs` names them.
 
 The resize cursors are ours and not the system's, because they also show on
 dividers in the middle of the panels, where a white system arrow would break
@@ -14,7 +14,7 @@ the set.
 
 ## Which mode wins
 
-`Mode::choose` in `hamlet_app/src/cursor.rs` decides, and the first rule that
+`Mode::choose` in `hamlet_window/src/cursor.rs` decides, and the first rule that
 holds is shown, in the order it lists them: a pending first-run request,
 a robot held (`Carry`, drawn faint so the robot is seen through it), a camera
 drag, the panels' own cursor (fynix sets a system cursor and
