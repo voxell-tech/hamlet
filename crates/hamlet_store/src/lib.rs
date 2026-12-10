@@ -34,6 +34,14 @@ const APPLICATION: i64 = 1_212_239_181;
 
 const SCHEMA: &str = include_str!("schema.sql");
 
+/// The columns added to the schema since its first release, as table,
+/// column and type. A database made without one gains it as it opens.
+const ADDED: [(&str, &str, &str); 1] = [(
+    "tool_call",
+    "resolved",
+    "TEXT CHECK (resolved IS NULL OR json_valid(resolved))",
+)];
+
 /// Stores a type as the text it converts into, read back by parsing
 /// it, as strum's `IntoStaticStr` and `EnumString` derive. The type
 /// derives `AsExpression` and `FromSqlRow` as `Text`.
@@ -126,6 +134,7 @@ impl Store {
         );
         let mut db = connect(path)?;
         check(&mut db)
+            .and_then(|()| add_columns(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
         Self::ready(db)
     }
@@ -270,6 +279,39 @@ fn connect(path: &Path) -> Result<Db> {
         .with_context(|| format!("opening {}", path.display()))?;
     db.batch_execute("PRAGMA busy_timeout = 5000;")?;
     Ok(db)
+}
+
+/// Adds each of [`ADDED`] that `db` was made without.
+fn add_columns(db: &mut Db) -> Result<()> {
+    if missing(db)?.is_empty() {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    // Another process may have added them since.
+    for (table, column, kind) in missing(&mut tx)? {
+        tx.batch_execute(&format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {kind};"
+        ))?;
+    }
+    Ok(tx.commit()?)
+}
+
+/// The columns of [`ADDED`] that `db` has not.
+fn missing(
+    db: &mut Db,
+) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
+    let mut missing = Vec::new();
+    for added @ (table, column, _) in ADDED {
+        let found = diesel::select(sql::<BigInt>(&format!(
+            "(SELECT count(*) FROM pragma_table_info('{table}') \
+             WHERE name = '{column}')"
+        )))
+        .get_result::<i64>(db)?;
+        if found == 0 {
+            missing.push(added);
+        }
+    }
+    Ok(missing)
 }
 
 /// Refuses `db` unless it is a realm's database of this schema's
