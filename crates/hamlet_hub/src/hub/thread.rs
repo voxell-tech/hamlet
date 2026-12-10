@@ -176,7 +176,8 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     parts
 }
 
-/// The path to `hub`'s thread, then the page `under` it, if any.
+/// The path to `hub`'s thread, then the page `under` it, or else the
+/// agent's state, which wraps with the path.
 fn path(
     hub: Entity,
     agent: Entity,
@@ -214,9 +215,23 @@ fn path(
                 .boxed(),
             );
         }
-        if let Some(page) = under {
-            parts.push(crumb_slash().boxed());
-            parts.push(crumb_here(page).boxed());
+        match under {
+            Some(page) => {
+                parts.push(crumb_slash().boxed());
+                parts.push(crumb_here(page).boxed());
+            }
+            // The mark wraps with the part before it, never alone.
+            None => {
+                if let Some(last) = parts.pop() {
+                    parts.push(
+                        row(vec![last, state(agent).boxed()])
+                            .gap(cx.theme().space.gap)
+                            .align(AlignItems::Center)
+                            .min_width(px(0.0))
+                            .boxed(),
+                    );
+                }
+            }
         }
         cx.build(crumbs(parts))
     })
@@ -329,14 +344,10 @@ fn header(hub: Entity, agent: Entity) -> impl View {
         let (gap, section) = (space.gap, space.section);
         cx.build(
             column((
-                row((
-                    path(hub, agent, None)
-                        .tooltip(move || note(address.clone())),
-                    state(agent),
-                ))
-                .gap(section)
-                .align(AlignItems::Center)
-                .min_width(px(0.0)),
+                // As wide as the header, so it wraps only when the
+                // header is too narrow for it.
+                path(hub, agent, None)
+                    .tooltip(move || note(address.clone())),
                 row((
                     column((tabs::strip(
                         &sheets_of(hub),

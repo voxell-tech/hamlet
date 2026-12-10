@@ -384,7 +384,9 @@ pub(super) fn edited(saved: On<Edited>, mut commands: Commands) {
     });
 }
 
-fn failure(message: &protocol::ServerMessage) -> Option<String> {
+pub(super) fn failure(
+    message: &protocol::ServerMessage,
+) -> Option<String> {
     match message {
         protocol::ServerMessage::Reply(reply)
             if reply.kind == protocol::ReplyKind::Error =>

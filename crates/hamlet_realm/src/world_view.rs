@@ -45,6 +45,7 @@ use hamlet_core::ui::styles::{Fills, ICON};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
 
+use crate::beacon::{Badge, Beacon};
 use crate::bubble::Bubble;
 use crate::hand::Readout;
 use crate::needs::NeedTag;
@@ -403,6 +404,8 @@ pub(crate) fn adopt_tags(
             With<NeedTag>,
             With<Bubble>,
             With<Readout>,
+            With<Beacon>,
+            With<Badge>,
         )>,
     >,
     mut away: Local<Option<Entity>>,

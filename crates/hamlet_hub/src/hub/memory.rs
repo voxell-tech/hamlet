@@ -164,25 +164,28 @@ fn file(
     let name =
         entry.path.rsplit('/').next().unwrap_or("").to_string();
     let mark = if entry.learned { " (learned)" } else { "" };
+    let bytes = size(&entry.text);
+    // The name opens and shuts it.
     let named = lettered(format!("{name}{mark}"))
         .padding(UiRect::all(px(0.0)))
+        .min_width(px(0.0))
         .variant(Variant::Text)
+        .tooltip(move || note(bytes.clone()))
         .on_activate({
             let path = path.clone();
             move |world| toggle(world, hub, path.clone())
         });
+    let turn = if open { Glyph::Down } else { Glyph::Into };
     let mut head = vec![
-        glyph(Glyph::Notes, ICON).tone(Tone::Faint).boxed(),
+        glyph(turn, ICON).tone(Tone::Faint).boxed(),
         named.boxed(),
-        note(size(&entry.text)).boxed(),
         frame().grow(1.0).boxed(),
-        action(Glyph::Into, if open { "Close" } else { "Open" }, {
-            let path = path.clone();
-            move |world| toggle(world, hub, path.clone())
-        }),
     ];
     head.extend(menu.map(|menu| menu(hub, &path)));
-    let head = row(head).gap(8.0).align(AlignItems::Center);
+    let head = row(head)
+        .gap(8.0)
+        .align(AlignItems::Center)
+        .min_width(px(0.0));
     let mut parts = vec![head.boxed()];
     if !entry.description.is_empty() {
         parts.push(note(entry.description.clone()).boxed());
@@ -236,7 +239,12 @@ const GIST: usize = 3;
 fn gist(text: &str) -> String {
     let mut fenced = false;
     let mut lines = Vec::new();
-    for line in text.lines().map(str::trim) {
+    // Past its front matter, which its description already says.
+    let body = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(text, |(_, body)| body);
+    for line in body.lines().map(str::trim) {
         if line.starts_with("```") {
             fenced = !fenced;
             continue;

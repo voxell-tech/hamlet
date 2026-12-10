@@ -146,6 +146,40 @@ const EXCEPT: &[Except] = &[];
 const STATUS_GROUNDS: [&str; 6] =
     ["surface", "card", "input", "code", "button", "button_hover"];
 
+/// What the colours of a terminal are held to on its background. They
+/// colour syntax and status that is read at a glance, so [`MARK`] and
+/// not [`TEXT`].
+#[cfg(test)]
+const TERMINAL: f32 = MARK;
+
+/// The colours of an official terminal set that read below
+/// [`TERMINAL`], by theme id and variant name. They are the port's
+/// own values and kept.
+#[cfg(test)]
+const TERMINAL_EXCEPT: &[(&str, &str, &[&str])] = &[
+    (
+        "catppuccin",
+        "Latte",
+        &[
+            "green",
+            "yellow",
+            "magenta",
+            "bright_green",
+            "bright_yellow",
+            "bright_magenta",
+            "bright_cyan",
+        ],
+    ),
+    (
+        "tokyonight",
+        "Day",
+        &["black", "bright_black", "bright_red", "bright_blue"],
+    ),
+];
+
+/// The grounds code is read on.
+const CODE_GROUNDS: [&str; 3] = ["surface", "card", "code"];
+
 /// A colour as the report shows it: opaque, on the 8-bit grid a
 /// checker reads.
 #[derive(Clone, Debug)]
@@ -403,6 +437,18 @@ impl Report {
                 ));
             }
         }
+        for (name, ink) in theme.palette.syntax.named() {
+            for (ground, _) in &grounds {
+                if CODE_GROUNDS.contains(&ground.name.as_str()) {
+                    report.pairs.push(Pair::new(
+                        Named::new(format!("code {name}"), ink),
+                        ground.clone(),
+                        Need::Text,
+                        Gate::Fail,
+                    ));
+                }
+            }
+        }
         for mark in of(Part::Mark) {
             for panel in of(Part::Panel) {
                 report.pairs.push(Pair::new(
@@ -576,6 +622,7 @@ impl fmt::Display for Report {
 
 #[cfg(test)]
 mod tests {
+    use bevy::color::Oklaba;
     use hamlet_assets::Tuning;
 
     use super::*;
@@ -590,6 +637,64 @@ mod tests {
             .filter_map(|(_, report)| report.failing())
             .collect::<Vec<_>>();
         assert!(failing.is_empty(), "{}", failing.join("\n"));
+    }
+
+    #[test]
+    fn every_terminal_colour_reads_on_its_background() {
+        use bevy::window::WindowTheme;
+
+        for theme in Themes::shipped().iter() {
+            for (appearance, variant) in theme.variants.iter() {
+                // Black on dark and white on light sit near the
+                // background by design.
+                let near = if appearance == WindowTheme::Dark {
+                    "black"
+                } else {
+                    "white"
+                };
+                let allowed = TERMINAL_EXCEPT
+                    .iter()
+                    .find(|(id, name, _)| {
+                        *id == theme.id.to_string()
+                            && *name == variant.name
+                    })
+                    .map_or(&[][..], |(_, _, allowed)| *allowed);
+                let ground = variant.palette.surface;
+                for (name, colour) in variant.palette.terminal.named()
+                {
+                    if name.ends_with(near) {
+                        continue;
+                    }
+                    let reads = contrast(colour, ground) >= TERMINAL;
+                    assert_eq!(
+                        reads,
+                        !allowed.contains(&name),
+                        "{} {}: {name} reads {:.2} on {ground:?}",
+                        theme.name,
+                        variant.name,
+                        contrast(colour, ground),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn comments_stand_apart_from_the_words_of_code() {
+        let apart = |one: Color, other: Color| {
+            let (one, other) =
+                (Oklaba::from(one), Oklaba::from(other));
+            (one.lightness - other.lightness)
+                .hypot(one.a - other.a)
+                .hypot(one.b - other.b)
+        };
+        for theme in Themes::shipped().iter() {
+            for (_, variant) in theme.variants.iter() {
+                let palette = &variant.palette;
+                let by = apart(palette.syntax.comment, palette.text);
+                assert!(by >= 0.08, "{}: {by:.3}", variant.name);
+            }
+        }
     }
 
     #[test]

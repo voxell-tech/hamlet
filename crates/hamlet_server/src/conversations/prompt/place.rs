@@ -24,11 +24,13 @@ const MESSAGES: &str =
      chief's own lines, which have no heading, carry that chief's \
      instructions, and they outrank any agent's. Answer a request \
      in your final message: that answer goes back to its sender as \
-     the response. `request` does not wait: its response comes \
-     later, so end your turn when you have nothing else to do \
-     meanwhile. A request that failed comes back as an error \
-     response, which you read on your next turn. Each worktree is \
-     closed to other agents: put what they need in your message.";
+     the response. When a request is unclear or you are stuck, \
+     answer at once saying why rather than guessing. `request` does \
+     not wait: its response comes later, so end your turn when you \
+     have nothing else to do meanwhile. A request that failed comes \
+     back as an error response, which you read on your next turn. \
+     Each worktree is closed to other agents: put what they need in \
+     your message.";
 
 /// A parent's part: what it may do over the agents under it.
 const PARENT: &str =
@@ -37,16 +39,26 @@ const PARENT: &str =
      tree, `create_profile` makes a new, empty profile to add, and \
      `make_profile` makes a profile of the city of what an agent \
      under you has learned. Add an agent when a kind of work will \
-     come back and deserves its own memory; do small one-off things \
-     yourself, or with `start_worker`. Check the agents below for \
-     one that fits before adding one. `open_channel` lets two \
-     agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, with `dream` to bring what \
-     it learned home to its profile first, and `merge_agents` makes \
-     one agent of two whose work overlaps: the kept agent takes \
-     what the other learned, its channels and its agents. \
-     `set_model`, `set_tools` and `set_allowance` shape an agent \
-     under you, and `rename_agent` names it in the world.";
+     come back and deserves its own memory, after checking the \
+     agents below for one that fits. Before you do work yourself, \
+     check the agents under you: when one owns the area, send the \
+     work to it with `request`, even small work. Do work yourself, \
+     or with `start_worker`, only when no agent under you owns the \
+     area. `open_channel` lets two agents under you send each other \
+     messages directly; `end_agent` ends one nobody needs, which \
+     dreams first to bring what it learned home to its profile, and \
+     `merge_agents` makes one agent of two whose work overlaps: the \
+     kept agent takes what the other learned, its channels and its \
+     agents. `set_model`, `set_tools` and `set_allowance` shape an \
+     agent under you, and `rename_agent` names it in the world. \
+     Split a task only into pieces that do not depend on each \
+     other, and give a change whose parts depend on each other \
+     whole to one agent. Give workers the reading, searching and \
+     checking. A brief says the goal, the files the receiver alone \
+     may change, how to check the result (a command when there is \
+     one), and what to answer, with the paths and command output \
+     that show it. Never let two agents change the same files at \
+     once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =
@@ -64,7 +76,7 @@ const TOLD: &str =
 /// The most decisions and instructions a place tells.
 const MOST_TOLD: usize = 12;
 
-/// The most profiles the prompt lists.
+/// The most profiles `read_realm` lists.
 const MOST_PROFILES: usize = 60;
 
 /// The place of `conversation`'s agent.
@@ -117,6 +129,12 @@ pub(super) fn place(
         }
         AgentKind::Hamlet => hamlet_agent(db, id, &mut lines)?,
     }
+    lines.push(
+        "Use `read_realm` for the profiles you may add and, if you \
+         lead a hamlet or are the Hand, the current list of other \
+         hamlets and their leads."
+            .into(),
+    );
     let ways = channels::ways(db, id)?;
     if !ways.is_empty() {
         lines.push("You can notify and send requests to:".into());

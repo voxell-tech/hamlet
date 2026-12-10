@@ -254,19 +254,24 @@ fn charter_now() -> Prop<String> {
     .into()
 }
 
-/// A warning under the network switch while it is not enforced.
-fn not_enforced() -> AnyView {
+/// A warning under the network switch while no sandbox runs.
+fn sandbox_warning() -> AnyView {
     keyed(
-        resource::<Confinement, _>(|c| c.0.enforces_network()),
-        |enforced| {
-            if *enforced {
-                frame().boxed()
+        resource::<Confinement, _>(|c| {
+            matches!(c.0, protocol::Confinement::Unavailable { .. })
+        }),
+        |unavailable| {
+            if *unavailable {
+                label(
+                    "No sandbox on this machine: commands do not \
+                     run.",
+                )
+                .bold(true)
+                .tone(Tone::Critical)
+                .rules(small_rules)
+                .boxed()
             } else {
-                label("Not enforced in insecure mode.")
-                    .bold(true)
-                    .tone(Tone::Critical)
-                    .rules(small_rules)
-                    .boxed()
+                frame().boxed()
             }
         },
     )
@@ -446,7 +451,7 @@ fn agents() -> impl View {
                         save(world, |set| set.allow_net = Some(on));
                     },
                 ),
-                not_enforced(),
+                sandbox_warning(),
             ),
         ),
         field(

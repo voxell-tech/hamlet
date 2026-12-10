@@ -1071,7 +1071,12 @@ impl Core<'_, '_> {
         Ok(())
     }
 
-    fn named_model(&mut self, name: &str) -> Done<(String, String)> {
+    /// The endpoint and id of the model `name`, `endpoint::model`,
+    /// when an endpoint lists it or it is the realm's default.
+    pub(crate) fn named_model(
+        &mut self,
+        name: &str,
+    ) -> Done<(String, String)> {
         if name.is_empty() {
             return Ok(Err(Rejection::NoDefaultModel));
         }

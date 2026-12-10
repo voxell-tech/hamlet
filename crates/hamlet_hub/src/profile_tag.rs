@@ -8,23 +8,23 @@ use bevy::ui::{
 use hamlet_core::client::realm::{
     Learned, Profile, city_profile, shown_of,
 };
-use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
+use hamlet_core::fynix::tokens::{MotionTokens, Tone};
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, frame, label, row,
+    BehaviorExt, FrameProps, TooltipExt, button, label, row,
 };
 use hamlet_core::fynix::{ScopedExt, ViewExt, style};
 use hamlet_core::ui::styles::{note, small_rules};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::ellipsis::cut;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
-use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_core::ui::{AnyView, Cx, View};
 
 /// The most letters of a profile's name a tag shows.
 const NAME_SHOWN: usize = 16;
 
 /// The side of the tag's icon, and of its mark.
 const TAG_ICON: f32 = 10.0;
-const MARK: f32 = 5.0;
+const MARK: f32 = 12.0;
 
 /// The side of a badge, and of its icon.
 const BADGE: f32 = 10.0;
@@ -73,16 +73,10 @@ pub(crate) fn learned_words(profile: &str) -> String {
     )
 }
 
-/// The mark of what an agent learned that its profile lacks.
+/// The mark of what an agent learned that its profile lacks: its
+/// branch ahead, in the hue of what needs the chief.
 pub(crate) fn learned_mark() -> impl View {
-    with_cx(|cx| {
-        frame()
-            .width(px(MARK))
-            .height(px(MARK))
-            .shrink(0.0)
-            .radius(MARK / 2.0)
-            .fill(cx.theme().accent())
-    })
+    glyph(Glyph::Ahead, MARK).tone(Tone::Attention)
 }
 
 /// `tag` as a capsule.
@@ -145,7 +139,7 @@ fn badge_style(cx: &mut Cx, learned: bool) {
                 .radius(BADGE / 2.0)
                 .padding(UiRect::all(px(0.0)))
         })
-        .tone(if learned { Tone::Accent } else { Tone::Dim })
+        .tone(if learned { Tone::Attention } else { Tone::Dim })
         .hovered(|s| s.tone(Tone::Accent))
         .pressed(|s| s.tone(Tone::Faint))
         .transition(HamletTheme::interact)

@@ -14,6 +14,7 @@ pub mod menus;
 pub mod overlays;
 pub mod panels;
 pub mod pointer;
+pub mod relaunch;
 pub mod remember;
 pub mod roll;
 pub mod saving;

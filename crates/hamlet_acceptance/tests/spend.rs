@@ -158,3 +158,45 @@ async fn spending_leaves_the_prompt_as_it_was_and_read_budget_tells_it()
     assert!(told.contains("Your allowance"), "{told}");
     assert!(told.contains("$2.00"), "{told}");
 }
+
+#[tokio::test]
+async fn realm_changes_leave_the_prompt_stable_and_read_realm_shows_them()
+ {
+    let mut endpoint = Endpoint::start().await;
+    endpoint.enqueue([
+        words_of("Noted."),
+        Response {
+            finish: "tool_calls".into(),
+            calls: vec![json!({
+                "index": 0, "id": "call_realm", "type": "function",
+                "function": { "name": "read_realm", "arguments": "{}" }
+            })],
+            ..Response::default()
+        },
+        words_of("Read."),
+    ]);
+    let mut s = Session::with_endpoint(&endpoint).await;
+    let ada = s.found("docs", "ada", "keep the docs").await;
+    let bea = s.found("engine", "bea", "keep the engine").await;
+    let chat = chat(ada);
+    s.chief.open(&chat).await;
+    s.chief.tell(ada, "Say something.").await;
+    s.chief.shows(&chat, "Noted.").await;
+    s.chief.idle(&format!("agent#{}", ada.0)).await;
+
+    s.add_agent(bea, "cy", "dig").await;
+    s.chief.tell(ada, "Read the other hamlets.").await;
+    s.chief.shows(&chat, "Read.").await;
+
+    let requests = endpoint.completions(3).await;
+    assert_eq!(system(&requests[0]), system(&requests[1]));
+    let told = requests[2].body.as_ref().unwrap()["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .map(|m| m["content"].to_string())
+        .unwrap();
+    assert!(told.contains("engine"), "{told}");
+    assert!(told.contains("2 agents"), "{told}");
+}

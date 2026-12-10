@@ -140,6 +140,7 @@ fn shown_entities(world: &World) -> Vec<(Entity, Entity)> {
 fn of(showing: Showing) -> Option<Entity> {
     match showing {
         Showing::Profile(of)
+        | Showing::History(of)
         | Showing::Hamlet(of)
         | Showing::Gone(of)
         | Showing::Chief(of) => Some(of),

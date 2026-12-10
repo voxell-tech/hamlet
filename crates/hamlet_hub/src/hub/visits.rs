@@ -122,6 +122,7 @@ fn stands(world: &World, visit: &Visit) -> bool {
     let alive = |entity: Entity| world.get_entity(entity).is_ok();
     let shown = match visit.showing {
         Showing::Profile(e)
+        | Showing::History(e)
         | Showing::Hamlet(e)
         | Showing::Gone(e)
         | Showing::Chief(e) => alive(e),
@@ -140,7 +141,9 @@ fn thing_of(world: &World, visit: &Visit) -> Option<Option<Thing>> {
         Showing::Thread => {
             Some(crate::convo::home_of(world, visit.agent?))
         }
-        Showing::Profile(profile) => Some(Thing::Profile(profile)),
+        Showing::Profile(profile) | Showing::History(profile) => {
+            Some(Thing::Profile(profile))
+        }
         Showing::Hamlet(hamlet) => Some(Thing::Common(hamlet)),
         Showing::Gone(agent) => Some(Thing::Ruin(agent)),
         Showing::Chief(chief) => Some(Thing::Chief(chief)),

@@ -6,6 +6,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::world::World;
 use bevy::text::EditableText;
+use bevy::time::{Real, Time};
 use bevy::ui::{
     AlignItems, Overflow, PositionType, UiRect, Val, percent, px,
 };
@@ -28,23 +29,30 @@ use hamlet_core::fynix::{
 use hamlet_core::panels::{PanelAppExt, flush_panel};
 use hamlet_core::protocol::client::web_page_or_search;
 use hamlet_core::ui::styles::{
-    Fills, ICON, action, description, link_row, note, text_input,
+    Fills, ICON, action, description, link_row, note, progress_bar,
+    text_input,
 };
-use hamlet_core::ui::theme::HamletTheme;
+use hamlet_core::ui::theme::{HamletTheme, StatusKind};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
 
-use super::fetch::{self, Fetch, State};
+use super::fetch::{self, State};
 use super::{Addresses, FILES, PANEL, crop, page};
 
 /// The name of a Web panel's tab in the dock's menu of panels.
-const TITLE: &str = "WEB";
+const TITLE: &str = "Web";
 
 /// The name of a Web panel's tab with no page yet.
 const NEW_TAB: &str = "New tab";
 
 /// The letters of a page's title a tab shows.
 const TITLE_LETTERS: usize = 24;
+
+/// The seconds a stretch takes to cross a bar of no known length.
+const SWEEP_SECS: f32 = 1.5;
+
+/// The share of that bar a stretch fills, in percent.
+const STRETCH: f32 = 30.0;
 
 /// The scope of a Web panel's commands.
 pub(super) const SCOPE: ScopeId = ScopeId("web");
@@ -297,7 +305,7 @@ pub(super) fn body(
     keyed(
         derived(move |world: &World| {
             if world.get_resource::<CefStatus>().is_none() {
-                Body::Missing(world.resource::<Fetch>().state())
+                Body::Missing(fetch::shown(world))
             } else if let Some(CefStatus::Failed(error)) =
                 world.get_resource::<CefStatus>()
             {
@@ -342,8 +350,8 @@ pub(super) fn body(
     )
 }
 
-/// What a panel shows while the engine is not on this machine: the
-/// press that fetches it, and then how that goes.
+/// Shows a panel whose engine is not started, by `state`: the press
+/// that fetches it, then a bar of how the fetch goes.
 fn missing(state: &State) -> AnyView {
     let (said, press) = match state {
         State::Idle => (
@@ -351,42 +359,115 @@ fn missing(state: &State) -> AnyView {
              this machine yet. Fetching it puts about 340 MB from \
              CEF's own builds in your caches."
                 .to_owned(),
-            Some("FETCH THE WEB ENGINE"),
+            Some("Fetch the web engine"),
         ),
-        State::Fetching(bytes) => (
-            format!(
-                "Fetching the web engine: {} MB so far.",
-                bytes / 1_000_000
-            ),
-            None,
-        ),
+        State::Fetching { bytes, total } => {
+            (fetching(*bytes, *total), None)
+        }
         State::Fetched => (
-            "The web engine is fetched. Close the window and open \
-             it again to use it."
+            "The web engine is fetched. Hamlet is opening again to \
+             start it."
                 .to_owned(),
             None,
         ),
         State::Failed(why) => (
             format!("Fetching the web engine failed: {why}."),
-            Some("TRY AGAIN"),
+            Some("Try again"),
+        ),
+        State::Helperless => (
+            "The web engine is on this machine, but its helper is \
+             missing. Install Hamlet again, or build it with cargo \
+             build -p hamlet_app --features web."
+                .to_owned(),
+            None,
         ),
     };
+    let state = state.clone();
     with_cx(move |cx| {
-        let section = cx.theme().space.section;
+        let theme = cx.theme();
+        let (section, gap) = (theme.space.section, theme.space.gap);
         let said = description(said.clone());
-        let shown = match press {
-            Some(text) => column((
+        let shown = match (&state, press) {
+            (State::Fetching { bytes, total }, _) => column((
+                said,
+                match total {
+                    Some(total) => progress_bar(
+                        *bytes as f32 / *total as f32,
+                        StatusKind::Warning,
+                    )
+                    .boxed(),
+                    None => {
+                        indeterminate_bar(StatusKind::Warning).boxed()
+                    }
+                },
+            ))
+            .gap(gap)
+            .boxed(),
+            (_, Some(text)) => column((
                 said,
                 row((action(Glyph::Lower, text, fetch::start),)),
             ))
             .boxed(),
-            None => column((said,)).boxed(),
+            (_, None) => column((said,)).boxed(),
         };
         column((shown,))
             .padding(UiRect::all(px(section * 2.0)))
             .fills_width()
     })
     .boxed()
+}
+
+/// Words for a fetch that has `bytes` of `total`, to go over its bar:
+/// the share and the megabytes, or that it is unpacking once all of
+/// it is here.
+fn fetching(bytes: u64, total: Option<u64>) -> String {
+    const MB: u64 = 1_000_000;
+    match total {
+        Some(total) if bytes >= total => {
+            "Unpacking the web engine…".to_owned()
+        }
+        Some(total) => format!(
+            "Fetching the web engine… {}% ({} of {} MB)",
+            bytes * 100 / total,
+            bytes / MB,
+            total / MB
+        ),
+        None => format!("Fetching the web engine… {} MB", bytes / MB),
+    }
+}
+
+/// A bar of no known length: a stretch in the hue of `kind` that
+/// slides along a neutral track.
+fn indeterminate_bar(kind: StatusKind) -> impl View {
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let height = 6.0;
+        let stretch = row(())
+            .position(PositionType::Absolute)
+            .inset(
+                derived(|world: &World| {
+                    let time = world.resource::<Time<Real>>();
+                    let sweep =
+                        time.elapsed_secs() / SWEEP_SECS % 1.0;
+                    UiRect::new(
+                        percent(sweep * (100.0 - STRETCH)),
+                        Val::Auto,
+                        px(0.0),
+                        px(0.0),
+                    )
+                })
+                .when(every_frame()),
+            )
+            .width(percent(STRETCH))
+            .height(percent(100.0))
+            .radius(height / 2.0)
+            .fill(theme.palette.status.get(kind).mark);
+        row((stretch,))
+            .width(percent(100.0))
+            .height(px(height))
+            .radius(height / 2.0)
+            .fill(theme.palette.button_hover)
+    })
 }
 
 fn words(words: String) -> AnyView {
@@ -425,6 +506,22 @@ mod tests {
         assert_eq!(
             tab_name("Docs", None, address, Some("Mayor")),
             "Mayor: Docs"
+        );
+    }
+
+    #[test]
+    fn a_fetch_says_how_far_it_has_got_and_unpacks_at_the_end() {
+        assert_eq!(
+            fetching(66_000_000, Some(132_000_000)),
+            "Fetching the web engine… 50% (66 of 132 MB)"
+        );
+        assert_eq!(
+            fetching(66_000_000, None),
+            "Fetching the web engine… 66 MB"
+        );
+        assert_eq!(
+            fetching(132_000_000, Some(132_000_000)),
+            "Unpacking the web engine…"
         );
     }
 }

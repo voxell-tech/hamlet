@@ -82,6 +82,28 @@ fn period_start(period: Period, at: i64) -> Result<i64> {
     Ok(start.timestamp().as_millisecond())
 }
 
+/// The last usage ordinal and channel charge before `payer`'s last
+/// reset since `start`, or -1 for each when it has none.
+fn last_reset(
+    db: &mut Db,
+    payer: Option<&HamletId>,
+    start: i64,
+) -> Result<(i64, i64)> {
+    let mut query = budget_reset::table
+        .filter(budget_reset::at.ge(start))
+        .order(budget_reset::id.desc())
+        .select((budget_reset::usage, budget_reset::channel_charge))
+        .into_boxed();
+    query = match payer {
+        Some(hamlet) => query.filter(budget_reset::hamlet.eq(hamlet)),
+        None => query.filter(budget_reset::hamlet.is_null()),
+    };
+    Ok(query
+        .first::<(i64, i64)>(db)
+        .optional()?
+        .unwrap_or((-1, -1)))
+}
+
 /// What `payer`, a hamlet or the realm, spent in its period at `at`:
 /// its model calls and its channels, after its last reset.
 pub(crate) fn of_payer(
@@ -91,26 +113,7 @@ pub(crate) fn of_payer(
     at: i64,
 ) -> Result<Amount> {
     let start = period_start(period, at)?;
-    let reset = {
-        let mut query = budget_reset::table
-            .filter(budget_reset::at.ge(start))
-            .order(budget_reset::id.desc())
-            .select((
-                budget_reset::usage,
-                budget_reset::channel_charge,
-            ))
-            .into_boxed();
-        query = match payer {
-            Some(hamlet) => {
-                query.filter(budget_reset::hamlet.eq(hamlet))
-            }
-            None => query.filter(budget_reset::hamlet.is_null()),
-        };
-        query
-            .first::<(i64, i64)>(db)
-            .optional()?
-            .unwrap_or((-1, -1))
-    };
+    let reset = last_reset(db, payer, start)?;
     let mut query = usage::table
         .inner_join(
             attempt::table.on(attempt::runtime
@@ -169,12 +172,15 @@ pub(crate) fn of_task(db: &mut Db, task: TaskId) -> Result<Amount> {
     Ok(amount)
 }
 
-/// What the agents `ids` spent since `since`.
+/// What the agents `ids` spent in `payer`'s period starting at
+/// `start`, after its last reset.
 fn of_agents(
     db: &mut Db,
     ids: &[AgentId],
-    since: i64,
+    payer: Option<&HamletId>,
+    start: i64,
 ) -> Result<Amount> {
+    let reset = last_reset(db, payer, start)?;
     Ok(Amount::from(
         usage::table
             .inner_join(
@@ -183,7 +189,8 @@ fn of_agents(
                     .and(attempt::key.eq(usage::key))),
             )
             .filter(attempt::agent.eq_any(ids))
-            .filter(usage::at.ge(since))
+            .filter(usage::at.ge(start))
+            .filter(usage::ordinal.gt(reset.0))
             .select((
                 total(usage::micros),
                 total(usage::ms),
@@ -193,15 +200,19 @@ fn of_agents(
     ))
 }
 
-/// What `agent` spent in its payer's period at `at`.
+/// What `agent` spent in its period at `at`: its hamlet's for an
+/// agent of a hamlet, as its allowance counts it, else its payer's.
 pub(crate) fn of_agent(
     db: &mut Db,
     agent: AgentId,
     at: i64,
 ) -> Result<Amount> {
-    let payer = crate::conversations::tasks::payer_of(db, agent)?;
+    let payer = match hamlet_agents::find(db, agent)? {
+        Some(found) => Some(found.hamlet),
+        None => crate::conversations::tasks::payer_of(db, agent)?,
+    };
     let period = budget_of(db, payer.as_ref())?.period;
-    of_agents(db, &[agent], period_start(period, at)?)
+    of_agents(db, &[agent], payer.as_ref(), period_start(period, at)?)
 }
 
 /// The budget of `payer`, a hamlet's or the realm's.
@@ -246,7 +257,6 @@ pub(crate) fn stopped(
             duration(clock::minutes(minutes))
         )));
     }
-    let start = period_start(budget.period, at)?;
     for (holder, allowance) in allowances(db, agent)? {
         let mut under = tree::under(db, holder)?;
         under.push(holder);
@@ -256,7 +266,12 @@ pub(crate) fn stopped(
                 workers::of_agent(db, *each)?.iter().map(|w| w.agent),
             );
         }
-        let spent = of_agents(db, &ids, start)?;
+        // An allowance runs with its holder's hamlet's period and
+        // resets, whoever pays for this turn.
+        let hamlet = hamlet_agents::get(db, holder)?.hamlet;
+        let period = budget_of(db, Some(&hamlet))?.period;
+        let start = period_start(period, at)?;
+        let spent = of_agents(db, &ids, Some(&hamlet), start)?;
         if spent.micros >= allowance {
             let name =
                 crate::society::addresses::name_of(db, holder)?;

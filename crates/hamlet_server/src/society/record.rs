@@ -76,6 +76,7 @@ pub(crate) enum DecisionKind {
     Allowance,
     Pinned,
     AgentNamed,
+    Purpose,
     Channel,
     Unchannel,
     ChannelAgreed,
@@ -189,6 +190,25 @@ pub(crate) fn of_hamlet(
         .load(db)?)
 }
 
+/// How many agents of `hamlet` agents ended or merged away since
+/// `since`.
+pub(crate) fn removals_by_agents(
+    db: &mut Db,
+    hamlet: &HamletId,
+    since: i64,
+) -> Result<i64> {
+    Ok(decision::table
+        .filter(decision::hamlet.eq(hamlet))
+        .filter(decision::at.ge(since))
+        .filter(
+            decision::kind
+                .eq_any([DecisionKind::Ended, DecisionKind::Merged]),
+        )
+        .filter(decision::actor.like("agent:%"))
+        .count()
+        .get_result(db)?)
+}
+
 /// The decisions of `hamlet` since `since` as lines of words.
 pub(crate) fn lines(
     db: &mut Db,
@@ -242,6 +262,7 @@ impl DecisionKind {
             Self::ChannelRefused => "refused a channel for",
             Self::Pinned => "pinned",
             Self::AgentNamed | Self::ProfileNamed => "renamed",
+            Self::Purpose => "changed the purpose of",
             Self::MadeProfile => "made a profile of the city of",
             _ => "changed",
         }

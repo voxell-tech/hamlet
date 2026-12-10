@@ -84,20 +84,13 @@ pub enum Confinement {
     /// A sandbox, which `name` names.
     #[serde(rename = "sandbox")]
     Sandbox { name: String },
-    /// Nothing: the commands run with the server account's full
-    /// reach.
-    #[serde(rename = "insecure")]
-    Insecure,
+    /// No sandbox runs on this machine, for `reason`. What would
+    /// run in one does not start.
+    #[serde(rename = "unavailable")]
+    Unavailable { reason: String },
     /// The workspace is another machine, which holds the commands.
     #[serde(rename = "remote")]
     Remote,
-}
-
-impl Confinement {
-    /// Whether the network switch keeps commands off the network.
-    pub fn enforces_network(&self) -> bool {
-        !matches!(self, Self::Insecure)
-    }
 }
 
 impl State {

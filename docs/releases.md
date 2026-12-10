@@ -11,9 +11,12 @@ programs:
 | Linux | `.deb` and `.rpm` | `.tar.gz` |
 | Windows | `Hamlet-<version>-Setup.exe` | `.zip` |
 
-Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`, the
-`node` of `harnesses/pi/.nvmrc`, `pi/` with its production
-`node_modules`, and licenses.
+Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
+`hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
+production `node_modules`, and licenses. The Windows and macOS releases
+also hold the web engine, `hamlet_web_helper` (on macOS as helper apps)
+and the Files panel's IDE
+([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
 `Contents/Resources/pi/src/main.ts`, then the checkout it was built
@@ -31,6 +34,45 @@ realm: the files its `package-lock.json` names for that computer and C
 library, each checked against the lockfile's integrity. Sign-ins and
 calls share one download.
 
+## The web engine and the IDE
+
+The Windows and macOS releases are built with `hamlet_app`'s `web`
+feature and hold CEF 154, which Web panels draw through, and the Files
+panel's IDE, so neither is fetched on first use
+([ADR 0021](adr/0021-windows-and-macos-releases-ship-the-web-engine-and-the-files-ide.md)).
+Linux releases have neither: web panels are not built on Linux.
+
+- CEF's runtime files and `locales/` sit beside `hamlet_app.exe` on
+  Windows, with `hamlet_web_helper.exe` and CEF's `CREDITS.html` as
+  `LICENSE-cef.html`. On macOS CEF is
+  `Hamlet.app/Contents/Frameworks/Chromium Embedded Framework.framework`
+  and the helper is five apps beside it in `Contents/Frameworks`:
+  `Hamlet Helper.app` and its `(GPU)`, `(Renderer)`, `(Plugin)` and
+  `(Alerts)` variants, each holding a copy of `hamlet_web_helper` named
+  as its app. Chromium finds the variants from the main one's path, and
+  starts no renderer from a plain program in `Contents/MacOS`. Each is
+  signed, with the helper's entitlements, before the framework's
+  signature is sealed into the app.
+- The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
+  published there as the release `hamlet-ide-v1.109.5-2`. It is the
+  folder `web-ide/` beside the programs on Windows and
+  `Contents/Resources/web-ide` on macOS, and runs on its own `node`.
+- Its viewer extensions come from Open VSX, pinned with a checksum in
+  `.github/scripts/web-ide-extensions.txt`, and are installed into
+  `web-ide-extensions/` beside it.
+
+The server finds the IDE and its extensions there. `HAMLET_WEB_IDE`,
+the IDE's `bin/openvscode-server` start script
+(`bin/openvscode-server.cmd` on Windows), and
+`HAMLET_WEB_IDE_EXTENSIONS`, the extensions folder, name others for
+development, and `CEF_PATH` names another CEF for the window.
+
+CEF adds about 420 MB unpacked on Windows, `libcef.dll` being about
+277 MB of it, the IDE about 245 MB and its extensions about 316 MB.
+
+To bump: CEF follows the `cef` crate's version; the IDE follows the
+`oss-code` tag in `package.sh`; the extensions follow the pinned list.
+
 ## The launcher
 
 `hamlet_launch` does what bare `hamlet` does, for a chief with no
@@ -44,12 +86,13 @@ update in place (see [Updates](#updates)).
 macOS: without a Developer ID the app is ad-hoc signed and Gatekeeper
 refuses it until the chief chooses Open Anyway in Privacy & Security.
 
-Linux: the packages depend on bubblewrap, which the server requires and
-has no insecure fallback for.
+Linux: the packages depend on bubblewrap and OpenSSL, which MXC uses to
+confine commands, and recommend `slirp4netns`, `iptables`, iproute2 and
+util-linux, which it needs to give a command the network.
 
 Windows: `.github/scripts/hamlet.iss` installs per account with no
-administrator. Windows has no server sandbox, so a server starts only
-with `hamlet.exe --insecure` in a terminal.
+administrator. The sandbox needs Windows 11 24H2 build 26100.9278 or
+later; on other builds the server starts with its sandbox unavailable.
 
 Remote workspaces need a separately run workspace worker, which is not
 included.
@@ -64,9 +107,11 @@ cargo xtask build --target x86_64-unknown-linux-gnu
 .github/scripts/package.sh x86_64-unknown-linux-gnu v0.1.0
 ```
 
-For macOS use `aarch64-apple-darwin`. For Windows see the workflow for
-the build command, and run the script in Git Bash. The script writes
-under `dist/`.
+For macOS use `aarch64-apple-darwin`, and for Windows
+`x86_64-pc-windows-msvc` with `RUSTFLAGS=-C target-feature=+crt-static`,
+running the script in Git Bash. Both add
+`-p hamlet_web --features hamlet_web/web --bin hamlet_web_helper` to
+the build. The script writes under `dist/`.
 
 `cargo xtask install` is for source development: it leaves pi in the
 build checkout, so keep that checkout or set `HAMLET_PI_HARNESS`.
@@ -109,17 +154,30 @@ version is newer. It keeps the downloaded file only if its SHA-256 and
 length match.
 
 Restart hands the file to `hamlet_launch --update <file>`, which stops
-the realm's server and puts the update in place:
+the realm's server and puts the update in place. The launcher and the
+installer are given no `HAMLET_SERVER` or `HAMLET_TOKEN` the window was
+opened on, which would make `hamlet stop` refuse, and Hamlet opens again
+on the realm's own server, started anew. On Windows the window passes
+its process as `--after <pid>` and the launcher waits for it to end,
+thirty seconds at most, before it stops the server:
 
 - macOS: the new app takes the old one's place once `codesign` finds it
   whole and, when the old app was signed by a developer, signed by the
   same team.
-- Windows: the installer runs silently.
+- Windows: the installer runs silently, with its log in
+  `%LOCALAPPDATA%\Hamlet\updates\setup.log`. Before it removes or
+  copies anything it runs `hamlet stop`, without `HAMLET_SERVER` and
+  `HAMLET_TOKEN` however it was started, asks every program of the
+  install folder that has a window to close it, and waits twenty
+  seconds for them all to end. When one still runs, it fails with the
+  old install whole. A failed silent update opens the copy that is
+  there again.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
 
 When the update fails, a dialog says why and the copy that is there
-opens. An archive or a build from source cannot replace itself: its
-toast links to the release's page.
+opens. When the installer fails, the next start says that Hamlet did
+not update, and on Windows where the log is. An archive or a build from
+source cannot replace itself: its toast links to the release's page.
 
 Only a release looks: the workflow gives a published build the public
 key, from the repository variable `HAMLET_UPDATE_KEY`, and a build
@@ -161,6 +219,11 @@ workflow from the Actions tab with **nightly** ticked does the same
 without waiting the six hours; it still publishes nothing when the last
 nightly is already that commit. A run by hand without it only uploads
 workflow artifacts.
+
+hamlet.gg reads the releases when it is built. Once a release or a
+nightly is published, the workflow sends `voxell-tech/hamlet_site` the
+`hamlet-changed` dispatch, which builds it again, when the repository
+has the secret `SITE_DISPATCH_TOKEN`; the site also builds every hour.
 
 A stable release is made on GitHub's releases page: draft a release
 with a new tag such as `v0.2.0` on the commit to ship, usually the

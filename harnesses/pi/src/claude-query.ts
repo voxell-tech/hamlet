@@ -42,7 +42,18 @@ import {
     normalizeProjectPath,
 } from "cc-session-io";
 import { emptyAnswer, environment, type Folders, PROVIDER } from "./claude.ts";
-import { importSession, TOOL_PREFIX, userContent } from "./claude-history.ts";
+import {
+    appendResults,
+    importSession,
+    TOOL_PREFIX,
+    userContent,
+} from "./claude-history.ts";
+import {
+    type Checkpoint,
+    checkpointPath,
+    saveCheckpoint,
+    takeCheckpoint,
+} from "./claude-sessions.ts";
 import {
     type ClaudeUsage,
     claudeEvent,
@@ -82,22 +93,11 @@ type Parked = {
     /** Where pi keeps the answer that made the calls. */
     readonly at: number;
     readonly calls: readonly string[];
+    readonly answer: string;
     readonly timer: NodeJS.Timeout;
 };
 
 const parked = new Map<string, Parked>();
-
-/** The Claude Code session a query ended with, kept for the next input of the pi session it answered. */
-type Kept = {
-    readonly id: string;
-    readonly model: string;
-    /** The digest of the system prompt the session was given, which Claude Code keeps using on a resume. */
-    readonly instructions: string;
-    /** The digest of each of pi's messages the session holds. */
-    readonly history: readonly string[];
-};
-
-const kept = new Map<string, Kept>();
 
 /** Answers one call of `model` into `out`. */
 export function answer(
@@ -109,9 +109,35 @@ export function answer(
 ): void {
     const messages = context.messages.filter((m) => m.role !== "system");
     const reply = new Reply(model, out, messages.length, options?.signal);
+    if (options?.signal?.aborted === true) {
+        reply.fail("The call was stopped.", true);
+        return;
+    }
     // A summary pi asks for runs apart, leaving the conversation's query be.
     const session =
-        options?.cacheRetention === "none" ? undefined : options?.sessionId;
+        options?.cacheRetention === "none" || options?.sessionId === undefined
+            ? undefined
+            : checkpointPath(claude.at, options.sessionId);
+    const messageDigests = session === undefined ? [] : messages.map(digest);
+    const append = getCurrentSystemPrompt(context.messages);
+    const tools = getCurrentTools(context.messages);
+    const instructions = digest(JSON.stringify([append, tools], orderedKeys));
+    const start = () => {
+        if (options?.signal?.aborted === true) {
+            reply.fail("The call was stopped.", true);
+            return;
+        }
+        try {
+            new Run(claude, model, messages, options, reply, session, {
+                append,
+                tools,
+                instructions,
+                messageDigests,
+            });
+        } catch {
+            reply.fail("Claude's session could not be opened.");
+        }
+    };
     const held = session === undefined ? undefined : parked.get(session);
     if (session !== undefined && held !== undefined) {
         parked.delete(session);
@@ -120,38 +146,42 @@ export function answer(
             reply.fail(held.run.refusal);
             return;
         }
-        const results = answered(held, messages);
-        if (!held.run.closed && results !== undefined) {
-            held.run.resume(reply, messages, results);
+        const results = toolResults(messages.slice(held.at + 1), held.calls);
+        if (
+            !held.run.closed &&
+            results !== undefined &&
+            messageDigests[held.at] === held.answer &&
+            held.run.accepts(model.id, instructions, messageDigests)
+        ) {
+            reply.sessionDecision = "continued-query";
+            held.run.resume(reply, messageDigests, results);
             return;
         }
         held.run.close();
+        void held.run.finished.then(start);
+        return;
     }
-    new Run(claude, model, context, messages, options, reply, session);
+    start();
 }
 
-/** The results this call brings for `held`'s calls; none when the history moved on otherwise. */
-function answered(
-    held: Parked,
+/** All and only the results of the named calls. */
+function toolResults(
     messages: readonly Message[],
+    calls: readonly string[],
 ): ToolResultMessage[] | undefined {
-    const calls = messages[held.at];
-    const after = messages.slice(held.at + 1);
-    if (calls?.role !== "assistant") return undefined;
-    const ids = calls.content.flatMap((b) =>
-        b.type === "toolCall" ? [b.id] : [],
-    );
-    const results = after.filter((m) => m.role === "toolResult");
-    return results.length === after.length &&
-        ids.length === held.calls.length &&
-        ids.every((id) => held.calls.includes(id)) &&
-        results.every((r) => ids.includes(r.toolCallId))
+    const results = messages.filter((m) => m.role === "toolResult");
+    const ids = new Set(results.map((result) => result.toolCallId));
+    return results.length === messages.length &&
+        results.length === calls.length &&
+        ids.size === calls.length &&
+        calls.every((id) => ids.has(id))
         ? results
         : undefined;
 }
 
 /** One query of the Claude program, which may answer several calls of pi. */
 class Run {
+    readonly finished: Promise<void>;
     readonly #claude: Program;
     readonly #session: string | undefined;
     readonly #input = new Input();
@@ -165,10 +195,8 @@ class Run {
     readonly #sessions = new Set<string>();
     readonly #model: string;
     readonly #instructions: string;
-    /** Whether the query began with `CONTINUE`, a prompt pi's history does not hold, so its session is not kept. */
-    readonly #continued: boolean;
-    /** pi's messages as of the call answered last. */
-    #messages: readonly Message[];
+    /** Digests of pi's messages as of the call answered last. */
+    #messageDigests: readonly string[];
     /** The Claude Code session the query writes. */
     #id: string | undefined;
     #reply: Reply | undefined;
@@ -178,36 +206,41 @@ class Run {
     constructor(
         claude: Program,
         model: Model<Api>,
-        context: TranscriptContext,
         messages: readonly Message[],
         options: SimpleStreamOptions | undefined,
         reply: Reply,
         session: string | undefined,
+        {
+            append,
+            tools,
+            instructions,
+            messageDigests,
+        }: {
+            append: string;
+            tools: readonly Tool[];
+            instructions: string;
+            messageDigests: readonly string[];
+        },
     ) {
         this.#claude = claude;
         this.#session = session;
-        this.#messages = messages;
+        this.#messageDigests = messageDigests;
         this.#model = model.id;
-        const append = getCurrentSystemPrompt(context.messages);
-        this.#instructions = digest(append);
+        this.#instructions = instructions;
         const turn = messages.findLastIndex((m) => m.role !== "user") + 1;
         const prompt = messages.slice(turn);
-        this.#continued = prompt.length === 0;
         const history =
             prompt.length === 0 ? messages : messages.slice(0, turn);
-        const before = session === undefined ? undefined : kept.get(session);
-        if (session !== undefined) kept.delete(session);
-        const reused =
-            before !== undefined && this.#continues(before, history)
-                ? before.id
-                : undefined;
-        if (before !== undefined) this.#sessions.add(before.id);
+        const before =
+            session === undefined ? undefined : takeCheckpoint(session);
+        const [reused, reason] = this.#restore(before, history);
         const resume =
             reused ??
             (history.length === 0
                 ? undefined
                 : importSession(history, claude.at, model.id));
         if (resume !== undefined) this.#sessions.add(resume);
+        reply.sessionDecision = reason;
         this.#input.push(
             prompt.length === 0
                 ? CONTINUE
@@ -238,7 +271,7 @@ class Run {
                     ...(append === "" ? {} : { append }),
                 },
                 mcpServers: {
-                    hamlet: this.#server(getCurrentTools(context.messages)),
+                    hamlet: this.#server(tools),
                 },
                 canUseTool: async (name, input) =>
                     name.startsWith(TOOL_PREFIX)
@@ -254,7 +287,7 @@ class Run {
             },
         });
         this.#attach(reply);
-        void this.#consume();
+        this.finished = this.#consume();
     }
 
     get closed(): boolean {
@@ -266,13 +299,14 @@ class Run {
         return this.#refusal;
     }
 
-    /** Answers `reply`, the call of `messages`, once `results` reach the calls they answer. */
+    /** Answers `reply` once `results` reach the calls they answer. */
     resume(
         reply: Reply,
-        messages: readonly Message[],
+        messageDigests: readonly string[],
         results: readonly ToolResultMessage[],
     ): void {
-        this.#messages = messages;
+        this.#claim();
+        this.#messageDigests = messageDigests;
         this.#attach(reply);
         for (const result of results) {
             const answer: CallToolResult = {
@@ -313,37 +347,82 @@ class Run {
         this.#reply = undefined;
     }
 
-    /** Whether `before`, a session kept for this pi session, holds just `history`, under this query's model and instructions. */
-    #continues(before: Kept, history: readonly Message[]): boolean {
-        const { at } = this.#claude;
+    /** Whether a call of `model` under `instructions`, with the history `messageDigests`, continues this query. */
+    accepts(
+        model: string,
+        instructions: string,
+        messageDigests: readonly string[],
+    ): boolean {
         return (
-            before.model === this.#model &&
-            before.instructions === this.#instructions &&
-            before.history.length === history.length &&
-            history.every((m, i) => digest(m) === before.history[i]) &&
-            existsSync(
+            this.#model === model &&
+            this.#instructions === instructions &&
+            this.#messageDigests.every(
+                (hash, index) => hash === messageDigests[index],
+            )
+        );
+    }
+
+    #restore(
+        before: Checkpoint | undefined,
+        history: readonly Message[],
+    ): [string | undefined, string] {
+        if (before === undefined)
+            return [undefined, history.length === 0 ? "new" : "no-checkpoint"];
+        this.#sessions.add(before.id);
+        if (before.model !== this.#model) return [undefined, "model-changed"];
+        if (before.instructions !== this.#instructions)
+            return [undefined, "instructions-or-tools-changed"];
+        if (
+            history.length < before.history.length ||
+            (before.calls === undefined &&
+                history.length !== before.history.length) ||
+            this.#messageDigests
+                .slice(0, before.history.length)
+                .some((hash, index) => hash !== before.history[index])
+        )
+            return [undefined, "history-changed"];
+        const { at } = this.#claude;
+        if (
+            !existsSync(
                 getSessionPath(
                     before.id,
                     normalizeProjectPath(at.work),
                     at.config,
                 ),
             )
+        )
+            return [undefined, "missing-transcript"];
+        if (before.calls === undefined) return [before.id, "resumed"];
+        const results = toolResults(
+            history.slice(before.history.length),
+            before.calls,
         );
+        return results !== undefined &&
+            appendResults(at, before.id, before.calls, results)
+            ? [before.id, "resumed-tool-wait"]
+            : [undefined, "interrupted-tool-wait"];
     }
 
-    /** Keeps the session of a query that answered pi's last call in full, for the pi session's next input. */
-    #keep(answer: AssistantMessage): void {
+    /** Removes the checkpoint before the running process can add another message. */
+    #claim(): void {
+        if (this.#session !== undefined) takeCheckpoint(this.#session);
+        if (this.#id !== undefined) this.#sessions.add(this.#id);
+    }
+
+    #keep(answer: string, calls?: string[]): void {
         const session = this.#session;
         const id = this.#id;
-        if (session === undefined || id === undefined || this.#continued)
-            return;
-        kept.set(session, {
-            id,
-            model: this.#model,
-            instructions: this.#instructions,
-            history: [...this.#messages, answer].map(digest),
-        });
-        this.#sessions.delete(id);
+        if (session === undefined || id === undefined) return;
+        if (
+            saveCheckpoint(session, {
+                id,
+                model: this.#model,
+                instructions: this.#instructions,
+                history: [...this.#messageDigests, answer],
+                ...(calls === undefined ? {} : { calls }),
+            })
+        )
+            this.#sessions.delete(id);
     }
 
     #attach(reply: Reply): void {
@@ -394,8 +473,15 @@ class Run {
         } finally {
             this.close();
             const { at } = this.#claude;
-            for (const id of this.#sessions)
-                deleteSession(id, at.work, at.config);
+            for (const id of this.#sessions) {
+                try {
+                    deleteSession(id, at.work, at.config);
+                } catch {
+                    process.stderr.write(
+                        "claude session: transcript cleanup failed\n",
+                    );
+                }
+            }
         }
     }
 
@@ -412,6 +498,7 @@ class Run {
                 seen(PROVIDER, claudeEvent(message.rate_limit_info));
                 if (message.rate_limit_info.isUsingOverage === true) {
                     this.#refusal = OVERAGE;
+                    this.#claim();
                     this.close();
                 }
                 return;
@@ -439,8 +526,8 @@ class Run {
                 else if (message.is_error)
                     reply?.fail(message.result || "Claude reported an error.");
                 else if (reply !== undefined) {
+                    this.#keep(digest(reply.message));
                     reply.finish();
-                    this.#keep(reply.message);
                 }
                 this.#reply = undefined;
                 return;
@@ -454,6 +541,8 @@ class Run {
         const reply = this.#reply;
         if (reply === undefined || reply.calls.length === 0) return;
         this.#reply = undefined;
+        const answer = digest(reply.message);
+        this.#keep(answer, reply.calls);
         reply.finish("toolUse");
         const session = this.#session;
         if (session === undefined) {
@@ -464,9 +553,13 @@ class Run {
             run: this,
             at: reply.at,
             calls: reply.calls,
+            answer,
             timer: setTimeout(() => {
-                if (parked.get(session)?.run === this) parked.delete(session);
                 this.close();
+                void this.finished.then(() => {
+                    if (parked.get(session)?.run === this)
+                        parked.delete(session);
+                });
             }, IDLE_MS).unref(),
         });
     }
@@ -489,6 +582,7 @@ type Tokens = {
 class Reply {
     /** How many messages the call was given, which is where pi keeps this answer. */
     readonly at: number;
+    sessionDecision?: string;
     readonly #model: Model<Api>;
     readonly #out: AssistantMessageEventStream;
     readonly #signal: AbortSignal | undefined;
@@ -605,6 +699,7 @@ class Reply {
         this.#start();
         const reason = stop ?? (this.#stop === "length" ? "length" : "stop");
         this.#message.stopReason = reason;
+        this.#report();
         this.#close();
         this.#out.push({ type: "done", reason, message: this.#message });
         this.#out.end(this.#message);
@@ -615,9 +710,19 @@ class Reply {
         const reason = aborted ? "aborted" : "error";
         this.#message.stopReason = reason;
         this.#message.errorMessage = words;
+        this.#report();
         this.#close();
         this.#out.push({ type: "error", reason, error: this.#message });
         this.#out.end(this.#message);
+    }
+
+    #report(): void {
+        if (this.sessionDecision === undefined) return;
+        const { cacheRead, cacheWrite } = this.#message.usage;
+        const { stopReason } = this.#message;
+        process.stderr.write(
+            `${new Date().toISOString()} claude session: ${this.sessionDecision} model=${this.#model.id} cacheRead=${cacheRead} cacheWrite=${cacheWrite} stop=${stopReason}\n`,
+        );
     }
 
     #close(): void {
@@ -758,14 +863,28 @@ function digest(value: string | Message): string {
     const said =
         typeof value === "string"
             ? value
-            : JSON.stringify([
-                  value.role,
-                  value.content,
-                  value.role === "toolResult"
-                      ? [value.toolCallId, value.isError]
-                      : null,
-              ]);
+            : JSON.stringify(
+                  [
+                      value.role,
+                      value.content,
+                      value.role === "toolResult"
+                          ? [value.toolCallId, value.isError]
+                          : null,
+                  ],
+                  orderedKeys,
+              );
     return createHash("sha256").update(said).digest("hex");
+}
+
+/** The server's scrub round trip can reorder the keys of an answer. */
+function orderedKeys(_key: string, value: unknown): unknown {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+        return value;
+    return Object.fromEntries(
+        Object.entries(value).sort(([left], [right]) =>
+            left < right ? -1 : left > right ? 1 : 0,
+        ),
+    );
 }
 
 /** The events' name of each kind of content. */

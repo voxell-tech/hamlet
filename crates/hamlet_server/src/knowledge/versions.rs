@@ -38,7 +38,7 @@ pub(crate) fn versions(repo: &Repository) -> anyhow::Result<String> {
     }
     if let Some(tip) = repo.tip(MAIN)? {
         lines.push("Latest commits of main:".into());
-        for commit in repo.history(tip, MOST_SHOWN)? {
+        for commit in repo.history(&[tip], MOST_SHOWN)? {
             let first =
                 commit.message.lines().next().unwrap_or_default();
             lines.push(format!(

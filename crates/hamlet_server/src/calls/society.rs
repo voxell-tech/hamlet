@@ -9,25 +9,29 @@ mod profiles;
 mod realm;
 pub(crate) mod welcome;
 
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use hamlet_protocol::client::Choice;
 use hamlet_store::ids::{
     Actor, AgentId, ChiefId, HamletId, ProfileId, TaskId,
 };
+use serde_json::Value;
 
 use self::args::{
     AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
     FoundHamlet, MakeProfile, MergeAgents, ProposeFolder, ReadRecord,
     RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
-    SetLead, SetModel, SetTools,
+    SetLead, SetModel, SetPermissions, SetPurpose, SetTools,
 };
 use super::looks::Look;
-use super::{Call, rejected, said};
+use super::{Call, held, rejected, said};
 use crate::conversations::dreams::Notify;
 use crate::core::Core;
 use crate::knowledge::{promotion, versions};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::settings::EffectiveSettings;
+use crate::society::access::Access;
 use crate::society::addresses::{self, Reach};
 use crate::society::agents::{self, AgentKind, EndHow};
 use crate::society::hamlet_agents::{
@@ -86,7 +90,20 @@ impl Core<'_, '_> {
         call: &Call<'_>,
         tool: Society,
     ) -> Result<Step> {
-        let called = match Called::read(tool, call.arguments) {
+        // What a chief approved is the call's arguments as they were
+        // when it was held, not as an alias reads now (H11).
+        let db = self.realm.store().connection();
+        let held =
+            held::kept(db, &call.call.runtime, &call.call.key)?
+                .and_then(|kept| kept.resolved)
+                .and_then(|resolved| {
+                    serde_json::from_str::<BTreeMap<String, Value>>(
+                        &resolved,
+                    )
+                    .ok()
+                });
+        let arguments = held.as_ref().unwrap_or(call.arguments);
+        let called = match Called::read(tool, arguments) {
             Ok(called) => called,
             Err(rejection) => return Ok(Step::of(Err(rejection))),
         };
@@ -243,6 +260,31 @@ impl Core<'_, '_> {
                     .map(|()| words))
                 })
             }
+            Called::SetPermissions(SetPermissions {
+                agent: address,
+                permissions,
+            }) => {
+                // The gate held this for a chief, who agreed (C21).
+                let hamlet_agent =
+                    done!(self.child(call, &address, here));
+                let Ok(access) = permissions.parse::<Access>() else {
+                    reject!(Rejection::NoAccess);
+                };
+                let name = self.name(hamlet_agent)?;
+                self.carry(call, |cx, _| {
+                    Ok(hamlet_agents::set_access(
+                        cx,
+                        hamlet_agent,
+                        access,
+                    )?
+                    .map(|()| {
+                        format!(
+                            "{name} has {} permissions now.",
+                            access.label()
+                        )
+                    }))
+                })
+            }
             Called::SetTools(SetTools {
                 agent: address,
                 off,
@@ -311,6 +353,26 @@ impl Core<'_, '_> {
                         &reason,
                     )?
                     .map(|()| words))
+                })
+            }
+            Called::SetPurpose(SetPurpose {
+                agent: address,
+                purpose,
+                reason,
+            }) => {
+                let hamlet_agent =
+                    done!(self.child(call, &address, here));
+                let name = self.name(hamlet_agent)?;
+                self.carry(call, |cx, _| {
+                    Ok(hamlet_agents::set_purpose(
+                        cx,
+                        hamlet_agent,
+                        &purpose,
+                        &reason,
+                    )?
+                    .map(|()| {
+                        format!("Changed the purpose of {name}.")
+                    }))
                 })
             }
             Called::OpenChannel(args::OpenChannel {
@@ -519,6 +581,12 @@ impl Core<'_, '_> {
             Called::ReadBudget(_) => {
                 let db = self.realm.store().connection();
                 Ok(Ok(budget(db, agent)?))
+            }
+            Called::ReadRealm(_) => {
+                let db = self.realm.store().connection();
+                Ok(Ok(crate::conversations::prompt::realm_state(
+                    db, agent,
+                )?))
             }
             Called::RequestMcpServer(args) => {
                 self.request_mcp_server(call, args)

@@ -62,12 +62,10 @@ Nightly [channels](docs/releases.md#updates).
 | macOS (Apple Silicon) | `Hamlet-<version>.dmg` | Open it and drag Hamlet onto Applications. |
 | Ubuntu, Debian, Mint | `hamlet_<version>_amd64.deb` | Open it with Software Install (App Center). |
 | Fedora | `hamlet-<version>-1.x86_64.rpm` | Open it with Software. |
-| Windows (x64) | `Hamlet-<version>-Setup.exe` | The app cannot start its server, since Windows has no sandbox; see [Tools and platforms](#tools-and-platforms). |
+| Windows (x64) | `Hamlet-<version>-Setup.exe` | Agents' commands need Windows 11 24H2 build 26100.9278 or later; see [Tools and platforms](#tools-and-platforms). |
 
-Open Hamlet from your applications. On macOS and Linux it starts its
-server and opens the window, which walks you through choosing a model.
-On Windows, start the server with `hamlet --insecure` in a terminal
-first. Until a release is
+Open Hamlet from your applications. It starts its server and opens the
+window, which walks you through choosing a model. Until a release is
 signed, macOS refuses the app the first time: choose **Open Anyway** in
 **System Settings > Privacy & Security**. On Windows choose **More
 info**, then **Run anyway**. Archives for a terminal are in
@@ -83,7 +81,7 @@ cargo xtask install
 hamlet
 ```
 
-This puts `hamlet`, `hamlet_server` and `hamlet_app` in `~/.cargo/bin`
+This puts `hamlet`, `hamlet_server`, `hamlet_app` and `hamlet_tray` in `~/.cargo/bin`
 and starts your realm in `~/.hamlet`. It uses the checkout's
 `harnesses/pi/`: keep the checkout, and install again after pulling.
 
@@ -110,12 +108,23 @@ or OpenRouter. Credentials stay on the server.
 
 ### Tools and platforms
 
-- Local tools need Seatbelt on macOS or working bubblewrap on Linux.
+- Agents' commands run in a sandbox, Microsoft's MXC: a ProcessContainer
+  on Windows 11 24H2 build 26100.9278 or later (25H2 26200.9278, 26H2
+  26300.9550, 26H1 28000.2804), Seatbelt on macOS 15 or later, and
+  bubblewrap 0.5.0 or later on Linux, where the kernel and host policy
+  must allow unprivileged user namespaces. Linux also needs OpenSSL, and
+  `slirp4netns`, `iptables`, iproute2 and util-linux for a command with
+  the network open, which cannot reach the host's `localhost` there.
+- Without MXC the server still starts and says the sandbox is
+  unavailable. Agents' commands, MCP servers, tools added by hand and the
+  web IDE then refuse to run. Chat, git, providers and the file tools
+  work, and you can give one agent Full access, which runs its commands
+  with no sandbox.
+- On Windows builds that offer it, MXC sends four required telemetry
+  events to Microsoft, whatever its consent and policy settings. It sends
+  nothing on macOS or Linux.
 - A remote workspace chosen in Settings takes effect on restart and
   never falls back to local execution.
-- Windows has no sandbox. A Windows server starts only with
-  `hamlet --insecure`, and agents' commands then reach whatever your
-  account can. Linux and macOS refuse `--insecure`.
 
 ### Environment variables
 
@@ -125,6 +134,7 @@ or OpenRouter. Credentials stay on the server.
 | `HAMLET_VIEW` | The window's size, layout and theme. Defaults to the OS's config folder. |
 | `HAMLET_SERVER_BIN` | An existing server binary; `dev` skips its build. |
 | `HAMLET_APP` | An existing window binary; `dev` skips its build. |
+| `HAMLET_TRAY` | An existing tray binary. |
 | `HAMLET_SERVER` | A remote WebSocket URL, never an executable. |
 | `HAMLET_TOKEN` | The remote realm's token, which `HAMLET_SERVER` needs. |
 | `HAMLET_PI_HARNESS` | Pi's `src/main.ts`. |

@@ -380,6 +380,7 @@ fn show(
 fn tell(
     carrying: Res<Carrying>,
     reach: Res<Reach>,
+    zoom: Option<Res<UiScale>>,
     set: Res<CarrySettings>,
     pal: Res<Palette>,
     mut word: Query<
@@ -397,6 +398,8 @@ fn tell(
         return;
     };
     seen.set_if_neq(Visibility::Visible);
+    // The pointer is in the window's pixels, the word in the panels'.
+    let at = label::in_panel_pixels(at, zoom.map_or(1.0, |z| z.0));
     label::put(&mut node, at + set.word_at);
     let (says, colour) = match (carry.to, carry.fits) {
         (None, _) => ("Point at the ground", pal.place_unfit),

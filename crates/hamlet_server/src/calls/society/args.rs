@@ -12,6 +12,8 @@ use serde_json::Value;
 use crate::society::rejection::Rejection;
 use crate::tools::catalogue::{FACTS, Society};
 
+/// How a description of an argument that names an agent begins.
+const AN_ADDRESS: &str = "An agent's address";
 const ADDRESS: &str = "An agent's address: `hand`, `lead`, \
                        `lead@<hamlet id>`, `agent#<id>` or \
                        `worker#<id>`.";
@@ -24,6 +26,10 @@ const PATHS: &str = "Files or folders in your worktree or your \
                      a chief.";
 const PROFILE: &str = "The profile's address, `profile#<id>`.";
 const HAMLET: &str = "The hamlet's id.";
+
+fn yes() -> bool {
+    true
+}
 
 /// Send a notification to an agent you have a channel to. It starts
 /// a turn of theirs; you do not wait, and expect no response.
@@ -46,7 +52,9 @@ pub(crate) struct Notify {
 pub(crate) struct Request {
     #[schemars(description = ADDRESS)]
     pub to: String,
-    /// The request.
+    /// The request. To hand work down: the goal, the files the
+    /// receiver alone may change, how to check the result, and what
+    /// to answer, with the paths and command output that show it.
     pub text: String,
     #[serde(default)]
     #[schemars(description = PATHS)]
@@ -55,14 +63,26 @@ pub(crate) struct Request {
 
 /// Start a worker on a task: a helper with your tools that works in a
 /// scratch folder and where you work, then answers once. With `wait`,
-/// you wait for its answer; else it comes later as a response.
+/// you wait for its answer; else it comes later as a response. Suits
+/// reading, searching and checking; a cheaper model often does.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct StartWorker {
-    /// What the worker is to do, and what to answer.
+    /// What the worker is to do: the goal, the files it may change,
+    /// how to check the result, and what to answer, with the paths
+    /// and command output that show it.
     pub task: String,
     /// Your built-in tools it may use; all of them when left out.
     #[serde(default)]
     pub tools: Vec<String>,
+    /// Its model, as `provider::id`; yours when left out.
+    #[serde(default)]
+    pub model: String,
+    /// How hard its model thinks; yours when left out.
+    #[serde(default)]
+    #[schemars(extend("enum" = [
+        "off", "minimal", "low", "medium", "high", "xhigh", "max"
+    ]))]
+    pub effort: String,
     /// Wait for its answer.
     #[serde(default)]
     pub wait: bool,
@@ -77,6 +97,9 @@ pub(crate) struct SubmitSkill {
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
+    /// The task you used it on and how it went: the command you ran
+    /// and what it gave.
+    pub used: String,
 }
 
 /// Ask the chief to add an MCP server, a program whose tools every
@@ -122,6 +145,11 @@ pub(crate) struct RequestLibrarian {
 /// task's cap. A call over any of them is rejected.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadBudget {}
+
+/// Read the profiles you may add, and the other hamlets and their
+/// leads if you are a lead or the Hand.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadRealm {}
 
 /// Object to the chief's instruction you are working on, with your
 /// reason. The chief rules: go on, or withdraw it.
@@ -199,14 +227,16 @@ pub(crate) struct MakeProfile {
     pub reason: String,
 }
 
-/// End an agent under you; its worktree and branch are archived. With
-/// `dream`, it reflects and dreams once more to bring what it learned
-/// home to its profile, and you are notified of what it brought.
+/// End an agent under you; its worktree and branch are archived. It
+/// reflects and dreams once more to bring what it learned home to its
+/// profile, and you are notified of what it brought.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EndAgent {
     #[schemars(description = ADDRESS)]
     pub agent: String,
-    #[serde(default)]
+    /// False ends it without its last dream, and its profile gets
+    /// nothing of what it learned.
+    #[serde(default = "yes")]
     pub dream: bool,
     #[serde(default)]
     #[schemars(description = REASON)]
@@ -238,6 +268,20 @@ pub(crate) struct SetModel {
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
+}
+
+/// Set how far an agent under you goes without asking a chief; a
+/// chief approves it first. `supervised`: each edit and command
+/// waits; `accept-edits`: edits run, commands wait; `auto`: edits and
+/// commands run in the sandbox; `full`: no sandbox, network open.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct SetPermissions {
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    #[schemars(extend("enum" = [
+        "supervised", "accept-edits", "auto", "full"
+    ]))]
+    pub permissions: String,
 }
 
 /// Turn tools off or back on for an agent under you; `mcp__<server>`
@@ -277,6 +321,19 @@ pub(crate) struct RenameAgent {
     /// At most 24 letters.
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    #[schemars(description = REASON)]
+    pub reason: String,
+}
+
+/// Change what an agent under you is for. Its purpose is shown to it
+/// in its place and to everyone who looks at it.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct SetPurpose {
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    /// What it is for now, in a few words or lines.
+    pub purpose: String,
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
@@ -435,7 +492,16 @@ pub(crate) struct ResetBudget {
 }
 
 /// Set one limit of a hamlet, or of the realm, by its section and key
-/// in the Settings; a chief approves it first.
+/// in the Settings; a chief approves it first. A hamlet's: `budget`
+/// `cost` (dollars or null), `minutes` (whole number or null),
+/// `period` (`day` or `month`); `channel` `price` (dollars), `most`,
+/// `growsOverDays` (whole numbers); `reserved` `add`, `channels`,
+/// `end`, `merge` (true or false); `asking` `questions`, `refusals`
+/// (whole numbers), `review` (`always`, `remote` or `never`); and
+/// with no section `model` (a model or null), `toldDays`,
+/// `protectedMinutes` (whole numbers). The realm's: the `budget`
+/// keys, and `channelsBetween` (true or false) with no section. An
+/// agent's permissions are not limits: `set_permissions` sets them.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditLimits {
     /// The hamlet's id; the realm's limits when left out.
@@ -816,6 +882,7 @@ called!(
     RequestLibrarian,
     RequestMcpServer,
     ReadBudget,
+    ReadRealm,
     Object,
     ProposeFolder,
     CreateProfile,
@@ -824,9 +891,11 @@ called!(
     EndAgent,
     MergeAgents,
     SetModel,
+    SetPermissions,
     SetTools,
     SetAllowance,
     RenameAgent,
+    SetPurpose,
     OpenChannel,
     CloseChannel,
     ReparentAgent,
@@ -875,6 +944,31 @@ called!(
     ReadModels,
     Unshelve,
 );
+
+/// The arguments of `tool` that name an agent: those described as an
+/// agent's address, and the agent a new one answers to.
+pub(crate) fn agent_fields(tool: Society) -> Vec<String> {
+    let Some(schema) = schema(tool) else {
+        return Vec::new();
+    };
+    let Some(Value::Object(properties)) =
+        schema.to_value().get("properties").cloned()
+    else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .filter(|(field, property)| {
+            let described = property
+                .get("description")
+                .and_then(Value::as_str)
+                .is_some_and(|text| text.starts_with(AN_ADDRESS));
+            described
+                || (tool == Society::AddAgent && field == "under")
+        })
+        .map(|(field, _)| field)
+        .collect()
+}
 
 /// The arguments kept untrimmed.
 const VERBATIM: [&str; 1] = ["content"];
@@ -988,4 +1082,39 @@ fn unwrapped(text: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields(tool: Society) -> Vec<String> {
+        let mut fields = agent_fields(tool);
+        fields.sort();
+        fields
+    }
+
+    #[test]
+    fn the_arguments_that_name_an_agent_are_found_by_tool() {
+        assert_eq!(fields(Society::SetPermissions), ["agent"]);
+        assert_eq!(fields(Society::EndAgent), ["agent"]);
+        assert_eq!(
+            fields(Society::MergeAgents),
+            ["absorbed", "into"]
+        );
+        assert_eq!(fields(Society::OpenChannel), ["a", "b"]);
+        assert_eq!(fields(Society::CloseChannel), ["a", "b"]);
+        assert_eq!(fields(Society::AgreeChannel), ["mine", "theirs"]);
+        assert_eq!(fields(Society::Notify), ["to"]);
+        assert_eq!(fields(Society::Request), ["to"]);
+        assert_eq!(
+            fields(Society::ReparentAgent),
+            ["agent", "under"]
+        );
+        assert_eq!(fields(Society::AddAgent), ["under"]);
+        assert_eq!(fields(Society::EraseAgent), ["agent"]);
+        assert_eq!(fields(Society::RestoreAgent), ["agent"]);
+        assert!(fields(Society::StartWorker).is_empty());
+        assert!(fields(Society::RequestChief).is_empty());
+    }
 }

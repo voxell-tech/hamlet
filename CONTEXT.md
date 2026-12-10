@@ -137,12 +137,14 @@ Where agents' tools run: this machine, or a remote one. Not a
 _Avoid_: sandbox, worktree
 
 **Sandbox**:
-What holds an agent's commands to the reach the spec gives them.
+What holds an agent's commands to the reach the spec gives them: MXC
+(ADR 0020).
 _Avoid_: jail, container, workspace
 
-**Insecure mode**:
-A Windows server started with `--insecure`: commands run without a sandbox.
-_Avoid_: unconfined, no-sandbox mode, unsafe mode
+**Sandbox unavailable**:
+A machine MXC cannot run on. The server still starts, and refuses what
+would start a process in the sandbox, with the reason.
+_Avoid_: insecure mode, no-sandbox mode, unsafe mode
 
 **MCP server**:
 A program a chief lists in `mcp/servers.json`, which runs under the
@@ -157,7 +159,7 @@ _Avoid_: mode, approvals, autonomy
 
 **Full access**:
 The permissions of one agent whose commands run with no sandbox and the
-network open, given by a chief (ADR 0018). Not **Insecure mode**.
+network open, given by a chief (ADR 0018). Not **Sandbox unavailable**.
 _Avoid_: unconfined, root, yolo
 
 **Leftover**:

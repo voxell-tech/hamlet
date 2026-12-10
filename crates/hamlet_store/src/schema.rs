@@ -526,6 +526,7 @@ diesel::table! {
         how -> Nullable<Text>,
         text -> Nullable<Text>,
         change -> Nullable<Text>,
+        resolved -> Nullable<Text>,
     }
 }
 

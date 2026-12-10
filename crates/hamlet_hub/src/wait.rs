@@ -354,7 +354,7 @@ fn button(hub: Option<Entity>, need: &Need, at: usize) -> AnyView {
             }
             _ => (Cross, "Dismiss", Variant::Default),
         },
-        Choice::Welcome => (Check, "Welcome into the City", done),
+        Choice::Welcome => (Check, "Welcome", done),
     };
     let scope = matches!(choice, Choice::Always)
         .then(|| scope(need))

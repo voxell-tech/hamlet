@@ -5,8 +5,8 @@ use bevy::color::{Alpha, Color, Mix};
 use bevy::ecs::component::Component;
 use bevy::ecs::world::World;
 use bevy::ui::{
-    AlignItems, InteractionDisabled, JustifyContent, PositionType,
-    UiRect, percent, px,
+    AlignItems, InteractionDisabled, JustifyContent, Overflow,
+    OverflowAxis, PositionType, UiRect, percent, px,
 };
 use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use bevy_fynix::views::{
@@ -621,7 +621,15 @@ pub fn scroll_area(
     children: impl ViewSeq<Bevy, HamletTheme> + 'static,
 ) -> impl View {
     faded(with_cx(move |cx| {
-        scroll(children).gap(cx.theme().space.gap).fills_height()
+        // A page scrolls down only: what is too wide is cut at its
+        // edge, so its rows shrink to fit.
+        scroll(children)
+            .overflow(Overflow {
+                x: OverflowAxis::Clip,
+                y: OverflowAxis::Scroll,
+            })
+            .gap(cx.theme().space.gap)
+            .fills_height()
     }))
 }
 

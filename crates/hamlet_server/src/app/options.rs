@@ -5,10 +5,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use bevy_ecs::resource::Resource;
-use hamlet_sandbox::Isolation;
 
 const USAGE: &str = "usage: hamlet_server [--home <dir>] [--port \
-                     <n>] [--faux <file>] [--insecure]";
+                     <n>] [--faux <file>]";
 
 /// The options the server is started with.
 #[derive(Resource)]
@@ -16,7 +15,6 @@ pub struct Options {
     pub home: PathBuf,
     pub port: u16,
     pub faux: Option<PathBuf>,
-    pub isolation: Isolation,
 }
 
 impl Options {
@@ -28,11 +26,9 @@ impl Options {
             .map(PathBuf::from);
         let mut port = 7313;
         let mut faux = None;
-        let mut isolation = Isolation::Sandboxed;
         while let Some(flag) = args.next() {
             let mut value = || args.next().context(USAGE);
             match flag.to_str() {
-                Some("--insecure") => isolation = insecure()?,
                 Some("--home") => home = Some(value()?.into()),
                 Some("--port") => {
                     port = value()?
@@ -51,26 +47,6 @@ impl Options {
                     .map(|p| PathBuf::from(p).join(".hamlet"))
             })
             .context("set --home or HAMLET_HOME")?;
-        Ok(Self {
-            home,
-            port,
-            faux,
-            isolation,
-        })
+        Ok(Self { home, port, faux })
     }
-}
-
-/// `--insecure`, which only a Windows build takes (C18).
-#[cfg(windows)]
-fn insecure() -> Result<Isolation> {
-    Ok(Isolation::Insecure)
-}
-
-/// `--insecure`, which only a Windows build takes (C18).
-#[cfg(not(windows))]
-fn insecure() -> Result<Isolation> {
-    bail!(
-        "Insecure mode is only for Windows. This platform has a \
-         sandbox."
-    )
 }

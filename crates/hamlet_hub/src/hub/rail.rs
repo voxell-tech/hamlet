@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::app::{App, PostUpdate, Update};
+use bevy::camera::visibility::Visibility;
 use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
@@ -14,9 +15,12 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
+use bevy::input_focus::InputFocus;
+use bevy::math::Rect;
 use bevy::picking::events::{
     PointerDrag, PointerDragEnd, PointerDragStart,
 };
+use bevy::picking::hover::Hovered;
 use bevy::text::EditableText;
 use bevy::ui::{
     AlignItems, ComputedNode, Display, JustifyContent, Overflow,
@@ -35,7 +39,7 @@ use hamlet_core::fynix::scroll::ScrollGoal;
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     self, Axis, BehaviorExt, FrameProps, TooltipExt, button, column,
-    frame, label, row, text_field,
+    frame, label, menu_item, overlay, popup, row, text_field,
 };
 use hamlet_core::fynix::{
     Binding, Dragging, FynixSystems, OverrideCursor, ScopedExt,
@@ -44,7 +48,7 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
-    CHEVRON, ICON, STATUS_PAD, STEP_IN, note, scroll_area,
+    CHEVRON, ICON, STATUS_PAD, STEP_IN, caption, note, scroll_area,
     status_icon_at, text_input, transparent,
 };
 use hamlet_core::ui::theme::HamletTheme;
@@ -52,7 +56,7 @@ use hamlet_core::ui::widgets::effects::{Edge, Variant, Wash};
 use hamlet_core::ui::widgets::ellipsis::{cut, one_line};
 use hamlet_core::ui::widgets::hint::search;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
-use hamlet_core::ui::widgets::switch::labelled_switch;
+use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 use hamlet_society::pick::{BringIntoView, Selected, Thing};
@@ -84,6 +88,9 @@ const NAME_IN_TIP: usize = 24;
 
 /// The least height of a row.
 const ROW: f32 = 28.0;
+
+/// How tall the menu's list of hamlets grows before it scrolls.
+const FILTER_LIST: f32 = 320.0;
 
 /// The height of a worker's row and the side of its icon.
 const WORKER_ROW: f32 = 24.0;
@@ -123,12 +130,14 @@ const STRIP: f32 = 32.0;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Minute>()
         .init_resource::<Stale>()
+        .init_resource::<Filtering>()
+        .init_resource::<super::HiddenHamlets>()
         .add_observer(grab)
         .add_observer(drag)
         .add_observer(drop)
         .add_systems(
             Update,
-            (read_search, tabs::mark_on::<Tab>, tick),
+            (read_search, tabs::mark_on::<Tab>, tick, show_only),
         )
         .add_systems(
             Update,
@@ -367,10 +376,21 @@ pub struct Rail {
     search: String,
     folded: Vec<Group>,
     opened: Vec<Group>,
-    hidden: Vec<Entity>,
-    /// Whether the list of hamlets to show is open.
-    filtering: bool,
 }
+
+/// The Hub whose menu of hamlets to show is open, and its button.
+#[derive(Resource, Default)]
+struct Filtering(Option<(Rect, Entity)>);
+
+/// A hamlet's row in the menu of hamlets to show, whose Only shows
+/// while the pointer is on it or the keyboard focus is within it.
+#[derive(Component, Default)]
+#[require(Hovered)]
+struct FilterRow;
+
+/// The press that shows only one hamlet.
+#[derive(Component)]
+struct Only;
 
 /// How wide the chief dragged a Hub's rail.
 #[derive(Component)]
@@ -1416,18 +1436,18 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
 
 /// The rows of `hub`'s rail in their groups.
 pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
-    let (search, folded, opened, hidden) =
+    let (search, folded, opened) =
         world.get::<Rail>(hub).map_or_else(
-            || (String::new(), Vec::new(), Vec::new(), Vec::new()),
+            || (String::new(), Vec::new(), Vec::new()),
             |rail| {
                 (
                     rail.search.trim().to_lowercase(),
                     rail.folded.clone(),
                     rail.opened.clone(),
-                    rail.hidden.clone(),
                 )
             },
         );
+    let hidden = hidden_of(world, hub);
     // Workers are folded until opened, but a search finds them.
     let open =
         |group: Group| !search.is_empty() || opened.contains(&group);
@@ -1595,8 +1615,11 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
             | Group::Parent(_)
             | Group::Workers(_) => true,
             Group::Hamlet(hamlet) => {
+                let hides = world
+                    .get::<HamletId>(hamlet)
+                    .is_some_and(|id| hidden.contains(&id.0));
                 tab == Tab::Hamlets
-                    && (!hidden.contains(&hamlet)
+                    && (!hides
                         || section.mark == Some(Standing::Waits))
             }
             Group::City | Group::Harbor => tab == Tab::City,
@@ -1674,18 +1697,7 @@ fn search_row(hub: Entity) -> impl View {
         ))
     };
     let tools = row((
-        on(
-            Tab::Hamlets,
-            tool(
-                Glyph::Sliders,
-                "Choose which hamlets are shown",
-                move |w| {
-                    if let Some(mut rail) = w.get_mut::<Rail>(hub) {
-                        rail.filtering = !rail.filtering;
-                    }
-                },
-            ),
-        ),
+        on(Tab::Hamlets, filter_button(hub)),
         on(
             Tab::Hamlets,
             tool(Glyph::Plus, "Create a hamlet", |w| {
@@ -1709,57 +1721,251 @@ fn search_row(hub: Entity) -> impl View {
     })
 }
 
-/// A switch for each hamlet that shows or hides it in `hub`'s rail.
-fn filter_list(hub: Entity) -> impl View {
-    keyed(
-        derived(move |world: &World| {
-            let Some(rail) = world.get::<Rail>(hub) else {
-                return (false, Vec::new(), Vec::new());
-            };
-            let open = rail.filtering
-                && world.get::<Tab>(hub) == Some(&Tab::Hamlets);
-            let names = match open {
-                true => hamlet_names(world),
-                false => Vec::new(),
-            };
-            (open, rail.hidden.clone(), names)
+/// The ids of the hamlets `hub`'s rail hides, as the view keeps them.
+fn hidden_of(world: &World, hub: Entity) -> BTreeSet<String> {
+    world
+        .get::<super::Hub>(hub)
+        .and_then(|of| {
+            world.resource::<super::HiddenHamlets>().0.get(&of.0)
         })
-        .when(every_frame()),
-        move |(open, hidden, names)| {
-            if !*open {
-                return frame().boxed();
-            }
-            column(
-                names
-                    .iter()
-                    .cloned()
-                    .map(|(hamlet, name)| {
-                        labelled_switch(
-                            name,
-                            !hidden.contains(&hamlet),
-                            move |world, show| {
-                                let Some(mut rail) =
-                                    world.get_mut::<Rail>(hub)
-                                else {
-                                    return;
-                                };
-                                let hidden = &mut rail.hidden;
-                                hidden.retain(|h| *h != hamlet);
-                                if !show {
-                                    hidden.push(hamlet);
-                                }
-                            },
-                        )
-                        .boxed()
-                    })
-                    .collect::<Vec<_>>(),
-            )
-            .gap(6.0)
-            .padding(UiRect::axes(px(CHEVRON), px(4.0)))
-            .boxed()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Changes the hamlets `hub`'s rail hides. A Hub that hides none is
+/// not kept.
+fn change_hidden(
+    world: &mut World,
+    hub: Entity,
+    change: impl FnOnce(&mut BTreeSet<String>),
+) {
+    let Some(of) =
+        world.get::<super::Hub>(hub).map(|of| of.0.clone())
+    else {
+        return;
+    };
+    let was = hidden_of(world, hub);
+    let mut now = was.clone();
+    change(&mut now);
+    if now == was {
+        return;
+    }
+    let mut kept = world.resource_mut::<super::HiddenHamlets>();
+    match now.is_empty() {
+        true => kept.0.remove(&of),
+        false => kept.0.insert(of, now),
+    };
+}
+
+/// Every hamlet's id and name, in name order.
+fn hamlet_ids(world: &World) -> Vec<(String, String)> {
+    hamlet_names(world)
+        .into_iter()
+        .filter_map(|(hamlet, name)| {
+            Some((world.get::<HamletId>(hamlet)?.0.clone(), name))
+        })
+        .collect()
+}
+
+/// How many of the hamlets there are `hub`'s rail hides.
+fn hidden_count(world: &World, hub: Entity) -> usize {
+    let hidden = hidden_of(world, hub);
+    if hidden.is_empty() {
+        return 0;
+    }
+    hamlet_ids(world)
+        .iter()
+        .filter(|(id, _)| hidden.contains(id))
+        .count()
+}
+
+/// The press that opens the menu of the hamlets `hub`'s rail shows,
+/// in the accent with how many it hides while it hides any.
+fn filter_button(hub: Entity) -> AnyView {
+    keyed(
+        derived(move |world: &World| hidden_count(world, hub))
+            .when(every_frame()),
+        move |hidden| {
+            let face = match *hidden {
+                0 => glyph(Glyph::Sliders, ICON).boxed(),
+                count => row((
+                    glyph(Glyph::Sliders, ICON).tone(Tone::Accent),
+                    caption(count.to_string(), Tone::Accent),
+                ))
+                .gap(2.0)
+                .align(AlignItems::Center)
+                .boxed(),
+            };
+            button(face)
+                .padding(UiRect::all(px(4.0)))
+                .rules(views::tint)
+                .tooltip(|| note("Choose which hamlets are shown"))
+                .on_activate_with(move |world, node| {
+                    toggle_filter(world, node, hub);
+                })
+                .boxed()
         },
     )
     .within(hamlet_core::ui::styles::bare())
+    .boxed()
+}
+
+/// Opens the menu of the hamlets `hub`'s rail shows under `node`, or
+/// closes it.
+fn toggle_filter(world: &mut World, node: Entity, hub: Entity) {
+    let open = world
+        .resource::<Filtering>()
+        .0
+        .is_some_and(|(_, of)| of == hub);
+    world.resource_mut::<Filtering>().0 = match open {
+        true => None,
+        false => rect_of(world, node).map(|at| (at, hub)),
+    };
+}
+
+/// The menu of the hamlets a Hub's rail shows, while it is open.
+pub(crate) fn filter_menu() -> impl View {
+    keyed(
+        derived(|world: &World| world.resource::<Filtering>().0)
+            .when(every_frame()),
+        |open| match *open {
+            Some((anchor, hub)) => with_cx(move |cx| {
+                popup(anchor, filter_items(hub))
+                    .on_dismiss(|world, _| {
+                        world.resource_mut::<Filtering>().0 = None;
+                    })
+                    .min_width(px(cx.theme().space.menu_width))
+            })
+            .boxed(),
+            None => frame().boxed(),
+        },
+    )
+    .within(overlay(()))
+}
+
+/// Show All, then a row for each hamlet.
+fn filter_items(hub: Entity) -> Vec<AnyView> {
+    let all = menu_item(label("Show All").wrap(false))
+        .on_activate(move |world| {
+            change_hidden(world, hub, BTreeSet::clear);
+        })
+        .boxed();
+    let line = with_cx(|cx| {
+        frame()
+            .height(px(1.0))
+            .fill(cx.theme().palette.border)
+            .margin(UiRect::axes(px(0.0), px(4.0)))
+    })
+    .boxed();
+    let rows = keyed(
+        derived(move |world: &World| {
+            (hamlet_ids(world), hidden_of(world, hub))
+        })
+        .when(every_frame()),
+        move |(hamlets, hidden)| {
+            column(
+                hamlets
+                    .iter()
+                    .map(|(id, name)| {
+                        filter_row(
+                            hub,
+                            id.clone(),
+                            name.clone(),
+                            !hidden.contains(id),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .gap(0.0)
+            .boxed()
+        },
+    )
+    .within(column(()).gap(0.0));
+    let list = column((scroll_area((rows,)),))
+        .max_height(px(FILTER_LIST))
+        .boxed();
+    vec![all, line, list]
+}
+
+/// The row of the hamlet `id`, checked while `hub`'s rail shows it:
+/// pressed it shows or hides the hamlet, and its Only hides the rest.
+fn filter_row(
+    hub: Entity,
+    id: String,
+    name: String,
+    shown: bool,
+) -> AnyView {
+    let mark = match shown {
+        true => glyph(Glyph::Check, ICON).boxed(),
+        false => frame().width(px(ICON)).height(px(ICON)).boxed(),
+    };
+    let flip = {
+        let id = id.clone();
+        move |world: &mut World| {
+            change_hidden(world, hub, |hidden| {
+                if !hidden.remove(&id) {
+                    hidden.insert(id.clone());
+                }
+            });
+        }
+    };
+    let only = move |world: &mut World| {
+        let rest = hamlet_ids(world)
+            .into_iter()
+            .map(|(other, _)| other)
+            .filter(|other| *other != id)
+            .collect::<BTreeSet<_>>();
+        change_hidden(world, hub, |hidden| *hidden = rest);
+    };
+    with_cx(move |cx| {
+        let gap = cx.theme().space.menu_gap;
+        row((
+            menu_item(
+                row((mark, label(name).wrap(false)))
+                    .gap(gap)
+                    .align(AlignItems::Center),
+            )
+            .grow(1.0)
+            .on_activate(flip),
+            button(caption("Only", Tone::Faint))
+                .padding(UiRect::axes(px(6.0), px(2.0)))
+                .rules(views::tint)
+                .tooltip(|| note("Show only this hamlet"))
+                .on_activate(only)
+                .tagged(Only),
+        ))
+        .align(AlignItems::Center)
+        .tagged(FilterRow)
+    })
+    .boxed()
+}
+
+/// Shows each Only while the pointer is on its row or the keyboard
+/// focus is within it, so Tab can reach it.
+fn show_only(
+    rows: Query<&Hovered, With<FilterRow>>,
+    parents: Query<&ChildOf>,
+    focus: Option<Res<InputFocus>>,
+    mut onlys: Query<(Entity, &mut Visibility), With<Only>>,
+) {
+    let focused = focus.as_deref().and_then(InputFocus::get);
+    for (only, mut shown) in &mut onlys {
+        let Some((row, hovered)) =
+            parents.iter_ancestors(only).find_map(|up| {
+                rows.get(up).ok().map(|hovered| (up, hovered.0))
+            })
+        else {
+            continue;
+        };
+        let within = focused.is_some_and(|at| {
+            at == row
+                || parents.iter_ancestors(at).any(|up| up == row)
+        });
+        shown.set_if_neq(match hovered || within {
+            true => Visibility::Inherited,
+            false => Visibility::Hidden,
+        });
+    }
 }
 
 /// The tabs, the search under them, and the hamlets to show.
@@ -1773,7 +1979,6 @@ fn tabs_and_search(hub: Entity) -> impl View {
                 |world, (hub, tab)| turn(world, hub, tab),
             ),
             search_row(hub),
-            filter_list(hub),
         ))
         .gap(cx.theme().space.gap)
     })
@@ -2212,6 +2417,7 @@ impl Stale {
 /// the realm's for every rail, a Hub's own for its rail alone.
 fn note_stale(
     seen: Option<Res<Seen>>,
+    hidden: Res<super::HiddenHamlets>,
     hubs: Query<
         Entity,
         (
@@ -2233,6 +2439,7 @@ fn note_stale(
     let changed = |is: Option<bool>| is.unwrap_or(false);
     if unwatched
         || !transcripts.is_empty()
+        || hidden.is_changed()
         || changed(seen.map(|seen| seen.is_changed()))
     {
         stale.all = true;
@@ -2553,5 +2760,65 @@ mod tests {
         app.update();
         let parts = app.world().get::<Parts>(second).unwrap();
         assert!(!parts.over.is_empty());
+    }
+
+    #[test]
+    fn a_closed_hubs_hidden_hamlets_go_even_with_no_hub_of_its_own() {
+        let mut app = panel_app();
+        app.add_plugins(plugin);
+        let hub = crate::testing::hub(&mut app);
+        app.update();
+        let docked = app
+            .world()
+            .get::<super::super::Hub>(hub)
+            .unwrap()
+            .0
+            .clone();
+        let hidden = || BTreeSet::from(["ada".to_owned()]);
+        app.world_mut()
+            .resource_mut::<super::super::HiddenHamlets>()
+            .0
+            .extend([
+                (docked.clone(), hidden()),
+                ("hub-9".to_owned(), hidden()),
+            ]);
+        app.world_mut()
+            .run_system_cached(super::super::keep_hubs)
+            .unwrap();
+        let kept =
+            &app.world().resource::<super::super::HiddenHamlets>().0;
+        assert_eq!(kept.keys().collect::<Vec<_>>(), [&docked]);
+    }
+
+    #[test]
+    fn only_shows_while_the_row_has_the_pointer_or_the_focus() {
+        use bevy::input_focus::FocusCause;
+
+        let mut app = panel_app();
+        app.init_resource::<InputFocus>();
+        let world = app.world_mut();
+        let row = world.spawn(FilterRow).id();
+        let flip = world.spawn(ChildOf(row)).id();
+        let only = world
+            .spawn((Only, Visibility::Hidden, ChildOf(row)))
+            .id();
+        let elsewhere = world.spawn_empty().id();
+        let shown = |app: &mut App| {
+            app.world_mut().run_system_cached(show_only).unwrap();
+            *app.world().get::<Visibility>(only).unwrap()
+        };
+        assert_eq!(shown(&mut app), Visibility::Hidden);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(elsewhere, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Hidden);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(flip, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Inherited);
+        let mut focus = app.world_mut().resource_mut::<InputFocus>();
+        focus.set(only, FocusCause::Navigated);
+        assert_eq!(shown(&mut app), Visibility::Inherited);
+        app.world_mut().resource_mut::<InputFocus>().clear();
+        app.world_mut().entity_mut(row).insert(Hovered(true));
+        assert_eq!(shown(&mut app), Visibility::Inherited);
     }
 }

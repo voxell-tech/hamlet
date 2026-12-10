@@ -9,9 +9,9 @@ root (see AGENTS.md for the Node setup):
 HAMLET_HOME=/tmp/hamlet-try cargo run -p hamlet_cli -- dev
 ```
 
-`dev` builds the server and window; the server starts its Node pi
-harness as a child process. `cargo xtask install` installs all three
-binaries; `hamlet_cli` alone has no server or window.
+`dev` builds the server, window and tray; the server starts its Node pi
+harness as a child process. `cargo xtask install` installs all four
+binaries; `hamlet_cli` alone has no server, window or tray.
 
 The CLI selects the server by `HAMLET_SERVER_BIN`, then a sibling
 `hamlet_server`, then PATH. The server selects pi's `src/main.ts` by
@@ -32,12 +32,12 @@ server. An installed app opens `hamlet_launch`, which does the same
 
 | Command | Does |
 |---|---|
-| `hamlet [--insecure]` | Serves the realm in the background or reuses its server, and opens a window |
+| `hamlet` | Serves the realm in the background or reuses its server, and opens a window |
 | `hamlet stop` | Stops the realm's server in order |
 | `hamlet status` | Reports whether it runs |
-| `hamlet server [--port <n>] [--faux <script.json>] [--insecure]` | Starts a server on a realm; a faux script answers offline for tests and demos |
+| `hamlet server [--port <n>] [--faux <script.json>]` | Starts a server on a realm; a faux script answers offline for tests and demos |
 | `hamlet chat [--to <hand\|agent#<id>\|lead@<hamlet>>] [--attach <path>]...` | Chats in the terminal; each `--attach` goes with the first line |
-| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--insecure] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
+| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
 | `hamlet window` | Opens a window connected to a running server |
 | `hamlet import [--file <export>] [--all] [--sessions]` | Lists projects other programs worked on; `--file` reads a ChatGPT or Claude export |
 | `hamlet import [--file <export>] [--all] --suggested \| <project or conversation id>...` | Brings in projects, each as a hamlet with an agent per conversation, or one conversation by id (C35) |
@@ -56,10 +56,13 @@ Import finds Claude Code's conversations under `CLAUDE_CONFIG_DIR` or
 port; bare `hamlet` uses a free port. Remote clients use `HAMLET_SERVER`
 and `HAMLET_TOKEN` through an SSH tunnel.
 
-Windows has no sandbox, so a Windows server starts only with
-`--insecure`, and agents' commands then reach whatever the account can
-(C18). Linux and macOS refuse the flag. On Windows, `hamlet stop` ends
-the server's process, and the job it runs in ends pi and every command.
+A server starts on any machine. Where MXC cannot run, the sandbox is
+unavailable and the commands of agents without Full access are refused
+with the reason (C18,
+[`sandbox.md`](sandbox.md#an-unavailable-sandbox)). Bare `hamlet` prints
+the reason when the server it starts or reuses has no sandbox. On Windows,
+`hamlet stop` ends the server's process, and the job it runs in ends pi
+and every command.
 
 ## Typed commands
 
@@ -80,7 +83,10 @@ never a path. A line that begins with `/` has no such tokens.
 `hamlet dev` chooses its realm folder from `--home`, then `HAMLET_HOME`,
 then a per-user temporary folder. It refuses `~/.hamlet` and sets
 `HAMLET_VIEW=<folder>/window`. Closing its window keeps the server
-running; Ctrl-C stops both. `HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build.
+running, with its tray, which opens the same window on the same view;
+Ctrl-C stops both, and the windows the tray opened close with them.
+`HAMLET_SERVER_BIN` or `HAMLET_APP` skips a build; the tray is built
+beside the window, or chosen by `HAMLET_TRAY`.
 `hamlet window` finds the app by `HAMLET_APP`, then beside the CLI, then
 PATH, and passes the server address and token through the environment,
 never argv.
@@ -89,3 +95,30 @@ The window's layout and appearance live on its own machine
 under `HAMLET_VIEW`, else the OS's config folder, read once at launch; a
 file that does not parse stops it with an error naming the file. Local
 links and pictures resolve there, never into the server's realm folder.
+
+## The tray
+
+Bare `hamlet`, `hamlet_launch` and `hamlet dev` also start
+`hamlet_tray`, found by `HAMLET_TRAY`, then beside the CLI, then PATH
+(`hamlet dev` looks beside its window instead of the last two);
+a copy without it serves the same. It puts Hamlet's
+icon in the tray, or the menu bar on a Mac, while the realm's server
+runs, so a server with no window open is still seen. Its menu opens a
+window and stops the server; on Linux a click on the icon opens a
+window too. The tray holds the server's process by a handle that names
+it alone (a pidfd on Linux, a kqueue on a Mac, a process handle on
+Windows), and leaves the moment that process ends and never before:
+a server that hangs keeps its icon. It holds only a server it has heard
+answer, as only that shows the process is the server: one silent for
+the tray's first 30 seconds gets no icon. Every five seconds it asks the
+server to answer as a client does. Its menu says "Hamlet is not
+responding" after two unanswered asks in a row, and "Hamlet is
+stopping" once the server is asked to stop or takes down
+`server.json`. While it says either, the menu offers Force Stop, which
+ends the server at once (SIGKILL; on Windows the server's job ends
+its commands too), and the tray removes the `server.json` it left.
+A tray holds `tray.lock` in the realm's folder while it runs,
+so a realm shows one icon, and `hamlet stop` waits up to five seconds
+for it to leave, as Windows replaces no program that runs. On Linux
+the icon is a StatusNotifierItem over D-Bus: KDE and most other
+desktops show it, and GNOME with the AppIndicator extension.

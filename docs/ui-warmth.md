@@ -37,9 +37,13 @@ In `hamlet_ui/src/`:
   `assets/measures.toml`. A family's file holds `base0` to `base8`, a ramp
   from the background end to the text end, and `red`, `orange`, `yellow`,
   `green`, `blue` and `purple`, with an optional `accent` naming the hue of
-  the brand colour. `theme/derive.rs` makes every role from them, and moves
-  each ink in lightness until it reads on its grounds;
-  `theme/contrast.rs` measures this for every shipped theme.
+  the brand colour, and a `terminal` table of the 16 ANSI colours of a
+  terminal, `black` to `white` and their `bright_` forms. `theme/derive.rs`
+  makes every role from them, and moves each ink in lightness until it reads
+  on its grounds; `theme/contrast.rs` measures this for every shipped theme,
+  and holds each terminal colour to a minimum contrast on the terminal's
+  background. A terminal's foreground, background, cursor and selection are
+  the palette's `text`, `surface`, `accent` and `text_selection`.
 - `hamlet_window/src/appearance.rs` picks the theme from the chief's appearance
   and the computer's color scheme.
 - `styles.rs` holds the styles of each kind of button and field.

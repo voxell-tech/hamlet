@@ -11,10 +11,11 @@ mod purge;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, bail};
 use gix::ObjectId;
@@ -29,6 +30,20 @@ use serde::{Deserialize, Serialize};
 
 /// The branch that is the profile itself.
 pub const MAIN: &str = "main";
+
+static REF_WRITES: AtomicU64 = AtomicU64::new(0);
+
+/// How many times this process changed a repository's branches or
+/// versions. What was read from a repository's refs still holds while
+/// this stays the same.
+pub fn ref_writes() -> u64 {
+    REF_WRITES.load(Ordering::Acquire)
+}
+
+/// Counts a change to a repository's refs, once it is made.
+fn wrote_refs() {
+    REF_WRITES.fetch_add(1, Ordering::Release);
+}
 
 macro_rules! object_id {
     ($(#[$doc:meta])* $name:ident) => {
@@ -214,6 +229,7 @@ impl Repository {
         .with_context(|| {
             format!("creating the repository {}", path.display())
         })?;
+        wrote_refs();
         Ok(Self(repo.into()))
     }
 
@@ -270,6 +286,7 @@ impl Repository {
             PreviousValue::MustNotExist,
             "branch",
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -286,6 +303,7 @@ impl Repository {
             PreviousValue::MustExistAndMatch(Target::Object(was.0)),
             "moved",
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -295,6 +313,7 @@ impl Repository {
             self.0.try_find_reference(&heads(branch))?
         {
             found.delete()?;
+            wrote_refs();
         }
         Ok(())
     }
@@ -337,6 +356,7 @@ impl Repository {
             note,
             PreviousValue::MustNotExist,
         )?;
+        wrote_refs();
         Ok(())
     }
 
@@ -344,6 +364,7 @@ impl Repository {
     pub fn delete_tag(&self, name: &str) -> Result<()> {
         if let Some(found) = self.0.try_find_reference(&tags(name))? {
             found.delete()?;
+            wrote_refs();
         }
         Ok(())
     }
@@ -597,15 +618,22 @@ impl Repository {
         Ok(out)
     }
 
-    /// The commits reachable from `from`, newest first, at most
-    /// `limit`.
+    /// The latest `limit` commits reachable from any of `tips`,
+    /// newest first and every commit before its parents.
     pub fn history(
         &self,
-        from: CommitId,
+        tips: &[CommitId],
         limit: usize,
     ) -> Result<Vec<Commit>> {
         let mut out = Vec::new();
-        for info in self.0.rev_walk([from.0]).all()? {
+        let walk = self
+            .0
+            .rev_walk(tips.iter().map(|tip| tip.0))
+            .sorting(gix::revision::walk::Sorting::ByCommitTime(
+                Default::default(),
+            ))
+            .all()?;
+        for info in walk {
             if out.len() == limit {
                 break;
             }
@@ -625,7 +653,7 @@ impl Repository {
                     .to_owned(),
             });
         }
-        Ok(out)
+        Ok(children_first(out))
     }
 
     /// The best common ancestor of `one` and `two`.
@@ -838,6 +866,7 @@ impl Repository {
             tree,
             parents,
         )?;
+        wrote_refs();
         Ok(CommitId(id.detach()))
     }
 }
@@ -864,6 +893,37 @@ fn signature(by: Author<'_>) -> gix::actor::Signature {
         email: "".into(),
         time: gix::date::Time::new(by.at.div_euclid(1000), 0),
     }
+}
+
+/// `commits` in their order, but for a commit listed before one of
+/// its children, which waits until they are all out: commits made in
+/// the same second can come out of a walk by time either way.
+fn children_first(commits: Vec<Commit>) -> Vec<Commit> {
+    let mut children = HashMap::<CommitId, usize>::new();
+    for commit in &commits {
+        for parent in &commit.parents {
+            *children.entry(*parent).or_default() += 1;
+        }
+    }
+    let mut left = commits;
+    let mut out = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        let mut waiting = Vec::new();
+        for commit in left {
+            if children.get(&commit.id).is_some_and(|n| *n > 0) {
+                waiting.push(commit);
+                continue;
+            }
+            for parent in &commit.parents {
+                if let Some(n) = children.get_mut(parent) {
+                    *n -= 1;
+                }
+            }
+            out.push(commit);
+        }
+        left = waiting;
+    }
+    out
 }
 
 fn by_path(entries: Vec<Entry>) -> BTreeMap<String, Entry> {

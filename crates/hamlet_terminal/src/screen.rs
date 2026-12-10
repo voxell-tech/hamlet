@@ -67,6 +67,8 @@ struct Seen {
     focused: bool,
     chosen: Option<Span>,
     cell: Vec2,
+    /// A theme change repaints a terminal that is otherwise at rest.
+    look: TerminalLook,
 }
 
 /// The cells chosen with the pointer, from where the press was to
@@ -167,9 +169,11 @@ fn colour(
     match named {
         vt100::Color::Default => default,
         vt100::Color::Idx(index) if index < 8 && bright => {
-            look.ansi(index + 8)
+            look.ansi.get(index + 8)
         }
-        vt100::Color::Idx(index) if index < 16 => look.ansi(index),
+        vt100::Color::Idx(index) if index < 16 => {
+            look.ansi.get(index)
+        }
         vt100::Color::Idx(index) if index < 232 => {
             let level =
                 |step: u8| if step == 0 { 0 } else { 55 + step * 40 };
@@ -453,6 +457,7 @@ fn redraw(
         focused,
         chosen,
         cell: drawn.cell,
+        look: look.clone(),
     };
     if drawn.seen.as_ref() == Some(&seen) {
         return;
@@ -718,8 +723,8 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(texts, ["ab", "c", " ", "x"]);
         // Bold red is drawn bright.
-        assert_eq!(line.runs[0].fg, look.red);
-        assert_eq!(line.runs[1].fg, look.bright_red);
+        assert_eq!(line.runs[0].fg, look.ansi.red);
+        assert_eq!(line.runs[1].fg, look.ansi.bright_red);
         // Inverse puts the plain colours the other way round.
         assert_eq!(line.runs[3].fg, look.background);
         assert_eq!(

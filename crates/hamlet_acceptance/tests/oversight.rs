@@ -419,3 +419,82 @@ async fn withdrawing_an_objection_stops_the_turns_calls() {
     assert!(!s.home.file("hand/ruled").exists());
     assert!(s.chief.waits().is_empty(), "{:?}", s.chief.waits());
 }
+
+#[tokio::test]
+async fn a_held_call_acts_on_the_agent_the_chief_saw_not_the_one_an_alias_names_later()
+ {
+    let mut s = Session::start(Faux::new().agent(
+        1,
+        [
+            call(
+                "set_permissions",
+                json!({"agent": "lead@{{docs}}", "permissions": "full"}),
+            )
+            .filled_from(NAMES),
+            words("Done."),
+        ],
+    ))
+    .await;
+    let hand = s.hand();
+    let ada = s.found("docs", "ada", "keep the docs").await;
+    let bob = s.add_agent(ada, "bob", "write").await;
+    let now = chat(hand);
+    s.chief.open(&now).await;
+    s.chief.tell(hand, "Give the lead full access.").await;
+
+    // The chief is shown the agent the alias names now.
+    let held = s
+        .chief
+        .wait_for("the permissions", |w| w.agent == Some(hand))
+        .await;
+    assert!(
+        held.subject.contains("agent#2 (ada)"),
+        "the lead shown by its id: {}",
+        held.subject
+    );
+
+    // Its office passes on while the call waits.
+    s.chief.command(ada, "/lead agent#3 handing over").await;
+    s.chief
+        .until("bob lead", |c| {
+            c.hamlet("docs").is_some_and(|h| h.lead == bob)
+        })
+        .await;
+    s.chief.command(hand, "/allow").await;
+    s.chief.shows(&now, "Done.").await;
+
+    assert_eq!(
+        s.chief.agent("agent#2").unwrap().access,
+        Access::Full
+    );
+    assert_ne!(
+        s.chief.agent("agent#3").unwrap().access,
+        Access::Full
+    );
+}
+
+#[tokio::test]
+async fn an_alias_that_names_no_agent_is_rejected_before_a_chief_is_asked()
+ {
+    let mut s = Session::start(Faux::new().agent(
+        1,
+        [
+            call(
+                "set_permissions",
+                json!({
+                    "agent": "lead@00000000-0000-4000-8000-000000000000",
+                    "permissions": "full"
+                }),
+            ),
+            words("Done."),
+        ],
+    ))
+    .await;
+    let hand = s.hand();
+    let now = chat(hand);
+    s.chief.open(&now).await;
+    s.chief.tell(hand, "Give the lead full access.").await;
+    s.chief.shows(&now, "Done.").await;
+    assert!(s.chief.waits().is_empty(), "{:?}", s.chief.waits());
+    assert_ne!(s.chief.agent("hand").unwrap().access, Access::Full);
+}

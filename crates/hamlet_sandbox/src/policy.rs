@@ -153,6 +153,7 @@ const WINDOWS: &[&str] = if cfg!(windows) {
         "TMP",
         "USERPROFILE",
         "APPDATA",
+        "LOCALAPPDATA",
         "PSModulePath",
     ]
 } else {
@@ -357,34 +358,6 @@ pub(crate) fn is_writable(
                     &real.to_lowercase(),
                 )
             }))
-}
-
-/// True when `path` is a directory.
-pub(crate) fn is_dir(path: &str) -> bool {
-    fs::metadata(path).is_ok_and(|meta| meta.is_dir())
-}
-
-/// Writable ancestors whose move would carry a fixed root away.
-pub(crate) fn above_roots(policy: &Policy, tmp: &str) -> Vec<String> {
-    let mut above = BTreeSet::new();
-    let writes = write_roots(policy, tmp)
-        .iter()
-        .map(|root| canon_text(root))
-        .collect::<Vec<_>>();
-    for root in fixed_roots(policy, tmp) {
-        let mut up = path::dirname(&root);
-        while up != path::dirname(&up) {
-            let real = canon_text(&up);
-            if writes
-                .iter()
-                .any(|rw| is_within_text(&real, rw) && real != *rw)
-            {
-                above.insert(up.clone());
-            }
-            up = path::dirname(&up);
-        }
-    }
-    above.into_iter().collect()
 }
 
 #[cfg(test)]

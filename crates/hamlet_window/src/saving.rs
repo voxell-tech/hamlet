@@ -10,7 +10,7 @@ use hamlet_core::fynix::views::{FrameProps, column};
 use hamlet_core::fynix::{ViewExt, keyed, resource};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::saving::Saving;
+use hamlet_core::saving::{CloseThen, Saving, Then};
 use hamlet_core::ui::styles::{action, bad_action, note};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View};
@@ -23,13 +23,18 @@ pub(crate) fn plugin(app: &mut App) {
                 saves.pending.insert(saving.0.clone(), None);
             },
         )
+        .add_observer(
+            |close: On<CloseThen>, mut commands: Commands| {
+                let then = close.0;
+                commands.queue(move |world: &mut World| {
+                    close_then(world, Some(then));
+                });
+            },
+        )
         .add_observer(answered)
         .add_observer(reconnected)
         .add_systems(Update, settle.run_if(closing));
 }
-
-/// A step the window takes as it closes; false keeps it open.
-pub(crate) type Then = fn(&mut World) -> bool;
 
 #[derive(Resource, Default)]
 pub(crate) struct Saves {

@@ -290,9 +290,32 @@ pub(crate) fn unpack(
     Ok(value)
 }
 
+/// Writes `file` whole, through a temporary file in a `writes` folder
+/// beside it. The folder is there before any command runs, so a
+/// sandbox that hides the realm's entries one by one hides it and
+/// what is written in it, where a new entry beside `file` would be
+/// readable.
 pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
-    let temporary =
-        file.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let staging = file
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("writes");
+    fs::create_dir_all(&staging)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            &staging,
+            fs::Permissions::from_mode(0o700),
+        )?;
+    }
+    let temporary = staging.join(format!(
+        "{}.{}.tmp",
+        file.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file"),
+        uuid::Uuid::new_v4()
+    ));
     let result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);

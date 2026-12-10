@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [0020](0020-the-sandbox-is-mxc.md)
 ---
 
 # Tools run without a sandbox only when the chief says so

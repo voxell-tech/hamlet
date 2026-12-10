@@ -48,7 +48,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_server` | `hamlet_server`: the realm's society, conversations, the gate, budgets, tools, clients, credentials and harness supervision |
 | `hamlet_store` | The realm's database: `schema.sql`, opening and checking it, transactions, markers and jobs, the typed ids |
 | `hamlet_git` | Profiles' and the library's repositories through gix, with no git program |
-| `hamlet_sandbox` | What confines a command: the bubblewrap and Seatbelt policies and secret scrubbing |
+| `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: `main.rs`, a `lib.rs` that only adds the parts' plugins, and the examples |
 | `hamlet_window` | The window's frame the parts plug into: the dock, desks, top bar and menus, pointer, appearance, closing, updates and the Appearance and Updates pages |
@@ -59,6 +59,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_terminal` | The Terminal panel: terminals of the realm's machines and agents' command logs |
 | `hamlet_welcome` | Welcome: first-run setup through the server's settings, models and logins, and the projects to bring in |
 | `hamlet_web` | The Web panels and the Files panel, drawn by Chromium, the agents' web tabs and `hamlet_web_helper`, the process the engine starts for each page |
+| `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
@@ -115,13 +116,20 @@ A part keeps its own section of the view with `RememberAppExt`
 (`hamlet_core/src/remember.rs`), and says where its panel starts with
 `PanelAppExt::start_panel`.
 
-The Web panels are only in a macOS window built with `hamlet_web`'s
-`web` feature: `dev --web` builds it with `hamlet_web_helper` beside
-it, the process the engine starts for each page. Building it needs
-cmake and ninja on the path. The engine, CEF, is read from `CEF_PATH`,
-else from `~/Library/Caches/Hamlet/cef/<version>`, which a Web panel
-fetches into when it is not there; the window starts the engine at
-launch, so a fetched engine is used from the next one. Each page is
+The Web panels are only in a macOS or Windows window built with
+`hamlet_web`'s `web` feature, which the releases are: `dev --web`
+builds it with `hamlet_web_helper` beside it, the process the engine
+starts for each page. Building it needs cmake and ninja on the path.
+The engine, CEF, is read from `CEF_PATH`, else from the one a release
+holds beside the window, with its IDE
+([Releases](releases.md#the-web-engine-and-the-ide)). A macOS build
+from source with neither reads
+`~/Library/Caches/Hamlet/cef/<version>`, which a Web panel fetches into
+when it is not there; the window starts the engine only as it opens
+(Bevy takes no plugin after that), so once the fetch ends the window
+closes and opens itself again (`hamlet_core/src/relaunch.rs`). On
+Windows, CEF's build copies the engine beside the window, which finds
+it there, so nothing is fetched. Each page is
 an entity of its own that `hamlet_web/src/page.rs` hangs off its panel's
 node while the panel is the tab in front, since the dock builds its
 nodes again as it changes.
@@ -172,7 +180,7 @@ and serves the realm again.
 | `clients/` | Connections, request handlers, the state and its changes, transcripts, documents and the chief's `/` commands |
 | `attachments/` | Images and files on a chief's line, and the inbox (C33, S29, H30) |
 | `tools/` | What agents' tools do: built-in, custom, MCP servers' and the society's catalogue |
-| `web_ide.rs` | One OpenVSCode Server per hamlet for the Files panel, on its folders, started by `web-ide` under the sandbox |
+| `web_ide.rs` | One OpenVSCode Server per hamlet for the Files panel, on its folders, started by `web-ide` under the sandbox, in the colours of the window that asked last |
 | `terminals/` | Shells on pseudo-terminals and each agent's commands terminal |
 | `providers/` | The model catalogue, provider requests and sign-ins, and what each provider last told of its plan's limits (`limits.rs`) |
 
@@ -213,6 +221,7 @@ Search the module names above first. The ones that are not obvious:
 | Web panels | `hamlet_web/src/`, `src/bin/hamlet_web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
 | Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_web/src/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
 | The Files panel | `hamlet_web/src/files.rs`; `hamlet_server/src/web_ide.rs` |
+| The Files panel's colours | `hamlet_web/src/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
 | Add to chat from a page | `hamlet_web/src/files/context.rs`, `AddToChat` in `hamlet_society/src/chat.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |

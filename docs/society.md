@@ -56,11 +56,14 @@ is committed to the branch, and the diff against `main` is what it learned.
 The agents of a hamlet form a tree under the lead. A parent has the lead's
 powers over its subtree (`set_model`, `set_tools`, `set_allowance`, adding,
 ending and merging agents, opening channels among them, and moving them
-within the subtree with `reparent_agent` or a chief's `/reparent`).
+within the subtree with `reparent_agent` or a chief's `/reparent`). It sends
+work to the agent under it that owns the area, and does work itself, or with
+a worker, only when none does.
 
 A worker is started for one task by any agent but a worker (`start_worker`)
 or by a chief (`/worker`). It has the built-in tools its starter gave it and
 no society tools, and ends with its answer, which goes back to its starter.
+It runs its starter's model and effort unless `start_worker` names others.
 
 ## Channels and messages
 
@@ -74,7 +77,11 @@ the realm's limits allow it.
 response. Neither waits: each is a turn of the receiver's one conversation,
 and the receiver's final answer to a request goes back as a response, a turn
 of the sender's (H30, H31). A request that fails comes back as an error
-response, which starts no turn (`conversations/messages.rs`).
+response, which starts no turn (`conversations/messages.rs`). The sender
+learns how many inputs wait for the receiver before its message. Two agents
+send each other at most 20 messages on one task, and the same words without
+files to the same agent on one task are refused, so two agents answering
+each other stop. A request that failed may be sent again.
 
 Either can name `paths` the sender may read, which land in the receiver's
 `inbox/from-<sender>/`; a send over 32 MiB or 1000 files waits for a chief. A
@@ -93,7 +100,9 @@ office away first.
 A parent, the Hand included, may not end or merge an agent on a chief's task
 (H7): while an input of that task is still to end in its conversations, or
 until the hamlet's `protectedMinutes` have passed since the chief's
-instruction was answered. A chief may.
+instruction was answered. A chief may. After three ends and merges by
+agents in a hamlet within an hour, the next waits for a chief as a reserved
+act (`calls/deciding.rs`).
 
 `/merge <a> into <b>` makes one agent of two: the kept agent takes the
 absorbed one's channels, agents and inbox, and takes in what it learned.
@@ -114,8 +123,9 @@ agent's last dream, ahead of scheduled ones (`conversations/dreams.rs`,
 ## The shared library and chief oversight
 
 The library is a repository, checked out read-only for every agent. An agent
-offers a skill with `submit_skill`; the librarian judges it in one model call
-with no tools, and `ACCEPT` as the first word shelves it.
+offers a skill with `submit_skill`, saying how it used it; the librarian
+judges it in one model call with no tools, reading its scripts as well as
+its SKILL.md, and `ACCEPT` as the first word shelves it.
 
 A chief's instruction is recorded before it starts. An agent may object
 once and wait for go or withdraw; a parent's review of a direct instruction

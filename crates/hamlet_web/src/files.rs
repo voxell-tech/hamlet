@@ -6,6 +6,7 @@
 //! opening the folder again.
 
 mod context;
+mod look;
 
 use bevy::app::{App, Update};
 use bevy::color::Alpha;
@@ -77,7 +78,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 fn window() -> DockWindowKind<HamletTheme> {
-    DockWindowKind::new("FILES", || flush_panel(contents()))
+    DockWindowKind::new("Files", || flush_panel(contents()))
         .icon(Glyph::Folder.image(ICON))
         .actions(|| actions().boxed())
 }
@@ -96,6 +97,9 @@ struct Asked {
     /// The hamlet it was asked for, with the folders it works on and
     /// worked on then: the server starts it anew when they change.
     for_: Option<(String, Vec<String>, Vec<String>)>,
+    /// The theme it was asked in: asked again in another, the IDE
+    /// takes its colours where it stands.
+    theme: Option<HamletTheme>,
     /// The request whose answer is awaited.
     pending: Option<RequestId>,
     /// Why there is none, as the server said.
@@ -475,8 +479,8 @@ fn forget_on_reconnect(
 }
 
 /// Asks for the web IDE of the hamlet shown while the panel is open,
-/// and again when the hamlet or its folders change. One asked for is
-/// kept while the panel is closed, as its page is.
+/// and again when the hamlet, its folders or the theme change. One
+/// asked for is kept while the panel is closed, as its page is.
 fn ask(world: &mut World) {
     let open = world
         .resource::<DockTree>()
@@ -499,24 +503,36 @@ fn ask(world: &mut World) {
         .map(|works| (works.folders.clone(), works.before.clone()))
         .unwrap_or_default();
     let wanted = Some((id.clone(), folders, before));
-    if world.resource::<Asked>().for_ == wanted {
+    let theme = world
+        .get_resource::<hamlet_core::fynix::Theme<HamletTheme>>()
+        .map(|shown| &shown.0);
+    let asked = world.resource::<Asked>();
+    let restart = asked.for_ != wanted;
+    if !restart && asked.theme.as_ref() == theme {
         return;
     }
+    let theme = theme.cloned();
+    let look = theme.as_ref().map(look::of);
     let request = world.resource_mut::<Outbox>().send(|request| {
         ClientMessage::WebIde(WebIde {
             hamlet: id,
             id: request,
+            theme: look,
         })
     });
     *world.resource_mut::<Asked>() = Asked {
         for_: wanted,
+        theme,
         pending: Some(request),
         refusal: None,
     };
-    world.resource_mut::<Addresses>().0.remove(FILES);
+    if restart {
+        world.resource_mut::<Addresses>().0.remove(FILES);
+    }
 }
 
-/// Loads the web IDE the server gave, or keeps why it gave none.
+/// Loads the web IDE the server gave, unless it is the one shown, or
+/// keeps why it gave none.
 fn answered(response: On<Response>, mut commands: Commands) {
     let to = response.to.clone();
     let message = response.message.clone();
@@ -530,11 +546,13 @@ fn answered(response: On<Response>, mut commands: Commands) {
             ServerMessage::Reply(reply)
                 if reply.kind == ReplyKind::Address =>
             {
-                world
+                let shown = world
                     .resource_mut::<Addresses>()
                     .0
                     .insert(FILES.to_owned(), reply.text.clone());
-                page::navigate(world, &id(), reply.text);
+                if shown.as_ref() != Some(&reply.text) {
+                    page::navigate(world, &id(), reply.text);
+                }
             }
             ServerMessage::Reply(reply) => {
                 asked.refusal = Some(reply.text);

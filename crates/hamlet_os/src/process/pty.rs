@@ -246,3 +246,166 @@ mod tests {
         panic!("{pid} still runs");
     }
 }
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use std::time::Duration;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use super::*;
+
+    fn cmd(size: Size) -> (Session, Input, Output) {
+        let argv = ["cmd.exe".to_owned(), "/D".into()];
+        let env = std::env::vars().collect::<BTreeMap<_, _>>();
+        open(
+            Command {
+                argv: &argv,
+                env: &env,
+                cwd: r"C:\",
+            },
+            size,
+        )
+        .unwrap()
+    }
+
+    /// What a terminal printed, less its escape sequences and its
+    /// white space: a pseudo-console moves the cursor instead of
+    /// printing the spaces between words.
+    fn plain(seen: &[u8]) -> String {
+        let text = String::from_utf8_lossy(seen);
+        let mut plain = String::new();
+        let mut chars = text.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                match chars.next() {
+                    Some('[') => {
+                        chars
+                            .by_ref()
+                            .find(|c| ('@'..='~').contains(c));
+                    }
+                    Some(']') => {
+                        chars.by_ref().find(|&c| c == '\x07');
+                    }
+                    _ => {}
+                }
+            } else if !c.is_whitespace() {
+                plain.push(c);
+            }
+        }
+        plain
+    }
+
+    /// What `output` prints until its plain text holds `wanted`.
+    async fn until(output: &mut Output, wanted: &str) -> String {
+        let mut seen = Vec::new();
+        let mut buffer = [0; 4096];
+        let read = async {
+            while !plain(&seen).contains(wanted) {
+                let n = output.read(&mut buffer).await.unwrap();
+                assert_ne!(n, 0, "{}", plain(&seen));
+                seen.extend_from_slice(&buffer[..n]);
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), read)
+            .await
+            .unwrap_or_else(|_| panic!("{}", plain(&seen)));
+        plain(&seen)
+    }
+
+    #[tokio::test]
+    async fn a_shell_sees_a_terminal_of_its_size_and_follows_a_resize()
+     {
+        let (mut session, mut input, mut output) = cmd(Size {
+            rows: 30,
+            cols: 100,
+        });
+        input.write_all(b"mode con\r").await.unwrap();
+        until(&mut output, "Lines:30Columns:100").await;
+        input.resize(Size { rows: 12, cols: 40 }).unwrap();
+        input.write_all(b"mode con\r").await.unwrap();
+        until(&mut output, "Lines:12Columns:40").await;
+        input.write_all(b"exit 7\r").await.unwrap();
+        let mut rest = Vec::new();
+        let drained = output.read_to_end(&mut rest);
+        let _ =
+            tokio::time::timeout(Duration::from_secs(20), drained)
+                .await
+                .expect("the shell's output ends");
+        let status = tokio::time::timeout(
+            Duration::from_secs(20),
+            session.ended(),
+        )
+        .await
+        .expect("the shell ends")
+        .unwrap();
+        assert_eq!(status.code(), Some(7));
+    }
+
+    #[tokio::test]
+    async fn the_last_output_survives_a_quick_exit() {
+        let (mut session, mut input, mut output) =
+            cmd(Size { rows: 24, cols: 80 });
+        // The variable keeps the echoed command from matching.
+        input
+            .write_all(b"set X=hi\recho got-%X%\rexit 7\r")
+            .await
+            .unwrap();
+        let mut seen = Vec::new();
+        let drained = output.read_to_end(&mut seen);
+        tokio::time::timeout(Duration::from_secs(20), drained)
+            .await
+            .expect("the shell's output ends")
+            .unwrap();
+        assert!(plain(&seen).contains("got-hi"), "{}", plain(&seen));
+        let status = tokio::time::timeout(
+            Duration::from_secs(20),
+            session.ended(),
+        )
+        .await
+        .expect("the shell ends")
+        .unwrap();
+        assert_eq!(status.code(), Some(7));
+    }
+
+    #[tokio::test]
+    async fn dropping_a_session_ends_what_it_started() {
+        let (session, mut input, mut output) =
+            cmd(Size { rows: 24, cols: 80 });
+        input
+            .write_all(
+                b"powershell -NoProfile -Command \"$p = Start-Process \
+                  ping -ArgumentList '-n','300','127.0.0.1' \
+                  -WindowStyle Hidden -PassThru; \
+                  Write-Output ('pid=' + $p.Id + '.')\"\r",
+            )
+            .await
+            .unwrap();
+        let mut seen = Vec::new();
+        let mut buffer = [0; 4096];
+        let pid_of = |seen: &[u8]| {
+            plain(seen).split("pid=").find_map(|rest| {
+                rest.split('.').next()?.parse::<u32>().ok()
+            })
+        };
+        let read = async {
+            while pid_of(&seen).is_none() {
+                let n = output.read(&mut buffer).await.unwrap();
+                assert_ne!(n, 0);
+                seen.extend_from_slice(&buffer[..n]);
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), read)
+            .await
+            .unwrap_or_else(|_| panic!("{}", plain(&seen)));
+        let pid = pid_of(&seen).expect("a pid");
+        drop((session, input, output));
+        for _ in 0..250 {
+            if !hamlet_testing::signals::is_alive(pid) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{pid} still runs");
+    }
+}

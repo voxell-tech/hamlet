@@ -168,6 +168,47 @@ pub(crate) fn find(
         .optional()?)
 }
 
+/// How many messages `one` and `other` sent each other on `task`.
+pub(crate) fn exchanged(
+    db: &mut Db,
+    one: AgentId,
+    other: AgentId,
+    task: TaskId,
+) -> Result<i64> {
+    Ok(message::table
+        .filter(message::task.eq(task))
+        .filter(
+            message::sender
+                .eq(one)
+                .and(message::receiver.eq(other))
+                .or(message::sender
+                    .eq(other)
+                    .and(message::receiver.eq(one))),
+        )
+        .count()
+        .get_result(db)?)
+}
+
+/// Whether `sender` already sent `receiver` `text` on `task`, other
+/// than as a request that failed and may be sent again.
+pub(crate) fn repeats(
+    db: &mut Db,
+    sender: AgentId,
+    receiver: AgentId,
+    task: TaskId,
+    text: &str,
+) -> Result<bool> {
+    Ok(diesel::select(diesel::dsl::exists(
+        message::table
+            .filter(message::task.eq(task))
+            .filter(message::sender.eq(sender))
+            .filter(message::receiver.eq(receiver))
+            .filter(message::text.eq(text))
+            .filter(message::failure.is_null()),
+    ))
+    .get_result(db)?)
+}
+
 /// The agents whose response `sender` waits for.
 pub(crate) fn awaited(
     db: &mut Db,

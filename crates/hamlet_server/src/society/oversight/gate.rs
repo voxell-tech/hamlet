@@ -247,6 +247,9 @@ pub(crate) struct Standing {
     /// A chief let the acts of the called tool go for the rest of
     /// the conversation.
     pub acts_granted: bool,
+    /// The call ends or merges an agent after a burst of them (H7),
+    /// so it waits for a chief as a reserved act does.
+    pub burst: bool,
 }
 
 /// The outcome of a call: run, with or without the network; wait for
@@ -290,11 +293,12 @@ pub(crate) fn rule(
     about: &str,
     refusals: i64,
 ) -> Verdict {
-    let verdict = if is_reserved(call, caller, reserved) {
-        Verdict::Hold(Danger::Reserved)
-    } else {
-        reach(call, standing)
-    };
+    let verdict =
+        if standing.burst || is_reserved(call, caller, reserved) {
+            Verdict::Hold(Danger::Reserved)
+        } else {
+            reach(call, standing)
+        };
     let Verdict::Hold(danger) = verdict else {
         return verdict;
     };
@@ -329,6 +333,11 @@ fn reach(call: &Call, standing: &Standing) -> Verdict {
             tool: Society::ProposeFolder,
             ..
         } => Verdict::Hold(Danger::Folder),
+        // So are an agent's permissions (C21).
+        Call::Society {
+            tool: Society::SetPermissions,
+            ..
+        } => Verdict::Hold(Danger::Reserved),
         Call::Read | Call::Society { .. } | Call::Other { .. } => {
             Verdict::Run { net: false }
         }
@@ -744,6 +753,25 @@ mod tests {
         assert_eq!(
             program(&standing, acts),
             Verdict::Run { net: true }
+        );
+    }
+
+    #[test]
+    fn setting_permissions_waits_for_a_chief_whatever_the_standing() {
+        let call = Call::Society {
+            tool: Society::SetPermissions,
+            args: serde_json::json!({
+                "agent": "agent#2",
+                "permissions": "auto",
+            }),
+        };
+        let standing = Standing {
+            net: true,
+            ..Standing::default()
+        };
+        assert_eq!(
+            reach(&call, &standing),
+            Verdict::Hold(Danger::Reserved)
         );
     }
 

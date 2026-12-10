@@ -10,6 +10,7 @@ use bevy_app::{App, AppExit};
 use hamlet_app::UiPlugin;
 use hamlet_client::connection::LocalServer;
 use hamlet_client::{ClientPlugin, Connection, Tokio, ViewFolder};
+use hamlet_core::relaunch;
 use hamlet_core::remember::Remembered;
 use hamlet_desktop::DesktopPlugin;
 use hamlet_desktop::color_scheme::ColorScheme;
@@ -99,6 +100,9 @@ fn main() -> Result<()> {
     rt.shutdown_background();
     if let AppExit::Error(code) = exit {
         bail!("the window exited with code {code}");
+    }
+    if relaunch::asked() {
+        relaunch::start()?;
     }
     Ok(())
 }

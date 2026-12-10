@@ -226,6 +226,19 @@ impl Shell {
         }
     }
 
+    /// The argv that starts this shell for a person to type into.
+    #[cfg(windows)]
+    fn interactive(&self) -> Vec<String> {
+        let mut argv = vec![self.program.clone()];
+        match self.dialect {
+            Dialect::PowerShell => argv.push("-NoLogo".into()),
+            Dialect::Bash => {
+                argv.extend(["--login".into(), "-i".into()]);
+            }
+        }
+        argv
+    }
+
     /// The argv that runs `script`, and the file holding the script
     /// while it runs where the command line does not. That file is
     /// in `tmp`, the command's private temp folder.
@@ -346,6 +359,13 @@ impl Shells {
                 edition: None,
             });
         Self(powershell.into_iter().chain(bash).collect())
+    }
+
+    /// The argv that starts the first shell offered for a person to
+    /// type into: PowerShell, else Git Bash.
+    #[cfg(windows)]
+    pub(crate) fn interactive(&self) -> Option<Vec<String>> {
+        self.0.first().map(Shell::interactive)
     }
 
     /// A remote workspace's: bash at its fixed path.

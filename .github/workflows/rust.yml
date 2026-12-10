@@ -45,7 +45,7 @@ jobs:
         with:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
       - run: cargo xtask clippy
       - run: cargo xtask cross
       # The server and the CLI compile C, so their cross-check needs
@@ -99,7 +99,7 @@ jobs:
         with:
           shared-key: ci
           save-if: false
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
       - run: cargo xtask doc
 
   # Faux and loopback providers only. `cargo xtask test` runs the doc
@@ -122,13 +122,13 @@ jobs:
           node-version-file: harnesses/pi/.nvmrc
       # Ubuntu 24.04 blocks bubblewrap's unprivileged user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev bubblewrap
+      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config bubblewrap slirp4netns iptables iproute2
       - run: cargo xtask test
       - run: cargo xtask acceptance
       - run: cargo xtask harness
       - run: cargo xtask node
 
-  # The test job's steps on macOS, where tools run under Seatbelt.
+  # The test job's steps on macOS, where MXC confines tools with Seatbelt.
   test-macos:
     runs-on: macos-latest
     steps:
@@ -152,7 +152,7 @@ jobs:
       - run: cargo xtask harness
       - run: cargo xtask node
 
-  # The window on Windows.
+  # The window and the tray on Windows.
   clippy-windows:
     runs-on: windows-latest
     steps:
@@ -166,11 +166,12 @@ jobs:
         with:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked -p hamlet_app --all-targets -- -D warnings
+      - run: cargo clippy --locked -p hamlet_app -p hamlet_tray --all-targets -- -D warnings
 
   # hamlet_os on NTFS (links, junctions and Job Objects), and the
-  # server in insecure mode with Git Bash. The binaries it builds are
-  # the ones the Windows VM installs.
+  # server with Git Bash. The runner may not offer MXC process
+  # isolation, so the server's sandbox is not proven here. The binaries
+  # it builds are the ones the Windows VM installs.
   test-windows:
     runs-on: windows-latest
     steps:
@@ -189,11 +190,12 @@ jobs:
           node-version-file: harnesses/pi/.nvmrc
       - run: npm ci --prefix harnesses/pi
       - run: cargo test --locked -p hamlet_os -p hamlet_server
-      - run: cargo build --locked -p hamlet_cli -p hamlet_server -p hamlet_app
-      # The CLI starts a server in insecure mode in the foreground and
-      # in the background, reports it and stops it. The window is a
-      # program that exits at once, and the background server's model
-      # is a loopback address nothing answers.
+      - run: cargo build --locked -p hamlet_cli -p hamlet_server -p hamlet_app -p hamlet_tray
+      # The CLI starts a server in the foreground and in the background,
+      # reports it and stops it, whether the runner's sandbox is
+      # available or not. The window is a program that exits at once,
+      # and the background server's model is a loopback address nothing
+      # answers.
       - name: Start, report and stop a server
         shell: bash
         run: |
@@ -214,14 +216,14 @@ jobs:
             test ! -e "$HAMLET_HOME/server.json"
           }
           export HAMLET_HOME="$RUNNER_TEMP/foreground"
-          "$hamlet" server --insecure --port 0 --faux "$RUNNER_TEMP/faux.json" &
+          "$hamlet" server --port 0 --faux "$RUNNER_TEMP/faux.json" &
           ready
           stopped
           export HAMLET_HOME="$RUNNER_TEMP/background"
           export HAMLET_APP="$SYSTEMROOT/System32/whoami.exe"
           export HAMLET_MODEL=local::org/large
           export HAMLET_BASE_URL=http://127.0.0.1:9/v1
-          "$hamlet" --insecure
+          "$hamlet"
           "$hamlet" status
           stopped
       - uses: actions/upload-artifact@v4
@@ -231,3 +233,4 @@ jobs:
             target/debug/hamlet.exe
             target/debug/hamlet_server.exe
             target/debug/hamlet_app.exe
+            target/debug/hamlet_tray.exe

@@ -49,6 +49,7 @@ the chief is talking to.
 | `/model <address> <model\|none> [reason]`, `/tools <address> -<tool> +<tool>`, `/allowance <address> <dollars\|none>` | An agent's model, tools and allowance (H29, H41, H44) |
 | `/effort <address> <off\|minimal\|low\|medium\|high\|xhigh\|max\|none>`, `/fast <address> <on\|off>` | How hard an agent's model thinks, and whether it asks for the provider's fast tier (H29a) |
 | `/name-agent <address> [name]` | What an agent or a worker is called in the world, or none to go by its own again (H46) |
+| `/purpose <address> <purpose>` | What an agent is for (H40) |
 | `/channel <address> <address> [reason]`, `/unchannel <address> <address> [reason]` | Open or close a channel between two agents (H3) |
 | `/worker <task>` | Start a worker on a task in the hamlet (H42) |
 | `/folder <add <folder>\|drop <folder>\|none>` | The folders the hamlet works on (C20) |
@@ -215,7 +216,9 @@ with a branch of its profile's repository and a worktree of its own (C8).
   chief of. The Hand adds one of any chief's profile, and a parent of any
   profile of its hamlet's chiefs. A parent says what the agent is for; a
   chief may leave the purpose out, and the agent takes the first line of the
-  first message it is given as its purpose. A hamlet holds at most its tier
+  first message it is given as its purpose. A chief, the Hand or a parent
+  above an agent can change its purpose later, with a reason kept in the
+  record. A hamlet holds at most its tier
   of living agents, the whole tree counted, workers not.
 - **Its branch** `agents/<agent id>` starts at `main`, or at its pin.
 - **Its worktree** is a checkout of its branch, without `CHARACTER.md`, plus
@@ -249,6 +252,10 @@ parents make it. An agent with agents under it is a parent.
   models, turn their tools off, give them allowances, and open and close
   channels among them. Every agent of a hamlet has these tools (H35), so any
   of them can become a parent.
+- A parent sends work to the agent under it that owns the area, even small
+  work, and does work itself, or with a worker, only when no agent under it
+  owns the area. A task is split only into pieces that do not depend on each
+  other, and two agents never change the same files at once.
 - The Hand is above every lead, and a chief overrules anything (H23).
 - A chief, the Hand, or an agent above both can move an agent, and all
   under it, under another living agent of its hamlet (`reparent_agent`,
@@ -269,7 +276,8 @@ started it, which ends when the task is answered.
 
 - Any agent but a worker starts one (`start_worker`), or a chief does
   (`/worker`). The starter says what it is to do and which of its own
-  built-in tools it may use.
+  built-in tools it may use, and may give it another model or effort; it
+  runs the starter's otherwise.
 - It has one conversation, with the task as its first input. Its last
   answer goes back to its starter: as the tool's answer when the starter
   waits, else as a response. A chief's worker answers in its own
@@ -310,7 +318,9 @@ past work and not instructions. The absorbed agent's conversation stays as
 it was, so a split (H20) gives it back unchanged.
 
 **H7.** An agent working on a chief's task cannot be ended or merged by a
-parent until it has answered, nor for [0] minutes after.
+parent until it has answered, nor for [0] minutes after. Once agents have
+ended or merged away three agents of a hamlet within an hour, the next end
+or merge an agent asks for waits for a chief.
 
 **H20.** A chief can bring back what left: an ended agent, a merged agent
 split out of the agent that absorbed it, a removed hamlet (H19) or an
@@ -390,7 +400,11 @@ after a rewind. An agent at rest with a request unanswered is shown waiting
 on its receiver. A request that fails comes back as an error response,
 given to the sender's model but starting no turn, its cause in plain words.
 A setup cause, such as no model or no credentials, is shown to the chief
-once for every agent it stops.
+once for every agent it stops. The sender is told how many inputs wait for
+the receiver before its message. Two agents send each other at most 20
+messages on one task, and an agent never sends another the same words
+without files twice on one task, unless the first was a request that
+failed; a chief's next line starts a new task.
 
 **H12.** Every message a chief sends starts a task, and the task follows
 every message and turn it causes, in every agent it reaches. A retry, a
@@ -416,7 +430,7 @@ Before every model call the budget is checked, and a turn that has run out
 stops, saying what ran out and who can change it. An agent reads what it may
 spend with `read_budget`: its hamlet's or the realm's spend against the
 budget, its own and its allowance. A chief can start the period again from
-nothing spent. No summary starts once the budget has run out.
+nothing spent, for the budget and every allowance it pays for. No summary starts once the budget has run out.
 
 **H44.** A parent or a chief can give an agent an allowance for the period.
 Before a model call, what the agent and everything under it have spent must
@@ -451,8 +465,9 @@ and the last dream of an agent ended with one, run whatever those say.
   new `main` into the branch.
 - **A profile's dream** tidies `main` itself, as one commit, at most once a
   day, for a profile with living agents.
-- An agent ended with a dream (`/end <address> dream`, `end_agent` with
-  `dream`) dreams once more, after its last reflection (C5) ends.
+- An agent ended with a dream (`/end <address> dream`, or `end_agent`
+  unless it says `dream: false`) dreams once more, after its last
+  reflection (C5) ends.
 - An agent's dream that ends is told in its conversation, and to the agent
   that ended it with a dream.
 - A chief can ask for any dream (`/dream`), and the Hand for one of a
@@ -491,8 +506,10 @@ can a profile's house in the city.
 
 **H33.** The library holds the skills every agent of the realm shares, as a
 repository whose `main` is checked out read-only for agents, starting with
-the starter skills. An agent offers one of its own skills with a reason
-(`submit_skill`). The librarian judges it in one model call, with no tools.
+the starter skills. An agent offers one of its own skills with a reason and
+the task it used it on and how that went (`submit_skill`). The librarian
+judges it in one model call, with no tools, reading its SKILL.md and its
+other text files, up to 24,000 characters in all.
 `ACCEPT` as the first word, without regard to case, shelves the skill;
 anything else refuses it. An accepted skill is committed to the library
 whole. Its unchanged worktree copy is removed when possible; later changes
@@ -518,6 +535,11 @@ skill out (`/unshelve`).
   agent's permissions;
 - it is a call of an MCP tool that may change something outside the realm,
   whatever its agent's permissions (C36).
+
+A call that names an agent as a lead (`lead`, `lead@<hamlet id>`) waits
+showing that agent's `agent#<id>` and name, and acts on that agent once a
+chief allows it, though the hamlet's lead has changed since. An alias
+that names no agent is rejected at once, with no wait for a chief.
 
 A chief answers: allow it once; allow edits, commands or the calls of one
 MCP tool for the rest of the agent's conversation, which a rewind's fork
@@ -557,15 +579,19 @@ only the tools in its own row:
 
 | Who | Tools |
 |---|---|
-| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8) |
+| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11) |
 | Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_tools`, `set_allowance`, `rename_agent` (H46), `reparent_agent` (H41), `open_channel`, `close_channel` |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
 | A lead, when other hamlets live | `agree_channel` |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `move_house`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |
 | A dream | None of the society's |
 | A librarian's call or a review | No tools |
+
+`read_realm` lists the profiles the agent may add. It also shows newcomers
+to the Hand, and the other hamlets, their leads and their agent counts
+to the Hand and leads.
 
 The offered tools follow the agent's current role when the tree or the
 realm changes. A tool called by the wrong role refuses in words. Offering

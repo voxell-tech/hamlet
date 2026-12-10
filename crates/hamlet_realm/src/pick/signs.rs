@@ -141,8 +141,7 @@ fn signs(
             .and_then(|(room, was, far)| {
                 let place = lens.stands(sign.0, was);
                 camera
-                    .world_to_viewport(&view, top(&place, room))
-                    .ok()
+                    .world_to_panel(&view, top(&place, room))
                     .map(|point| (point, far))
             });
         let Some((point, far)) = found else {
@@ -229,10 +228,7 @@ fn name_tag(
     let top = found.and_then(|(entity, thing, room, was)| {
         let top = lens.stands(entity, was).translation()
             + Vec3::Y * (room.height - room.lift);
-        camera
-            .world_to_viewport(&view, top)
-            .ok()
-            .map(|p| (thing, p))
+        camera.world_to_panel(&view, top).map(|p| (thing, p))
     });
     let Some((thing, point)) = top else {
         tag.1.set_if_neq(Visibility::Hidden);

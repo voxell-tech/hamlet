@@ -86,7 +86,8 @@ export function programOf(
  * without the program's packages, as a release is, they are downloaded into `home` when Claude is first signed in to
  * or called.
  */
-export function claudeProvider(home: string): Provider | undefined {
+export function claudeProvider(given: string): Provider | undefined {
+    const home = plain(given);
     const local = PACKAGES.every(installed);
     if (local ? executable() === undefined : !downloadable()) return undefined;
     const at = {
@@ -180,6 +181,14 @@ export function claudeProvider(home: string): Provider | undefined {
         return program === undefined ? undefined : { at, program };
     });
     return made;
+}
+
+/**
+ * `path` without the `\\?\` a Windows server's paths start with, which Node's module lookup cannot follow: the program
+ * downloaded under it is otherwise never found.
+ */
+function plain(path: string): string {
+    return /^\\\\\?\\[A-Za-z]:\\/.test(path) ? path.slice(4) : path;
 }
 
 /** Whether `name` resolves from pi. */

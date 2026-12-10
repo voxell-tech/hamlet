@@ -5,12 +5,12 @@ use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, percent, px};
 use hamlet_core::client::realm::{
     Account, Actions, Allowance, Bylaws, Channel, Kind, LivesIn,
-    Profile, ToolsOff, channels_of, id_of, name_of, shown_of,
+    ToolsOff, channels_of, name_of, shown_of,
 };
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
-    frame, label, row, text_field,
+    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
+    label, row, text_field,
 };
 use hamlet_core::fynix::{
     Bevy, Binding, ScopedExt, ViewExt, ViewSeq, derived, every_frame,
@@ -48,10 +48,6 @@ struct Facts {
     purpose: String,
     /// The profile of the city it is of.
     profile: Option<ProfileTag>,
-    /// The version it is pinned to, none for its profile's `main`.
-    pin: Option<String>,
-    /// Its profile's versions, when the chief may pin it to one.
-    versions: Option<Vec<String>>,
     /// Its address, and what it is called in the world.
     address: String,
     called: String,
@@ -85,12 +81,6 @@ fn facts(world: &World, agent: Entity) -> Facts {
             .map(|purpose| purpose.0.clone())
             .unwrap_or_default(),
         profile: ProfileTag::of(world, agent),
-        pin: world
-            .get::<hamlet_core::client::realm::Pin>(agent)
-            .map(|pin| pin.0.clone()),
-        versions: Actions::is_allowed(world, "pin")
-            .then(|| versions_of(world, agent))
-            .flatten(),
         address: name_of(world, agent),
         called: shown_of(world, agent),
         channels,
@@ -108,23 +98,6 @@ fn facts(world: &World, agent: Entity) -> Facts {
             _ => "a day",
         },
     }
-}
-
-/// The named versions of the profile `agent` is an agent of.
-fn versions_of(world: &World, agent: Entity) -> Option<Vec<String>> {
-    let id = id_of(world, agent)?;
-    let mut profiles = world.try_query::<&Profile>()?;
-    profiles
-        .iter(world)
-        .find(|profile| profile.0.agents.contains(&id))
-        .map(|profile| {
-            profile
-                .0
-                .versions
-                .iter()
-                .map(|v| v.name.clone())
-                .collect()
-        })
 }
 
 /// A setting: its name, which says more on hover, and its value.
@@ -210,54 +183,6 @@ fn allowance_field(facts: &Facts) -> AnyView {
     ),))
     .width(px(FIELD))
     .boxed()
-}
-
-/// The version of its profile it works from.
-fn version(facts: &Facts) -> AnyView {
-    let now = facts.pin.clone().unwrap_or_else(|| "main".into());
-    let Some(versions) = &facts.versions else {
-        return read_only(shown_version(&now));
-    };
-    let mut names = vec!["main".to_string()];
-    names.extend(versions.iter().cloned());
-    let at = names.iter().position(|name| *name == now).unwrap_or(0);
-    let words = names
-        .iter()
-        .map(|name| shown_version(name))
-        .collect::<Vec<_>>();
-    let address = facts.address.clone();
-    // Framed as the fields beside it are.
-    with_cx(move |cx| {
-        let theme = cx.theme();
-        row((dropdown(
-            words,
-            Binding::new(at, move |world, chosen: usize| {
-                if chosen != at
-                    && let Some(to) = names.get(chosen)
-                {
-                    crate::chat::command(
-                        world,
-                        format!("/pin {address} {to}"),
-                    );
-                }
-            }),
-            Glyph::Chevron.image(ICON),
-        )
-        .width(px(FIELD))
-        .fill(theme.palette.input)
-        .border(theme.space.border)
-        .border_color(theme.palette.mark)
-        .radius(theme.space.round),))
-    })
-    .boxed()
-}
-
-/// A version as the chief reads it.
-fn shown_version(name: &str) -> String {
-    match name {
-        "main" => "Latest".to_string(),
-        version => version.to_string(),
-    }
 }
 
 /// The built-in tools an agent can be kept from.
@@ -352,11 +277,6 @@ fn about(facts: &Facts) -> Option<AnyView> {
                 profile_link(tag),
             ));
         }
-        parts.push(setting(
-            "Version",
-            "The version of its profile it works from",
-            version(facts),
-        ));
         parts.push(setting(
             "Allowance",
             "Dollars it may spend in its hamlet's budget period; \
@@ -537,6 +457,7 @@ fn reflect(hub: Entity) -> AnyView {
 pub(super) fn sheet(hub: Entity, agent: Entity) -> impl View {
     column((scroll_area((column((
         facts_sections(agent, head),
+        super::history::branch_section(hub, agent),
         memory::character_section(hub),
         section(
             Glyph::Notes,

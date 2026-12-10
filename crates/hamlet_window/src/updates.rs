@@ -126,10 +126,20 @@ fn begin(
         commands.trigger(Toast {
             kind: StatusKind::Danger,
             head: "Hamlet did not update".into(),
-            line: format!(
-                "The update to {version} did not install. Hamlet \
-                 offers it again."
-            ),
+            line: match hamlet_update::setup_log()
+                .filter(|log| log.is_file())
+            {
+                Some(log) => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again. The installer wrote \
+                     what happened in {}.",
+                    log.display()
+                ),
+                None => format!(
+                    "The update to {version} did not install. \
+                     Hamlet offers it again."
+                ),
+            },
         });
     }
     let Some(tokio) = tokio else {
@@ -434,19 +444,25 @@ fn hand(world: &mut World) -> bool {
     false
 }
 
-/// Notes the attempt and starts `hamlet_launch --update file`.
-fn hand_over(version: Version, file: &Path) -> Result<()> {
-    let launcher = std::env::current_exe()?.with_file_name(format!(
-        "hamlet_launch{}",
-        std::env::consts::EXE_SUFFIX
-    ));
-    let mut command = Command::new(&launcher);
+/// `hamlet_launch --update file`, after this window on Windows. The
+/// window is open on the server it was given in `HAMLET_SERVER` and
+/// `HAMLET_TOKEN`, which the update is about to stop, so the launcher
+/// is not given them: it opens Hamlet again on the realm's server,
+/// started anew.
+fn launcher_command(launcher: &Path, file: &Path) -> Command {
+    let mut command = Command::new(launcher);
     command
         .arg("--update")
         .arg(file)
+        .env_remove("HAMLET_SERVER")
+        .env_remove("HAMLET_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Windows replaces no program that runs, so the launcher waits
+    // for this window to end first.
+    #[cfg(windows)]
+    command.arg("--after").arg(std::process::id().to_string());
     // Its own group, so it outlives a terminal the window was opened
     // from.
     #[cfg(unix)]
@@ -454,8 +470,17 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
         &mut command,
         0,
     );
+    command
+}
+
+/// Notes the attempt and starts `hamlet_launch --update file`.
+fn hand_over(version: Version, file: &Path) -> Result<()> {
+    let launcher = std::env::current_exe()?.with_file_name(format!(
+        "hamlet_launch{}",
+        std::env::consts::EXE_SUFFIX
+    ));
     hamlet_update::attempting(&version)?;
-    command.spawn().with_context(|| {
+    launcher_command(&launcher, file).spawn().with_context(|| {
         format!("Cannot run {}", launcher.display())
     })?;
     Ok(())
@@ -464,10 +489,38 @@ fn hand_over(version: Version, file: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::ffi::OsStr;
 
     use bevy::ecs::observer::On;
 
     use super::*;
+
+    #[test]
+    fn the_launcher_is_not_given_the_server_the_window_is_open_on() {
+        let command = launcher_command(
+            Path::new("hamlet_launch"),
+            Path::new("update.zip"),
+        );
+        let removed = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(removed.contains(&OsStr::new("HAMLET_SERVER")));
+        assert!(removed.contains(&OsStr::new("HAMLET_TOKEN")));
+        let args = command.get_args().collect::<Vec<_>>();
+        assert_eq!(args[..2], ["--update", "update.zip"]);
+        #[cfg(windows)]
+        assert_eq!(
+            args[2..],
+            [
+                OsStr::new("--after"),
+                OsStr::new(&std::process::id().to_string())
+            ]
+        );
+        #[cfg(not(windows))]
+        assert_eq!(args.len(), 2);
+    }
 
     /// The heads of the toasts raised and the offers on show.
     #[derive(Resource, Default)]

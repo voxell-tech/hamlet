@@ -40,10 +40,10 @@ system prompt is built again from these parts, in this order:
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
 | The place | Who it is, who it answers to and who answers to it, its channels, the tools turned off for it, how its hamlet was run lately (H17) | The record |
-| The realm | The other hamlets, for the Hand and leads; the hamlets a chief can found, when there are none | The record |
 
-A changed part counts from the agent's next step. No part follows spending;
-an agent reads its budget with `read_budget` (H8, H35).
+A changed part counts from the agent's next step. Agents read spending
+with `read_budget` (H8, H35) and the current realm and city listings with
+`read_realm` (H35).
 
 A notification, a request or a response reaches the model under a bracketed
 heading naming what it is and its sender, as
@@ -137,23 +137,25 @@ too. The chief accepts that risk permanently (ADR 0007).
 A tool added by hand has the reach its manifest grants instead of the
 shell's: its readable and writable paths, with its own folder read-only.
 Its manifest also sets its environment and limits. An MCP server (C36) has
-the reach its entry grants in the same way, with its own folder writable. A server without a
-sandbox does not start, unless it is a Windows server the chief starts in
-insecure mode (ADR 0008). Then commands and hand tools reach whatever the
-account running the server can, the built-in file tools keep the reach
-above, and the window warns for as long as it runs. An agent a chief gave
-Full access (C21) also runs its commands with no sandbox, on any platform
-(ADR 0018).
+the reach its entry grants in the same way, with its own folder writable.
+The sandbox is MXC (ADR 0020). A machine MXC cannot run on has no sandbox,
+and its server still starts: it says why in a warning, to clients and in
+each agent's prompt, and refuses whatever would start a process in the
+sandbox: agents' commands, MCP servers, tools added by hand and the web
+IDE. Chat, git, providers and the built-in file tools keep working. An
+agent a chief gave Full access (C21) runs its commands with no sandbox, on
+any platform (ADR 0018).
 
-A command's leftovers, the processes left in its process group, end when
-the server stops; under bubblewrap, with their command. Ending them never
-signals another group: the command's own process stays unreaped while its
-leftovers are kept, so no other group can take their group id.
+A sandboxed command ends with all the processes it started. The leftovers
+of a Full access agent's command, the processes left in its process group,
+end when the server stops. Ending them never signals another group: the
+command's own process stays unreaped while its leftovers are kept, so no
+other group can take their group id.
 
 **C19.** Tools have no network unless a chief turns it on for every agent or
 grants it to one (H11). A command that needs the network says so, and is
-held for a chief while its agent has none. In insecure mode nothing
-enforces this, and the switch decides only what waits for a chief.
+held for a chief while its agent has none. The sandbox holds the
+network all or nothing, with no host filter.
 
 **C20.** A hamlet works on any number of folders, and remembers the ones it
 worked on before. The first it works on is its project: every agent's
@@ -166,8 +168,9 @@ reason: it waits for a chief whatever the agent's permissions, and the
 folder is added only if the chief allows it.
 
 **C21.** Each agent of a hamlet has permissions of its own, which only a
-chief sets. A new agent starts with its parent's, a lead with Supervised,
-and Full access is never handed down. They are named as T3 Code names its
+chief sets: with `/permissions`, or by allowing a parent's or the Hand's
+`set_permissions`, which always waits for a chief. A new agent starts with
+its parent's, a lead with Supervised, and Full access is never handed down. They are named as T3 Code names its
 own:
 
 - **Supervised**, the first level: each edit of a folder and each command
@@ -303,7 +306,8 @@ model as an image, made to fit the model's limits (S30), when the model
 takes images; otherwise it answers in words that the file is an image.
 
 **C5.** An agent reflects after every [10] answered turns of a chief's
-lines in its conversation, including retries, when a chief asks it to, and
+lines and other agents' messages in its conversation, including retries,
+when a chief asks it to, and
 on owed turns when the server stops in an orderly way. An agent ended with a
 dream first reflects once more on any unreflected turns, or on a
 conversation brought in (C35) and never reflected. Zero means the agent

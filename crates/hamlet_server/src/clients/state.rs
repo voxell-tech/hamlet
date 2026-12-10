@@ -7,7 +7,7 @@ use diesel::prelude::*;
 use hamlet_git::{MAIN, Repository};
 use hamlet_protocol::client as protocol;
 use hamlet_store::Db;
-use hamlet_store::ids::AgentId;
+use hamlet_store::ids::{AgentId, ProfileId};
 use hamlet_store::schema::{agent, message, permission_grant};
 
 use crate::conversations::activity::{self, Activity};
@@ -20,21 +20,28 @@ use crate::society::addresses::{self, wire_agent, wire_profile};
 use crate::society::agents::{Agent, AgentKind, Effort, EndHow};
 use crate::society::channels::{self, ChannelKind, Way};
 use crate::society::city::{self, Arrival, Profile};
+use crate::society::hamlet_agents::HamletAgent;
 use crate::society::hamlets::{self, Hamlet};
 use crate::society::limits::{
     self, Limits, Period, RealmLimits, Review,
 };
+use crate::society::workers::Worker;
 use crate::society::{chiefs, hamlet_agents, hand, spend, workers};
 
-/// What composing the state reads besides the database.
-pub(crate) struct Sources<'a> {
+/// What composing an agent's view reads besides the database.
+pub(crate) struct AgentSources<'a> {
     pub layout: &'a Layout,
     pub env: &'a EffectiveSettings,
-    pub chief: String,
-    pub confinement: protocol::Confinement,
     pub activity: &'a BTreeMap<AgentId, Activity>,
     /// The agents whose branch holds what no dream took home yet.
     pub learned: &'a BTreeSet<AgentId>,
+}
+
+/// What composing the state reads besides the database.
+pub(crate) struct Sources<'a> {
+    pub agents: AgentSources<'a>,
+    pub chief: String,
+    pub confinement: protocol::Confinement,
     pub providers: Vec<protocol::ProviderView>,
     pub actions: Vec<protocol::Action>,
     pub settings_view: protocol::SettingsView,
@@ -43,10 +50,26 @@ pub(crate) struct Sources<'a> {
     pub terminals: Vec<protocol::TerminalView>,
 }
 
+/// What each profile's repository showed when last read: its skills
+/// and versions, read again once any repository's refs change.
+#[derive(Default)]
+pub(crate) struct RepositoryViews {
+    /// [`hamlet_git::ref_writes`] when these were read.
+    writes: u64,
+    by_profile: BTreeMap<ProfileId, RepositoryView>,
+}
+
+#[derive(Clone, Default)]
+struct RepositoryView {
+    skills: Vec<String>,
+    versions: Vec<protocol::VersionView>,
+}
+
 /// The whole state at `at`.
 pub(crate) fn compose(
     db: &mut Db,
     sources: &Sources<'_>,
+    repositories: &mut RepositoryViews,
     epoch: i64,
     revision: i64,
     at: i64,
@@ -58,7 +81,12 @@ pub(crate) fn compose(
         .select(Agent::as_select())
         .load::<Agent>(db)?;
     for found in &kept {
-        agents_shown.push(agent_view(db, sources, found, at)?);
+        agents_shown.push(agent_view(
+            db,
+            &sources.agents,
+            found,
+            at,
+        )?);
     }
     let mut hamlets_shown = Vec::new();
     let mut closed = Vec::new();
@@ -78,13 +106,30 @@ pub(crate) fn compose(
             });
         }
     }
+    // Taken before reading, so a write during the read is read again
+    // next time.
+    let writes = hamlet_git::ref_writes();
+    let mut kept = std::mem::take(&mut repositories.by_profile);
+    if repositories.writes != writes {
+        kept.clear();
+    }
+    repositories.writes = writes;
     let mut profiles_shown = Vec::new();
     for profile in city::all(db)? {
-        profiles_shown.push(profile_view(
-            db,
-            sources.layout,
-            &profile,
-        )?);
+        let repository = match kept.remove(&profile.id) {
+            Some(view) => Some(view),
+            None => {
+                repository_view(sources.agents.layout, profile.id)?
+            }
+        };
+        // A repository that did not open is tried again next time.
+        let Some(repository) = repository else {
+            let empty = RepositoryView::default();
+            profiles_shown.push(profile_view(db, &profile, &empty)?);
+            continue;
+        };
+        profiles_shown.push(profile_view(db, &profile, &repository)?);
+        repositories.by_profile.insert(profile.id, repository);
     }
     Ok(protocol::State {
         agents: agents_shown,
@@ -99,7 +144,9 @@ pub(crate) fn compose(
         library: sources.library.clone(),
         limits: realm_limits(&limits::realm(db)?),
         providers: sources.providers.clone(),
-        realm: hamlet_os::fs::path::text(sources.layout.root()),
+        realm: hamlet_os::fs::path::text(
+            sources.agents.layout.root(),
+        ),
         revision,
         profiles: profiles_shown,
         settings: sources.settings_view.clone(),
@@ -108,25 +155,56 @@ pub(crate) fn compose(
     })
 }
 
+/// The view of agent `id` at `at`; none once it is erased.
+pub(crate) fn compose_agent(
+    db: &mut Db,
+    sources: &AgentSources<'_>,
+    id: AgentId,
+    at: i64,
+) -> Result<Option<protocol::Agent>> {
+    let found = agent::table
+        .find(id)
+        .filter(agent::erased.eq(false))
+        .select(Agent::as_select())
+        .first::<Agent>(db)
+        .optional()?;
+    found
+        .map(|found| agent_view(db, sources, &found, at))
+        .transpose()
+}
+
 fn wire_time(at: i64) -> u64 {
     u64::try_from(at).unwrap_or_default()
 }
 
+/// An agent's row in the table of its kind.
+enum KindRow {
+    Hand,
+    Hamlet(HamletAgent),
+    Worker(Worker),
+}
+
 fn agent_view(
     db: &mut Db,
-    sources: &Sources<'_>,
+    sources: &AgentSources<'_>,
     found: &Agent,
     at: i64,
 ) -> Result<protocol::Agent> {
     let id = found.id;
     let address = addresses::address_of(db, id)?;
-    let (hamlet, profile, parent, purpose, lead) = match found.kind {
-        AgentKind::Hand => {
+    let row = match found.kind {
+        AgentKind::Hand => KindRow::Hand,
+        AgentKind::Hamlet => {
+            KindRow::Hamlet(hamlet_agents::get(db, id)?)
+        }
+        AgentKind::Worker => KindRow::Worker(workers::get(db, id)?),
+    };
+    let (hamlet, profile, parent, purpose, lead) = match &row {
+        KindRow::Hand => {
             let profile = hand::profile(db)?;
             (None, Some(profile), None, String::new(), false)
         }
-        AgentKind::Hamlet => {
-            let agent = hamlet_agents::get(db, id)?;
+        KindRow::Hamlet(agent) => {
             let lead = hamlet_agents::is_lead(db, id)?;
             let parent = match agent.parent {
                 Some(parent) => Some(parent),
@@ -136,20 +214,17 @@ fn agent_view(
                 Some(agent.hamlet.to_string()),
                 Some(agent.profile),
                 parent,
-                agent.purpose,
+                agent.purpose.clone(),
                 lead && found.is_living(),
             )
         }
-        AgentKind::Worker => {
-            let worker = workers::get(db, id)?;
-            (
-                worker.hamlet.map(|h| h.to_string()),
-                None,
-                worker.starter,
-                worker.brief,
-                false,
-            )
-        }
+        KindRow::Worker(worker) => (
+            worker.hamlet.as_ref().map(ToString::to_string),
+            None,
+            worker.starter,
+            worker.brief.clone(),
+            false,
+        ),
     };
     let model = models::choose(
         db,
@@ -199,39 +274,36 @@ fn agent_view(
                 EndHow::Failed => protocol::LeftHow::Failed,
                 EndHow::Stopped => protocol::LeftHow::Stopped,
             },
-            into: hamlet_agents::find(db, id)?
-                .and_then(|h| h.merged_into)
-                .map(wire_agent),
+            into: match &row {
+                KindRow::Hamlet(agent) => agent.merged_into,
+                _ => None,
+            }
+            .map(wire_agent),
             reason: found.ended_reason.clone().unwrap_or_default(),
             words: how.words().into(),
         }),
         _ => None,
     };
-    let access = match found.kind {
-        AgentKind::Hamlet => hamlet_agents::get(db, id)?.access,
+    let access = match &row {
+        KindRow::Hamlet(agent) => agent.access,
         _ => Access::Auto,
     };
-    let own_model = match found.kind {
-        AgentKind::Hand => hand::model(db)?,
-        AgentKind::Hamlet => hamlet_agents::get(db, id)?.model,
-        AgentKind::Worker => workers::get(db, id)?.model,
+    let own_model = match &row {
+        KindRow::Hand => hand::model(db)?,
+        KindRow::Hamlet(agent) => agent.model.clone(),
+        KindRow::Worker(worker) => worker.model.clone(),
     };
-    let (pin, name, allowance, tools_off) = match found.kind {
-        AgentKind::Hamlet => {
-            let agent = hamlet_agents::get(db, id)?;
-            (
-                agent.pin,
-                agent.name,
-                agent
-                    .allowance
-                    .map(|micros| micros as f64 / 1_000_000.0),
-                hamlet_agents::tools_off(db, id)?,
-            )
+    let (pin, name, allowance, tools_off) = match row {
+        KindRow::Hamlet(agent) => (
+            agent.pin,
+            agent.name,
+            agent.allowance.map(|micros| micros as f64 / 1_000_000.0),
+            hamlet_agents::tools_off(db, id)?,
+        ),
+        KindRow::Worker(worker) => {
+            (None, worker.name, None, Vec::new())
         }
-        AgentKind::Worker => {
-            (None, workers::get(db, id)?.name, None, Vec::new())
-        }
-        AgentKind::Hand => (None, None, None, Vec::new()),
+        KindRow::Hand => (None, None, None, Vec::new()),
     };
     let skills = match found.kind {
         AgentKind::Worker => Vec::new(),
@@ -421,51 +493,55 @@ fn channel_level(
     }
 }
 
+/// The skills on `profile`'s main and its versions, from its
+/// repository; none while its repository does not open.
+fn repository_view(
+    layout: &Layout,
+    profile: ProfileId,
+) -> Result<Option<RepositoryView>> {
+    let Ok(repo) = Repository::open(&layout.repository(profile))
+    else {
+        return Ok(None);
+    };
+    let skills = match repo.tip(MAIN)? {
+        Some(tip) => {
+            let mut names = repo
+                .entries(tip)?
+                .into_iter()
+                .filter_map(|e| {
+                    let rest = e.path.strip_prefix("skills/")?;
+                    let (name, file) = rest.split_once('/')?;
+                    (file == "SKILL.md").then(|| name.to_owned())
+                })
+                .collect::<Vec<_>>();
+            names.sort();
+            names.dedup();
+            names
+        }
+        None => Vec::new(),
+    };
+    let versions = repo
+        .versions()?
+        .into_iter()
+        .map(|v| protocol::VersionView {
+            at: wire_time(v.at),
+            name: v.name,
+            note: v.note,
+        })
+        .collect();
+    Ok(Some(RepositoryView { skills, versions }))
+}
+
 fn profile_view(
     db: &mut Db,
-    layout: &Layout,
     profile: &Profile,
+    repository: &RepositoryView,
 ) -> Result<protocol::Profile> {
     let mut agents_shown = Vec::new();
     for agent in agents_of(db, profile)? {
         agents_shown.push(wire_agent(agent));
     }
-    let (skills, versions) =
-        match Repository::open(&layout.repository(profile.id)) {
-            Ok(repo) => {
-                let skills = match repo.tip(MAIN)? {
-                    Some(tip) => {
-                        let mut names = repo
-                            .entries(tip)?
-                            .into_iter()
-                            .filter_map(|e| {
-                                let rest =
-                                    e.path.strip_prefix("skills/")?;
-                                let (name, file) =
-                                    rest.split_once('/')?;
-                                (file == "SKILL.md")
-                                    .then(|| name.to_owned())
-                            })
-                            .collect::<Vec<_>>();
-                        names.sort();
-                        names.dedup();
-                        names
-                    }
-                    None => Vec::new(),
-                };
-                let versions = repo
-                    .versions()?
-                    .into_iter()
-                    .map(|v| protocol::VersionView {
-                        at: wire_time(v.at),
-                        name: v.name,
-                        note: v.note,
-                    })
-                    .collect();
-                (skills, versions)
-            }
-            Err(_) => (Vec::new(), Vec::new()),
-        };
+    let RepositoryView { skills, versions } = repository.clone();
     let chief = match profile.chief {
         Some(chief) => chiefs::find(db, chief)?
             .map(|c| c.name)

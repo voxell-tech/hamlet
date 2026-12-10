@@ -369,7 +369,7 @@ fn place(
             .and_then(|(house, _, room, was)| {
                 let top = lens.stands(house, was).translation()
                     + Vec3::Y * (room.height - room.lift);
-                camera.world_to_viewport(&view, top).ok()
+                camera.world_to_panel(&view, top)
             });
         let Some(point) = point else {
             visibility.set_if_neq(Visibility::Hidden);

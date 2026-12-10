@@ -833,6 +833,33 @@ pub(crate) fn set_name(
     Ok(Ok(()))
 }
 
+/// Gives the living agent `id` a new purpose.
+pub(crate) fn set_purpose(
+    cx: &mut Change<'_>,
+    id: AgentId,
+    purpose: &str,
+    reason: &str,
+) -> Done<()> {
+    let agent = get(cx.db, id)?;
+    done!(require_living(cx.db, id));
+    let purpose = purpose.trim();
+    if purpose.is_empty() {
+        return Ok(Err(Rejection::NoPurpose));
+    }
+    diesel::update(hamlet_agent::table.find(id))
+        .set(hamlet_agent::purpose.eq(purpose))
+        .execute(cx.db)?;
+    record::keep(
+        cx,
+        Decision::new(DecisionKind::Purpose, reason)
+            .hamlet(&agent.hamlet)
+            .subject(id)
+            .detail(json!({ "purpose": purpose })),
+    )?;
+    cx.touched.agents.insert(id);
+    Ok(Ok(()))
+}
+
 /// Keeps the commit of `main`, or the pin, that the branch of `id`
 /// took in last.
 pub(crate) fn took_in(

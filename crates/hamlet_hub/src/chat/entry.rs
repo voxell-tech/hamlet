@@ -34,17 +34,23 @@ use super::lines::INSET;
 use crate::markdown;
 use crate::reference::agent_chip;
 
-fn clip(s: &str, max: usize) -> String {
+/// The last `max` letters of `s` on one line, from a word on.
+fn tail(s: &str, max: usize) -> String {
     let flat: String =
         s.split_whitespace().collect::<Vec<_>>().join(" ");
     let n = flat.chars().count();
     if n <= max {
-        flat
-    } else {
-        format!(
-            "...{}",
-            flat.chars().skip(n - max).collect::<String>()
-        )
+        return flat;
+    }
+    let cut =
+        flat.char_indices().nth(n - max).map_or(0, |(at, _)| at);
+    // A word cut in two starts at the next one.
+    match flat[..cut].ends_with(' ') {
+        true => flat[cut..].to_owned(),
+        false => flat[cut..].split_once(' ').map_or_else(
+            || flat[cut..].to_owned(),
+            |(_, rest)| rest.to_owned(),
+        ),
     }
 }
 
@@ -526,13 +532,13 @@ fn reasoning_row(hub: Entity, chat: Entity, id: String) -> impl View {
                         .map(|i| &i.entry)
                     {
                         Some(Entry::Reasoning(said)) => {
-                            clip(said, 160)
+                            tail(said, 400)
                         }
                         _ => String::new(),
                     },
                 );
                 column((one_line(label(words).tone(Tone::Dim))
-                    .keep(Keep::Ends)
+                    .keep(Keep::End)
                     .rules(small_rules),))
                 .width(percent(100.0))
                 .min_width(px(0.0))

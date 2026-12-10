@@ -39,6 +39,8 @@
   "npm.autoDetect": "off",
   "task.autoDetect": "off",
   "json.schemaDownload.enable": false,
+  "xlsxViewer.showPopups": false,
+  "xlsxViewer.xlsx.showManualSavePopup": false,
   "workbench.editorAssociations": {
     "*.csv": "csv.editor",
     "*.tsv": "csv.editor",

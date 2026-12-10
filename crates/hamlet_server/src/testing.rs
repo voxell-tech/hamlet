@@ -1,9 +1,18 @@
 //! Helpers shared by the unit tests.
 
+use bevy_app::Startup;
+use bevy_ecs::message::Message;
+use bevy_ecs::schedule::{Schedule, Schedules};
+use hamlet_protocol::client::ServerMessage;
 use hamlet_store::ids::{Actor, AgentId, ChiefId};
 use hamlet_store::{Db, Store};
 use hamlet_testing::Scratch;
+use tokio::sync::mpsc;
 
+use crate::app::options::Options;
+use crate::app::runner::Server;
+use crate::clients::connection::{self, Out};
+use crate::core::Core;
 use crate::realm::change::{Change, Done, run};
 use crate::realm::layout::Layout;
 use crate::society::hamlet_agents::{
@@ -30,6 +39,73 @@ pub(crate) fn png(width: u32, height: u32) -> Vec<u8> {
         )
         .unwrap();
     out
+}
+
+/// A server on a scratch realm, opened as its first update opens one
+/// but with no runtime started, and one welcomed client. Made and
+/// used inside a Tokio runtime, as the server runs in one.
+pub(crate) struct Served {
+    pub server: Server,
+    /// What the client is sent.
+    sent: mpsc::Receiver<Out>,
+    _dir: Scratch,
+}
+
+impl Served {
+    pub fn new() -> Self {
+        let dir = Scratch::new("server-served");
+        let mut app = crate::create_app(Options {
+            home: dir.join("realm"),
+            port: 0,
+            faux: Some(dir.join("faux.json")),
+        });
+        // `Startup` starts the runtimes, which run pi.
+        app.world_mut()
+            .resource_mut::<Schedules>()
+            .insert(Schedule::new(Startup));
+        let mut server = Server::start(app).unwrap();
+        let (mut client, sent) = connection::open(1);
+        client.welcomed = true;
+        server.app.world_mut().spawn(client);
+        Self {
+            server,
+            sent,
+            _dir: dir,
+        }
+    }
+
+    pub fn core(&mut self) -> Core<'_, '_> {
+        self.server.core().unwrap()
+    }
+
+    /// Keeps and follows what the test changed through
+    /// [`Self::core`], as an input's changes are.
+    pub fn settle(&mut self) {
+        self.server.settle().unwrap();
+    }
+
+    /// Runs the input that brings `message`, with what the test
+    /// changed through [`Self::core`] in it.
+    pub fn run(&mut self, message: impl Message) {
+        self.server.app.world_mut().write_message(message);
+        self.settle();
+    }
+
+    /// What the client was sent since this was last asked.
+    pub fn sent(&mut self) -> Vec<ServerMessage> {
+        let mut sent = Vec::new();
+        while let Ok(out) = self.sent.try_recv() {
+            match out {
+                Out::Message(text) => {
+                    sent.push(serde_json::from_str(&text).unwrap());
+                }
+                Out::Close(code) => {
+                    panic!("the client was closed: {code}")
+                }
+            }
+        }
+        sent
+    }
 }
 
 /// A new realm with its first chief and its Hand.

@@ -317,6 +317,11 @@ pub(crate) enum Rejection {
          `name:` and `description:`."
     )]
     SkillFrontMatter { name: String },
+    #[error(
+        "Say in `used` the task you used the skill on and how it \
+         went; the library takes only skills shown to work."
+    )]
+    SkillUnused,
     #[error("`{name}` holds more than the library takes, 4 MB.")]
     SkillTooBig { name: String },
     #[error("{why}")]
@@ -347,7 +352,20 @@ pub(crate) enum Rejection {
     BadMcp { why: String },
     #[error("{why}")]
     BadLimits { why: String },
-    #[error("Those limits do not fit their form.")]
+    #[error(
+        "Those limits do not fit their form. A hamlet's are \
+         `budget` `cost` (dollars or null), `minutes` (whole number \
+         or null), `period` (`day` or `month`); `channel` `price` \
+         (dollars), `most`, `growsOverDays` (whole numbers); \
+         `reserved` `add`, `channels`, `end`, `merge` (true or \
+         false); `asking` `questions`, `refusals` (whole numbers), \
+         `review` (`always`, `remote` or `never`); and with no \
+         section `model` (a model or null), `toldDays`, \
+         `protectedMinutes` (whole numbers). The realm's are the \
+         `budget` keys, and `channelsBetween` (true or false) with \
+         no section. An agent's permissions are not limits: \
+         `set_permissions` sets them."
+    )]
     LimitsUnfit,
     #[error("Those settings do not fit their form.")]
     SettingsUnfit,
@@ -373,6 +391,17 @@ pub(crate) enum Rejection {
          if it is of your hamlet."
     )]
     NoChannelTo { other: String },
+    #[error(
+        "You and {other} have sent each other {count} messages on \
+         this task. Stop and answer with what you have; a chief's \
+         next line starts a new task."
+    )]
+    TooManyMessages { other: String, count: i64 },
+    #[error(
+        "You already sent {other} this message on this task. Wait \
+         for its response, or send something new."
+    )]
+    SameMessage { other: String },
     #[error("That is not one of your lines in this conversation.")]
     NotYourLine,
     #[error("Choose a remote workspace in the settings first.")]

@@ -4,6 +4,7 @@
 mod details;
 pub(crate) mod erasure;
 mod gone;
+mod history;
 mod memory;
 mod papers;
 mod rail;
@@ -12,7 +13,7 @@ mod profile;
 pub mod thread;
 mod visits;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::app::{App, PreUpdate, Update};
 use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
@@ -38,6 +39,7 @@ use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
 };
 use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
+use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::{
     DeskCapture, FollowingHub, OnDesks, PanelAppExt, PanelSystems,
     ShowPanel, Start, highlight_panel, number, on_a_desk,
@@ -72,12 +74,19 @@ pub fn plugin(app: &mut App) {
             visits::plugin,
             thread::plugin,
             erasure::plugin,
+            history::plugin,
         ))
         .remember_as::<CollapsedRails, _>(
             "collapsed_rails",
             |rails| rails.0.clone(),
             |rails, kept| rails.0 = kept,
         )
+        .remember_as::<HiddenHamlets, _>(
+            "hidden_hamlets",
+            |hidden| hidden.0.clone(),
+            |hidden, kept| hidden.0 = kept,
+        )
+        .add_overlay(35, || rail::filter_menu().boxed())
         .init_resource::<Active>()
         .init_resource::<PressedIn>()
         .add_observer(pressed)
@@ -135,6 +144,8 @@ pub enum Showing {
     /// The whole of that agent's prompt.
     Prompt,
     Profile(Entity),
+    /// The whole history of a profile.
+    History(Entity),
     Hamlet(Entity),
     /// An agent that is gone.
     Gone(Entity),
@@ -162,6 +173,14 @@ pub fn ask_limits(
 /// keeps them.
 #[derive(Resource, Default, PartialEq, Clone)]
 pub struct CollapsedRails(pub BTreeSet<String>);
+
+/// The ids of the hamlets each Hub's rail hides, by the Hub's panel
+/// id, as the view keeps them. A closed Hub's are dropped, so a new
+/// Hub given its id shows every hamlet.
+#[derive(Resource, Default, PartialEq, Clone)]
+pub(crate) struct HiddenHamlets(
+    pub(crate) BTreeMap<String, BTreeSet<String>>,
+);
 
 /// The dock window of the Hub `id`.
 pub fn window(id: &str) -> DockWindowKind<HamletTheme> {
@@ -352,11 +371,23 @@ fn keep_hubs(world: &mut World) {
         .filter(|(_, id)| {
             !docked.contains(id) && !on_a_desk(world, id)
         })
-        .map(|(entity, _)| *entity)
+        .cloned()
         .collect::<Vec<_>>();
-    for hub in gone {
+    for (hub, _) in gone {
         crate::chat::close_merged(world, hub);
         world.despawn(hub);
+    }
+    // A closed Hub's choices go too, with or without an entity: after
+    // a relaunch a hidden desk's Hub has none until it is shown.
+    let stale = world
+        .resource::<HiddenHamlets>()
+        .0
+        .keys()
+        .filter(|id| !docked.contains(id) && !on_a_desk(world, id))
+        .cloned()
+        .collect::<Vec<_>>();
+    for id in stale {
+        world.resource_mut::<HiddenHamlets>().0.remove(&id);
     }
     let collapsed = world
         .get_resource::<CollapsedRails>()
@@ -461,7 +492,7 @@ pub(crate) fn show(world: &mut World, hub: Entity, showing: Showing) {
     }
     let tab = match showing {
         Showing::Hamlet(_) => rail::Tab::Hamlets,
-        Showing::Profile(_) => rail::Tab::City,
+        Showing::Profile(_) | Showing::History(_) => rail::Tab::City,
         _ => return,
     };
     rail::turn(world, hub, tab);
@@ -526,6 +557,7 @@ fn page(hub: Entity) -> impl View {
             Showing::Profile(profile) => {
                 profile::page(hub, *profile).boxed()
             }
+            Showing::History(profile) => history::page(hub, *profile),
             Showing::Thread => thread::living(hub).boxed(),
             Showing::Prompt => thread::prompt_page(hub).boxed(),
             Showing::Hamlet(hamlet) => {

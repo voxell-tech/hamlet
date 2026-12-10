@@ -1,6 +1,10 @@
 //! The web IDE of the Files panel: one server for each hamlet, on
 //! the folders it works on and, read-only, those it worked on before,
-//! started anew when they change.
+//! started anew when they change, and drawn in the window's colours.
+//!
+//! A Linux sandbox's network is its own, which the window does not
+//! reach, so the web IDE does not run there (docs/sandbox.md).
+#![cfg(not(target_os = "linux"))]
 
 use std::collections::BTreeMap;
 
@@ -13,11 +17,22 @@ async fn opened(
     chief: &mut Client,
     hamlet: &str,
 ) -> BTreeMap<String, String> {
+    opened_in(chief, hamlet, None).await
+}
+
+/// The query of the web IDE's address for `hamlet`, asked in
+/// `theme`.
+async fn opened_in(
+    chief: &mut Client,
+    hamlet: &str,
+    theme: Option<WebIdeTheme>,
+) -> BTreeMap<String, String> {
     let answer = chief
         .ask(|id| {
             ClientMessage::WebIde(WebIde {
                 hamlet: hamlet.into(),
                 id,
+                theme,
             })
         })
         .await;
@@ -102,4 +117,81 @@ async fn the_web_ide_shows_every_folder_and_those_dropped_read_only()
         file["settings"]["files.readonlyInclude"],
         serde_json::json!({ format!("{app}/**"): true })
     );
+}
+
+/// A theme whose editor is `background`.
+fn theme(dark: bool, background: &str) -> WebIdeTheme {
+    WebIdeTheme {
+        dark,
+        colors: BTreeMap::from([(
+            "editor.background".to_owned(),
+            background.to_owned(),
+        )]),
+        tokens: vec![TokenColor {
+            scope: vec!["comment".into()],
+            foreground: Some("#808080".into()),
+            font_style: Some("italic".into()),
+        }],
+    }
+}
+
+#[tokio::test]
+async fn the_web_ide_takes_the_window_s_colours_where_it_stands() {
+    let home = Home::new();
+    let (app, docs) =
+        (home.side().join("app"), home.side().join("docs"));
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(&docs).unwrap();
+    let program = env!("CARGO_BIN_EXE_web_ide_stub");
+    let mut env = QUIET.to_vec();
+    env.push(("HAMLET_WEB_IDE", program));
+    let mut s = Session::start_in(home, Faux::new(), &env).await;
+    let ada = s.found("shop", "ada", "run the shop").await;
+    let shop = s.chief.hamlet_id("shop");
+    for folder in [&app, &docs] {
+        let folder = folder.display();
+        s.chief.command(ada, &format!("/folder add {folder}")).await;
+    }
+    // The server keeps its settings beside the workspace.
+    let settings = |query: &BTreeMap<String, String>| {
+        let file = std::path::Path::new(&query["workspace"])
+            .with_file_name("data/Machine/settings.json");
+        serde_json::from_str::<serde_json::Value>(
+            &std::fs::read_to_string(file).unwrap(),
+        )
+        .unwrap()
+    };
+
+    let dark =
+        opened_in(&mut s.chief, &shop, Some(theme(true, "#101010")))
+            .await;
+    let first = settings(&dark);
+    assert_eq!(first["window.autoDetectColorScheme"], false);
+    assert_eq!(first["workbench.colorTheme"], "Hamlet Lamplight");
+    assert_eq!(
+        first["workbench.colorCustomizations"]["editor.background"],
+        "#101010"
+    );
+    assert_eq!(
+        first["editor.tokenColorCustomizations"]["textMateRules"],
+        serde_json::json!([{
+            "scope": ["comment"],
+            "settings": { "foreground": "#808080", "fontStyle": "italic" },
+        }])
+    );
+
+    let light =
+        opened_in(&mut s.chief, &shop, Some(theme(false, "#fafafa")))
+            .await;
+    assert_eq!(light, dark, "the same server, at the same address");
+    let second = settings(&light);
+    assert_eq!(second["workbench.colorTheme"], "Hamlet Parchment");
+    assert_eq!(
+        second["workbench.colorCustomizations"]["editor.background"],
+        "#fafafa"
+    );
+
+    let none = opened(&mut s.chief, &shop).await;
+    assert_eq!(none, dark);
+    assert_eq!(settings(&none), second, "kept without a theme");
 }
