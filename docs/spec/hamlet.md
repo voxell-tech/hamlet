@@ -537,8 +537,8 @@ skill out (`/unshelve`).
   whatever its agent's permissions (C36).
 
 A wait opens with what is asked, in the server's plain words, and the
-reason the agent gave with the call (`reason_for_chief`), marked as the
-agent's own. The exact call is a step further, and a risky one is marked.
+reason the agent gave with the call (`reason_for_chief`), in the
+agent's own words. The exact call is a step further, and a risky one is marked.
 
 A call that names an agent as a lead (`lead`, `lead@<hamlet id>`) waits
 showing that agent's `agent#<id>` and name, and acts on that agent once a

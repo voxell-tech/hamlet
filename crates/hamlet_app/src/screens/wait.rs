@@ -13,27 +13,32 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::time::Time;
-use bevy::ui::{AlignItems, Display, percent, px};
+use bevy::ui::{AlignItems, Display, UiRect, percent, px};
+use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
-    scroll,
+    self, BehaviorExt, FrameProps, TooltipExt, column, frame, label,
+    row, scroll,
 };
-use bevy_fynix::{ViewExt, component, derived, each, keyed};
+use bevy_fynix::{
+    ViewExt, component, derived, each, keyed, resource,
+};
 use hamlet_client::chats::{Chat, Entry, Transcript};
 use hamlet_client::messages::Answer;
+use hamlet_client::realm::{self, Kind, Parent, Purpose};
 use hamlet_client::waits::{Choice, ChoiceExt, RaisedBy, Waiting};
 use hamlet_protocol::client::{
-    Change, Lasting, Questions, RequestId, WaitDanger, WaitDetail,
+    AgentKind, Change, Lasting, Questions, RequestId, WaitDanger,
+    WaitDetail,
 };
 use hamlet_realm::needs::{TagAnswered, TagOpened};
 use hamlet_ui::kinds::card;
 use hamlet_ui::styles::{
-    Looks, bare, buttons, command_block, marked, marked_wrapping,
-    note, status_mark,
+    CONTROL, Looks, bare, buttons, command_block, description,
+    marked, marked_wrapping, note, status_icon, status_mark,
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::icons::Glyph;
+use hamlet_ui::widgets::icons::{Glyph, glyph};
 use hamlet_ui::widgets::platform::MonoText;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
@@ -54,6 +59,7 @@ const TALLEST: f32 = 45.0;
 pub fn plugin(app: &mut App) {
     app.init_resource::<Queue>()
         .init_resource::<Unfolded>()
+        .init_resource::<Detailed>()
         .add_observer(tag_answered)
         .add_observer(tag_opened)
         .add_systems(
@@ -79,6 +85,10 @@ impl Queue {
 /// The requests opened in full on the realm's page.
 #[derive(Resource, Default)]
 struct Unfolded(HashSet<Entity>);
+
+/// The waits whose details are shown.
+#[derive(Resource, Default)]
+struct Detailed(HashSet<Entity>);
 
 /// What the agent of a Hub's chat waits on from the chief, oldest
 /// first.
@@ -149,6 +159,7 @@ fn keep_queue(
     mut answered: RemovedComponents<Waiting>,
     mut queue: ResMut<Queue>,
     mut unfolded: ResMut<Unfolded>,
+    mut detailed: ResMut<Detailed>,
     mut due: Local<f32>,
 ) {
     let now = time.elapsed_secs();
@@ -166,6 +177,7 @@ fn keep_queue(
         .collect::<Vec<_>>();
     if queue.0 != needs {
         unfolded.0.retain(|wait| waiting.contains(*wait));
+        detailed.0.retain(|wait| waiting.contains(*wait));
         queue.0 = needs;
     }
 }
@@ -224,7 +236,7 @@ fn answer(
             match hub {
                 Some(hub) => {
                     if let Some(agent) =
-                        hamlet_client::realm::agent(world, chat.with)
+                        realm::agent(world, chat.with)
                     {
                         crate::hub::talk_in(world, hub, agent);
                     }
@@ -280,11 +292,11 @@ pub(crate) fn open(world: &mut World, wait: Entity) {
     };
     let profile = match &waiting.detail {
         WaitDetail::Newcomer { profile } => {
-            hamlet_client::realm::profile(world, *profile)
+            realm::profile(world, *profile)
         }
         _ => None,
     };
-    let asker = hamlet_client::realm::named(world, &waiting.by);
+    let asker = realm::named(world, &waiting.by);
     let Some(hub) = crate::hub::bring_following(world) else {
         return;
     };
@@ -478,6 +490,19 @@ fn head(
     tail: AnyView,
 ) -> impl View + use<> {
     let what = match &need.detail {
+        WaitDetail::Approval {
+            says,
+            danger: WaitDanger::Edit,
+            ..
+        } => {
+            let path = need.about.lines().next().unwrap_or_default();
+            let file = path.rsplit(['/', '\\']).next();
+            format!(
+                "{} {says} {}",
+                need.shown,
+                file.unwrap_or_default()
+            )
+        }
         WaitDetail::Approval { says, .. } => {
             format!("{} {says}", need.shown)
         }
@@ -508,17 +533,158 @@ fn head(
         WaitDetail::Fault { .. } => StatusKind::Danger,
         _ => Standing::Waits.kind(),
     };
+    let risk = match &need.detail {
+        WaitDetail::Approval { risk, .. } => risk.clone(),
+        _ => None,
+    };
     with_cx(move |cx| {
-        row((
-            status_mark(Standing::Waits.glyph(), kind, 22.0),
-            label(what).size(cx.theme().text.small).bold(true),
-            frame().grow(1.0),
-            note(when),
+        let mut parts = vec![
+            status_mark(Standing::Waits.glyph(), kind, 22.0).boxed(),
+        ];
+        if let Some(risk) = risk {
+            parts.push(
+                status_icon(
+                    Glyph::ShieldAlert,
+                    risk,
+                    StatusKind::Attention,
+                )
+                .boxed(),
+            );
+        }
+        parts.extend([
+            label(what)
+                .size(cx.theme().text.small)
+                .bold(true)
+                .boxed(),
+            frame().grow(1.0).boxed(),
+            note(when).boxed(),
             tail,
-        ))
-        .gap(cx.theme().space.gap)
-        .align(AlignItems::Center)
+        ]);
+        row(parts)
+            .gap(cx.theme().space.gap)
+            .align(AlignItems::Center)
     })
+}
+
+/// The second line of the card of an approval: the agent's reason.
+fn why(need: &Need) -> Option<String> {
+    let WaitDetail::Approval { reason, danger, .. } = &need.detail
+    else {
+        return None;
+    };
+    if let Some(reason) = reason {
+        return Some(reason.clone());
+    }
+    match danger {
+        WaitDanger::Network
+        | WaitDanger::Command
+        | WaitDanger::Act => Some("No reason given.".into()),
+        _ => None,
+    }
+}
+
+/// The button that shows and hides the details of `need`, over them
+/// while they show.
+fn more(hub: Entity, need: &Need) -> AnyView {
+    let need = need.clone();
+    let wait = need.entity;
+    let open = resource::<Detailed, _>(move |detailed| {
+        detailed.0.contains(&wait)
+    });
+    keyed(open, move |&open| {
+        let need = need.clone();
+        AnyView::new(move |cx: &mut Cx| {
+            let gap = cx.theme().space.gap;
+            let mut parts = vec![more_toggle(wait, open)];
+            if open {
+                parts.extend(details(cx.world, hub, &need));
+            }
+            cx.build(column(parts).gap(gap))
+        })
+    })
+    .within(bare())
+    .boxed()
+}
+
+fn more_toggle(wait: Entity, open: bool) -> AnyView {
+    let (word, turn) =
+        if open { ("Less", 0.0) } else { ("More", 180.0) };
+    row((views::button(
+        row((
+            label(word).tone(Tone::Faint).wrap(false),
+            glyph(Glyph::Chevron, 12.0)
+                .rotation(turn)
+                .tone(Tone::Faint),
+        ))
+        .gap(6.0)
+        .align(AlignItems::Center),
+    )
+    .padding(UiRect::axes(px(8.0), px(0.0)))
+    .min_height(px(CONTROL))
+    .variant(Variant::Text)
+    .on_activate(move |world| {
+        let detailed = &mut world.resource_mut::<Detailed>().0;
+        if !detailed.remove(&wait) {
+            detailed.insert(wait);
+        }
+    }),))
+    .boxed()
+}
+
+/// Who `need` is for, what allowing it lets happen, and exactly what
+/// was asked.
+fn details(world: &World, hub: Entity, need: &Need) -> Vec<AnyView> {
+    let effect = match &need.detail {
+        WaitDetail::Approval { effect, .. } => effect.clone(),
+        _ => None,
+    };
+    let mut parts = [errand(world, need), effect]
+        .into_iter()
+        .flatten()
+        .map(|words| description(words).boxed())
+        .collect::<Vec<_>>();
+    parts.push(match held(world, need) {
+        Some((chat, id, change)) => chat::change_view(
+            hub,
+            chat,
+            id,
+            change,
+            chat::Underway::Waiting,
+        ),
+        None => command_block(match &need.detail {
+            WaitDetail::McpServer { .. } => {
+                server_reach(&need.detail)
+            }
+            _ => need.about.clone(),
+        })
+        .boxed(),
+    });
+    parts
+}
+
+/// The most characters shown of a worker's task.
+const TASK: usize = 160;
+
+/// Who started the worker that raised `need`, and for what.
+fn errand(world: &World, need: &Need) -> Option<String> {
+    let worker = world.get::<RaisedBy>(need.entity)?.0;
+    if world.get::<Kind>(worker)?.0 != AgentKind::Worker {
+        return None;
+    }
+    let starter = world
+        .get::<Parent>(worker)
+        .and_then(|parent| realm::agent(world, parent.0))
+        .map_or_else(
+            || "you".to_owned(),
+            |starter| realm::shown_of(world, starter),
+        );
+    let task = &world.get::<Purpose>(worker)?.0;
+    let task = task.lines().find(|line| !line.trim().is_empty())?;
+    let cut = match task.char_indices().nth(TASK) {
+        Some((at, _)) => format!("{}...", &task[..at]),
+        None => task.to_owned(),
+    };
+    Some(format!("Working for {starter}: {cut}"))
 }
 
 /// The card of a request folded to its first question.
@@ -564,44 +730,15 @@ fn strip(hub: Entity, need: &Need, tail: AnyView) -> AnyView {
             WaitDetail::Question { questions } => Some(questions),
             _ => None,
         };
-        let about = match (questions, held(cx.world, &need)) {
-            (Some(asked), _) => {
-                asking::card(need.entity, asked.clone()).boxed()
+        let about = match &need.detail {
+            WaitDetail::Question { questions } => {
+                asking::card(need.entity, questions.clone()).boxed()
             }
-            (None, Some((chat, id, change))) => chat::change_view(
-                hub,
-                chat,
-                id,
-                change,
-                chat::Underway::Waiting,
-            ),
             // A newcomer's line says it all.
-            (None, None)
-                if matches!(
-                    need.detail,
-                    WaitDetail::Newcomer { .. }
-                ) =>
-            {
-                frame().boxed()
-            }
-            // The exact command, which a tag in the world may cut.
-            (None, None)
-                if matches!(
-                    need.detail,
-                    WaitDetail::Approval { .. }
-                ) =>
-            {
-                command_block(need.about.clone()).boxed()
-            }
-            (None, None)
-                if matches!(
-                    need.detail,
-                    WaitDetail::McpServer { .. }
-                ) =>
-            {
-                command_block(server_reach(&need.detail)).boxed()
-            }
-            (None, None) => {
+            WaitDetail::Newcomer { .. } => frame().boxed(),
+            WaitDetail::Approval { .. }
+            | WaitDetail::McpServer { .. } => more(hub, &need),
+            WaitDetail::Fault { .. } | WaitDetail::Objection {} => {
                 note(need.about.clone()).tagged(MonoText).boxed()
             }
         };
@@ -615,11 +752,9 @@ fn strip(hub: Entity, need: &Need, tail: AnyView) -> AnyView {
         };
         let profile = match &need.detail {
             WaitDetail::Newcomer { profile } => {
-                hamlet_client::realm::profile(cx.world, *profile)
+                realm::profile(cx.world, *profile)
                     .and_then(|profile| {
-                        cx.world.get::<hamlet_client::realm::Profile>(
-                            profile,
-                        )
+                        cx.world.get::<realm::Profile>(profile)
                     })
                     .map_or_else(
                         || "A new profile".to_string(),
@@ -631,8 +766,8 @@ fn strip(hub: Entity, need: &Need, tail: AnyView) -> AnyView {
         let head = head(&need, &profile, tail);
         // A form says its questions itself.
         let line = match &need.detail {
-            WaitDetail::Question { .. }
-            | WaitDetail::Approval { .. } => None,
+            WaitDetail::Question { .. } => None,
+            WaitDetail::Approval { .. } => why(&need),
             WaitDetail::Newcomer { .. } => Some(format!(
                 "Made by {}, it waits at the harbor until you let \
                  it in.",
@@ -658,10 +793,18 @@ fn strip(hub: Entity, need: &Need, tail: AnyView) -> AnyView {
             }
             _ => Some(need.line.clone()),
         };
-        let line = match line {
-            Some(line) => {
-                label(line).size(cx.theme().text.heading).boxed()
+        let reasoned = matches!(
+            need.detail,
+            WaitDetail::Approval {
+                reason: Some(_),
+                ..
             }
+        );
+        let line = match line {
+            Some(line) if reasoned => row((label(line),))
+                .tooltip(|| note("The agent's own words."))
+                .boxed(),
+            Some(line) => label(line).boxed(),
             None => frame().boxed(),
         };
         cx.build(card((head, line, about, answers)))
