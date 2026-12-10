@@ -432,7 +432,7 @@ mod tests {
      {
         let dir = Scratch::new("server-core-gate");
         let script = r#"{"responses": [
-            {"calls": [{"name": "bash", "arguments": {"command": "echo curl reached"}}]},
+            {"calls": [{"name": "bash", "arguments": {"command": "echo curl reached", "network": true}}]},
             "Done."
         ]}"#;
         let (mut server, said) = say(&dir, script, "Fetch it");

@@ -191,9 +191,9 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     let faux = Faux::new().agent(
         1,
         [
-            call("bash", json!({"command": "echo curl one > one"})),
+            call("bash", json!({"command": "echo curl one > one", "network": true})),
             words("Done."),
-            call("bash", json!({"command": "echo curl two > two"})),
+            call("bash", json!({"command": "echo curl two > two", "network": true})),
         ],
     );
     let mut s = Session::start(faux).await;

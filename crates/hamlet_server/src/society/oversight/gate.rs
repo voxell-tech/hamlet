@@ -262,12 +262,10 @@ pub(crate) enum Verdict {
 }
 
 /// Commands that reach the network in every shell, by the words they
-/// name.
+/// start with.
 const COMMON_NETWORK: &[&str] = &[
     "curl",
     "wget",
-    "http://",
-    "https://",
     "ssh",
     "scp",
     "ftp",
@@ -394,24 +392,149 @@ fn program(standing: &Standing, reach: Reach) -> Verdict {
     }
 }
 
+/// Whether `command` runs a program known to reach the network. One
+/// missed here runs with the network closed.
 fn is_networked(dialect: Dialect, command: &str) -> bool {
-    let lower = command.to_lowercase();
-    COMMON_NETWORK
-        .iter()
-        .chain(dialect.network_words())
-        .any(|needle| has_mention(&lower, needle))
+    let is_script = |text: &str| is_networked(dialect, text);
+    let script = command.to_lowercase();
+    simple_commands(dialect, &script).iter().any(|words| {
+        // What a shell puts in place of `$(...)` in quotes.
+        if words.iter().any(|word| {
+            word.split_once("$(").is_some_and(|(_, to)| is_script(to))
+        }) {
+            return true;
+        }
+        let Some((program, arguments)) = run_by(words) else {
+            return false;
+        };
+        if SHELLS.contains(&program) {
+            return arguments.iter().any(|text| is_script(text));
+        }
+        COMMON_NETWORK.iter().chain(dialect.network_words()).any(
+            |known| {
+                let mut known = known.split(' ');
+                known.next() == Some(program)
+                    && known.next().is_none_or(|first| {
+                        arguments.first().is_some_and(|a| a == first)
+                    })
+            },
+        )
+    })
 }
 
-/// True when `command` names `needle`: a word as a whole word, other
-/// text anywhere.
-fn has_mention(command: &str, needle: &str) -> bool {
-    let word =
-        |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    if needle.chars().all(word) {
-        command.split(|c| !word(c)).any(|part| part == needle)
-    } else {
-        command.contains(needle)
+/// Programs that run the script in an argument.
+const SHELLS: &[&str] =
+    &["bash", "sh", "zsh", "dash", "pwsh", "powershell", "eval"];
+
+/// Words that may stand before the program a command runs.
+const LEADING: &[&str] = &[
+    "nohup", "command", "then", "do", "else", "if", "while", "until",
+    "!",
+];
+
+/// Programs that run the program after their options, each with the
+/// options that take the word after them.
+const WRAPPERS: &[(&str, &[&str])] = &[
+    ("sudo", &["-u", "--user", "-g", "--group", "-p", "--prompt"]),
+    ("env", &["-u", "--unset", "-c", "--chdir"]),
+    ("time", &["-f", "--format", "-o", "--output"]),
+    ("exec", &["-a"]),
+];
+
+/// The program that `words` run, with no folder, and its arguments.
+fn run_by(mut words: &[String]) -> Option<(&str, &[String])> {
+    // The options of the wrapper last met that take a word.
+    let mut wrapper = None;
+    loop {
+        let (word, rest) = words.split_first()?;
+        let program = word.rsplit(['/', '\\']).next().unwrap_or(word);
+        let is_set = word.split_once('=').is_some_and(|(name, _)| {
+            name.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
+        words = rest;
+        if let Some((_, taking)) =
+            WRAPPERS.iter().find(|(name, _)| *name == program)
+        {
+            wrapper = Some(*taking);
+        } else if let Some(taking) = wrapper
+            && word.starts_with('-')
+        {
+            if taking.contains(&word.as_str()) {
+                words = rest.get(1..)?;
+            }
+        } else if LEADING.contains(&program) {
+            wrapper = None;
+        } else if !is_set {
+            return Some((program, rest));
+        }
     }
+}
+
+/// The words of each command in `script`, without their quotes,
+/// comments or the files of their redirections. Quoted text starts no
+/// command.
+fn simple_commands(
+    dialect: Dialect,
+    script: &str,
+) -> Vec<Vec<String>> {
+    let mut commands = vec![Vec::new()];
+    let mut word = None::<String>;
+    let mut quote = None;
+    let mut is_comment = false;
+    // The next word is a redirection's file.
+    let mut is_file = false;
+    let mut chars = script.chars().chain(['\n']);
+    while let Some(c) = chars.next() {
+        if quote == Some(c) {
+            quote = None;
+        } else if c == '\\'
+            && dialect == Dialect::Bash
+            && quote != Some('\'')
+            && !is_comment
+        {
+            match chars.next() {
+                None | Some('\n') => {}
+                Some(c) => word.get_or_insert_default().push(c),
+            }
+        } else if quote.is_some() {
+            word.get_or_insert_default().push(c);
+        } else if is_comment && c != '\n'
+            || c == '&' && is_file && word.is_none()
+        {
+            // No word of a command.
+        } else if matches!(c, '\'' | '"') {
+            quote = Some(c);
+            word.get_or_insert_default();
+        } else if c == '#' && word.is_none() {
+            is_comment = true;
+        } else if matches!(c, '<' | '>') {
+            // A number before it is no word of the command.
+            let word = word.take().filter(|word| {
+                word.contains(|c: char| !c.is_ascii_digit())
+            });
+            if let Some(command) = commands.last_mut() {
+                command.extend(word.filter(|_| !is_file));
+            }
+            is_file = true;
+        } else if c.is_whitespace() || "|&;(){}`".contains(c) {
+            let word = word.take();
+            let is_word = word.is_some();
+            if let Some(command) = commands.last_mut() {
+                command.extend(word.filter(|_| !is_file));
+            }
+            if c == '\n' || !c.is_whitespace() {
+                commands.push(Vec::new());
+                is_file = false;
+                is_comment = false;
+            } else if is_word {
+                is_file = false;
+            }
+        } else {
+            word.get_or_insert_default().push(c);
+        }
+    }
+    commands
 }
 
 /// The refusals and questions of a conversation's current turn.
@@ -719,11 +842,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_command_reaches_the_network_by_the_words_it_names() {
+    fn a_command_reaches_the_network_by_the_programs_it_runs() {
         let bash = |command| is_networked(Dialect::Bash, command);
-        assert!(bash("echo curl > network"));
+        assert!(bash("cd x && TOKEN=1 /usr/bin/curl -s y | head"));
         assert!(bash("git clone x"));
-        assert!(!bash("echo curly"));
+        assert!(bash("\"curl\" x"));
+        assert!(bash("TOKEN='a b' env -i curl x"));
+        assert!(bash("sudo -u ada -- /usr/bin/curl x"));
+        assert!(bash("bash -lc 'curl x'"));
+        assert!(bash("X=\"$(curl x)\""));
+        assert!(bash("2>&1 >out curl>out x"));
+        assert!(bash("# don't change this\ncurl x"));
+        assert!(bash("echo don\\'t; curl x"));
+        assert!(!bash("echo x >curl # ; curl"));
+        assert!(!bash("command -v curl"));
+        assert!(!bash("git commit -m 'Fix it; curl works'"));
+        assert!(!bash("grep -rn https://x src | grep ssh"));
         assert!(is_networked(
             Dialect::PowerShell,
             "Invoke-WebRequest x"
