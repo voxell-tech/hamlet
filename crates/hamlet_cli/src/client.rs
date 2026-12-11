@@ -12,7 +12,7 @@ use hamlet_protocol::client::{
     ServerMessage, State, VERSION,
 };
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
 };
@@ -20,10 +20,16 @@ use tokio_tungstenite::{
 /// A chief's authenticated connection.
 pub struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
-/// Connects and reads the server's initial state.
-pub async fn connect(
-    address: &ServerAddress,
-) -> Result<(Client, State)> {
+/// What a server answers a hello with, once it takes the token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Greeting {
+    /// Its state, which this build reads.
+    Read,
+    /// A state this build cannot read: another build's.
+    Unread,
+}
+
+async fn hello(address: &ServerAddress) -> Result<Client> {
     let (socket, _) = connect_async(&address.url)
         .await
         .context("Cannot connect to the server")?;
@@ -34,11 +40,44 @@ pub async fn connect(
             v: VERSION,
         }))
         .await?;
+    Ok(client)
+}
+
+/// Connects and reads the server's initial state.
+pub async fn connect(
+    address: &ServerAddress,
+) -> Result<(Client, State)> {
+    let mut client = hello(address).await?;
     match client.next().await? {
         ServerMessage::State(state) => Ok((client, state)),
         ServerMessage::Fault(fault) => bail!("{}", fault.text),
         _ => bail!("The server sent no state."),
     }
+}
+
+/// Connects, and tells whether the server takes the realm's token
+/// and whether this build reads its state, then closes.
+pub async fn greet(address: &ServerAddress) -> Result<Greeting> {
+    let mut client = hello(address).await?;
+    let text = client.text().await?;
+    let message = serde_json::from_str::<serde_json::Value>(&text)
+        .context("Invalid server message")?;
+    let greeting = match message["type"].as_str() {
+        Some("state")
+            if serde_json::from_str::<ServerMessage>(&text)
+                .is_ok() =>
+        {
+            Greeting::Read
+        }
+        Some("state") => Greeting::Unread,
+        Some("fault") => bail!(
+            "{}",
+            message["text"].as_str().unwrap_or("The server refused.")
+        ),
+        _ => bail!("The server sent no state."),
+    };
+    client.close().await?;
+    Ok(greeting)
 }
 
 impl Client {
@@ -55,15 +94,16 @@ impl Client {
         Ok(())
     }
 
-    /// Reads a protocol message, answering WebSocket pings along the
-    /// way.
+    /// Reads a protocol message.
     pub async fn next(&mut self) -> Result<ServerMessage> {
+        serde_json::from_str(&self.text().await?)
+            .context("Invalid server message")
+    }
+
+    async fn text(&mut self) -> Result<Utf8Bytes> {
         while let Some(message) = self.0.next().await {
             match message? {
-                Message::Text(text) => {
-                    return serde_json::from_str(&text)
-                        .context("Invalid server message");
-                }
+                Message::Text(text) => return Ok(text),
                 Message::Ping(_) => self.0.flush().await?,
                 Message::Close(_) => break,
                 _ => {}
@@ -343,5 +383,56 @@ fn rejection(message: &ServerMessage) -> String {
         ServerMessage::Reply(reply) => reply.text.clone(),
         ServerMessage::Fault(fault) => fault.text.clone(),
         _ => "The server answered with something else.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    async fn answering(answer: serde_json::Value) -> ServerAddress {
+        let listener =
+            TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream)
+                .await
+                .unwrap();
+            socket.next().await.unwrap().unwrap();
+            socket
+                .send(Message::text(answer.to_string()))
+                .await
+                .unwrap();
+            while let Some(Ok(_)) = socket.next().await {}
+        });
+        ServerAddress {
+            url,
+            token: "token".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_greeting_tells_a_state_of_another_build() {
+        let state = serde_json::to_value(ServerMessage::State(
+            hamlet_testing::realm::state(),
+        ))
+        .unwrap();
+        let read = greet(&answering(state.clone()).await).await;
+        assert_eq!(read.unwrap(), Greeting::Read);
+        let mut newer = state;
+        newer["conversations"] = json!([]);
+        let unread = greet(&answering(newer).await).await;
+        assert_eq!(unread.unwrap(), Greeting::Unread);
+        let fault =
+            json!({"type": "fault", "text": "Not this token."});
+        let refused = greet(&answering(fault).await).await;
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "Not this token."
+        );
     }
 }

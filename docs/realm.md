@@ -11,7 +11,7 @@ for development. `Realm` is in `crates/hamlet_server/src/realm.rs` and
 | `realm.id` | The identity also recorded in `realm.sqlite` |
 | `harnesses/<instance>/` | That runtime's own store |
 | `credentials.json` | Installation ID, connection token and provider credentials |
-| `server.json` | Running server's URL, PID, start time and confinement, never its token |
+| `server.json` | Running server's URL, PID, start time, confinement and version, never its token |
 | `tray.lock` | Locked by the [tray](cli.md#the-tray) while it shows the realm |
 | `profiles/<id>.git/` | Each profile's repository, the Hand's included |
 | `hand/` | The Hand's worktree |
