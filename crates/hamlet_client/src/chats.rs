@@ -366,6 +366,7 @@ fn received_item(item: protocol::Item, chief: &str) -> Item {
         id: item.id,
         at: item.at,
         queued: item.queued,
+        steering: item.steering,
         entry,
     }
 }
@@ -484,6 +485,10 @@ pub struct Item {
     pub at: u64,
     /// A line its turn has not taken up yet.
     pub queued: bool,
+    /// A queued line that is sent into the running turn, and waits
+    /// only for the runtime to place it. A queued line that is not
+    /// steering may be sent now (`SteerNow`).
+    pub steering: bool,
 }
 
 impl transcript::Kept for Item {

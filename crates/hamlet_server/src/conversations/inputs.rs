@@ -448,6 +448,24 @@ pub(crate) fn running_turn(
         .optional()?)
 }
 
+/// Makes the kept input `request` a steer, which `owed` sends into
+/// the running turn.
+pub(crate) fn steer(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+    request: &str,
+) -> Result<()> {
+    diesel::update(
+        input::table
+            .find((conversation, request))
+            .filter(input::state.eq(State::Kept)),
+    )
+    .set(input::steer.eq(true))
+    .execute(cx.db)?;
+    cx.touched.queues.insert(conversation);
+    Ok(())
+}
+
 /// Whether an input of `task` is neither dropped nor ended.
 pub(crate) fn task_is_open(
     db: &mut Db,

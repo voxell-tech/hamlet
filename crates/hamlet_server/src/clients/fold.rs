@@ -341,14 +341,16 @@ impl Fold {
             .items
             .iter()
             .filter(|i| i.queued)
-            .map(|i| i.id.clone())
+            .map(|i| (i.id.clone(), i.steering))
             .collect::<Vec<_>>();
-        let wanted =
-            queued.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        let wanted = queued
+            .iter()
+            .map(|i| (i.id.clone(), i.steering))
+            .collect::<Vec<_>>();
         if shown == wanted {
             return;
         }
-        for id in shown {
+        for (id, _) in shown {
             self.items.retain(|i| i.id != id);
             self.operations
                 .push(TranscriptOperation::Remove { item: id });
@@ -387,6 +389,7 @@ fn queued(
         let sent = mark.message();
         let item = |kind, text: String| Item {
             queued: true,
+            steering: input.steer,
             ..bare(
                 format!("{QUEUED}{}", input.request),
                 kind,
@@ -437,6 +440,7 @@ fn bare(id: String, kind: ItemKind, text: String, at: u64) -> Item {
         kind,
         message: None,
         queued: false,
+        steering: false,
         rewindable: None,
         text,
         tool: None,

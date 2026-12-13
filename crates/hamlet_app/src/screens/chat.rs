@@ -516,6 +516,7 @@ pub(crate) fn send(
         text,
         images,
         files,
+        queue: false,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =
@@ -983,6 +984,7 @@ mod tests {
                 id: "message/é:7".into(),
                 at: 7,
                 queued: false,
+                steering: false,
                 entry: Entry::Assistant("Paper or digital?".into()),
             }]),
         );
@@ -1370,6 +1372,7 @@ mod tests {
                         id: format!("message/{at}"),
                         at: at as u64,
                         queued: false,
+                        steering: false,
                         // Each reply answers a line, so none is a
                         // step of the turn of the next.
                         entry: match at % 2 {
@@ -1482,6 +1485,7 @@ mod tests {
             event: None,
             from: None,
             queued: false,
+            steering: false,
             rewindable: None,
             tool: None,
             images: Vec::new(),

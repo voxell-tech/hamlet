@@ -143,6 +143,7 @@ mod tests {
                         id: format!("{at}:user"),
                         at: 0,
                         queued: false,
+                        steering: false,
                         entry: Entry::Chief {
                             name: "a".into(),
                             text: "go".into(),
@@ -154,6 +155,7 @@ mod tests {
                         id: format!("{at}:reply"),
                         at: 0,
                         queued: false,
+                        steering: false,
                         entry: Entry::Assistant((*reply).into()),
                     },
                 ]
@@ -189,6 +191,7 @@ mod tests {
                 id: "0:0".into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Reasoning(
                     "I will greet the chief.".into(),
                 ),

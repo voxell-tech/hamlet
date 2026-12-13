@@ -429,6 +429,7 @@ impl TerminalChat {
                 files,
                 id,
                 images,
+                queue: false,
                 to,
                 text,
             }))

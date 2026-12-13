@@ -244,8 +244,14 @@ error response and compactions are not turns and go at once. Waiting
 inputs are the transcript's last items, with `queued`, in run order.
 A `say` sent while the agent's turn runs steers that turn: the line
 reaches the model after the call the turn is making, and shows as
-waiting (`queued`) only until the runtime places it. With no turn
-running, or a stopped one, it is an ordinary `say` and starts a turn.
+waiting (`queued`, with `steering`) only until the runtime places it.
+With no turn running, or a stopped one, it is an ordinary `say` and
+starts a turn. A `say` with `queue` set waits for the turn to end
+instead, as a queued item without `steering`; `steer-now` with that
+item's id (`chat`, `id`, `item`, as `withdraw` has them) sends it into
+the running turn as a steer, or leaves it the next turn's when none
+runs. It is refused for a line the runtime has been sent already and
+for one a stop holds.
 `stop` holds the queue until the chief's next `say`, which runs first,
 or `resume`; `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
