@@ -44,12 +44,12 @@ none under them live on `[generator.town] ring` houses round the common, and
 each of its agents that has agents under it lives at the middle of a cluster
 of its own, out between them (`generator/layout.rs`, `plot`). Clusters and
 the ring fill the far side from the last, so a hamlet stays even all round. A
-cluster's middle faces the common, and its houses gather in front of it with
-their doors toward it, either side of the way in and then further round, so
-the road in comes straight to the middle's door. A middle has a small common
-of its own in front of its door (`[generator.town] pad_radius`,
-`layout::pad`), paved as the hamlet's common is and built with its house; its
-roads run on to it. A house whose agent has agents under it flies a banner,
+cluster's middle faces the common, and its houses gather in front of it,
+either side of the way in and then further round, so the road in comes
+straight to the middle's door. A middle has a small common of its own in front
+of its door (`[generator.town] pad_radius`, `layout::pad`), paved as the
+hamlet's common is and built with its house; the doors of its cluster face it,
+and its roads run on to it. A house whose agent has agents under it flies a banner,
 as the hall does.
 
 The roads are the tree. An agent under another takes the first free house of

@@ -195,7 +195,7 @@ fn spread(i: u32, n: u32) -> f32 {
 /// Plot `k` of the town at `site`. The hall stands on the common,
 /// the ring of houses round it, and the clusters round them: a
 /// house at each cluster's middle and the rest about it, their doors
-/// toward it. A plot depends only on the seed, the site and its
+/// toward its pad. A plot depends only on the seed, the site and its
 /// number; which agent stands on which is the tree's to say
 /// (`Society::add_child`).
 pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
@@ -213,13 +213,15 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
         };
     }
     let (sk, kk) = (site as u32, k);
-    let jitter = Vec2::new(
-        signed(key(&[seed, 31, sk, kk])),
-        signed(key(&[seed, 32, sk, kk])),
-    ) * town.plot_jitter;
+    let jitter = |k: u32| {
+        Vec2::new(
+            signed(key(&[seed, 31, sk, k])),
+            signed(key(&[seed, 32, sk, k])),
+        ) * town.plot_jitter
+    };
     let placing = Placing::of(town, k);
     // Where it stands in the town's frame, and what its door looks
-    // toward: the common, or its cluster's middle.
+    // toward: the common, or its cluster middle's pad.
     let (local, toward) = match placing {
         Placing::Ring(i) => {
             let a = spread(i, town.ring) * TAU;
@@ -235,7 +237,9 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
                 let turn = a + PI + town.slot_turn(slot);
                 let about =
                     Vec2::from_angle(turn) * town.cluster_reach;
-                (middle + about, middle)
+                let stands = middle + jitter(town.cluster_plot(c, 0));
+                let pad = stands - stands.normalize() * town.pad_out;
+                (middle + about, pad)
             }
         }
         Placing::Hall | Placing::Beyond => {
@@ -247,7 +251,7 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
             };
         }
     };
-    let local = local + jitter;
+    let local = local + jitter(kk);
     let at = in_town(land, site, local);
     let f = (in_town(land, site, toward) - at).normalize();
     // A door a little off, but a cluster's middle square on to the
@@ -571,8 +575,8 @@ mod tests {
     }
 
     #[test]
-    fn clusters_stand_round_the_common_and_their_houses_face_their_middle()
-     {
+    fn clusters_stand_round_the_common_and_their_houses_face_its_pad()
+    {
         let land = testing::land(1);
         let town = &land.set.town;
         assert!(
@@ -593,7 +597,7 @@ mod tests {
             );
         }
         for c in 0..town.clusters {
-            let middle = plot(&land, 0, town.cluster_plot(c, 0)).at;
+            let pad = pad(&land, 0, town.cluster_plot(c, 0)).unwrap();
             for slot in 1..town.cluster_slots {
                 let k = town.cluster_plot(c, slot);
                 assert_eq!(
@@ -601,9 +605,9 @@ mod tests {
                     Placing::Cluster(c, slot)
                 );
                 let p = plot(&land, 0, k);
-                let to = (middle - p.at).normalize();
+                let to = (pad.at - p.at).normalize();
                 assert!(
-                    p.facing().dot(to) > 0.9,
+                    p.facing().dot(to) > 0.95,
                     "house {k} looks away"
                 );
             }
