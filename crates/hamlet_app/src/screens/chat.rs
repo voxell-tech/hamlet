@@ -31,7 +31,8 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
-use bevy::input::InputSystems;
+use bevy::input::keyboard::{Key, KeyCode};
+use bevy::input::{ButtonInput, InputSystems};
 use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
@@ -49,6 +50,7 @@ use hamlet_client::messages::{
     Withdraw,
 };
 use hamlet_client::realm as agents;
+use hamlet_client::realm::Busy;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::hand::FileDrop;
 use hamlet_realm::orders::{Decree, Tell};
@@ -58,6 +60,7 @@ use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::hint::hinted;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::keys::Keys;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 pub(crate) use self::change::change_view;
@@ -471,11 +474,15 @@ fn add_waiting(world: &mut World) {
 }
 
 /// Sends `text` and its attachments to `hub`'s chat, if it can.
+///
+/// With `queue` the line waits for the agent's running turn to end,
+/// where it would steer it.
 pub(crate) fn send(
     world: &mut World,
     hub: Entity,
     text: String,
     places: &attach::Places,
+    queue: bool,
 ) -> bool {
     let text = text.trim().to_string();
     let owner = attach::Owner::of(world, hub);
@@ -516,7 +523,7 @@ pub(crate) fn send(
         text,
         images,
         files,
-        queue: false,
+        queue,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =
@@ -579,7 +586,27 @@ const UNLISTED: &str = "Only the commands listed as you type / run \
 const UNSENT: &str =
     "This agent cannot be reached, so the command was not sent.";
 
-/// Sends what is typed in `hub`'s field, as Enter does.
+/// The keys that send a line to wait for the agent's turn to end,
+/// where Enter alone steers the turn.
+fn queue_keys() -> Keys {
+    Keys::new(KeyCode::Enter).primary()
+}
+
+/// Whether the queue key's modifier is held: Command on a Mac,
+/// Control elsewhere.
+fn queue_held(world: &World) -> bool {
+    let key = if cfg!(target_os = "macos") {
+        Key::Super
+    } else {
+        Key::Control
+    };
+    world
+        .get_resource::<ButtonInput<Key>>()
+        .is_some_and(|held| held.pressed(key))
+}
+
+/// Sends what is typed in `hub`'s field, as Enter does, or to wait
+/// for the turn to end with the queue keys.
 pub(crate) fn send_typed(world: &mut World, hub: Entity) {
     let Some(plain) = field::typed(world, hub) else {
         return;
@@ -632,7 +659,8 @@ pub(crate) fn send_typed(world: &mut World, hub: Entity) {
         })
         .collect::<attach::Places>();
     let empty = text.is_empty() && places.is_empty();
-    let sent = send(world, hub, text, &places);
+    let queue = queue_held(world);
+    let sent = send(world, hub, text, &places, queue);
     if sent && shift > 0 {
         let chat = convo::chat_of(world, hub);
         reply::reply_in(world, hub, chat, None);
@@ -760,7 +788,17 @@ fn message_bar_in(
         if without_model(world, hub) {
             return "Set up a model to start".to_string();
         }
-        format!("Ask anything. {}", suggestions::hint(world))
+        // What Enter does once the agent works.
+        let keys = match convo::of(world, hub)
+            .is_some_and(|c| world.get::<Busy>(c.agent).is_some())
+        {
+            true => format!(
+                " Enter steers the turn, {} queues.",
+                queue_keys()
+            ),
+            false => String::new(),
+        };
+        format!("Ask anything.{keys} {}", suggestions::hint(world))
     })
     .when(every_frame());
     let field = row((hinted(
@@ -1207,8 +1245,20 @@ mod tests {
         }
         let places = attach::Places::new();
         let hub = hub(&app);
-        send(app.world_mut(), hub, "/agent ada".into(), &places);
-        send(app.world_mut(), hub, "/hamlet home".into(), &places);
+        send(
+            app.world_mut(),
+            hub,
+            "/agent ada".into(),
+            &places,
+            false,
+        );
+        send(
+            app.world_mut(),
+            hub,
+            "/hamlet home".into(),
+            &places,
+            false,
+        );
         assert!(!app.world().resource::<Outbox>().iter().any(
             |message| matches!(
                 message,

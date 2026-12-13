@@ -26,7 +26,7 @@ use hamlet_ui::markdown::{
     Area, Block, Kind as Shape, Span, Style, is_address_in,
     parse_typed,
 };
-use hamlet_ui::styles::{note, small_rules, text_button};
+use hamlet_ui::styles::{small_rules, text_button};
 use hamlet_ui::theme::contrast::{self, TEXT};
 use hamlet_ui::theme::{Palette, StatusKind};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
@@ -484,7 +484,7 @@ fn said<B: Board>(
                 match queued {
                     true => column((
                         said,
-                        row((held::waiting(chat),))
+                        row((held::waiting(chat, id.clone()),))
                             .justify(JustifyContent::FlexEnd),
                     ))
                     .boxed(),
