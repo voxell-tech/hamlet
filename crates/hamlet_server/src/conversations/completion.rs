@@ -62,8 +62,11 @@ pub(crate) fn follow(
     if stopped && !inputs::is_running(cx.db, conversation)? {
         conversations::set_stopped(cx.db, conversation, false)?;
     }
+    // A line that steered the turn shares its task, which is answered
+    // when the last of them ends.
     if input.mark()?.is_chief_turn()
         && let Some(task) = input.task
+        && !inputs::task_is_open(cx.db, task)?
     {
         tasks::done(cx.db, task, cx.at)?;
     }

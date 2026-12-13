@@ -516,6 +516,7 @@ pub(crate) fn send(
         text,
         images,
         files,
+        steer: false,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =

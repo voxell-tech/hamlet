@@ -118,10 +118,21 @@ pub(crate) fn say(
     request: &str,
     text: &str,
 ) -> Result<Said> {
-    say_with(cx, env, agent, chief, request, &Line::words(text))
+    say_with(
+        cx,
+        env,
+        agent,
+        chief,
+        request,
+        &Line::words(text),
+        false,
+    )
 }
 
-/// [`say`] for a line that carries images and files (C33).
+/// [`say`] for a line that carries images and files (C33), and that
+/// `steer`s the agent's running turn when asked to (C25). A steering
+/// line joins the task of the turn it steers; with no turn running it
+/// is a task of its own and starts one.
 pub(crate) fn say_with(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -129,17 +140,32 @@ pub(crate) fn say_with(
     chief: ChiefId,
     request: &str,
     line: &Line,
+    steer: bool,
 ) -> Result<Said> {
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
     let name = chief_name(cx.db, chief)?;
-    let task = tasks::mint(
-        cx,
-        Origin::Chief,
-        agent,
-        Some(chief),
-        Some(text),
-    )?;
+    // A turn a chief stopped is ending: a line sent then is the next
+    // turn's, not a steer of it.
+    let stopping = {
+        let kept = conversations::get(cx.db, conversation)?;
+        kept.stopped || kept.cancelling
+    };
+    let running = if steer && !stopping {
+        inputs::running_task(cx.db, conversation)?
+    } else {
+        None
+    };
+    let task = match running {
+        Some(task) => task,
+        None => tasks::mint(
+            cx,
+            Origin::Chief,
+            agent,
+            Some(chief),
+            Some(text),
+        )?,
+    };
     let request = format!("chief:{request}");
     inputs::keep(
         cx,
@@ -156,7 +182,7 @@ pub(crate) fn say_with(
                 images: line.images.clone(),
                 files: line.files.clone(),
             },
-            steer: false,
+            steer: steer && !stopping,
             boundary: false,
         },
     )?;

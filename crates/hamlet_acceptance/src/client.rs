@@ -210,6 +210,7 @@ impl Client {
             files: Vec::new(),
             id: id.clone(),
             images: Vec::new(),
+            steer: false,
             to,
             text: text.into(),
         }))
@@ -285,6 +286,7 @@ impl Client {
                 files: Vec::new(),
                 id,
                 images,
+                steer: false,
                 to,
                 text,
             })
@@ -305,6 +307,7 @@ impl Client {
                 files,
                 id,
                 images: Vec::new(),
+                steer: false,
                 to,
                 text,
             })

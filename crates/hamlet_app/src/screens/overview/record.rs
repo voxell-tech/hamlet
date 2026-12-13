@@ -93,6 +93,7 @@ fn request(world: &mut World, hamlet: Entity, opening: bool) {
             files: Vec::new(),
             id,
             images: Vec::new(),
+            steer: false,
             to,
             text: "/history".into(),
         })

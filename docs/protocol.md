@@ -242,6 +242,10 @@ A conversation runs one turn at a time: a chief's lines and retries
 first, then agents' messages as they came. Notices, a merge's input, an
 error response and compactions are not turns and go at once. Waiting
 inputs are the transcript's last items, with `queued`, in run order.
+A `say` with `steer` set, sent while the agent's turn runs, joins that
+turn: the line reaches the model after the call the turn is making, in
+the turn's own task, and shows as waiting only until the runtime places
+it. With no turn running, or a stopped one, it is an ordinary `say`.
 `stop` holds the queue until the chief's next `say`, which runs first,
 or `resume`; `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,

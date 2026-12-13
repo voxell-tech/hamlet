@@ -227,6 +227,16 @@ stopped: what waits stays queued and shown, and no turn starts until the
 chief sends a line, which runs first, or resumes it. A worker it started
 goes on, and its answer queues. The conversation stays whole.
 
+**C25a.** A chief can steer an agent's running turn: a line sent as a steer
+(`/steer`, or `say` with `steer`) reaches the model after the call the turn is
+making, without stopping it. It joins the turn's task and shows in the
+transcript where it landed; until then it shows as waiting. With no turn
+running, or a stopped one (C25), it is an ordinary line and starts the next
+turn; one that arrives as the turn ends starts it too. For an agent run on a
+Claude program it works the same, though the program's query is then started
+again from the conversation's history, as it is after any line that is not the
+results of its tool calls.
+
 **C26.** A chief can carry on a turn that failed or was stopped, from where
 it ended, as a new task. A retry shows as a notice in the conversation and
 is an input asking "Carry on from where you stopped." A running turn, or

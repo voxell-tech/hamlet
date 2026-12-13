@@ -241,6 +241,37 @@ impl Core<'_, '_> {
         ))
     }
 
+    /// Says `rest` to `agent` as a line that steers its running turn.
+    pub(super) fn steer_turn(
+        &mut self,
+        agent: AgentId,
+        rest: &str,
+    ) -> Done<String> {
+        let text = rest.trim();
+        if text.is_empty() {
+            return Ok(Err(self.actions.usage("steer")));
+        }
+        if !self.has_model(agent)? {
+            return Ok(Err(Rejection::NoModelSetUp));
+        }
+        let chief = self.realm.chief();
+        let line = self.credentials.scrub_text(text);
+        let request = format!("steer:{}", uuid::Uuid::new_v4());
+        self.change(Actor::Chief(chief), |cx, env| {
+            chats::say_with(
+                cx,
+                env,
+                agent,
+                chief,
+                &request,
+                &crate::attachments::captions::Line::words(&line),
+                true,
+            )
+        })?;
+        let name = self.name_of(agent)?;
+        Ok(Ok(format!("Steered {name}.")))
+    }
+
     /// Instructs the agent `rest` begins with, from any chat.
     pub(super) fn instruct(
         &mut self,
