@@ -20,11 +20,12 @@ use crate::keeper::Act;
 /// in, or a ruin. Returns the house, when there is a wing.
 fn archive(
     society: &mut Society,
+    land: &Land,
     gone: AgentId,
     host: Option<AgentId>,
 ) -> Option<AgentId> {
     let host = host.filter(|host| {
-        society.merge(*host, gone) == Outcome::Changed
+        society.merge(land, *host, gone) == Outcome::Changed
     });
     if host.is_none() {
         society.remove_agent(gone);
@@ -39,12 +40,22 @@ pub(super) fn make_room(
     land: Res<Land>,
     society: Res<Society>,
     hamlets: Query<&Sited>,
-    unhoused: Query<(Entity, &LivesIn), With<Unhoused>>,
+    unhoused: Query<
+        (Entity, &LivesIn, Option<&Parent>),
+        With<Unhoused>,
+    >,
+    identities: Query<(&Identity, &Housed)>,
 ) {
-    for (agent, lives) in &unhoused {
+    for (agent, lives, parent) in &unhoused {
+        let up = parent.and_then(|parent| {
+            identities
+                .iter()
+                .find(|(id, _)| id.0 == parent.0)
+                .map(|(_, housed)| housed.0)
+        });
         let room = hamlets
             .get(lives.0)
-            .is_ok_and(|sited| society.has_room(&land, sited.0));
+            .is_ok_and(|sited| society.has_room(&land, sited.0, up));
         if room {
             commands.entity(agent).try_remove::<Unhoused>();
         }
@@ -139,13 +150,12 @@ pub(super) fn house(
                 // with it, in `seat`.
                 let hall_free =
                     !homes.values().any(|home| *home == lead);
+                // In its parent's cluster, when its parent is housed
+                // already.
+                let up = up.and_then(|up| homes.get(&up)).copied();
                 let agent = if hall_free {
                     Some(lead)
-                } else if society.has_room(&land, town) {
-                    // At the end of its parent's street, when its
-                    // parent is housed already.
-                    let up =
-                        up.and_then(|up| homes.get(&up)).copied();
+                } else if society.has_room(&land, town, up) {
                     society.add_child(&land, town, up)
                 } else {
                     None
@@ -177,7 +187,9 @@ pub(super) fn house(
             };
             let host =
                 host.and_then(|host| homes.get(&host)).copied();
-            if let Some(host) = archive(&mut society, gone, host) {
+            if let Some(host) =
+                archive(&mut society, &land, gone, host)
+            {
                 commands.entity(entity).try_insert(Wing(host));
             }
         }
@@ -209,24 +221,51 @@ pub(super) fn seat(
     }
 }
 
-/// An agent now answers to another: it, and those that answer to
-/// it, move to the end of the new parent's street.
+/// Makes every housed agent answer in the society to the agent its
+/// `Parent` names: it, and those that answer to it, move to the new
+/// parent's cluster. Runs when a parent changes or an agent is
+/// housed, so one whose new parent had no house yet follows it once
+/// it has one. A move the tree refuses because another move has not
+/// been made yet, as when the new parent is still under the agent,
+/// is tried again after the others.
 pub(super) fn regroup(
     mut society: ResMut<Society>,
     land: Res<Land>,
-    moved: Query<
-        (&Housed, &Parent),
-        (Changed<Parent>, Without<Left>),
-    >,
+    agents: Query<(&Housed, &Parent), Without<Left>>,
+    changed: Query<(), Or<(Changed<Parent>, Added<Housed>)>>,
     identities: Query<(&Identity, &Housed)>,
 ) {
-    for (housed, parent) in &moved {
-        let Some((_, up)) =
-            identities.iter().find(|(id, _)| id.0 == parent.0)
-        else {
-            continue;
-        };
-        society.reparent(&land, housed.0, up.0);
+    if changed.is_empty() {
+        return;
+    }
+    let homes = identities
+        .iter()
+        .map(|(id, housed)| (id.0, housed.0))
+        .collect::<HashMap<_, _>>();
+    let wanted = agents
+        .iter()
+        .filter_map(|(housed, parent)| {
+            Some((housed.0, *homes.get(&parent.0)?))
+        })
+        .collect::<Vec<_>>();
+    // Each pass makes the moves the tree takes. Every move sets its
+    // agent's parent for good, so the passes end.
+    loop {
+        let mut moved = false;
+        for &(agent, up) in &wanted {
+            let wrong = society
+                .agent(agent)
+                .is_some_and(|a| a.parent != Some(up));
+            if wrong
+                && society.reparent(&land, agent, up)
+                    == Outcome::Changed
+            {
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
     }
 }
 
@@ -263,6 +302,7 @@ pub(super) fn leave(
     left: On<Add<Left>>,
     mut commands: Commands,
     mut society: ResMut<Society>,
+    land: Res<Land>,
     agents: Query<(&Housed, Option<&MergedInto>)>,
     robots: Query<(Entity, &Robot), Without<Passage>>,
 ) {
@@ -273,7 +313,7 @@ pub(super) fn leave(
         .and_then(|m| agents.get(m.0).ok())
         .map(|(host, _)| host.0);
     let mut motions = vec![];
-    match archive(&mut society, gone.0, host) {
+    match archive(&mut society, &land, gone.0, host) {
         Some(host) => {
             commands.entity(left.entity).try_insert(Wing(host));
             motions.push((gone.0, Act::MergeInto));

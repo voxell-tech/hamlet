@@ -386,7 +386,7 @@ fn channels_and_work_follow_the_entities() {
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].walker, one.id);
 
-    // A street shows the traffic of what lies along it: heavy use of
+    // A road shows the traffic of all beyond it: heavy use of
     // a channel between agents that answer to the lead is seen on
     // the road to the one it reaches, and no road of its own.
     app.world_mut()
@@ -406,8 +406,8 @@ fn channels_and_work_follow_the_entities() {
 }
 
 #[test]
-fn an_agent_is_housed_on_its_parents_street_and_follows_a_new_parent()
-{
+fn an_agent_is_housed_in_its_parents_cluster_and_follows_a_new_parent()
+ {
     let (mut app, hamlet) = app();
     let ids = [1u64, 2, 3];
     for number in ids {
@@ -425,24 +425,43 @@ fn an_agent_is_housed_on_its_parents_street_and_follows_a_new_parent()
     let (one, two, three) =
         (agent(&mut app, 1), agent(&mut app, 2), agent(&mut app, 3));
     let town = &app.world().resource::<Land>().set.town.clone();
-    let street = |a: &Agent| {
-        crate::generator::layout::street_of(town, a.plot).map(|s| s.0)
+    let cluster = |a: &Agent| {
+        crate::generator::layout::Placing::of(town, a.plot).cluster()
     };
+    // 1 leads 3, so it has a cluster and 3 lives in it; 2 leads
+    // none and has none.
     assert_eq!(one.parent, Some(agent(&mut app, 0).id));
-    assert_ne!(street(&one), street(&two));
-    assert_eq!(street(&three), street(&one));
+    assert!(cluster(&one).is_some());
+    assert_eq!(cluster(&two), None);
+    assert_eq!(cluster(&three), cluster(&one));
     assert_eq!(three.parent, Some(one.id));
 
-    // Agent 3 now answers to 2: it moves to 2's street.
+    // Agent 3 now answers to 2: 2 moves to a cluster of its own and
+    // 3 goes with it.
     let moved = entity(&mut app, 3).unwrap();
     app.world_mut().entity_mut(moved).insert(Parent(id_of(2)));
     app.update();
-    let three = agent(&mut app, 3);
-    assert_eq!(street(&three), street(&two));
+    let (two, three) = (agent(&mut app, 2), agent(&mut app, 3));
+    assert!(cluster(&two).is_some());
+    assert_ne!(cluster(&two), cluster(&one));
+    assert_eq!(cluster(&three), cluster(&two));
     assert_eq!(three.parent, Some(two.id));
     let society = app.world().resource::<Society>();
     assert!(society.road(Pair::new(three.id, one.id)).is_none());
     assert!(society.road(Pair::new(three.id, two.id)).is_some());
+
+    // In one update 2 comes under 3 and 3 under the lead: whichever
+    // is met first, both hold.
+    let (two_at, three_at) =
+        (entity(&mut app, 2).unwrap(), entity(&mut app, 3).unwrap());
+    app.world_mut().entity_mut(two_at).insert(Parent(id_of(3)));
+    app.world_mut()
+        .entity_mut(three_at)
+        .insert(Parent(id_of(0)));
+    app.update();
+    let (two, three) = (agent(&mut app, 2), agent(&mut app, 3));
+    assert_eq!(two.parent, Some(three.id));
+    assert_eq!(three.parent, Some(agent(&mut app, 0).id));
 }
 
 #[test]

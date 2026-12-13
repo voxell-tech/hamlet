@@ -33,7 +33,8 @@ impl Pass<'_, '_, '_> {
                 plot: agent.plot,
                 archived: agent.archived,
                 cleared: agent.cleared,
-                lead: town.lead == agent.id,
+                banner: town.lead == agent.id
+                    || society.leads_any(agent.id),
                 wings: agent.wings,
             };
             let spot = plot(land, town.site, agent.plot);
@@ -144,7 +145,7 @@ impl Pass<'_, '_, '_> {
                 agent: agent.id,
                 site: town.site,
                 hall,
-                lead: signature.lead,
+                banner: signature.banner,
                 remains: agent.remains(&land.set.house),
                 wings: agent.wings,
                 yard,

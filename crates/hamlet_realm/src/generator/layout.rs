@@ -2,7 +2,7 @@
 //! doors. A plot depends only on the seed, its site and its number; a
 //! route only on the two plots it joins.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
@@ -18,19 +18,25 @@ pub struct TownSettings {
     pub radius: f32,
     /// Distance from the centre at which roads join a corridor.
     pub gate_radius: f32,
-    /// Plots a town has, the hall's included: the hall and
-    /// `streets` streets of `street_slots` houses each.
+    /// Plots a town has, the hall's included: the hall, the `ring`
+    /// round the common and `clusters` clusters of `cluster_slots`
+    /// houses each.
     pub plots: u32,
-    /// The streets that lead out from the common, spread evenly
-    /// round it, and the houses along each.
-    pub streets: u32,
-    pub street_slots: u32,
-    /// Distance from the centre of the first pair of houses on a
-    /// street, and between one pair and the next.
-    pub street_start: f32,
-    pub street_pitch: f32,
-    /// Distance of each house from its street's middle.
-    pub street_side: f32,
+    /// Houses round the common, for the lead's agents that have
+    /// none under them, and their distance from the centre.
+    pub ring: u32,
+    pub ring_out: f32,
+    /// Clusters round the common, between the houses of the ring:
+    /// one for each of the lead's agents that has agents under it.
+    pub clusters: u32,
+    /// Houses of a cluster, the one at its middle included.
+    pub cluster_slots: u32,
+    /// Distance of a cluster's middle from the centre.
+    pub cluster_out: f32,
+    /// Distance of a cluster's houses from its middle, and the turn
+    /// about it from one house to the next, in degrees.
+    pub cluster_reach: f32,
+    pub cluster_turn: f32,
     pub plaza_radius: f32,
     /// Height of the common's paving above the ground.
     pub plaza_lift: f32,
@@ -56,19 +62,71 @@ pub struct TownSettings {
 }
 
 impl TownSettings {
-    /// How far from its middle the farthest house of the star of
-    /// streets stands. A town's ground is claimed out to
-    /// [`TownSettings::radius`], which must hold it.
+    /// How far from its middle the farthest house of a town stands.
+    /// A town's ground is claimed out to [`TownSettings::radius`],
+    /// which must hold it.
     pub fn extent(&self) -> f32 {
-        let last = self.street_slots.div_ceil(2).saturating_sub(1);
-        let along =
-            self.street_start + last as f32 * self.street_pitch;
-        along.hypot(self.street_side)
+        self.ring_out.max(self.cluster_out + self.cluster_reach)
+    }
+
+    /// The turn of house `slot` of a cluster about its middle from
+    /// the way in from the common: the houses gather in front of the
+    /// middle's door, either side of the way in and then further
+    /// round, so the road in comes straight to the door.
+    fn cluster_turn(&self, slot: u32) -> f32 {
+        let k = slot.saturating_sub(1);
+        let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+        side * (k / 2 + 1) as f32 * self.cluster_turn.to_radians()
+    }
+
+    /// The plot of house `slot` of cluster `cluster`; slot 0 is its
+    /// middle.
+    pub fn cluster_plot(&self, cluster: u32, slot: u32) -> u32 {
+        1 + self.ring + cluster * self.cluster_slots + slot
     }
 }
 
 /// The plot of a town's first lead, on the common.
 pub const HALL_PLOT: u32 = 0;
+
+/// Where a plot stands in its town.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placing {
+    Hall,
+    /// The house of the ring round the common.
+    Ring(u32),
+    /// A cluster and the house of it, 0 at its middle.
+    Cluster(u32, u32),
+    /// Past the last plot.
+    Beyond,
+}
+
+impl Placing {
+    pub fn of(town: &TownSettings, k: u32) -> Self {
+        let Some(j) = k.checked_sub(1) else {
+            return Self::Hall;
+        };
+        if j < town.ring {
+            return Self::Ring(j);
+        }
+        let j = j - town.ring;
+        // A town of no clusters, or clusters of no houses, has
+        // nothing past its ring.
+        match j.checked_div(town.cluster_slots) {
+            Some(c) if c < town.clusters => {
+                Self::Cluster(c, j % town.cluster_slots)
+            }
+            _ => Self::Beyond,
+        }
+    }
+
+    pub fn cluster(self) -> Option<u32> {
+        match self {
+            Self::Cluster(c, _) => Some(c),
+            _ => None,
+        }
+    }
+}
 /// A place for one house.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plot {
@@ -105,41 +163,21 @@ pub(crate) fn in_town(land: &Land, site: usize, local: Vec2) -> Vec2 {
     s.at + Vec2::from_angle(s.turn).rotate(local)
 }
 
-/// The street plot `k` is on, and its place along it, `None` for the
-/// hall. Slot 0 is the first house on the street, nearest the
-/// common; the slots take the two sides in turn.
-pub fn street_of(town: &TownSettings, k: u32) -> Option<(u32, u32)> {
-    let j = k.checked_sub(1)?;
-    Some((j / town.street_slots, j % town.street_slots))
+/// The share of a turn round the common at which the `i`th of `n`
+/// places stands. Every other place comes first, from the one
+/// across the common from the hall, so the first few stand evenly
+/// round and the one behind the hall comes last.
+fn spread(i: u32, n: u32) -> f32 {
+    let odd = n / 2;
+    let at = if i < odd { 2 * i + 1 } else { 2 * (i - odd) };
+    at as f32 / n.max(1) as f32
 }
 
-/// The first plot of `street`.
-pub fn first_plot(town: &TownSettings, street: u32) -> u32 {
-    1 + street * town.street_slots
-}
-
-/// The point of the middle line of its street that plot `k` stands
-/// across from, in the world. None for the hall and for a plot that
-/// is on no street.
-pub(crate) fn spine(
-    land: &Land,
-    site: usize,
-    k: u32,
-) -> Option<Vec2> {
-    let town = &land.set.town;
-    let (street, slot) = street_of(town, k)
-        .filter(|(street, _)| *street < town.streets)?;
-    let along =
-        Vec2::from_angle(street as f32 * TAU / town.streets as f32);
-    let reach =
-        town.street_start + (slot / 2) as f32 * town.street_pitch;
-    Some(in_town(land, site, along * reach))
-}
-
-/// Plot `k` of the town at `site`. A town is a star: the hall on the
-/// common and `streets` streets out from it, each with houses on its
-/// two sides in turn. A plot depends only on the seed, the site and
-/// its number; which agent stands on which is the tree's to say
+/// Plot `k` of the town at `site`. The hall stands on the common,
+/// the ring of houses round it, and the clusters round them: a
+/// house at each cluster's middle and the rest about it, their doors
+/// toward it. A plot depends only on the seed, the site and its
+/// number; which agent stands on which is the tree's to say
 /// (`Society::add_child`).
 pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
     let seed = land.seed;
@@ -155,33 +193,44 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
             door_out,
         };
     }
-    let Some((street, slot)) = street_of(town, k)
-        .filter(|(street, _)| *street < town.streets)
-    else {
-        return Plot {
-            at: land.sites[site].at,
-            yaw: 0.0,
-            usable: false,
-            door_out,
-        };
-    };
     let (sk, kk) = (site as u32, k);
-    let along =
-        Vec2::from_angle(street as f32 * TAU / town.streets as f32);
-    let side = if slot % 2 == 0 { 1.0 } else { -1.0 };
-    let reach =
-        town.street_start + (slot / 2) as f32 * town.street_pitch;
     let jitter = Vec2::new(
         signed(key(&[seed, 31, sk, kk])),
         signed(key(&[seed, 32, sk, kk])),
-    ) * 0.1;
-    let spine = along * reach;
-    let local =
-        spine + along.perp() * side * town.street_side + jitter;
+    ) * 0.3;
+    // Where it stands in the town's frame, and what its door looks
+    // toward: the common, or its cluster's middle.
+    let (local, toward) = match Placing::of(town, k) {
+        Placing::Ring(i) => {
+            let a = spread(i, town.ring) * TAU;
+            (Vec2::from_angle(a) * town.ring_out, Vec2::ZERO)
+        }
+        Placing::Cluster(c, slot) => {
+            let at = spread(c, town.clusters);
+            let a = at * TAU + 0.5 * TAU / town.clusters as f32;
+            let middle = Vec2::from_angle(a) * town.cluster_out;
+            if slot == 0 {
+                (middle, Vec2::ZERO)
+            } else {
+                let turn = a + PI + town.cluster_turn(slot);
+                let about =
+                    Vec2::from_angle(turn) * town.cluster_reach;
+                (middle + about, middle)
+            }
+        }
+        Placing::Hall | Placing::Beyond => {
+            return Plot {
+                at: land.sites[site].at,
+                yaw: 0.0,
+                usable: false,
+                door_out,
+            };
+        }
+    };
+    let local = local + jitter;
     let at = in_town(land, site, local);
-    // A door looks across the street, a little off.
-    let f = (in_town(land, site, spine) - at).normalize();
-    let yaw = f.x.atan2(f.y) + signed(key(&[seed, 33, sk, kk])) * 0.1;
+    let f = (in_town(land, site, toward) - at).normalize();
+    let yaw = f.x.atan2(f.y) + signed(key(&[seed, 33, sk, kk])) * 0.2;
     let dry = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
         .iter()
         .all(|&d| {
@@ -303,25 +352,7 @@ impl Route {
             (plot(land, a.site, a.plot), plot(land, b.site, b.plot));
         let (sa, mut sb) = (stem(land, &pa), stem(land, &pb));
         sb.reverse();
-        let street = |k| street_of(&land.set.town, k).map(|s| s.0);
-        let way = if a.site == b.site
-            && a.plot != b.plot
-            && street(a.plot).is_some()
-            && street(a.plot) == street(b.plot)
-            && let (Some(from), Some(to)) = (
-                spine(land, a.site, a.plot),
-                spine(land, b.site, b.plot),
-            ) {
-            // Two houses on a street: along its middle, where it
-            // is clear of the houses on both sides.
-            let mut way = sa.to_vec();
-            way.push(from);
-            if from.distance(to) > 0.1 {
-                way.push(to);
-            }
-            way.extend_from_slice(&sb);
-            way
-        } else if a.site == b.site {
+        let way = if a.site == b.site {
             let mut round = obstacles(land, a.site);
             // Only a road to the hall comes on to the common. One
             // between two houses goes round it.
@@ -433,35 +464,37 @@ mod tests {
     use super::*;
     use crate::generator::testing;
 
-    /// The roads of the tree: from the hall to the first house of
-    /// each street, and along a street from one house to the next
-    /// on it.
+    /// The roads of the tree: from the hall to each house of the
+    /// ring and each cluster's middle, and from a middle to the
+    /// houses about it.
     fn tree_roads(land: &Land) -> Vec<(u32, u32)> {
         let town = &land.set.town;
-        let mut roads = Vec::new();
-        for street in 0..town.streets {
-            let first = first_plot(town, street);
-            roads.push((HALL_PLOT, first));
-            for slot in 1..town.street_slots {
-                roads.push((first + slot - 1, first + slot));
-                roads.push((first, first + slot));
+        let mut roads = (1..=town.ring)
+            .map(|k| (HALL_PLOT, k))
+            .collect::<Vec<_>>();
+        for c in 0..town.clusters {
+            let middle = town.cluster_plot(c, 0);
+            roads.push((HALL_PLOT, middle));
+            for slot in 1..town.cluster_slots {
+                roads.push((middle, town.cluster_plot(c, slot)));
             }
         }
         roads
     }
 
     #[test]
-    fn the_streets_are_a_star_out_from_the_common() {
+    fn clusters_stand_round_the_common_and_their_houses_face_their_middle()
+     {
         let land = testing::land(1);
         let town = &land.set.town;
         assert_eq!(
             town.plots,
-            1 + town.streets * town.street_slots,
-            "the plots are the hall and the streets' houses"
+            1 + town.ring + town.clusters * town.cluster_slots,
+            "the plots are the hall, the ring and the clusters"
         );
         assert!(
             town.extent() < town.radius - 1.5,
-            "a star of {} in a town of {}",
+            "houses out to {} in a town of {}",
             town.extent(),
             town.radius
         );
@@ -476,23 +509,28 @@ mod tests {
                 "houses {a} and {b} touch"
             );
         }
-        // A street runs out from the common, each house farther than
-        // the last pair, and the two sides alternate.
-        let (street, slot) =
-            street_of(town, first_plot(town, 2) + 3).unwrap();
-        assert_eq!((street, slot), (2, 3));
-        let out = |k| plot(&land, 0, k).at.distance(land.sites[0].at);
-        for street in 0..town.streets {
-            let first = first_plot(town, street);
-            for slot in 2..town.street_slots {
-                assert!(out(first + slot) > out(first + slot - 2));
+        for c in 0..town.clusters {
+            let middle = plot(&land, 0, town.cluster_plot(c, 0)).at;
+            for slot in 1..town.cluster_slots {
+                let k = town.cluster_plot(c, slot);
+                assert_eq!(
+                    Placing::of(town, k),
+                    Placing::Cluster(c, slot)
+                );
+                let p = plot(&land, 0, k);
+                let to = (middle - p.at).normalize();
+                assert!(
+                    p.facing().dot(to) > 0.9,
+                    "house {k} looks away"
+                );
             }
         }
-        assert_eq!(street_of(town, HALL_PLOT), None);
+        assert_eq!(Placing::of(town, HALL_PLOT), Placing::Hall);
+        assert_eq!(Placing::of(town, town.plots), Placing::Beyond);
     }
 
     #[test]
-    fn a_road_of_the_tree_goes_round_the_houses_and_one_between_streets_round_the_common()
+    fn a_road_of_the_tree_goes_round_the_houses_and_one_between_clusters_round_the_common()
      {
         let land = testing::land(1);
         let (middle, plaza) =
@@ -521,21 +559,21 @@ mod tests {
         for (a, b) in tree_roads(&land) {
             clear_of_houses(a, b);
         }
-        // Houses on different streets go round the common, though
+        // Houses of different clusters go round the common, though
         // the tree has no road between them.
         let town = &land.set.town;
-        for a in 0..town.streets {
-            for b in a + 1..town.streets {
+        for a in 0..town.clusters {
+            for b in a + 1..town.clusters {
                 let (pa, pb) = (
-                    first_plot(town, a) + 2,
-                    first_plot(town, b) + 2,
+                    town.cluster_plot(a, 2),
+                    town.cluster_plot(b, 2),
                 );
                 let d = nearest(pa, pb);
                 assert!(d > plaza, "road {pa}-{pb} at {d}");
             }
         }
         assert!(
-            nearest(HALL_PLOT, first_plot(town, 0)) < plaza + 3.0
+            nearest(HALL_PLOT, town.cluster_plot(0, 0)) < plaza + 3.0
         );
     }
 

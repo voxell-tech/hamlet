@@ -60,6 +60,10 @@ pub(super) fn lay(
             continue;
         };
         let used = level(traffic.level);
+        for end in [a.0, b.0] {
+            let level = busier(own.get(&end).copied(), used);
+            own.insert(end, level);
+        }
         let town = |id: AgentId| society.agent(id).map(|a| a.town);
         if town(a.0) != town(b.0) {
             // Between towns: its own road.
@@ -73,31 +77,43 @@ pub(super) fn lay(
             }
             continue;
         }
-        for end in [a.0, b.0] {
-            let level = busier(own.get(&end).copied(), used);
-            own.insert(end, level);
-        }
         let pair = Pair::new(a.0, b.0);
         if !laid && society.is_tree_road(pair) {
             commands.entity(entity).try_insert(Laid(pair));
         }
     }
-    // A street shows the traffic of everything along and beyond it.
-    let children = society
+    // The road to an agent shows the busiest traffic of it and all
+    // that answer to it: each agent's level passes up to its parent,
+    // the deepest first.
+    let up = society
         .agents
         .iter()
         .filter(|a| !a.archived)
         .filter_map(|a| Some((a.id, a.parent?)))
-        .collect::<Vec<_>>();
-    for (child, parent) in children {
-        let shown = society
-            .subtree(child)
-            .iter()
-            .filter_map(|id| own.get(id).copied())
-            .max();
-        if let Some(shown) = shown {
-            set(&mut society, Pair::new(child, parent), shown);
+        .collect::<BTreeMap<_, _>>();
+    let depth = |mut id: AgentId| {
+        let mut depth = 0;
+        while let Some(&parent) = up.get(&id)
+            && depth <= up.len()
+        {
+            id = parent;
+            depth += 1;
         }
+        depth
+    };
+    let mut order =
+        up.iter().map(|(&a, &p)| (a, p)).collect::<Vec<_>>();
+    order.sort_by_key(|&(agent, _)| core::cmp::Reverse(depth(agent)));
+    let mut shown = own;
+    for (agent, parent) in order {
+        let Some(level) = shown.get(&agent).copied() else {
+            continue;
+        };
+        set(&mut society, Pair::new(agent, parent), level);
+        shown.insert(
+            parent,
+            busier(shown.get(&parent).copied(), level),
+        );
     }
 }
 

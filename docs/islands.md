@@ -39,23 +39,31 @@ same every time; tests hold it to that.
 
 ## A hamlet is its tree
 
-A hamlet is a star: its lead in the hall on the common, and `[generator.town]
-streets` streets out from it, each with `street_slots` houses on its two sides
-in turn (`generator/layout.rs`, `plot`). The roads are the tree. An agent
-that answers to the lead takes the first house of a street of its own; an
-agent under another takes the end of its parent's street
-(`Society::add_child`), so nothing else moves. Giving an agent a new parent
-moves it and those under it to the end of the new street
+A hamlet's lead lives in the hall on the common. The lead's agents that have
+none under them live on `[generator.town] ring` houses round the common, and
+each of its agents that has agents under it lives at the middle of a cluster
+of its own, out between them (`generator/layout.rs`, `plot`). Clusters and
+the ring fill the far side from the last, so a hamlet stays even all round. A
+cluster's middle faces the common, and its houses gather in front of it with
+their doors toward it, either side of the way in and then further round, so
+the road in comes straight to the middle's door. A house whose agent has
+agents under it flies a banner, as the hall does.
+
+The roads are the tree. An agent under another takes the first free house of
+its parent's cluster, or the one nearest its parent deeper down
+(`Society::add_child`), so nothing else moves, except that an agent on the
+ring that comes to have agents under it moves to a free cluster's middle
+first. Giving an agent a new parent moves it and those under it the same way
 (`Society::reparent`), and a lead and the lead before it trade houses as
 before. The road of a parent and its child is the only road inside a hamlet;
 it shows the traffic of the child and everything under it
-(`hamlet/roads.rs`). A channel between two others has no road, and the road
-between two houses on one street runs along its middle line.
+(`hamlet/roads.rs`). A channel between two others has no road.
 
-The star fits the round a hamlet claims: `TownSettings::extent` is held below
-`radius`, so `keep_apart`, `open_site` and `reshore` take their claim from
-the layout as before. A street that is full, or has wet ground at its end,
-sends the newcomer to the quietest street that has room.
+The clusters fit the round a hamlet claims: `TownSettings::extent` is held
+below `radius`, so `keep_apart`, `open_site` and `reshore` take their claim
+from the layout as before. A cluster that is full, or has wet ground, sends
+the newcomer to the free house nearest its parent that is no cluster's
+middle.
 
 ## Always room for one more hamlet
 

@@ -447,14 +447,16 @@ tree_origin = -352.0
 city_trees = 0.15
 
 [generator.town]
-radius = 27.0
-gate_radius = 29.0
-plots = 37
-streets = 6
-street_slots = 6
-street_start = 12.5
-street_pitch = 6.2
-street_side = 4.0
+radius = 27.5
+gate_radius = 29.5
+plots = 43
+ring = 6
+ring_out = 11.0
+clusters = 6
+cluster_slots = 6
+cluster_out = 19.0
+cluster_reach = 6.4
+cluster_turn = 55.0
 plaza_radius = 5.4
 plaza_lift = 0.1
 hall_out = 5.2
