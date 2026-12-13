@@ -12,7 +12,7 @@ use bevy::prelude::*;
 pub use self::places::{Claim, Ground};
 use super::house::{HouseSettings, Remains};
 use super::land::Land;
-use super::layout::plot;
+use super::layout::{Placing, plot};
 use crate::keeper::KeeperState;
 use crate::keeper::work::Work;
 
@@ -52,8 +52,12 @@ pub struct Agent {
     pub id: AgentId,
     pub town: TownId,
     /// The plot its house stands on. Changes only when it moves
-    /// town, or trades houses with the lead on becoming one.
+    /// town, trades houses with the lead on becoming one, or is
+    /// given a new parent.
     pub plot: u32,
+    /// The agent it answers to, in whose cluster it lives. None for
+    /// a lead.
+    pub parent: Option<AgentId>,
     pub state: KeeperState,
     /// Its task while it works.
     pub work: Work,
@@ -119,6 +123,14 @@ pub struct Society {
     next_town: u32,
 }
 
+/// Whether agents answer to an agent, which decides where one of the
+/// lead's lives: on the ring, or at a cluster's middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TreeRole {
+    Parent,
+    Leaf,
+}
+
 /// The outcome of a change asked of the [`Society`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -136,7 +148,7 @@ impl Society {
         self.roads.hash(&mut hasher);
         self.agents.len().hash(&mut hasher);
         for a in &self.agents {
-            (a.id, a.town, a.plot).hash(&mut hasher);
+            (a.id, a.town, a.plot, a.parent).hash(&mut hasher);
             (a.archived, a.cleared, a.into, a.wings)
                 .hash(&mut hasher);
         }
@@ -171,17 +183,33 @@ impl Society {
             .filter(move |a| a.town == town && !a.archived)
     }
 
+    /// True when `pair` is a parent and its child: the roads of a
+    /// town are its tree.
+    pub fn is_tree_road(&self, pair: Pair) -> bool {
+        let answers = |child: AgentId, parent: AgentId| {
+            self.agent(child)
+                .is_some_and(|a| a.parent == Some(parent))
+        };
+        answers(pair.0, pair.1) || answers(pair.1, pair.0)
+    }
+
     pub fn road(&self, pair: Pair) -> Option<&Road> {
         self.roads.iter().find(|r| r.pair == pair)
     }
 
-    fn spawn_agent(&mut self, town: TownId, plot: u32) -> AgentId {
+    fn spawn_agent(
+        &mut self,
+        town: TownId,
+        plot: u32,
+        parent: Option<AgentId>,
+    ) -> AgentId {
         let id = AgentId(self.next_agent);
         self.next_agent += 1;
         self.agents.push(Agent {
             id,
             town,
             plot,
+            parent,
             state: KeeperState::Rest,
             work: Work::default(),
             archived: false,
@@ -192,13 +220,137 @@ impl Society {
         id
     }
 
+    /// Whether plot `k` of `town` is fit to build on and holds no
+    /// house. What is left of a house that is gone holds none.
+    fn is_free(&self, land: &Land, town: &Town, k: u32) -> bool {
+        plot(land, town.site, k).usable
+            && !self.agents_of(town.id).any(|a| a.plot == k)
+    }
+
     /// The lowest plot of a town that is fit to build on and holds
-    /// no house. What is left of a house that is gone holds none.
+    /// no house.
     fn free_plot(&self, land: &Land, town: &Town) -> Option<u32> {
-        (0..land.set.town.plots).find(|&k| {
-            plot(land, town.site, k).usable
-                && !self.agents_of(town.id).any(|a| a.plot == k)
+        (0..land.set.town.plots())
+            .find(|&k| self.is_free(land, town, k))
+    }
+
+    /// Whether a living agent answers to `agent`.
+    pub(crate) fn is_parent(&self, agent: AgentId) -> bool {
+        self.agents
+            .iter()
+            .any(|a| !a.archived && a.parent == Some(agent))
+    }
+
+    /// Its place in the tree, for `plot_for`.
+    fn role(&self, agent: AgentId) -> TreeRole {
+        if self.is_parent(agent) {
+            TreeRole::Parent
+        } else {
+            TreeRole::Leaf
+        }
+    }
+
+    /// The lowest free middle of a cluster of `town`.
+    fn free_middle(&self, land: &Land, town: &Town) -> Option<u32> {
+        let set = &land.set.town;
+        (0..set.clusters)
+            .map(|c| set.cluster_plot(c, 0))
+            .find(|&k| self.is_free(land, town, k))
+    }
+
+    /// The plot for a new house of an agent that answers to
+    /// `parent`. An agent of the lead lives on the ring round the
+    /// common, or, as a parent, at the middle of a cluster of its
+    /// own. An agent under another lives in its parent's cluster, as
+    /// near its parent as there is room. When that is full, the free
+    /// house nearest its parent that is no cluster's middle; the
+    /// middles are kept for the lead's agents.
+    fn plot_for(
+        &self,
+        land: &Land,
+        town: &Town,
+        parent: Option<AgentId>,
+        role: TreeRole,
+    ) -> Option<u32> {
+        let set = &land.set.town;
+        let free = |k: &u32| self.is_free(land, town, *k);
+        let ring = || (1..=set.ring).find(free);
+        let parent = parent
+            .and_then(|id| self.agent(id))
+            .filter(|a| a.town == town.id && !a.archived);
+        // The free plot of `plots` nearest the parent's house.
+        let nearest = |plots: &mut dyn Iterator<Item = u32>| {
+            let at = plot(land, town.site, parent?.plot).at;
+            let d = |k: u32| plot(land, town.site, k).at.distance(at);
+            plots.filter(free).min_by(|a, b| d(*a).total_cmp(&d(*b)))
+        };
+        let not_middle = |k: &u32| !Placing::of(set, *k).is_middle();
+        match parent {
+            None => ring().or_else(|| self.free_plot(land, town)),
+            Some(p) if p.id == town.lead => {
+                let first = match role {
+                    TreeRole::Parent => {
+                        self.free_middle(land, town).or_else(ring)
+                    }
+                    TreeRole::Leaf => ring()
+                        .or_else(|| self.free_middle(land, town)),
+                };
+                first.or_else(|| self.free_plot(land, town))
+            }
+            Some(p) => {
+                let houses = |c| {
+                    (1..set.cluster_slots)
+                        .map(move |slot| set.cluster_plot(c, slot))
+                };
+                let own = match Placing::of(set, p.plot) {
+                    // About its middle, the nearest the way in first.
+                    Placing::Cluster(c, 0) => houses(c).find(free),
+                    Placing::Cluster(c, _) => nearest(&mut houses(c)),
+                    _ => None,
+                };
+                own.or_else(|| {
+                    nearest(&mut (1..set.plots()).filter(not_middle))
+                })
+            }
+        }
+    }
+
+    /// Whether `agent` is a living agent of the lead that lives on
+    /// the ring.
+    fn is_on_ring(
+        &self,
+        land: &Land,
+        town: &Town,
+        agent: AgentId,
+    ) -> bool {
+        self.agent(agent).is_some_and(|a| {
+            !a.archived
+                && a.parent == Some(town.lead)
+                && matches!(
+                    Placing::of(&land.set.town, a.plot),
+                    Placing::Ring(_)
+                )
         })
+    }
+
+    /// Moves `agent` to plot `k`, clearing what was left there.
+    fn rehouse(&mut self, town: TownId, agent: AgentId, k: u32) {
+        self.clear(town, k);
+        if let Some(a) = self.agent_mut(agent) {
+            a.plot = k;
+        }
+    }
+
+    /// Moves an agent of the lead that lives on the ring to the
+    /// middle of a cluster of its own, as agents come to answer to
+    /// it. Unchanged when it lives elsewhere or no middle is free.
+    fn promote(&mut self, land: &Land, town: &Town, agent: AgentId) {
+        if !self.is_on_ring(land, town, agent) {
+            return;
+        }
+        if let Some(k) = self.free_middle(land, town) {
+            self.rehouse(town.id, agent, k);
+        }
     }
 
     /// Clears what is left of the houses that stood on a plot.
@@ -210,25 +362,174 @@ impl Society {
         }
     }
 
-    /// True when a town has a plot left for one more agent.
-    pub(crate) fn has_room(&self, land: &Land, town: TownId) -> bool {
-        self.town(town)
-            .is_some_and(|town| self.free_plot(land, town).is_some())
+    /// True when a town has a plot left for one more agent that
+    /// answers to `parent`. One under an agent of the lead takes no
+    /// cluster's middle (`plot_for`).
+    pub(crate) fn has_room(
+        &self,
+        land: &Land,
+        town: TownId,
+        parent: Option<AgentId>,
+    ) -> bool {
+        let Some(town) = self.town(town) else {
+            return false;
+        };
+        let set = &land.set.town;
+        // A parent on the ring leaves its house there for it.
+        if parent.is_some_and(|id| self.is_on_ring(land, town, id))
+            && self.free_middle(land, town).is_some()
+        {
+            return true;
+        }
+        let nested =
+            parent.and_then(|id| self.agent(id)).is_some_and(|a| {
+                a.town == town.id && !a.archived && a.id != town.lead
+            });
+        (0..set.plots()).any(|k| {
+            self.is_free(land, town, k)
+                && !(nested && Placing::of(set, k).is_middle())
+        })
     }
 
-    /// Adds an agent with a house and a road to its lead. None
-    /// when the town has no plot left.
+    /// Adds an agent that answers to its lead, with a house and a
+    /// road to it. None when the town has no plot left.
     pub fn add_agent(
         &mut self,
         land: &Land,
         town: TownId,
     ) -> Option<AgentId> {
+        self.add_child(land, town, None)
+    }
+
+    /// Adds an agent that answers to `parent`, or to the lead when
+    /// there is none in the town, with a house in its parent's
+    /// cluster and a road to its parent. A parent on the ring moves
+    /// to a cluster of its own first. None when the town has no plot
+    /// left.
+    pub fn add_child(
+        &mut self,
+        land: &Land,
+        town: TownId,
+        parent: Option<AgentId>,
+    ) -> Option<AgentId> {
         let t = self.town(town)?.clone();
-        let plot = self.free_plot(land, &t)?;
+        let parent = self.parent_in(&t, parent);
+        if !self.has_room(land, town, Some(parent)) {
+            return None;
+        }
+        self.promote(land, &t, parent);
+        let plot =
+            self.plot_for(land, &t, Some(parent), TreeRole::Leaf)?;
         self.clear(town, plot);
-        let id = self.spawn_agent(town, plot);
-        self.add_road(id, t.lead);
+        let id = self.spawn_agent(town, plot, Some(parent));
+        self.add_road(id, parent);
         Some(id)
+    }
+
+    /// `parent` if it is a living agent of `town`, else its lead.
+    fn parent_in(
+        &self,
+        town: &Town,
+        parent: Option<AgentId>,
+    ) -> AgentId {
+        parent
+            .filter(|id| {
+                self.agent(*id)
+                    .is_some_and(|a| a.town == town.id && !a.archived)
+            })
+            .unwrap_or(town.lead)
+    }
+
+    /// The living agents that answer to `agent`, as it does itself
+    /// or through others, in the order they were given ids.
+    pub fn subtree(&self, agent: AgentId) -> Vec<AgentId> {
+        let mut found = vec![agent];
+        let mut at = 0;
+        while at < found.len() {
+            let of = found[at];
+            let kids = self
+                .agents
+                .iter()
+                .filter(|a| !a.archived && a.parent == Some(of))
+                .map(|a| a.id)
+                .filter(|id| !found.contains(id))
+                .collect::<Vec<_>>();
+            found.extend(kids);
+            at += 1;
+        }
+        found
+    }
+
+    /// Makes `agent` answer to `parent`: it and the agents under it
+    /// move to the new parent's cluster, or to a cluster of their
+    /// own under the lead, and its road goes to its new parent.
+    /// Unchanged when it is a lead, answers to `parent` already,
+    /// `parent` is under it, or one of them has no house to go to
+    /// and its own has been taken.
+    pub fn reparent(
+        &mut self,
+        land: &Land,
+        agent: AgentId,
+        parent: AgentId,
+    ) -> Outcome {
+        let Some(me) = self.agent(agent).cloned() else {
+            return Outcome::Unchanged;
+        };
+        let Some(town) = self.town(me.town).cloned() else {
+            return Outcome::Unchanged;
+        };
+        let new = self.parent_in(&town, Some(parent));
+        let under = self.subtree(agent);
+        if town.lead == agent
+            || me.archived
+            || me.parent == Some(new)
+            || under.contains(&new)
+        {
+            return Outcome::Unchanged;
+        }
+        let before = self.clone();
+        if let Some(old) = me.parent {
+            self.roads.retain(|r| r.pair != Pair::new(agent, old));
+        }
+        if let Some(a) = self.agent_mut(agent) {
+            a.parent = Some(new);
+        }
+        self.add_road(agent, new);
+        // They leave their houses, and are housed again in order:
+        // the agent first, so that those under it follow it.
+        let was = under
+            .iter()
+            .filter_map(|id| Some((*id, self.agent(*id)?.plot)))
+            .collect::<Vec<_>>();
+        for (id, _) in &was {
+            if let Some(a) = self.agent_mut(*id) {
+                a.plot = u32::MAX;
+            }
+        }
+        for (id, old) in was {
+            let parent = self.agent(id).and_then(|a| a.parent);
+            if let Some(parent) = parent {
+                self.promote(land, &town, parent);
+            }
+            let role = self.role(id);
+            let kept = || {
+                let taken =
+                    self.agents_of(town.id).any(|a| a.plot == old);
+                (!taken).then_some(old)
+            };
+            let Some(plot) = self
+                .plot_for(land, &town, parent, role)
+                .or_else(kept)
+            else {
+                *self = before;
+                return Outcome::Unchanged;
+            };
+            if let Some(a) = self.agent_mut(id) {
+                a.plot = plot;
+            }
+            self.clear(town.id, plot);
+        }
+        Outcome::Changed
     }
 
     /// Lays a dirt road, unless the two already have one.
@@ -301,12 +602,21 @@ impl Society {
         else {
             return Outcome::Unchanged;
         };
+        // The new lead answers to no one and the old answers to it.
+        // A road to the parent it had below the old lead goes: that
+        // parent still answers to the old lead.
+        if let Some(up) = new.parent.filter(|up| *up != old.id) {
+            self.roads.retain(|r| r.pair != Pair::new(agent, up));
+        }
         if let Some(was) = self.agent_mut(old.id) {
             was.plot = new.plot;
+            was.parent = Some(agent);
         }
         if let Some(now) = self.agent_mut(agent) {
             now.plot = old.plot;
+            now.parent = None;
         }
+        self.add_road(old.id, agent);
         if let Some(town) =
             self.towns.iter_mut().find(|town| town.id == new.town)
         {
@@ -316,8 +626,13 @@ impl Society {
     }
 
     /// Archives an agent: its house becomes a ruin and its roads go.
-    /// A lead cannot be removed.
-    pub fn remove_agent(&mut self, id: AgentId) -> Outcome {
+    /// Those that answered to it answer to its parent, and move as
+    /// `reparent` moves them. A lead cannot be removed.
+    pub fn remove_agent(
+        &mut self,
+        land: &Land,
+        id: AgentId,
+    ) -> Outcome {
         if self.towns.iter().any(|t| t.lead == id) {
             return Outcome::Unchanged;
         }
@@ -325,11 +640,34 @@ impl Society {
             return Outcome::Unchanged;
         };
         agent.archived = true;
+        let up = agent.parent;
         self.roads.retain(|r| !r.pair.has_end(id));
+        let kids = self
+            .agents
+            .iter()
+            .filter(|a| a.parent == Some(id) && !a.archived)
+            .map(|a| a.id)
+            .collect::<Vec<_>>();
+        for kid in kids {
+            let moved = up.is_some_and(|up| {
+                self.reparent(land, kid, up) == Outcome::Changed
+            });
+            if moved {
+                continue;
+            }
+            // No house to go to: it stays where it is.
+            if let Some(a) = self.agent_mut(kid) {
+                a.parent = up;
+            }
+            if let Some(up) = up {
+                self.add_road(kid, up);
+            }
+        }
         Outcome::Changed
     }
 
-    /// Brings an archived agent back, with a road to its lead.
+    /// Brings an archived agent back, with a road to its parent, or
+    /// to its lead when that has gone too.
     /// Its house stands where it stood, or on another plot if a
     /// newcomer has built there since. Unchanged when its town has no
     /// plot left for it.
@@ -340,10 +678,22 @@ impl Society {
         let Some(town) = self.town(agent.town).cloned() else {
             return Outcome::Unchanged;
         };
+        // Its parent, or the lead when that has gone too, both for
+        // its plot and for its road.
+        let parent = (town.lead != id)
+            .then(|| self.parent_in(&town, agent.parent));
         let taken =
             self.agents_of(town.id).any(|a| a.plot == agent.plot);
         let plot = if taken || agent.cleared {
-            match self.free_plot(land, &town) {
+            if let Some(parent) = parent {
+                self.promote(land, &town, parent);
+            }
+            let role = self.role(id);
+            // Anywhere at all before not at all.
+            let plot = self
+                .plot_for(land, &town, parent, role)
+                .or_else(|| self.free_plot(land, &town));
+            match plot {
                 Some(plot) => plot,
                 None => return Outcome::Unchanged,
             }
@@ -356,8 +706,12 @@ impl Society {
             agent.cleared = false;
             agent.into = None;
             agent.plot = plot;
+            agent.parent = parent;
         }
-        self.add_road(id, town.lead);
+        if let Some(parent) = parent {
+            self.promote(land, &town, parent);
+            self.add_road(id, parent);
+        }
         Outcome::Changed
     }
 
@@ -379,16 +733,51 @@ impl Society {
     }
 
     /// Merges `gone` into `kept`: `kept` gains a wing and the roads
-    /// of both, and `gone`'s house is archived.
-    pub fn merge(&mut self, kept: AgentId, gone: AgentId) -> Outcome {
+    /// of both, and `gone`'s house is archived. The agents that
+    /// answered to `gone` answer to `kept`; a `kept` anywhere under
+    /// `gone` takes its place under `gone`'s parent. A `kept` on the
+    /// ring that comes to have agents under it moves to `gone`'s
+    /// cluster middle, or another free one.
+    pub fn merge(
+        &mut self,
+        land: &Land,
+        kept: AgentId,
+        gone: AgentId,
+    ) -> Outcome {
         let is_lead = |id| self.towns.iter().any(|t| t.lead == id);
         if kept == gone || is_lead(gone) {
             return Outcome::Unchanged;
         }
+        let Some(was) = self.agent(gone).cloned() else {
+            return Outcome::Unchanged;
+        };
+        let up = was.parent;
+        let kept_under = self.subtree(gone).contains(&kept);
+        let kids = self
+            .agents
+            .iter()
+            .filter(|a| {
+                a.parent == Some(gone) && !a.archived && a.id != kept
+            })
+            .map(|a| a.id)
+            .collect::<Vec<_>>();
+        let town_of = |id: AgentId| self.agent(id).map(|a| a.town);
         let moved = self
             .roads
             .iter()
             .filter(|r| r.pair.has_end(gone) && !r.pair.has_end(kept))
+            // Inside a town only the tree has roads: those of the
+            // agents that answered to `gone` go to `kept`.
+            .filter(|r| {
+                let other = if r.pair.0 == gone {
+                    r.pair.1
+                } else {
+                    r.pair.0
+                };
+                kids.contains(&other)
+                    || town_of(other) != town_of(gone)
+                    || (kept_under && Some(other) == up)
+            })
             .map(|r| {
                 let other = if r.pair.0 == gone {
                     r.pair.1
@@ -398,13 +787,31 @@ impl Society {
                 (Pair::new(kept, other), r.level)
             })
             .collect::<Vec<_>>();
-        if self.remove_agent(gone) == Outcome::Unchanged {
+        if kept_under && let Some(a) = self.agent_mut(kept) {
+            a.parent = up;
+        }
+        let gained = !kids.is_empty();
+        for kid in kids {
+            if let Some(a) = self.agent_mut(kid) {
+                a.parent = Some(kept);
+            }
+        }
+        if self.remove_agent(land, gone) == Outcome::Unchanged {
             return Outcome::Unchanged;
         }
         for (pair, level) in moved {
             match self.roads.iter_mut().find(|r| r.pair == pair) {
                 Some(r) => r.level = r.level.max(level),
                 None => self.roads.push(Road { pair, level }),
+            }
+        }
+        if gained && let Some(town) = self.town(was.town).cloned() {
+            let middle =
+                Placing::of(&land.set.town, was.plot).is_middle();
+            if middle && self.is_on_ring(land, &town, kept) {
+                self.rehouse(town.id, kept, was.plot);
+            } else {
+                self.promote(land, &town, kept);
             }
         }
         if let Some(a) = self.agent_mut(kept) {

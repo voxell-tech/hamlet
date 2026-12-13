@@ -37,6 +37,37 @@ Trees are cut into tiles (`ground::wanted`). A tile's trees follow from the
 seed, what stands on the islands and the tile's own place, so they are the
 same every time; tests hold it to that.
 
+## A hamlet is its tree
+
+A hamlet's lead lives in the hall on the common. The lead's agents that have
+none under them live on `[generator.town] ring` houses round the common, and
+each of its agents that has agents under it lives at the middle of a cluster
+of its own, out between them (`generator/layout.rs`, `plot`). Clusters and
+the ring fill the far side from the last, so a hamlet stays even all round. A
+cluster's middle faces the common, and its houses gather in front of it,
+either side of the way in and then further round, so the road in comes
+straight to the middle's door. A middle has a small common of its own in front
+of its door (`[generator.town] pad_radius`, `layout::pad`), paved as the
+hamlet's common is and built with its house; the doors of its cluster face it,
+and its roads run on to it. A house whose agent has agents under it flies a banner,
+as the hall does.
+
+The roads are the tree. An agent under another takes the first free house of
+its parent's cluster, or the one nearest its parent deeper down
+(`Society::add_child`), so nothing else moves, except that an agent on the
+ring that comes to have agents under it moves to a free cluster's middle
+first. Giving an agent a new parent moves it and those under it the same way
+(`Society::reparent`), and a lead and the lead before it trade houses as
+before. The road of a parent and its child is the only road inside a hamlet;
+it shows the traffic of the child and everything under it
+(`hamlet/roads.rs`). A channel between two others has no road.
+
+The clusters fit the round a hamlet claims: `TownSettings::extent` is held
+below `radius`, so `keep_apart`, `open_site` and `reshore` take their claim
+from the layout as before. A cluster that is full, or has wet ground, sends
+the newcomer to the free house nearest its parent that is no cluster's
+middle.
+
 ## Always room for one more hamlet
 
 `Society::found_town` never fails. `Land::open_site` walks a grid of cells

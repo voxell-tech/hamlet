@@ -29,7 +29,9 @@ pub(super) struct HouseSignature {
     pub(super) plot: u32,
     pub(super) archived: bool,
     pub(super) cleared: bool,
-    pub(super) lead: bool,
+    /// It flies a banner: its agent is the lead, or agents answer to
+    /// it.
+    pub(super) banner: bool,
     pub(super) wings: u8,
 }
 

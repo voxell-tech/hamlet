@@ -183,7 +183,7 @@ fn prepare(
     }
     commands.spawn(part(Mark::Common, &band));
     commands.spawn(part(Mark::Beam, &beam));
-    for k in 0..land.set.town.plots {
+    for k in 0..land.set.town.plots() {
         commands.spawn(part(Mark::House(k), &pad));
     }
     commands.spawn((

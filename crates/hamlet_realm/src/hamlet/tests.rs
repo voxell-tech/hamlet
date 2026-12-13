@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use hamlet_client::realm::{
     Activity, Busy, Carried, Channel, ChannelUse, Doing, HamletAgent,
     HamletId, Identity, Kind, Lead, Left, Lived, LivesIn, MergedInto,
-    Spot, Traffic,
+    Parent, Spot, Traffic,
 };
 use hamlet_client::{ClientPlugin, receive};
 use hamlet_protocol::client as protocol;
@@ -303,7 +303,7 @@ fn a_newcomer_takes_the_plot_of_one_who_left_and_keeps_it() {
 #[test]
 fn an_agent_with_no_plot_waits_for_one_and_the_society_rests() {
     let (mut app, hamlet) = app();
-    let plots = app.world().resource::<Land>().set.town.plots;
+    let plots = app.world().resource::<Land>().set.town.plots();
     let all = (1..=plots as u64 + 1).collect::<Vec<_>>();
     tell(&mut app, hamlet, &all, &[]);
     let waiting = |app: &mut App| {
@@ -329,16 +329,26 @@ fn channels_and_work_follow_the_entities() {
     tell(&mut app, hamlet, &[1, 2], &[]);
     let (a, b) =
         (entity(&mut app, 1).unwrap(), entity(&mut app, 2).unwrap());
+    // A channel between a parent and its child is a road, and
+    // another between two that answer to the lead is none.
+    let lead = entity(&mut app, 0).unwrap();
     let traffic = |messages, level| Traffic {
         kind: protocol::ChannelKind::Opened,
         level,
         messages,
         last_from: Some(a),
     };
-    let channel = app
+    let sibling = app
         .world_mut()
         .spawn((
             Channel { ends: (a, b) },
+            traffic(1, ChannelUse::Dirt),
+        ))
+        .id();
+    let channel = app
+        .world_mut()
+        .spawn((
+            Channel { ends: (lead, a) },
             traffic(0, ChannelUse::Dirt),
         ))
         .id();
@@ -352,6 +362,7 @@ fn channels_and_work_follow_the_entities() {
         },
     ));
     app.update();
+    assert!(app.world().get::<Laid>(sibling).is_none());
     let pair = app.world().get::<Laid>(channel).unwrap().0;
     let level = |app: &App| {
         app.world()
@@ -375,8 +386,82 @@ fn channels_and_work_follow_the_entities() {
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].walker, one.id);
 
+    // A road shows the traffic of all beyond it: heavy use of
+    // a channel between agents that answer to the lead is seen on
+    // the road to the one it reaches, and no road of its own.
+    app.world_mut()
+        .entity_mut(sibling)
+        .insert(traffic(9, ChannelUse::Rail));
+    app.update();
+    assert_eq!(level(&app), Some(RoadLevel::Rail));
+    assert!(app.world().get::<Laid>(sibling).is_none());
+    let society = app.world().resource::<Society>();
+    assert!(
+        society.roads.iter().all(|r| society.is_tree_road(r.pair))
+    );
+
+    // The road is the tree's: it stays when the channel goes.
     app.world_mut().entity_mut(channel).despawn();
-    assert_eq!(level(&app), None);
+    assert!(level(&app).is_some());
+}
+
+#[test]
+fn an_agent_is_housed_in_its_parents_cluster_and_follows_a_new_parent()
+ {
+    let (mut app, hamlet) = app();
+    let ids = [1u64, 2, 3];
+    for number in ids {
+        app.world_mut().spawn(hamlet_agent(number, hamlet));
+    }
+    // 1 and 2 answer to the lead, 3 to 1.
+    let parents = [(1, 0), (2, 0), (3, 1)];
+    for (number, parent) in parents {
+        let agent = entity(&mut app, number).unwrap();
+        app.world_mut()
+            .entity_mut(agent)
+            .insert(Parent(id_of(parent)));
+    }
+    app.update();
+    let (one, two, three) =
+        (agent(&mut app, 1), agent(&mut app, 2), agent(&mut app, 3));
+    let town = &app.world().resource::<Land>().set.town.clone();
+    let cluster = |a: &Agent| {
+        crate::generator::layout::Placing::of(town, a.plot).cluster()
+    };
+    // 1 leads 3, so it has a cluster and 3 lives in it; 2 leads
+    // none and has none.
+    assert_eq!(one.parent, Some(agent(&mut app, 0).id));
+    assert!(cluster(&one).is_some());
+    assert_eq!(cluster(&two), None);
+    assert_eq!(cluster(&three), cluster(&one));
+    assert_eq!(three.parent, Some(one.id));
+
+    // Agent 3 now answers to 2: 2 moves to a cluster of its own and
+    // 3 goes with it.
+    let moved = entity(&mut app, 3).unwrap();
+    app.world_mut().entity_mut(moved).insert(Parent(id_of(2)));
+    app.update();
+    let (two, three) = (agent(&mut app, 2), agent(&mut app, 3));
+    assert!(cluster(&two).is_some());
+    assert_ne!(cluster(&two), cluster(&one));
+    assert_eq!(cluster(&three), cluster(&two));
+    assert_eq!(three.parent, Some(two.id));
+    let society = app.world().resource::<Society>();
+    assert!(society.road(Pair::new(three.id, one.id)).is_none());
+    assert!(society.road(Pair::new(three.id, two.id)).is_some());
+
+    // In one update 2 comes under 3 and 3 under the lead: whichever
+    // is met first, both hold.
+    let (two_at, three_at) =
+        (entity(&mut app, 2).unwrap(), entity(&mut app, 3).unwrap());
+    app.world_mut().entity_mut(two_at).insert(Parent(id_of(3)));
+    app.world_mut()
+        .entity_mut(three_at)
+        .insert(Parent(id_of(0)));
+    app.update();
+    let (two, three) = (agent(&mut app, 2), agent(&mut app, 3));
+    assert_eq!(two.parent, Some(three.id));
+    assert_eq!(three.parent, Some(agent(&mut app, 0).id));
 }
 
 #[test]

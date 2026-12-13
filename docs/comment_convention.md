@@ -1,6 +1,6 @@
 # Comment convention
 
-## As less as possible
+## As few as possible
 
 No comment if the code already explains itself, and when it is a toss-up
 whether one earns its place, remove it. Public APIs need doc comments, but

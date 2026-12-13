@@ -67,7 +67,7 @@ pub(super) fn draw(
             if centre.distance(eye) > detail.town_far {
                 continue;
             }
-            for k in 0..land.set.town.plots {
+            for k in 0..land.set.town.plots() {
                 let spot = plot(&land, town.site, k);
                 if !spot.usable {
                     continue;

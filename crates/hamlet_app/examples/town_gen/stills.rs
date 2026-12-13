@@ -100,8 +100,8 @@ fn shot_list(land: &Land) -> Vec<Shot> {
     }
 
     let mut grown = society(land, &[26], 7);
-    grown.remove_agent(AgentId(7));
-    grown.merge(AgentId(3), AgentId(12));
+    grown.remove_agent(land, AgentId(7));
+    grown.merge(land, AgentId(3), AgentId(12));
     grown.set_state(AgentId(5), KeeperState::Waiting);
     grown.set_state(AgentId(16), KeeperState::Fault);
     let walker = AgentId(9);

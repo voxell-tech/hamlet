@@ -42,7 +42,7 @@ fn rounds(land: &Land, a: Vec2, b: Vec2) -> Vec<(Vec2, f32)> {
             continue;
         }
         out.extend(
-            (0..town.plots)
+            (0..town.plots())
                 .map(|k| plot(land, site, k))
                 .filter(|p| p.usable)
                 .map(|p| (p.at, keep)),
@@ -352,7 +352,7 @@ mod tests {
                     !land.is_water(p) || on_road(p),
                     "wet at {p}"
                 );
-                for k in 0..town.plots {
+                for k in 0..town.plots() {
                     for site in [near, far] {
                         let at = plot(&land, site, k).at;
                         assert!(

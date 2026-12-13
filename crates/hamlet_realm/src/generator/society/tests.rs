@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use super::*;
 use crate::generator::land::Unfit;
-use crate::generator::layout::{End, HALL_PLOT, Route};
+use crate::generator::layout::{End, HALL_PLOT, Placing, Route};
 use crate::generator::testing;
 
 fn land() -> Land {
@@ -38,7 +38,7 @@ fn growth_moves_nothing() {
     s.add_agent(&land, TownId(0)).unwrap();
     s.add_agent(&land, t2).unwrap();
     s.add_road(AgentId(1), AgentId(3));
-    s.remove_agent(AgentId(2));
+    s.remove_agent(&land, AgentId(2));
     s.add_agent(&land, TownId(0)).unwrap();
     for old in before {
         let now = s.agent(old.id).unwrap();
@@ -74,13 +74,21 @@ fn growth_moves_nothing() {
 fn merging_keeps_the_roads_of_both() {
     let mut land = land();
     let mut s = small(&mut land);
-    s.add_road(AgentId(2), AgentId(4));
-    s.set_level(Pair::new(AgentId(2), AgentId(4)), RoadLevel::Rail);
-    assert_eq!(s.merge(AgentId(1), AgentId(2)), Outcome::Changed);
+    // Agent 6 answers to agent 2, and its road is used.
+    let kid =
+        s.add_child(&land, TownId(0), Some(AgentId(2))).unwrap();
+    s.set_level(Pair::new(AgentId(2), kid), RoadLevel::Rail);
+    assert_eq!(
+        s.merge(&land, AgentId(1), AgentId(2)),
+        Outcome::Changed
+    );
     assert!(s.agent(AgentId(2)).unwrap().archived);
     assert_eq!(s.agent(AgentId(2)).unwrap().into, Some(AgentId(1)));
     assert_eq!(s.agent(AgentId(1)).unwrap().wings, 1);
-    let kept = s.road(Pair::new(AgentId(1), AgentId(4))).unwrap();
+    // What answered to the agent merged away answers to the one it
+    // went into, by a road of the same use.
+    assert_eq!(s.agent(kid).unwrap().parent, Some(AgentId(1)));
+    let kept = s.road(Pair::new(AgentId(1), kid)).unwrap();
     assert_eq!(kept.level, RoadLevel::Rail);
     assert!(s.roads.iter().all(|r| !r.pair.has_end(AgentId(2))));
 
@@ -116,7 +124,7 @@ fn towns_are_founded_where_they_always_were() {
     // The land was not touched: every plot is where it was.
     assert_eq!(land.sites, first.sites);
     for &site in &sites[..5] {
-        for k in 0..land.set.town.plots {
+        for k in 0..land.set.town.plots() {
             assert_eq!(plot(&land, site, k), plot(&first, site, k));
         }
     }
@@ -155,7 +163,7 @@ fn there_is_always_room_for_one_more_town() {
                 let d = land.sites[other.site].at.distance(at);
                 assert!(d >= apart, "{d} apart");
             }
-            let usable = (0..land.set.town.plots)
+            let usable = (0..land.set.town.plots())
                 .filter(|&k| plot(&land, site, k).usable)
                 .count();
             assert!(usable > 20, "{usable} plots");
@@ -189,7 +197,7 @@ fn a_moved_town_keeps_everyone_and_everything_and_lands_where_put() {
     let far = s.found_town(&mut land);
     s.add_agent(&land, far).unwrap();
     s.add_road(AgentId(1), AgentId(3));
-    s.remove_agent(AgentId(4));
+    s.remove_agent(&land, AgentId(4));
     let town = TownId(0);
     let site = s.town(town).unwrap().site;
     let was = land.sites[site].clone();
@@ -367,4 +375,290 @@ fn a_house_keeps_clear_of_the_citys_middle() {
         s.fits(&land, house, city + Vec2::new(30.0, 0.0)),
         Err(Unfit::Crowded)
     );
+}
+
+/// Where an agent's house stands.
+fn placing(land: &Land, s: &Society, agent: AgentId) -> Placing {
+    Placing::of(&land.set.town, s.agent(agent).unwrap().plot)
+}
+
+/// The cluster an agent's house is in.
+fn cluster(land: &Land, s: &Society, agent: AgentId) -> Option<u32> {
+    placing(land, s, agent).cluster()
+}
+
+#[test]
+fn the_leads_agents_ring_the_common_and_a_parent_moves_to_a_cluster_of_its_own()
+ {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    // Three agents of the lead, on the ring round the common.
+    let subs = (0..3)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    for &sub in &subs {
+        assert!(matches!(placing(&land, &s, sub), Placing::Ring(_)));
+    }
+    // Agents come to answer to the second: it moves to the middle
+    // of a cluster, they live about it, and nothing else moves.
+    let before = s.agents.clone();
+    let under = (0..3)
+        .map(|_| s.add_child(&land, t, Some(subs[1])).unwrap())
+        .collect::<Vec<_>>();
+    let Placing::Cluster(c, 0) = placing(&land, &s, subs[1]) else {
+        panic!("{:?}", placing(&land, &s, subs[1]));
+    };
+    for &agent in &under {
+        let Placing::Cluster(of, slot) = placing(&land, &s, agent)
+        else {
+            panic!("{:?}", placing(&land, &s, agent));
+        };
+        assert_eq!(of, c);
+        assert!(slot > 0);
+    }
+    for old in before.iter().filter(|a| a.id != subs[1]) {
+        assert_eq!(s.agent(old.id).unwrap().plot, old.plot);
+    }
+    assert!(s.is_parent(subs[1]) && !s.is_parent(subs[0]));
+    // Every road is a parent and its child, and each has one.
+    for road in &s.roads {
+        assert!(s.is_tree_road(road.pair), "{:?}", road.pair);
+    }
+    for agent in s.agents.iter().filter(|a| a.id != lead) {
+        let parent = agent.parent.unwrap();
+        assert!(s.road(Pair::new(agent.id, parent)).is_some());
+    }
+    // A subtree is the agent and all that answer to it.
+    let mut tree = s.subtree(subs[1]);
+    tree.sort();
+    assert_eq!(tree.len(), 4);
+    assert!(tree.contains(&subs[1]) && !tree.contains(&subs[0]));
+}
+
+#[test]
+fn a_full_ring_or_cluster_sends_a_newcomer_elsewhere() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let set = land.set.town.clone();
+    // More agents of the lead than the ring holds: the extra ones
+    // take the middles of clusters.
+    let kids = (0..set.ring + 2)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    let ringed = kids
+        .iter()
+        .filter(|&&kid| {
+            matches!(placing(&land, &s, kid), Placing::Ring(_))
+        })
+        .count();
+    assert_eq!(ringed, set.ring as usize);
+    // A parent whose cluster is full sends its newcomer to another,
+    // and keeps its house.
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    let mut placed = 0;
+    while s.add_child(&land, t, Some(sub)).is_some_and(|kid| {
+        cluster(&land, &s, kid) == cluster(&land, &s, sub)
+    }) {
+        placed += 1;
+    }
+    assert!(placed > 0 && placed < set.cluster_slots);
+    let home = s.agent(sub).unwrap().plot;
+    let extra = s.add_child(&land, t, Some(sub)).unwrap();
+    assert_ne!(cluster(&land, &s, extra), cluster(&land, &s, sub));
+    assert_eq!(s.agent(extra).unwrap().parent, Some(sub));
+    assert_eq!(s.agent(sub).unwrap().plot, home);
+}
+
+#[test]
+fn an_agent_given_a_new_parent_takes_those_under_it_to_the_new_cluster()
+ {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let a = s.add_child(&land, t, Some(lead)).unwrap();
+    let b = s.add_child(&land, t, Some(lead)).unwrap();
+    let kid = s.add_child(&land, t, Some(a)).unwrap();
+    let grand = s.add_child(&land, t, Some(kid)).unwrap();
+    // An agent deeper down lives in the cluster it is under.
+    assert!(cluster(&land, &s, a).is_some());
+    assert_eq!(cluster(&land, &s, kid), cluster(&land, &s, a));
+    assert_eq!(cluster(&land, &s, grand), cluster(&land, &s, a));
+    assert_eq!(s.reparent(&land, kid, b), Outcome::Changed);
+    // It and the agent under it live in the cluster b moved to, and
+    // the road to a is gone and one to b laid.
+    assert!(matches!(placing(&land, &s, b), Placing::Cluster(_, 0)));
+    for agent in [kid, grand] {
+        assert_eq!(cluster(&land, &s, agent), cluster(&land, &s, b));
+    }
+    assert!(s.road(Pair::new(kid, a)).is_none());
+    assert!(s.road(Pair::new(kid, b)).is_some());
+    assert_eq!(s.agent(grand).unwrap().parent, Some(kid));
+    // No two houses share a plot.
+    let mut plots =
+        s.agents_of(t).map(|a| a.plot).collect::<Vec<_>>();
+    plots.sort();
+    plots.dedup();
+    assert_eq!(plots.len(), s.agents_of(t).count());
+    // Not under itself, not the lead, not again.
+    assert_eq!(s.reparent(&land, b, grand), Outcome::Unchanged);
+    assert_eq!(s.reparent(&land, lead, a), Outcome::Unchanged);
+    assert_eq!(s.reparent(&land, kid, b), Outcome::Unchanged);
+}
+
+#[test]
+fn what_answered_to_an_agent_that_is_removed_answers_to_its_parent() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    let kid = s.add_child(&land, t, Some(sub)).unwrap();
+    assert_eq!(s.remove_agent(&land, sub), Outcome::Changed);
+    assert_eq!(s.agent(kid).unwrap().parent, Some(lead));
+    assert!(s.road(Pair::new(kid, lead)).is_some());
+    assert!(s.roads.iter().all(|r| !r.pair.has_end(sub)));
+    // It moves out of the cluster it was in, to the ring.
+    assert!(matches!(placing(&land, &s, kid), Placing::Ring(_)));
+}
+
+#[test]
+fn a_new_lead_answers_to_no_one_and_the_old_to_it() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let old = s.town(t).unwrap().lead;
+    let new = s.add_child(&land, t, Some(old)).unwrap();
+    assert_eq!(s.seat(new), Outcome::Changed);
+    assert_eq!(s.agent(new).unwrap().parent, None);
+    assert_eq!(s.agent(old).unwrap().parent, Some(new));
+    assert_eq!(s.agent(new).unwrap().plot, HALL_PLOT);
+    assert!(s.road(Pair::new(old, new)).is_some());
+    // One from deeper down leaves the road to its parent behind.
+    let mid = s.add_child(&land, t, Some(new)).unwrap();
+    let deep = s.add_child(&land, t, Some(mid)).unwrap();
+    assert_eq!(s.seat(deep), Outcome::Changed);
+    assert!(s.road(Pair::new(deep, mid)).is_none());
+    assert!(s.roads.iter().all(|r| s.is_tree_road(r.pair)));
+}
+
+#[test]
+fn a_merge_keeps_the_tree_whole() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    // A parent merged into an agent under it: that agent takes its
+    // place under the lead, and its road.
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    let kid = s.add_child(&land, t, Some(sub)).unwrap();
+    let other = s.add_child(&land, t, Some(sub)).unwrap();
+    assert_eq!(s.merge(&land, kid, sub), Outcome::Changed);
+    assert_eq!(s.agent(kid).unwrap().parent, Some(lead));
+    assert_eq!(s.agent(other).unwrap().parent, Some(kid));
+    assert!(s.road(Pair::new(kid, lead)).is_some());
+    // A parent merged into an agent on the ring: that agent moves to
+    // the middle it leaves, so those under it stay about it.
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    let under = s.add_child(&land, t, Some(sub)).unwrap();
+    let leaf = s.add_child(&land, t, Some(lead)).unwrap();
+    assert!(matches!(placing(&land, &s, leaf), Placing::Ring(_)));
+    let middle = s.agent(sub).unwrap().plot;
+    assert_eq!(s.merge(&land, leaf, sub), Outcome::Changed);
+    assert_eq!(s.agent(leaf).unwrap().plot, middle);
+    assert_eq!(cluster(&land, &s, under), cluster(&land, &s, leaf));
+    assert!(s.roads.iter().all(|r| s.is_tree_road(r.pair)));
+    // A parent merged into one further down: that one takes its
+    // place, and what stood between answers to it.
+    let a = s.add_child(&land, t, Some(lead)).unwrap();
+    let c = s.add_child(&land, t, Some(a)).unwrap();
+    let g = s.add_child(&land, t, Some(c)).unwrap();
+    assert_eq!(s.merge(&land, g, a), Outcome::Changed);
+    assert_eq!(s.agent(g).unwrap().parent, Some(lead));
+    assert_eq!(s.agent(c).unwrap().parent, Some(g));
+    assert!(s.road(Pair::new(g, lead)).is_some());
+    assert!(s.roads.iter().all(|r| s.is_tree_road(r.pair)));
+}
+
+/// True when the segments `a`-`b` and `c`-`d` cross.
+fn cross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    let side = |p: Vec2, q: Vec2, r: Vec2| (q - p).perp_dot(r - p);
+    // Segments that run along each other, as roads to one door do,
+    // are not crossing.
+    let clear = |x: f32| x.abs() > 0.02;
+    let (c1, c2) = (side(a, b, c), side(a, b, d));
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    [c1, c2, d1, d2].into_iter().all(clear)
+        && c1 * c2 < 0.0
+        && d1 * d2 < 0.0
+}
+
+#[test]
+fn the_roads_of_a_busy_hamlet_do_not_cross() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let subs = (0..5)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    for (i, &sub) in subs.iter().enumerate() {
+        for k in 0..(2 + i % 3) {
+            // The first agent of the first cluster has one of its
+            // own.
+            if let Some(kid) = s.add_child(&land, t, Some(sub))
+                && i + k == 0
+            {
+                s.add_child(&land, t, Some(kid));
+            }
+        }
+    }
+    // And three of the lead's that lead none, on the ring.
+    for _ in 0..3 {
+        s.add_child(&land, t, Some(lead)).unwrap();
+    }
+    assert!(s.agents_of(t).count() > 20);
+    let site = s.town(t).unwrap().site;
+    let lines = s
+        .roads
+        .iter()
+        .map(|r| {
+            let end = |id: AgentId| End {
+                site,
+                plot: s.agent(id).unwrap().plot,
+            };
+            let route =
+                Route::between(&land, end(r.pair.0), end(r.pair.1));
+            let line = route
+                .line
+                .pts
+                .iter()
+                .map(|v| Vec2::new(v.x, v.z))
+                .collect::<Vec<_>>();
+            (r.pair, line)
+        })
+        .collect::<Vec<_>>();
+    let mut crossings = Vec::new();
+    for (i, (pa, la)) in lines.iter().enumerate() {
+        for (pb, lb) in &lines[i + 1..] {
+            // Roads of one agent meet at its door.
+            if pa.has_end(pb.0) || pa.has_end(pb.1) {
+                continue;
+            }
+            let crossed = la.windows(2).any(|a| {
+                lb.windows(2).any(|b| cross(a[0], a[1], b[0], b[1]))
+            });
+            if crossed {
+                crossings.push((*pa, *pb));
+            }
+        }
+    }
+    assert!(crossings.is_empty(), "roads cross: {crossings:?}");
 }
