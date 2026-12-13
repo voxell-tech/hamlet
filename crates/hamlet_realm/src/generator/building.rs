@@ -50,6 +50,10 @@ pub(super) struct HouseRecipe {
     /// It flies a banner: its agent is the lead, or agents answer to
     /// it.
     pub banner: bool,
+    /// For a cluster's middle, the pad in front of its door: the
+    /// height of its paving above the house's ground, and how far
+    /// its skirt reaches below that.
+    pub pad: Option<(f32, f32)>,
     /// Its remains, if its agent is archived.
     pub remains: Option<Remains>,
     pub wings: u8,
@@ -81,7 +85,7 @@ fn build_house(land: &Land, recipe: HouseRecipe) -> HouseBuilt {
             banner: None,
         };
     }
-    let built = house::house(
+    let mut built = house::house(
         land,
         recipe.agent,
         &TownStyle::of(land, recipe.site),
@@ -94,6 +98,10 @@ fn build_house(land: &Land, recipe: HouseRecipe) -> HouseBuilt {
         recipe.wings,
         &recipe.yard,
     );
+    if let Some((up, skirt)) = recipe.pad {
+        let at = Vec3::new(0.0, up, land.set.town.pad_out);
+        common::pad(&mut built.body, land, recipe.agent.0, at, skirt);
+    }
     HouseBuilt {
         cost: Cost::of(&[&built.body, &built.panes]),
         body: built.body.build(),

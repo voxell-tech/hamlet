@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::{HouseSignature, Pass};
 use crate::generator::building::{Cost, HouseRecipe};
-use crate::generator::layout::{HALL_PLOT, Plot, plot};
+use crate::generator::layout::{HALL_PLOT, Plot, pad, plot};
 use crate::generator::shift::{Folded, Prop, Way};
 use crate::generator::society::{Agent, AgentId, Town};
 use crate::generator::work::{Engine, Lot, Robot};
@@ -146,6 +146,10 @@ impl Pass<'_, '_, '_> {
                 site: town.site,
                 hall,
                 banner: signature.banner,
+                pad: pad(land, town.site, agent.plot).map(|pad| {
+                    let ground = land.on_ground(spot.at).y;
+                    (pad.top - ground, pad.top - pad.low + 0.15)
+                }),
                 remains: agent.remains(&land.set.house),
                 wings: agent.wings,
                 yard,

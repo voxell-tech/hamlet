@@ -37,6 +37,12 @@ pub struct TownSettings {
     /// about it from one house to the next, in degrees.
     pub cluster_reach: f32,
     pub cluster_turn: f32,
+    /// The small paved round in front of a cluster middle's door:
+    /// its radius, the distance of its middle from the house's, and
+    /// the height of its paving above the ground.
+    pub pad_radius: f32,
+    pub pad_out: f32,
+    pub pad_lift: f32,
     pub plaza_radius: f32,
     /// Height of the common's paving above the ground.
     pub plaza_lift: f32,
@@ -230,7 +236,13 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
     let local = local + jitter;
     let at = in_town(land, site, local);
     let f = (in_town(land, site, toward) - at).normalize();
-    let yaw = f.x.atan2(f.y) + signed(key(&[seed, 33, sk, kk])) * 0.2;
+    // A door a little off, but a cluster's middle square on to the
+    // common, so its pad lies clear of the houses about it.
+    let off = match Placing::of(town, k) {
+        Placing::Cluster(_, 0) => 0.0,
+        _ => 0.2,
+    };
+    let yaw = f.x.atan2(f.y) + signed(key(&[seed, 33, sk, kk])) * off;
     let dry = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
         .iter()
         .all(|&d| {
@@ -242,6 +254,47 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
         usable: dry && local.length() < town.radius - 1.5,
         door_out,
     }
+}
+
+/// The small paved round in front of a cluster middle's door.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pad {
+    pub at: Vec2,
+    /// The height of its paving.
+    pub top: f32,
+    /// The height of the lowest ground under it, which its skirt
+    /// reaches down past.
+    pub low: f32,
+}
+
+/// The pad of plot `k` when it is a cluster's middle. Its paving
+/// lies level above the highest ground under it, and never below the
+/// house's own ground, so neither the grass nor the door's flagstones
+/// cover it.
+pub fn pad(land: &Land, site: usize, k: u32) -> Option<Pad> {
+    let town = &land.set.town;
+    let Placing::Cluster(_, 0) = Placing::of(town, k) else {
+        return None;
+    };
+    let p = plot(land, site, k);
+    let at = p.at + p.facing() * town.pad_out;
+    let ground = core::iter::once(at)
+        .chain((0..12).map(|i| {
+            let turn = i as f32 / 12.0 * TAU;
+            at + Vec2::from_angle(turn) * town.pad_radius
+        }))
+        .map(|q| land.surface(q))
+        .collect::<Vec<_>>();
+    let high = ground
+        .iter()
+        .copied()
+        .fold(land.on_ground(p.at).y, f32::max);
+    let low = ground.iter().copied().fold(f32::INFINITY, f32::min);
+    Some(Pad {
+        at,
+        top: high + town.pad_lift,
+        low,
+    })
 }
 
 /// Things on the common that roads go round: the board, with its
@@ -339,7 +392,7 @@ pub struct Route {
     /// Height of each point above the ground: above zero on bridges
     /// and their ramps.
     pub raised: Vec<f32>,
-    /// True where the common's paving covers the road.
+    /// True where the paving of a common or a pad covers the road.
     pub on_plaza: Vec<bool>,
 }
 
@@ -374,11 +427,21 @@ impl Route {
             way.extend(dodge(&[last], &sb, &obstacles(land, b.site)));
             way
         };
-        Self::over(land, &way, [a.site, b.site])
+        let pads = [a, b]
+            .iter()
+            .filter_map(|end| pad(land, end.site, end.plot))
+            .collect::<Vec<_>>();
+        Self::over(land, &way, [a.site, b.site], &pads)
     }
 
-    /// The road along `way`, which ends at the commons of `ends`.
-    fn over(land: &Land, way: &[Vec2], ends: [usize; 2]) -> Self {
+    /// The road along `way`, which ends at the commons of `ends` and
+    /// runs on to the paving of `pads`.
+    fn over(
+        land: &Land,
+        way: &[Vec2],
+        ends: [usize; 2],
+        pads: &[Pad],
+    ) -> Self {
         let (water, town) = (land.set.land.water_y, &land.set.town);
         let line = Line::spline(way, 0.5);
         let at = |i: usize| Vec2::new(line.pts[i].x, line.pts[i].z);
@@ -417,7 +480,7 @@ impl Route {
         // Only the towns it joins have paving for it to run under.
         // A site it passes on the way, as a road to a town that was
         // moved may, is open ground.
-        let on_plaza = (0..n)
+        let mut on_plaza = (0..n)
             .map(|i| {
                 ends.iter().any(|&site| {
                     land.sites[site].at.distance(at(i))
@@ -428,6 +491,15 @@ impl Route {
         for i in 0..n {
             if on_plaza[i] {
                 y[i] = land.set.land.site_y + town.plaza_lift;
+            }
+        }
+        for i in 0..n {
+            let paved = pads.iter().find(|pad| {
+                pad.at.distance(at(i)) < town.pad_radius - 0.25
+            });
+            if let Some(pad) = paved {
+                on_plaza[i] = true;
+                y[i] = pad.top;
             }
         }
         Self {
@@ -525,6 +597,24 @@ mod tests {
                 );
             }
         }
+        // A middle's pad stands clear of every other house.
+        for c in 0..town.clusters {
+            let middle = town.cluster_plot(c, 0);
+            let pad = pad(&land, 0, middle).unwrap();
+            let at = pad.at;
+            assert!(
+                pad.top > land.surface(at),
+                "the pad of {middle} is buried"
+            );
+            for k in (0..town.plots).filter(|&k| k != middle) {
+                let d = spots[k as usize].distance(at);
+                assert!(
+                    d > town.pad_radius + town.house_radius,
+                    "the pad of {middle} at {d} of house {k}"
+                );
+            }
+        }
+        assert_eq!(pad(&land, 0, town.cluster_plot(0, 1)), None);
         assert_eq!(Placing::of(town, HALL_PLOT), Placing::Hall);
         assert_eq!(Placing::of(town, town.plots), Placing::Beyond);
     }
