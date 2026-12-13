@@ -92,7 +92,7 @@ pub fn keys(
     }
     if input.just_pressed(KeyCode::KeyX) && !others.is_empty() {
         let id = others[hand.pick(others.len())];
-        world.remove_agent(id);
+        world.remove_agent(&land, id);
     }
     if input.just_pressed(KeyCode::KeyZ)
         && let Some(back) = world

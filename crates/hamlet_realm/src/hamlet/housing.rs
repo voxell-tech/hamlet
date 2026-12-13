@@ -28,7 +28,7 @@ fn archive(
         society.merge(land, *host, gone) == Outcome::Changed
     });
     if host.is_none() {
-        society.remove_agent(gone);
+        society.remove_agent(land, gone);
     }
     host
 }
@@ -342,16 +342,15 @@ pub(super) fn come_back(
     let Ok((agent, wing)) = agents.get(back.entity) else {
         return;
     };
-    match wing {
-        Some(wing) => {
-            society.split(&land, wing.0, agent.0);
-        }
-        None => {
-            society.restore(&land, agent.0);
-        }
-    }
-    // The agent itself may be going with its hamlet.
-    if let Ok(mut entity) = commands.get_entity(back.entity) {
+    let back_home = match wing {
+        Some(wing) => society.split(&land, wing.0, agent.0),
+        None => society.restore(&land, agent.0),
+    };
+    // A town with no plot left keeps the wing where it is. The agent
+    // itself may be going with its hamlet.
+    if back_home == Outcome::Changed
+        && let Ok(mut entity) = commands.get_entity(back.entity)
+    {
         entity.try_remove::<Wing>().try_insert(Returning);
     }
 }
@@ -362,11 +361,12 @@ pub(super) fn move_out(
     gone: On<Remove<Housed>>,
     agents: Query<&Housed>,
     mut society: ResMut<Society>,
+    land: Res<Land>,
 ) {
     if let Ok(agent) = agents.get(gone.entity)
         && society.agent(agent.0).is_some_and(|a| !a.archived)
     {
-        society.remove_agent(agent.0);
+        society.remove_agent(&land, agent.0);
     }
 }
 

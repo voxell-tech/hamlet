@@ -60,7 +60,7 @@ fn app(set: GeneratorSettings) -> App {
     for _ in 0..5 {
         society.add_agent(&land, town).unwrap();
     }
-    society.remove_agent(RUIN);
+    society.remove_agent(&land, RUIN);
     app.insert_resource(society);
     settle(&mut app);
     app
@@ -233,8 +233,8 @@ fn a_removed_house_shudders_and_falls_to_its_ruin() {
     let agent = AgentId(2);
     let old = held(&app, agent);
     let stood = at(&app, old);
-    change(&mut app, |society, _| {
-        society.remove_agent(agent);
+    change(&mut app, |society, land| {
+        society.remove_agent(land, agent);
     });
     let ruin = held(&app, agent);
     assert_ne!(ruin, old);
@@ -277,8 +277,8 @@ fn a_house_stands_until_its_robot_has_taken_its_leave() {
     app.world_mut()
         .entity_mut(robot)
         .insert(Passage::new(Act::Leave));
-    change(&mut app, |society, _| {
-        society.remove_agent(agent);
+    change(&mut app, |society, land| {
+        society.remove_agent(land, agent);
     });
     step(&mut app, 0.5);
     assert_eq!(at(&app, old), stood);
@@ -343,8 +343,8 @@ fn the_garden_tree_stands_through_a_house_going_and_coming() {
         let size = at(app, house).scale * at(app, child).scale;
         assert!(size.distance(prop.rest.scale) < 1e-4, "{size}");
     };
-    change(&mut app, |society, _| {
-        society.remove_agent(agent);
+    change(&mut app, |society, land| {
+        society.remove_agent(land, agent);
     });
     for _ in 0..((time_out(&set) + 0.1) / FRAME) as usize {
         step(&mut app, FRAME);

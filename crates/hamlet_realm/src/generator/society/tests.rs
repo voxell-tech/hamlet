@@ -38,7 +38,7 @@ fn growth_moves_nothing() {
     s.add_agent(&land, TownId(0)).unwrap();
     s.add_agent(&land, t2).unwrap();
     s.add_road(AgentId(1), AgentId(3));
-    s.remove_agent(AgentId(2));
+    s.remove_agent(&land, AgentId(2));
     s.add_agent(&land, TownId(0)).unwrap();
     for old in before {
         let now = s.agent(old.id).unwrap();
@@ -197,7 +197,7 @@ fn a_moved_town_keeps_everyone_and_everything_and_lands_where_put() {
     let far = s.found_town(&mut land);
     s.add_agent(&land, far).unwrap();
     s.add_road(AgentId(1), AgentId(3));
-    s.remove_agent(AgentId(4));
+    s.remove_agent(&land, AgentId(4));
     let town = TownId(0);
     let site = s.town(town).unwrap().site;
     let was = land.sites[site].clone();
@@ -521,10 +521,12 @@ fn what_answered_to_an_agent_that_is_removed_answers_to_its_parent() {
     let lead = s.town(t).unwrap().lead;
     let sub = s.add_child(&land, t, Some(lead)).unwrap();
     let kid = s.add_child(&land, t, Some(sub)).unwrap();
-    assert_eq!(s.remove_agent(sub), Outcome::Changed);
+    assert_eq!(s.remove_agent(&land, sub), Outcome::Changed);
     assert_eq!(s.agent(kid).unwrap().parent, Some(lead));
     assert!(s.road(Pair::new(kid, lead)).is_some());
     assert!(s.roads.iter().all(|r| !r.pair.has_end(sub)));
+    // It moves out of the cluster it was in, to the ring.
+    assert!(matches!(placing(&land, &s, kid), Placing::Ring(_)));
 }
 
 #[test]
@@ -572,6 +574,16 @@ fn a_merge_keeps_the_tree_whole() {
     assert_eq!(s.merge(&land, leaf, sub), Outcome::Changed);
     assert_eq!(s.agent(leaf).unwrap().plot, middle);
     assert_eq!(cluster(&land, &s, under), cluster(&land, &s, leaf));
+    assert!(s.roads.iter().all(|r| s.is_tree_road(r.pair)));
+    // A parent merged into one further down: that one takes its
+    // place, and what stood between answers to it.
+    let a = s.add_child(&land, t, Some(lead)).unwrap();
+    let c = s.add_child(&land, t, Some(a)).unwrap();
+    let g = s.add_child(&land, t, Some(c)).unwrap();
+    assert_eq!(s.merge(&land, g, a), Outcome::Changed);
+    assert_eq!(s.agent(g).unwrap().parent, Some(lead));
+    assert_eq!(s.agent(c).unwrap().parent, Some(g));
+    assert!(s.road(Pair::new(g, lead)).is_some());
     assert!(s.roads.iter().all(|r| s.is_tree_road(r.pair)));
 }
 
