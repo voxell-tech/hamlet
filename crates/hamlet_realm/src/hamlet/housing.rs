@@ -10,7 +10,7 @@ use hamlet_client::realm::{
 };
 use hamlet_protocol::client::AgentKind;
 
-use super::{Housed, Returning, Sited, Unhoused, Wing};
+use super::{Housed, Returning, Sited, Wing};
 use crate::generator::land::Land;
 use crate::generator::society::{AgentId, Outcome, Society};
 use crate::generator::{Passage, Robot};
@@ -33,35 +33,6 @@ fn archive(
     host
 }
 
-/// Lets an agent that found no plot try again once its hamlet has
-/// one.
-pub(super) fn make_room(
-    mut commands: Commands,
-    land: Res<Land>,
-    society: Res<Society>,
-    hamlets: Query<&Sited>,
-    unhoused: Query<
-        (Entity, &LivesIn, Option<&Parent>),
-        With<Unhoused>,
-    >,
-    identities: Query<(&Identity, &Housed)>,
-) {
-    for (agent, lives, parent) in &unhoused {
-        let up = parent.and_then(|parent| {
-            identities
-                .iter()
-                .find(|(id, _)| id.0 == parent.0)
-                .map(|(_, housed)| housed.0)
-        });
-        let room = hamlets
-            .get(lives.0)
-            .is_ok_and(|sited| society.has_room(&land, sited.0, up));
-        if room {
-            commands.entity(agent).try_remove::<Unhoused>();
-        }
-    }
-}
-
 /// Founds each hamlet's town and gives every agent the world has
 /// not met a plot.
 pub(super) fn house(
@@ -81,7 +52,7 @@ pub(super) fn house(
             &Kind,
             Option<&Parent>,
         ),
-        (Without<Housed>, Without<Unhoused>),
+        Without<Housed>,
     >,
     identities: Query<(Entity, &Identity)>,
     names: Query<&Name>,
@@ -155,10 +126,8 @@ pub(super) fn house(
                 let up = up.and_then(|up| homes.get(&up)).copied();
                 let agent = if hall_free {
                     Some(lead)
-                } else if society.has_room(&land, town, up) {
-                    society.add_child(&land, town, up)
                 } else {
-                    None
+                    society.add_child(&land, town, up)
                 };
                 match agent {
                     Some(agent) => {
@@ -171,11 +140,11 @@ pub(super) fn house(
                         let name = names
                             .get(entity)
                             .map_or("an agent", Name::as_str);
-                        warn!(
-                            "hamlet: no plot is left for {name}, \
-                             which has no house until one is free"
+                        warn_once!(
+                            "hamlet: every plot near {name}'s \
+                             parent is under water, so it has no \
+                             house"
                         );
-                        commands.entity(entity).try_insert(Unhoused);
                     }
                 }
                 continue;

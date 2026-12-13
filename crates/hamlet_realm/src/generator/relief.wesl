@@ -192,6 +192,16 @@ fn river_dist(f: Frame) -> f32 {
 fn site_dist(p: vec2<f32>) -> f32 {
     var near = FAR;
     for (var i = 0u; i < relief.counts.y; i++) {
+        let site = relief.points[i];
+        near = min(near, distance(site.xy, p) - site.z);
+    }
+    return near;
+}
+
+// `middle_dist` in `land.rs`.
+fn middle_dist(p: vec2<f32>) -> f32 {
+    var near = FAR;
+    for (var i = 0u; i < relief.counts.y; i++) {
         near = min(near, distance(relief.points[i].xy, p));
     }
     return near;
@@ -274,7 +284,7 @@ fn height(p: vec2<f32>, f: Frame, wide: f32) -> f32 {
     let ds = site_dist(p);
     let gentle = smooth_step(radius + 15.0, radius, ds);
     h = mix(h, site_y + 0.2 * (h - site_y), gentle);
-    h = mix(h, site_y, smooth_step(13.0, 8.0, ds));
+    h = mix(h, site_y, smooth_step(13.0, 8.0, middle_dist(p)));
 
     let dw = max(d - wide, 0.0);
     h = mix(0.3, h, smooth_step(4.0, 22.0, dw));

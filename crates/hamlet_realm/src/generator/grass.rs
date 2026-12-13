@@ -185,7 +185,7 @@ fn tread(
 fn marks(land: &Land, drawn: &Drawn) -> Vec<(Vec2, Vec2, f32)> {
     let mut out = Vec::new();
     let square = land.set.town.plaza_radius;
-    out.extend(land.settled().iter().filter_map(|&site| {
+    out.extend(land.settled().iter().filter_map(|&(site, _)| {
         land.sites.get(site).map(|s| (s.at, s.at, square))
     }));
     for road in drawn.roads.values() {

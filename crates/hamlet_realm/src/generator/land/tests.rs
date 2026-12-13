@@ -7,6 +7,15 @@ fn land() -> Land {
     testing::land(1)
 }
 
+/// `sites` settled with towns of the first plots.
+fn towns(
+    land: &Land,
+    sites: impl IntoIterator<Item = usize>,
+) -> Vec<(usize, f32)> {
+    let radius = land.set.town.radius;
+    sites.into_iter().map(|s| (s, radius)).collect()
+}
+
 #[test]
 fn a_corridor_goes_round_held_ground() {
     let mut land = land();
@@ -41,7 +50,7 @@ fn there_is_always_one_more_site() {
         assert_eq!(land.sites[..new], before[..]);
         let at = land.sites[new].at;
         assert_eq!(land.suits(at), Ok(()));
-        land.settle(&(0..=new).collect::<Vec<_>>());
+        land.settle(&towns(&land, 0..=new));
         assert!(
             (land.height(at) - land.set.land.site_y).abs() < 1e-3
         );
@@ -80,6 +89,23 @@ fn the_land_is_the_same_far_out_whatever_was_asked_first() {
 }
 
 #[test]
+fn a_grown_town_between_two_set_down_is_pushed_clear_of_both() {
+    let mut land = land();
+    let (a, b, c) = (0, 1, 2);
+    let middle = land.sites[c].place;
+    land.move_site(a, middle - Vec2::X * 60.0);
+    land.move_site(b, middle + Vec2::X * 60.0);
+    let base = land.set.town.radius;
+    land.settle(&[(a, base), (b, base), (c, base + 32.0)]);
+    let given = land.set.town.keep_apart + 32.0;
+    for other in [a, b] {
+        let d = land.sites[c].at.distance(land.sites[other].at);
+        assert!(d >= given - 1e-2, "{d} from {other}");
+        assert_eq!(land.sites[other].at, land.sites[other].place);
+    }
+}
+
+#[test]
 fn a_moved_site_takes_its_level_ground_along() {
     let mut land = testing::settled_land(1);
     let was = land.sites[4].at;
@@ -92,6 +118,10 @@ fn a_moved_site_takes_its_level_ground_along() {
         .find(|&p| {
             land.suits(p).is_ok()
                 && (land.height(p) - land.set.land.site_y).abs() > 0.5
+                // Clear of the others, so none is pushed aside.
+                && land.sites.iter().all(|s| {
+                    s.at.distance(p) > land.set.town.keep_apart
+                })
         })
         .unwrap();
     let others = land
@@ -166,8 +196,7 @@ fn the_islands_never_join_however_far_either_grows() {
         if step % 3 == 0 && land.sites.len() < 80 {
             land.open_site(|_| false);
         }
-        let settled =
-            (0..land.sites.len().min(step / 2)).collect::<Vec<_>>();
+        let settled = towns(&land, 0..land.sites.len().min(step / 2));
         land.settle(&settled);
         let spots = (0..step / 2)
             .map(|i| {
@@ -195,7 +224,7 @@ fn open_sites_stay_on_the_hamlet_island() {
     for _ in 0..70 {
         let at = {
             let new = land.open_site(|_| false);
-            land.settle(&(0..=new).collect::<Vec<_>>());
+            land.settle(&towns(&land, 0..=new));
             land.sites[new].at
         };
         assert_eq!(land.island_at(at), IslandId::Hamlet);
@@ -208,7 +237,7 @@ fn a_push_moves_every_site_by_one_vector() {
     let mut land = designed();
     let before = land.sites.clone();
     let centre = land.hamlet_centre();
-    land.settle(&(0..land.sites.len()).collect::<Vec<_>>());
+    land.settle(&towns(&land, 0..land.sites.len()));
     let push = land.hamlet_centre() - centre;
     assert!(push.length() > 1.0);
     for (was, now) in before.iter().zip(&land.sites) {

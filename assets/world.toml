@@ -448,12 +448,18 @@ city_trees = 0.15
 
 [generator.town]
 radius = 27.5
+radius_step = 8.0
 gate_radius = 29.5
 ring = 6
 ring_out = 11.0
 clusters = 6
-cluster_slots = 6
+cluster_slots = 5
 cluster_out = 19.0
+outer_out = 34.0
+row = 2
+row_first = 7.8
+row_step = 5.6
+row_width = 4.2
 cluster_reach = 6.4
 cluster_turn = 55.0
 pad_radius = 1.9

@@ -115,10 +115,18 @@ impl ReliefInput {
         let set = &land.set.land;
         let dir = land.river_dir();
         let point = |at: Vec2| Vec4::new(at.x, at.y, 0.0, 0.0);
+        // A site's third number is how far its radius has grown.
         let sites = land
             .sites
             .iter()
-            .map(|s| point(s.at))
+            .map(|s| {
+                Vec4::new(
+                    s.at.x,
+                    s.at.y,
+                    s.radius - land.set.town.radius,
+                    0.0,
+                )
+            })
             .collect::<Vec<_>>();
         let shores = |id: IslandId| {
             land.island(id)

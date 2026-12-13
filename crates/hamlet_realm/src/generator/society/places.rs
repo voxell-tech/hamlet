@@ -52,10 +52,7 @@ impl Society {
     ) -> Option<(Vec2, f32)> {
         match place {
             Ground::Town(id) => self.town(id).map(|town| {
-                (
-                    land.sites[town.site].at,
-                    land.set.town.keep_apart * 0.5,
-                )
+                (land.sites[town.site].at, land.claim(town.site))
             }),
             _ => self
                 .claims
@@ -183,15 +180,16 @@ impl Society {
         let room = land.set.town.keep_apart * 0.5;
         (0..land.sites.len()).find(|&s| {
             let site = &land.sites[s];
-            // Towns that never moved are as near as the land put
-            // them.
+            // Towns that never moved or grew are as near as the land
+            // put them.
             let taken = clear
                 && (self.claims.iter().any(|claim| {
                     claim.at.distance(site.home) < room + claim.radius
                 }) || self.towns.iter().any(|town| {
                     let other = &land.sites[town.site];
-                    other.has_moved()
-                        && other.at.distance(site.home) < room * 2.0
+                    let claim = land.claim(town.site);
+                    (other.has_moved() || claim > room)
+                        && other.at.distance(site.home) < room + claim
                 }));
             site.buildable
                 && !taken
@@ -256,17 +254,18 @@ impl Society {
                 .iter_mut()
                 .filter(|town| town.id == id)
                 .for_each(|town| town.site = next);
-            land.settle(&self.settled());
+            land.settle(&self.settled(land));
         }
         id
     }
 
-    /// The sites that have a town, in order.
-    pub fn settled(&self) -> Vec<usize> {
-        let mut settled =
-            self.towns.iter().map(|t| t.site).collect::<Vec<_>>();
-        settled.sort_unstable();
-        settled
+    /// The sites that have a town, each with the radius its town
+    /// builds within, in the order the towns were founded.
+    pub fn settled(&self, land: &Land) -> Vec<(usize, f32)> {
+        self.towns
+            .iter()
+            .map(|town| (town.site, self.radius(land, town)))
+            .collect()
     }
 
     /// Founds a town on `site` and grows the hamlet island about it.
@@ -280,7 +279,7 @@ impl Society {
         for other in others {
             self.add_road(lead, other);
         }
-        land.settle(&self.settled());
+        land.settle(&self.settled(land));
         id
     }
 }

@@ -345,7 +345,14 @@ impl LandData {
             self.set.land.site_y + 0.2 * (h - self.set.land.site_y),
             gentle,
         );
-        h = lerp(h, self.set.land.site_y, smoothstep(13.0, 8.0, ds));
+        // The middle lies flat however far its town has grown, so
+        // growing never moves the ground under a house.
+        let middle = self.middle_dist(p);
+        h = lerp(
+            h,
+            self.set.land.site_y,
+            smoothstep(13.0, 8.0, middle),
+        );
 
         let d = (d - wide).max(0.0);
         h = lerp(0.3, h, smoothstep(4.0, 22.0, d));

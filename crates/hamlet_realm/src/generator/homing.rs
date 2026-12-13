@@ -38,11 +38,11 @@ fn rounds(land: &Land, a: Vec2, b: Vec2) -> Vec<(Vec2, f32)> {
     for (site, at) in land.sites.iter().enumerate() {
         let t = ((at.at - a).dot(ab) / ab.length_squared().max(1e-6))
             .clamp(0.0, 1.0);
-        if (a + ab * t).distance(at.at) > town.radius + keep {
+        if (a + ab * t).distance(at.at) > at.radius + keep {
             continue;
         }
         out.extend(
-            (0..town.plots())
+            (0..land.plots(site))
                 .map(|k| plot(land, site, k))
                 .filter(|p| p.usable)
                 .map(|p| (p.at, keep)),
@@ -169,7 +169,11 @@ fn by_road(
     town: Vec2,
     ground: &impl Fn(Vec2) -> f32,
 ) -> Option<Vec<Vec3>> {
-    let reach = land.set.town.radius;
+    let reach = land
+        .sites
+        .iter()
+        .find(|site| site.at == town)
+        .map_or(land.set.town.radius, |site| site.radius);
     // Distance of each crossing from home by the roads. A crossing in
     // the home town is left over open ground.
     let mut far = HashMap::new();
@@ -352,7 +356,7 @@ mod tests {
                     !land.is_water(p) || on_road(p),
                     "wet at {p}"
                 );
-                for k in 0..town.plots() {
+                for k in 0..town.first_plots() {
                     for site in [near, far] {
                         let at = plot(&land, site, k).at;
                         assert!(

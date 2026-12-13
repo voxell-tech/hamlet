@@ -154,6 +154,8 @@ pub(crate) struct Frame {
 /// Level ground for a town.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Site {
+    /// Where it stands: its place, or pushed clear of the towns laid
+    /// down before it (`LandData::lay_out`).
     pub at: Vec2,
     /// The town's own rotation, so towns do not line up.
     pub turn: f32,
@@ -161,12 +163,24 @@ pub struct Site {
     pub buildable: bool,
     /// Its place until it is moved.
     pub home: Vec2,
+    /// Where its town was set down: `home`, or where a chief moved
+    /// it.
+    pub place: Vec2,
+    /// The radius its town builds within
+    /// (`TownSettings::radius_for`).
+    pub radius: f32,
     cell: Cell,
 }
 
 impl Site {
     pub fn has_moved(&self) -> bool {
         self.at != self.home
+    }
+
+    /// True when a chief set its town down away from its home. The
+    /// towns about it give way to it.
+    pub fn is_pinned(&self) -> bool {
+        self.place != self.home
     }
 }
 
@@ -200,21 +214,21 @@ impl Land {
 
     /// Readies one more site and returns its number: the nearest
     /// cell to the middle of the hamlet island that suits a town,
-    /// has no site lying in it and is not `taken`.
+    /// lies clear of every site's claim and is not `taken`.
     pub(crate) fn open_site(
         &mut self,
         taken: impl Fn(Vec2) -> bool,
     ) -> usize {
-        let apart = self.set.town.keep_apart;
+        let room = self.set.town.keep_apart * 0.5;
         let mut ring = 0;
         let found = loop {
             let free = self.ring(ring).into_iter().find_map(|cell| {
                 let home = self.hex_at(cell.0, cell.1);
-                let open = !self
-                    .sites
-                    .iter()
-                    .any(|s| s.at.distance(home) < apart)
-                    && self.island_at(home) == IslandId::Hamlet
+                let open = !(0..self.sites.len()).any(|s| {
+                    self.sites[s].at.distance(home)
+                        < room + self.claim(s)
+                }) && self.island_at(home)
+                    == IslandId::Hamlet
                     && self.suits(home).is_ok()
                     && !taken(home);
                 open.then_some((cell, home))
@@ -226,27 +240,31 @@ impl Land {
         };
         let (cell, home) = found;
         let turn = self.turn_of(cell);
+        let radius = self.set.town.radius;
         let land = Arc::make_mut(&mut self.0);
         land.sites.push(Site {
             at: home,
             turn,
             buildable: true,
             home,
+            place: home,
+            radius,
             cell,
         });
         land.index();
         land.sites.len() - 1
     }
 
-    /// Moves a site, and the level ground with it. The ground it
-    /// leaves is as the land would have it.
+    /// Sets a site's town down at `to`, and the level ground with
+    /// it. The ground it leaves is as the land would have it, and
+    /// the towns in its way are pushed aside.
     pub(crate) fn move_site(&mut self, site: usize, to: Vec2) {
-        if self.sites.get(site).is_none_or(|s| s.at == to) {
+        if self.sites.get(site).is_none_or(|s| s.place == to) {
             return;
         }
         let land = Arc::make_mut(&mut self.0);
-        land.sites[site].at = to;
-        land.index();
+        land.sites[site].place = to;
+        land.lay_out();
         land.reshore();
     }
 
@@ -269,13 +287,25 @@ impl Land {
     }
 
     /// Grows the hamlet island about the sites in `settled`, which
-    /// have towns, and lets go of the land about any others.
-    pub fn settle(&mut self, settled: &[usize]) {
+    /// have towns, each with the radius its town builds within, in
+    /// the order the towns were founded. Lets go of the land about
+    /// any others.
+    pub fn settle(&mut self, settled: &[(usize, f32)]) {
         if self.settled == settled {
             return;
         }
         let land = Arc::make_mut(&mut self.0);
         land.settled = settled.to_vec();
+        let base = land.set.town.radius;
+        for site in &mut land.sites {
+            site.radius = base;
+        }
+        for &(site, radius) in settled {
+            if let Some(site) = land.sites.get_mut(site) {
+                site.radius = radius;
+            }
+        }
+        land.lay_out();
         land.reshore();
     }
 
@@ -319,11 +349,14 @@ pub struct LandData {
     river_dir: Vec2,
     /// The sites that reach into each square of ground.
     near: HashMap<Cell, Vec<u32>>,
+    /// The most any site's radius has grown past a town's first.
+    grown: f32,
     /// Ground held level by something that is not a town.
     holds: Vec<Hold>,
     /// The sites that have a town, which the hamlet island reaches
-    /// about.
-    settled: Vec<usize>,
+    /// about, each with its radius, in the order the towns were
+    /// founded.
+    settled: Vec<(usize, f32)>,
     /// The places of what stands in the city, which its island
     /// reaches about.
     city: Vec<Vec2>,
@@ -370,6 +403,7 @@ impl LandData {
             bearing,
             river_dir: Vec2::new(a.cos(), a.sin()),
             near: HashMap::default(),
+            grown: 0.0,
             holds: Vec::new(),
             settled: Vec::new(),
             city: Vec::new(),
@@ -390,6 +424,8 @@ impl LandData {
                     turn: land.turn_of(cell),
                     buildable: !crowded,
                     home,
+                    place: home,
+                    radius: land.set.town.radius,
                     cell,
                 });
             }
@@ -424,11 +460,109 @@ impl LandData {
     /// Reach of a site's hold on the ground and on what grows there.
     fn reach(&self) -> f32 {
         let town = &self.set.town;
-        (town.radius + 15.0).max(town.gate_radius + 12.0) + 1.0
+        (town.radius + 15.0).max(town.gate_radius + 12.0)
+            + 1.0
+            + self.grown
+    }
+
+    /// The round of ground the town of `site` claims: its radius and
+    /// the room kept about it.
+    pub fn claim(&self, site: usize) -> f32 {
+        let town = &self.set.town;
+        let grown = self.sites[site].radius - town.radius;
+        town.keep_apart * 0.5 + grown
+    }
+
+    /// The plots of the town of `site` that may stand within its
+    /// radius
+    /// ([`TownSettings::plots_within`](super::layout::TownSettings::plots_within)).
+    pub fn plots(&self, site: usize) -> u32 {
+        self.set.town.plots_within(self.sites[site].radius)
+    }
+
+    /// Sets each settled site where it stands: at its place, or,
+    /// where that is in the claim of a town laid down before it,
+    /// pushed out along one way, away from that claim, until it is
+    /// clear of every claim laid before it. Towns a
+    /// chief set down are laid first, then the rest, each in the
+    /// order they were founded. Two towns at their homes keep the
+    /// distance the land gave them, and as much again as they have
+    /// grown.
+    fn lay_out(&mut self) {
+        let (base, room) =
+            (self.set.town.radius, self.set.town.keep_apart * 0.5);
+        for site in &mut self.sites {
+            site.at = site.place;
+        }
+        let order = self
+            .settled
+            .iter()
+            .map(|&(site, _)| site)
+            .filter(|&s| {
+                self.sites.get(s).is_some_and(Site::is_pinned)
+            })
+            .chain(self.settled.iter().map(|&(site, _)| site).filter(
+                |&s| {
+                    self.sites.get(s).is_some_and(|s| !s.is_pinned())
+                },
+            ))
+            .collect::<Vec<_>>();
+        let mut laid = Vec::<usize>::new();
+        for i in order {
+            let place = self.sites[i].place;
+            // The claim laid before that `at` lies in: its middle,
+            // and how far from it `i` must stand.
+            let inside = |at: Vec2| {
+                laid.iter().find_map(|&j| {
+                    let (a, b) = (&self.sites[i], &self.sites[j]);
+                    let apart = if a.is_pinned() || b.is_pinned() {
+                        room * 2.0
+                    } else {
+                        a.home.distance(b.home).min(room * 2.0)
+                    };
+                    let given =
+                        apart + (a.radius - base) + (b.radius - base);
+                    (b.at.distance(at) < given - 1e-3)
+                        .then_some((b.at, given))
+                })
+            };
+            let mut at = place;
+            if let Some((first, _)) = inside(place) {
+                // Out along one way, away from the first claim it is
+                // in, past each claim the way runs into. A straight
+                // way leaves a round claim once, so this ends clear
+                // of them all.
+                let way = (place - first)
+                    .try_normalize()
+                    .or_else(|| {
+                        (place - self.hamlet_centre()).try_normalize()
+                    })
+                    .unwrap_or(Vec2::X);
+                while let Some((other, given)) = inside(at) {
+                    let o = at - other;
+                    let along = o.dot(way);
+                    let out = -along
+                        + (along * along - o.length_squared()
+                            + given * given)
+                            .max(0.0)
+                            .sqrt();
+                    at += way * (out + 1e-2);
+                }
+            }
+            self.sites[i].at = at;
+            laid.push(i);
+        }
+        self.index();
     }
 
     /// Notes which sites reach into which square of ground.
     fn index(&mut self) {
+        let base = self.set.town.radius;
+        self.grown = self
+            .sites
+            .iter()
+            .map(|site| site.radius - base)
+            .fold(0.0, f32::max);
         let reach = self.reach();
         let mut near = HashMap::<Cell, Vec<u32>>::default();
         for (i, site) in self.sites.iter().enumerate() {
@@ -443,9 +577,30 @@ impl LandData {
         self.near = near;
     }
 
-    /// Distance from `p` to the nearest site. Very large where none
-    /// is within reach.
+    /// Distance from `p` to the nearest site, less what its radius
+    /// has grown past a town's first, so that a grown town holds its
+    /// ground as far out as it builds. Very large where none is
+    /// within reach.
     pub(crate) fn site_dist(&self, p: Vec2) -> f32 {
+        let square = (p / self.reach()).floor();
+        let Some(ids) =
+            self.near.get(&(square.x as i32, square.y as i32))
+        else {
+            return f32::MAX;
+        };
+        let base = self.set.town.radius;
+        ids.iter()
+            .map(|&i| {
+                let site = &self.sites[i as usize];
+                site.at.distance(p) - (site.radius - base)
+            })
+            .fold(f32::MAX, f32::min)
+    }
+
+    /// Distance from `p` to the middle of the nearest site, however
+    /// far its town has grown. Very large where none is within
+    /// reach.
+    pub(crate) fn middle_dist(&self, p: Vec2) -> f32 {
         let square = (p / self.reach()).floor();
         let Some(ids) =
             self.near.get(&(square.x as i32, square.y as i32))
@@ -497,8 +652,9 @@ impl LandData {
         (rq as i32, rr as i32)
     }
 
-    /// The sites that have a town.
-    pub fn settled(&self) -> &[usize] {
+    /// The sites that have a town, each with its radius, in the
+    /// order the towns were founded.
+    pub fn settled(&self) -> &[(usize, f32)] {
         &self.settled
     }
 
@@ -612,6 +768,7 @@ impl LandData {
         for site in &mut self.sites {
             site.at += by;
             site.home += by;
+            site.place += by;
         }
         self.islands[IslandId::Hamlet as usize].centre += by;
         self.index();
@@ -619,13 +776,25 @@ impl LandData {
     }
 
     /// Sets each island's shores to its centre and what stands on
-    /// it.
+    /// it: a town, and the rim of what it has grown.
     fn gather(&mut self) {
+        let base = self.set.town.radius;
         let towns = self
             .settled
             .iter()
-            .filter_map(|&i| self.sites.get(i))
-            .map(|site| site.at);
+            .filter_map(|&(i, _)| self.sites.get(i))
+            .flat_map(|site| {
+                let grown = site.radius - base;
+                let rim = (grown > 0.0).then(|| {
+                    (0..6).map(move |i| {
+                        site.at
+                            + Vec2::from_angle(i as f32 / 6.0 * TAU)
+                                * grown
+                    })
+                });
+                std::iter::once(site.at)
+                    .chain(rim.into_iter().flatten())
+            });
         let hamlet = std::iter::once(self.hamlet_centre())
             .chain(towns)
             .collect::<Vec<_>>();

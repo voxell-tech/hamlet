@@ -42,11 +42,14 @@ same every time; tests hold it to that.
 A hamlet's lead lives in the hall on the common. The lead's agents that have
 none under them live on `[generator.town] ring` houses round the common, and
 each of its agents that has agents under it lives at the middle of a cluster
-of its own, out between them (`generator/layout.rs`, `plot`). Clusters and
-the ring fill the far side from the last, so a hamlet stays even all round. A
-cluster's middle faces the common, and its houses gather in front of it,
-either side of the way in and then further round, so the road in comes
-straight to the middle's door. A middle has a small common of its own in front
+of its own, out between them (`generator/layout.rs`, `plot`). When those are
+taken, more clusters open further out, behind the ring's houses
+(`[generator.town] outer_out`). Clusters and the ring fill the far side from
+the last, so a hamlet stays even all round. A cluster's middle faces the
+common, and its houses gather in front of it, either side of the way in, so
+the road in comes straight to the middle's door. When those are taken, the
+cluster grows rows of two houses behind its middle, facing across the way
+between them, as far as it needs. A middle has a small common of its own in front
 of its door (`[generator.town] pad_radius`, `layout::pad`), paved as the
 hamlet's common is and built with its house; the doors of its cluster face it,
 and its roads run on to it. A house whose agent has agents under it flies a banner,
@@ -62,17 +65,33 @@ before. The road of a parent and its child is the only road inside a hamlet;
 it shows the traffic of the child and everything under it
 (`hamlet/roads.rs`). A channel between two others has no road.
 
-The clusters fit the round a hamlet claims: `TownSettings::extent` is held
-below `radius`, so `keep_apart`, `open_site` and `reshore` take their claim
-from the layout as before. A cluster that is full, or has wet ground, sends
-the newcomer to the free house nearest its parent that is no cluster's
-middle.
+A cluster whose rows have wet ground sends the newcomer to the free house
+nearest its parent that is no cluster's middle. A hamlet has no last plot.
+
+## A hamlet's claim grows with it
+
+A hamlet builds within its radius (`Site::radius`): `[generator.town]
+radius` while its houses stand on its first plots, and more by whole
+`radius_step`s once a house stands further out (`Society::radius`). Its
+claim is its radius and the room `keep_apart` keeps about it
+(`LandData::claim`). The ground is levelled, trees are kept off and the
+hamlet island reaches as far out as a hamlet has grown.
+
+Every window lays the hamlets down the same way (`LandData::lay_out`): each
+at its place, the cell `open_site` gave it or where a chief set it down, in
+the order they were founded, those a chief set down first. One whose place
+lies in a claim laid down before it is pushed out along one way, away from
+that claim, until it is clear of every claim laid before it. Two hamlets at
+their homes keep the distance the land gave them, and as much again as they
+have grown. Nothing records a push: it follows from the tree, which comes
+from the server. A push moves a hamlet as a chief's move does, so its houses,
+roads and the harbor follow it.
 
 ## Always room for one more hamlet
 
 `Society::found_town` never fails. `Land::open_site` walks a grid of cells
 outward from the middle of the hamlet island and takes the first one that is
-dry, clear of rivers and far enough from every other site. The island then
+dry, clear of rivers and of every hamlet's claim. The island then
 grows about the new hamlet; nothing that stood moves unless the island
 crosses a step.
 

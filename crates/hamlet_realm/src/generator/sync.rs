@@ -69,9 +69,9 @@ pub(super) struct Drawn {
     pub(super) engines: HashMap<AgentId, Engine>,
     pub(super) robots: HashMap<AgentId, Entity>,
     pub(super) roads: HashMap<Pair, RoadDrawn>,
-    /// The place of each site when the roads were last looked over,
-    /// and the ground held then.
-    sites: Vec<Vec2>,
+    /// The place and radius of each site when the roads were last
+    /// looked over, and the ground held then.
+    sites: Vec<(Vec2, f32)>,
     holds: Vec<(Vec2, f32)>,
     /// The society's shape when it was last brought in line. None
     /// when its next change has it looked over whatever its shape.

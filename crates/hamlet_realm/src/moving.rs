@@ -28,14 +28,21 @@ pub(super) fn plugin(app: &mut App) {
                 keys,
                 reach,
                 (
-                    show.run_if(
-                        resource_changed::<Carrying>
-                            .or_else(resource_changed::<Society>)
-                            .or_else(resource_changed::<Land>)
-                            .or_else(
-                                resource_changed::<CarrySettings>,
-                            ),
-                    ),
+                    (
+                        light_houses.run_if(
+                            resource_changed::<Carrying>
+                                .or_else(resource_changed::<Society>),
+                        ),
+                        show.run_if(
+                            resource_changed::<Carrying>
+                                .or_else(resource_changed::<Society>)
+                                .or_else(resource_changed::<Land>)
+                                .or_else(
+                                    resource_changed::<CarrySettings>,
+                                ),
+                        ),
+                    )
+                        .chain(),
                     tell,
                 ),
             )
@@ -140,13 +147,32 @@ struct Word;
 struct Lights {
     fits: Handle<StandardMaterial>,
     unfit: Handle<StandardMaterial>,
+    /// The mesh of a light that lies on the ground.
+    pad: Handle<Mesh>,
+}
+
+/// A part of the ghost `ghost`, lit as fitting.
+fn part(
+    mark: Mark,
+    mesh: &Handle<Mesh>,
+    lights: &Lights,
+    ghost: Entity,
+) -> impl Bundle {
+    (
+        mark,
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(lights.fits.clone()),
+        NotShadowCaster,
+        Transform::default(),
+        Visibility::Inherited,
+        ChildOf(ghost),
+    )
 }
 
 fn prepare(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    land: Res<Land>,
     pal: Res<Palette>,
     set: Res<CarrySettings>,
 ) {
@@ -160,32 +186,24 @@ fn prepare(
     let lights = Lights {
         fits: light(pal.place_fits),
         unfit: light(pal.place_unfit),
+        pad: meshes.add(Cylinder::new(1.0, set.pad)),
     };
     let band = meshes.add(Torus::new(1.0 - set.band, 1.0));
     let beam = meshes.add(Cylinder::new(set.beam.0, set.beam.1));
-    let pad = meshes.add(Cylinder::new(1.0, set.pad));
     let ghost = commands
         .spawn((Ghost, Transform::default(), Visibility::Hidden))
         .id();
-    let part = |mark: Mark, mesh: &Handle<Mesh>| {
-        (
-            mark,
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(lights.fits.clone()),
-            NotShadowCaster,
-            Transform::default(),
-            Visibility::Inherited,
-            ChildOf(ghost),
-        )
-    };
     for i in 0..set.beads {
-        commands.spawn(part(Mark::Rim(i), &pad));
+        commands.spawn(part(
+            Mark::Rim(i),
+            &lights.pad,
+            &lights,
+            ghost,
+        ));
     }
-    commands.spawn(part(Mark::Common, &band));
-    commands.spawn(part(Mark::Beam, &beam));
-    for k in 0..land.set.town.plots() {
-        commands.spawn(part(Mark::House(k), &pad));
-    }
+    commands.spawn(part(Mark::Common, &band, &lights, ghost));
+    commands.spawn(part(Mark::Beam, &beam, &lights, ghost));
+    // A light for each house is added as the carried town needs.
     commands.spawn((
         Word,
         Node {
@@ -245,6 +263,46 @@ fn reach(
     let next = Carry { to, fits, ..carry };
     if carrying.0 != Some(next) {
         carrying.0 = Some(next);
+    }
+}
+
+/// Gives the ghost a light for every plot up to the last house of
+/// the carried town, before `show` places them.
+fn light_houses(
+    mut commands: Commands,
+    carrying: Res<Carrying>,
+    society: Res<Society>,
+    lights: Res<Lights>,
+    ghost: Query<Entity, With<Ghost>>,
+    marks: Query<&Mark>,
+) {
+    let Ok(ghost) = ghost.single() else {
+        return;
+    };
+    let town = match carrying.0.map(|carry| carry.place) {
+        Some(Ground::Town(id)) => society.town(id),
+        _ => None,
+    };
+    let houses = town.map_or(0, |town| {
+        society
+            .agents
+            .iter()
+            .filter(|a| a.town == town.id && !a.cleared)
+            .map(|a| a.plot + 1)
+            .max()
+            .unwrap_or(0)
+    });
+    let lit = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::House(_)))
+        .count() as u32;
+    for k in lit..houses {
+        commands.spawn(part(
+            Mark::House(k),
+            &lights.pad,
+            &lights,
+            ghost,
+        ));
     }
 }
 

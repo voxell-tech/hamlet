@@ -12,7 +12,6 @@ mod tests;
 mod view;
 
 use bevy::prelude::*;
-use hamlet_client::realm::Parent;
 
 use crate::chief::Settling;
 use crate::generator::land::Land;
@@ -38,18 +37,6 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                housing::make_room.run_if(
-                    any_with_component::<Unhoused>.and_then(
-                        resource_changed::<Society>
-                            .or_eager(resource_changed::<Land>)
-                            .or_eager(
-                                any_match_filter::<(
-                                    With<Unhoused>,
-                                    Changed<Parent>,
-                                )>,
-                            ),
-                    ),
-                ),
                 housing::house,
                 housing::seat,
                 housing::regroup,
@@ -92,10 +79,6 @@ pub struct Sited(pub TownId);
 /// The agent of the society an agent entity is drawn as.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct Housed(pub AgentId);
-
-/// An agent whose hamlet had no plot left for it.
-#[derive(Component)]
-struct Unhoused;
 
 /// The house in the society that took this agent in as a wing.
 #[derive(Component, Clone, Copy)]

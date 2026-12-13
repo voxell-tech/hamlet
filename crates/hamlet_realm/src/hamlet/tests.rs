@@ -8,7 +8,7 @@ use hamlet_client::{ClientPlugin, receive};
 use hamlet_protocol::client as protocol;
 use hamlet_testing::realm;
 
-use super::{Housed, Laid, Returning, Sited, Unhoused, town_of};
+use super::{Housed, Laid, Returning, Sited, town_of};
 use crate::generator::land::Land;
 use crate::generator::society::{
     Agent, Ground, Pair, RoadLevel, Society,
@@ -301,26 +301,24 @@ fn a_newcomer_takes_the_plot_of_one_who_left_and_keeps_it() {
 }
 
 #[test]
-fn an_agent_with_no_plot_waits_for_one_and_the_society_rests() {
+fn a_hamlet_past_its_first_plots_houses_everyone_and_grows() {
     let (mut app, hamlet) = app();
-    let plots = app.world().resource::<Land>().set.town.plots();
-    let all = (1..=plots as u64 + 1).collect::<Vec<_>>();
+    let land = app.world().resource::<Land>().clone();
+    let first = land.set.town.first_plots();
+    let all = (1..=first as u64 + 12).collect::<Vec<_>>();
     tell(&mut app, hamlet, &all, &[]);
-    let waiting = |app: &mut App| {
-        let world = app.world_mut();
-        world
-            .query_filtered::<(), With<Unhoused>>()
-            .iter(world)
-            .count()
-    };
-    let left_out = waiting(&mut app);
-    assert!(left_out > 0);
+    let world = app.world_mut();
+    let unhoused = world
+        .query_filtered::<(), (With<HamletAgent>, Without<Housed>)>()
+        .iter(world)
+        .count();
+    assert_eq!(unhoused, 0);
     app.update();
     assert!(!app.world().is_resource_changed::<Society>());
-
-    // One leaves, and one of those waiting takes its plot.
-    tell(&mut app, hamlet, &all[1..], &[(1, None)]);
-    assert_eq!(waiting(&mut app), left_out - 1);
+    let land = app.world().resource::<Land>();
+    let society = app.world().resource::<Society>();
+    let town = &society.towns[0];
+    assert!(society.radius(land, town) > land.set.town.radius);
 }
 
 #[test]
