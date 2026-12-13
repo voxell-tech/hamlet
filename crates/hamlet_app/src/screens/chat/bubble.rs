@@ -38,7 +38,7 @@ use super::lines::{Board, INSET, Row, fold_view};
 use super::reply::{self, Replies};
 use super::rewind::{self, Rewinds};
 use super::timeline::{Kind, Line, Who};
-use super::{attach, card, edits, quote};
+use super::{attach, card, edits, held, quote};
 use crate::select::Quotable;
 use crate::{convo, markdown};
 
@@ -484,7 +484,7 @@ fn said<B: Board>(
                 match queued {
                     true => column((
                         said,
-                        row((note("Queued"),))
+                        row((held::waiting(chat),))
                             .justify(JustifyContent::FlexEnd),
                     ))
                     .boxed(),
