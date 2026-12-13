@@ -21,13 +21,15 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use hamlet_client::realm::{Busy, HandId, Identity, Profile};
 use hamlet_protocol::client as protocol;
-use hamlet_realm::generator::land::{IslandId, Land};
+use hamlet_realm::generator::land::Land;
 use hamlet_realm::generator::society::{Ground, Society, TownId};
 use hamlet_realm::generator::{GeneratorView, Loading, Tally};
+use hamlet_realm::harbor::Harbor;
 use hamlet_realm::moving::{self, Carrying};
 use hamlet_realm::pick::{Centre, Glide, Orbit, Reach};
 use hamlet_realm::sky::{CameraSettings, SkySettings};
 use hamlet_realm::sound::SoundSettings;
+use hamlet_realm::terrace::Staged;
 use hamlet_realm::{Clock, Hour, RealmPlugin, Stage, WorldCamera};
 
 use self::offscreen::Target;
@@ -51,16 +53,16 @@ enum Step {
         pitch: f32,
     },
     Night(bool),
-    /// Gives the city profiles, each with a spot for its house, the
-    /// agents that live and whether it has left, as the server
-    /// would send them.
-    Profiles(Vec<(Vec2, usize, bool)>),
-    /// Gives the city this many profiles waiting on its pier, some of
+    /// Gives the Hall profiles, each with the agents that live and
+    /// whether it has left, as the server would send them.
+    Profiles(Vec<(usize, bool)>),
+    /// Gives the Hall this many profiles waiting on the pier, some of
     /// them turned away.
     Newcomers(usize),
-    /// Lets the first profile waiting on the pier in, to a house at
-    /// this spot.
-    LetIn(Vec2),
+    /// Lets the first profile waiting on the pier into the Hall.
+    LetIn,
+    /// Stands the `k`th profile on the stage, or none.
+    Stage(Option<u64>),
     /// Sets the Hand to work, or to rest.
     Hand(bool),
     /// Saves a still under this name once everything is built.
@@ -87,17 +89,18 @@ enum Step {
 /// A place in the world, some of them found when they are needed.
 #[derive(Clone, Copy)]
 enum Spot {
-    City(Vec2),
-    /// A place measured from the middle of the hamlet island.
-    Hamlet(Vec2),
-    /// Halfway between the middles of the two islands.
+    /// A place on the terrace, in its frame, whose +Z is seaward.
+    Terrace(Vec2),
+    /// A place on the island.
+    Island(Vec2),
+    /// Halfway between the terrace and the island's middle.
     Mid,
-    /// The middle of the pier of an island.
-    Pier(IslandId),
+    /// The middle of the pier.
+    Pier,
     /// The site of a town, and so far to its side.
     Town(u32, Vec2),
-    /// The nearest ground to a point, measured from the middle of the
-    /// hamlet island, that the carried or moved town fits on.
+    /// The nearest ground to a point that the carried or moved town
+    /// fits on.
     FitNear(Vec2),
     /// The nearest water to a point, measured as that is.
     WaterNear(Vec2),
@@ -133,7 +136,7 @@ fn look(at: Spot, dist: f32) -> Step {
     }
 }
 
-/// The stills: both islands, the home ground, the hamlet island,
+/// The stills: the island, the terrace, the home ground,
 /// many towns, and a move.
 fn stills() -> Vec<Step> {
     use Spot::*;
@@ -144,64 +147,56 @@ fn stills() -> Vec<Step> {
         Hold,
         Look {
             at: Mid,
-            dist: 2300.0,
+            dist: 1500.0,
             yaw: 0.0,
             pitch: 55.0,
         },
-        Shot("01-both-islands"),
-        Profiles(vec![
-            (Vec2::new(70.0, 45.0), 2, false),
-            (Vec2::new(85.0, -25.0), 1, false),
-            (Vec2::new(-75.0, 55.0), 0, false),
-            (Vec2::new(-65.0, -60.0), 0, true),
-            (Vec2::new(25.0, -85.0), 3, false),
-        ]),
+        Shot("01-the-island"),
+        Profiles(vec![(2, false), (1, false), (0, false), (0, true)]),
         Newcomers(3),
         Hand(true),
-        look(City(Vec2::ZERO), 420.0),
-        Shot("02-the-city-island"),
+        look(Terrace(Vec2::ZERO), 170.0),
+        Shot("02-the-terrace"),
         Look {
-            at: City(Vec2::ZERO),
-            dist: 150.0,
+            at: Terrace(Vec2::new(-12.0, 19.5)),
+            dist: 90.0,
             yaw: 0.4,
-            pitch: 22.0,
+            pitch: 16.0,
         },
-        Shot("02b-the-hands-tower"),
-        look(City(Vec2::new(60.0, 10.0)), 130.0),
-        Shot("02c-the-profiles-houses"),
+        Shot("02b-the-lighthouse"),
         Look {
-            at: Pier(IslandId::City),
-            dist: 60.0,
-            yaw: 0.6,
-            pitch: 24.0,
+            at: Terrace(Vec2::new(0.0, -10.0)),
+            dist: 70.0,
+            yaw: 0.3,
+            pitch: 20.0,
         },
-        Shot("02e-the-city-pier"),
+        Shot("02c-the-hall"),
+        Stage(Some(0)),
         Look {
-            at: Pier(IslandId::Hamlet),
-            dist: 60.0,
-            yaw: 0.6,
-            pitch: 24.0,
-        },
-        Shot("02f-the-hamlet-pier"),
-        Look {
-            at: Pier(IslandId::City),
-            dist: 40.0,
-            yaw: 0.6,
-            pitch: 24.0,
+            at: Terrace(Vec2::new(0.0, 3.0)),
+            dist: 30.0,
+            yaw: 0.2,
+            pitch: 42.0,
         },
         Settle,
-        LetIn(Vec2::new(-40.0, 70.0)),
+        Run(12.0),
+        Snap("02h-on-the-stage"),
+        Hold,
+        Look {
+            at: Pier,
+            dist: 60.0,
+            yaw: 0.6,
+            pitch: 24.0,
+        },
+        Shot("02e-the-pier"),
+        Settle,
+        LetIn,
         Run(7.0),
-        Snap("02g-walking-home"),
+        Snap("02g-walking-to-the-hall"),
         Hold,
         Night(true),
-        Look {
-            at: City(Vec2::new(30.0, 0.0)),
-            dist: 150.0,
-            yaw: 0.4,
-            pitch: 30.0,
-        },
-        Shot("02d-the-city-at-night"),
+        look(Terrace(Vec2::ZERO), 150.0),
+        Shot("02d-the-terrace-at-night"),
         Night(false),
         look(home, 78.0),
         Shot("03-home"),
@@ -216,13 +211,6 @@ fn stills() -> Vec<Step> {
             pitch: 14.0,
         },
         Shot("06-toward-the-horizon"),
-        Look {
-            at: Mid,
-            dist: 700.0,
-            yaw: 1.3,
-            pitch: 12.0,
-        },
-        Shot("07-the-channel"),
         Night(true),
         look(home, 300.0),
         Shot("09-night"),
@@ -273,10 +261,10 @@ fn stills() -> Vec<Step> {
             yaw: 0.0,
             pitch: 55.0,
         },
-        Shot("21-both-islands-grown"),
+        Shot("21-the-island-grown"),
         // Low over broken ground, where tiles of several sizes meet.
         Look {
-            at: Hamlet(Vec2::new(-300.0, 200.0)),
+            at: Island(Vec2::new(-300.0, 200.0)),
             dist: 230.0,
             yaw: 0.6,
             pitch: 15.0,
@@ -412,26 +400,20 @@ fn place(
             .find(|&p| fits(p))
             .unwrap_or(near)
     };
-    let centre = land.hamlet_centre();
     match spot {
-        Spot::City(at) => at,
-        Spot::Hamlet(off) => centre + off,
-        Spot::Mid => centre * 0.5,
-        Spot::Pier(isle) => {
-            land.coast_toward_other(isle)
-                + land.toward_other(isle) * 8.0
-        }
+        Spot::Terrace(local) => land.terrace().place(local),
+        Spot::Island(at) => at,
+        Spot::Mid => land.terrace().at * 0.5,
+        Spot::Pier => Harbor::of(land).spot(8.0, 0.0),
         Spot::Town(town, off) => society
             .town(TownId(town))
             .map_or(off, |town| land.sites[town.site].at + off),
-        Spot::FitNear(near) => around(centre + near, &|p| {
+        Spot::FitNear(near) => around(near, &|p| {
             society
                 .fits(land, Ground::Town(TownId(run.town)), p)
                 .is_ok()
         }),
-        Spot::WaterNear(near) => {
-            around(centre + near, &|p| land.is_water(p))
-        }
+        Spot::WaterNear(near) => around(near, &|p| land.is_water(p)),
         Spot::Last => run.last,
     }
 }
@@ -548,8 +530,7 @@ fn run(
             hour.0 = Some(sky.held(night));
         }
         Step::Profiles(profiles) => {
-            for (k, (at, count, left)) in
-                profiles.into_iter().enumerate()
+            for (k, (count, left)) in profiles.into_iter().enumerate()
             {
                 let id = 100 + k as u64;
                 let agents = (0..count as u64)
@@ -565,11 +546,6 @@ fn run(
                         arrival: protocol::Arrival::Housed,
                         arrival_by: None,
                         chief: String::new(),
-                        house: Some(protocol::HouseAt {
-                            turn: f64::from((-at.x).atan2(-at.y)),
-                            x: f64::from(at.x),
-                            z: f64::from(at.y),
-                        }),
                         id: protocol::ProfileId(id),
                         left: left.then(|| protocol::ProfileLeft {
                             at: 0,
@@ -598,7 +574,6 @@ fn run(
                         },
                         arrival_by: None,
                         chief: String::new(),
-                        house: None,
                         id: protocol::ProfileId(id),
                         left: None,
                         name: format!("Newcomer {k}"),
@@ -609,7 +584,7 @@ fn run(
                 ));
             }
         }
-        Step::LetIn(at) => {
+        Step::LetIn => {
             if let Some((entity, profile)) =
                 profiles.iter().find(|(_, s)| {
                     s.0.arrival == protocol::Arrival::Waiting
@@ -617,13 +592,12 @@ fn run(
             {
                 let mut let_in = profile.0.clone();
                 let_in.arrival = protocol::Arrival::Housed;
-                let_in.house = Some(protocol::HouseAt {
-                    turn: f64::from((-at.x).atan2(-at.y)),
-                    x: f64::from(at.x),
-                    z: f64::from(at.y),
-                });
                 commands.entity(entity).insert(Profile(let_in));
             }
+        }
+        Step::Stage(k) => {
+            let id = k.map(|k| protocol::ProfileId(100 + k));
+            commands.insert_resource(Staged(id));
         }
         Step::Hand(busy) => {
             let hand = protocol::AgentId(9000);

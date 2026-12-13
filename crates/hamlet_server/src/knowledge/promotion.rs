@@ -1,4 +1,4 @@
-//! What a profile of the city made of an agent starts from (H38).
+//! What a profile of the Hall made of an agent starts from (H38).
 
 use anyhow::Result;
 use hamlet_git::{MAIN, Repository};
@@ -9,7 +9,7 @@ use super::worker::RepositoryWriteLock;
 use super::{CHARACTER, branch};
 use crate::realm::change::{Change, Done, done};
 use crate::realm::layout::Layout;
-use crate::society::city::{self, Arrival};
+use crate::society::hall::{self, Arrival};
 use crate::society::hamlet_agents;
 
 pub(crate) struct Made {
@@ -17,7 +17,7 @@ pub(crate) struct Made {
     pub character: String,
 }
 
-/// The change that makes a profile of the city of what `agent`
+/// The change that makes a profile of the Hall of what `agent`
 /// learned, read now.
 pub(crate) fn make_profile(
     db: &mut Db,
@@ -30,7 +30,7 @@ pub(crate) fn make_profile(
 ) -> Result<impl FnOnce(&mut Change<'_>) -> Done<Made> + use<>> {
     let source = source(db, layout, writing, agent, name)?;
     Ok(move |cx: &mut Change<'_>| {
-        let profile = done!(city::make_of_agent(
+        let profile = done!(hall::make_of_agent(
             cx,
             agent,
             &source.name,
@@ -62,7 +62,7 @@ fn source(
     name: &str,
 ) -> Result<Source> {
     let found = hamlet_agents::get(db, agent)?;
-    let profile = city::get(db, found.profile)?;
+    let profile = hall::get(db, found.profile)?;
     let name = match name.trim() {
         "" => found.name.unwrap_or(profile.name),
         given => given.to_owned(),

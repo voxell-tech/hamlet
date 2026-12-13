@@ -21,20 +21,17 @@ pub(crate) fn designed_land(seed: u32) -> Land {
     Land::new(seed, GeneratorSettings::default(), Palette::default())
 }
 
-/// The settings with islands whose radii round up to a step too wide
-/// to cross, so that founding towns never moves the hamlet island,
-/// and wide enough that every site of the first rings is on dry land
-/// before any town is founded, as the tests of sites and woods want.
+/// The settings with an island wide enough that every site of the
+/// first rings is on dry land before any town is founded, as the
+/// tests of sites and woods want.
 pub(crate) fn still() -> GeneratorSettings {
     let mut set = GeneratorSettings::default();
-    set.land.island_step = 3000.0;
     set.land.island = 190.0;
     set.land.coast.1 = 30.0;
-    set.land.channel = 220.0;
     set
 }
 
-/// [`designed_land`] with the hamlet island held still.
+/// [`designed_land`] with the wide island.
 pub(crate) fn land(seed: u32) -> Land {
     Land::new(seed, still(), Palette::default())
 }

@@ -13,18 +13,15 @@ pub mod wickstep;
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
 use bevy::prelude::*;
-use hamlet_client::ViewFolder;
 
 pub use self::look::{Cloak, Hat, Holds, Light, Look};
 pub use self::wickstep::{Mascot, Phase, Stay};
-use crate::city::Level;
 use crate::generator::land::Land;
 use crate::hand::PlaySettings;
-use crate::library::{Library, Stood};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChiefSettings>()
@@ -34,24 +31,12 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (settle::resettle, settle::settle)
-                    .chain()
-                    .in_set(Settling),
+                settle::settle.in_set(Settling),
                 settle::hold_ground.run_if(
                     resource_changed::<Land>
                         .or_eager(resource_changed::<ChiefSettings>)
-                        .or_eager(
-                            any_match_filter::<
-                                Or<(
-                                    Changed<Place>,
-                                    Changed<Library>,
-                                    Changed<Level>,
-                                )>,
-                            >,
-                        )
-                        .or_eager(any_component_removed::<Place>)
-                        .or_eager(any_component_removed::<Library>)
-                        .or_eager(any_component_removed::<Level>),
+                        .or_eager(any_match_filter::<Changed<Place>>)
+                        .or_eager(any_component_removed::<Place>),
                 ),
                 dress::dress,
                 wickstep::step,
@@ -60,10 +45,6 @@ pub(super) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(crate::RealmSystems::Act),
-        )
-        .add_systems(
-            Update,
-            keep_place.run_if(resource_exists::<ViewFolder>),
         );
 }
 
@@ -152,56 +133,12 @@ pub struct Player;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Beside(pub Option<Entity>);
 
-/// The spot a chief has set its place down on. Without one it stands
-/// where the land puts it.
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Stands(pub Vec2);
-
-impl Stands {
-    fn file(view: &Path, name: &str) -> PathBuf {
-        Look::file(view, name).with_extension("place")
-    }
-
-    /// The spot `text` holds, as [`Self::write_at`] writes it.
-    fn parse(text: &str) -> Option<Stands> {
-        let parts = text
-            .split_whitespace()
-            .map(|part| {
-                part.parse::<f32>().ok().filter(|n| n.is_finite())
-            })
-            .collect::<Option<Vec<_>>>()?;
-        let [x, z] = parts[..] else {
-            return None;
-        };
-        Some(Stands(Vec2::new(x, z)))
-    }
-
-    pub fn write(
-        self,
-        view: &Path,
-        name: &str,
-    ) -> std::io::Result<()> {
-        self.write_at(&Self::file(view, name))
-    }
-
-    /// Keeps where a place was set down in `file`.
-    pub fn write_at(self, file: &Path) -> std::io::Result<()> {
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        std::fs::write(file, format!("{} {}\n", self.0.x, self.0.y))
-    }
-}
-
-/// The chiefs' looks and places kept under the window's folder, and
-/// the library's place, as read once at launch and kept since.
+/// The chiefs' looks kept under the window's folder, as read once at
+/// launch and kept since.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct Kept {
     /// By the name each chief's files are kept under.
     looks: HashMap<String, Look>,
-    places: HashMap<String, Stands>,
-    /// Where the library was last set down.
-    pub library: Option<Vec2>,
 }
 
 impl Kept {
@@ -229,26 +166,18 @@ impl Kept {
             else {
                 continue;
             };
-            match path.extension().and_then(|s| s.to_str()) {
-                Some("toml") => {
-                    let look = text(&path)?.map(|text| {
-                        toml::from_str::<Look>(&text)
-                            .map_err(|e| unparsed(&path, e.message()))
-                    });
-                    if let Some(look) = look.transpose()? {
-                        kept.looks.insert(name.into(), look);
-                    }
+            if path.extension().and_then(|s| s.to_str())
+                == Some("toml")
+            {
+                let look = text(&path)?.map(|text| {
+                    toml::from_str::<Look>(&text)
+                        .map_err(|e| unparsed(&path, e.message()))
+                });
+                if let Some(look) = look.transpose()? {
+                    kept.looks.insert(name.into(), look);
                 }
-                Some("place") => {
-                    if let Some(stands) = place(&path)? {
-                        kept.places.insert(name.into(), stands);
-                    }
-                }
-                _ => {}
             }
         }
-        kept.library =
-            place(&Stood::file(view))?.map(|stands| stands.0);
         Ok(kept)
     }
 
@@ -260,19 +189,9 @@ impl Kept {
             .unwrap_or_default()
     }
 
-    /// Where `name` last set its place down, if it has.
-    pub fn place(&self, name: &str) -> Option<Stands> {
-        self.places.get(&look::kept_name(name)).copied()
-    }
-
     /// Notes that `look` is kept for `name`.
     pub fn keep_look(&mut self, name: &str, look: Look) {
         self.looks.insert(look::kept_name(name), look);
-    }
-
-    /// Notes that `stands` is kept for `name`.
-    pub fn keep_place(&mut self, name: &str, stands: Stands) {
-        self.places.insert(look::kept_name(name), stands);
     }
 }
 
@@ -285,17 +204,6 @@ fn text(file: &Path) -> Result<Option<String>> {
             format!("reading {}", file.display())
         }),
     }
-}
-
-/// The place `file` keeps, if there is such a file.
-fn place(file: &Path) -> Result<Option<Stands>> {
-    text(file)?
-        .map(|text| {
-            Stands::parse(&text).ok_or_else(|| {
-                unparsed(file, "it does not hold two numbers")
-            })
-        })
-        .transpose()
 }
 
 /// The error of a kept file that does not parse.
@@ -347,21 +255,6 @@ pub fn arrive(world: &mut World, name: &str, look: Look) -> Entity {
         .id()
 }
 
-/// Keeps the place a chief set down.
-fn keep_place(
-    view: Res<ViewFolder>,
-    mut kept: ResMut<Kept>,
-    placed: Query<(&Chief, &Stands), Changed<Stands>>,
-) {
-    for (chief, stands) in &placed {
-        // One read back at launch is as it was written.
-        if kept.place(&chief.name) != Some(*stands) {
-            let _ = stands.write(&view.0, &chief.name);
-            kept.keep_place(&chief.name, *stands);
-        }
-    }
-}
-
 /// The chief called `name`, if the world knows one.
 pub fn named(world: &mut World, name: &str) -> Option<Entity> {
     world
@@ -369,48 +262,4 @@ pub fn named(world: &mut World, name: &str) -> Option<Entity> {
         .iter(world)
         .find(|(_, chief)| chief.name == name)
         .map(|(entity, _)| entity)
-}
-
-#[cfg(test)]
-mod persistence_tests {
-    use hamlet_client::ViewFolder;
-    use hamlet_testing::Scratch;
-
-    use super::*;
-    use crate::generator::society::Society;
-    use crate::sky::Quality;
-
-    #[test]
-    fn a_wizards_place_is_kept_under_the_view_folder() {
-        let dir = Scratch::new("wizard-view-place");
-        let mut app = App::new();
-        crate::generator::testing::rehearse(&mut app);
-        app.insert_resource(ViewFolder(dir.join("view")))
-            .init_resource::<Kept>()
-            .init_resource::<Society>()
-            .init_resource::<Quality>()
-            .add_message::<crate::play::Played>()
-            .add_plugins(plugin);
-        let chief = arrive(app.world_mut(), "wren", Look::default());
-        let at = Stands(Vec2::new(412.5, -96.0));
-        app.world_mut().entity_mut(chief).insert(at);
-        app.update();
-        let kept = || Kept::read(&dir.join("view")).unwrap();
-        assert_eq!(kept().place("wren"), Some(at));
-        assert_eq!(
-            std::fs::read_to_string(
-                dir.join("view/chiefs/wren.place")
-            )
-            .unwrap(),
-            "412.5 -96\n"
-        );
-        let to = Stands(Vec2::new(-240.0, 93.5));
-        app.world_mut().entity_mut(chief).insert(to);
-        app.update();
-        assert_eq!(kept().place("wren"), Some(to));
-        // Set down where it was at launch, it is kept there again.
-        app.world_mut().entity_mut(chief).insert(at);
-        app.update();
-        assert_eq!(kept().place("wren"), Some(at));
-    }
 }

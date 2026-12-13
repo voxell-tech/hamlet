@@ -16,6 +16,7 @@ use bevy::prelude::*;
 
 use super::GeneratorSettings;
 use super::noise::{key, signed, unit};
+use crate::meshes::{lerp, smoothstep};
 use crate::palette::Palette;
 
 /// The shape of the land.
@@ -30,14 +31,13 @@ pub struct LandSettings {
     /// Rings of sites the land has around the middle one before any
     /// more are asked for.
     pub site_rings: i32,
-    /// The step the two islands' radii are rounded up to. The hamlet
-    /// island moves only when an island's radius crosses a step.
-    pub island_step: f32,
-    /// Open water at least this wide between the two islands' land.
-    pub channel: f32,
-    /// Distance from the Hand's tower at which the Hearth and the
-    /// library first stand.
-    pub city_ring: f32,
+    /// The terrace: how far its middle lies from the island's
+    /// middle, its radius, how far its top stands over the plains,
+    /// and the length of the ramp up to it.
+    pub terrace_out: f32,
+    pub terrace_radius: f32,
+    pub terrace_rise: f32,
+    pub terrace_ramp: f32,
     /// Side of one tile of ground at its finest.
     pub chunk: f32,
     /// Width of a cell of the finest grid the ground is drawn in, up
@@ -102,51 +102,83 @@ pub struct LandSettings {
     /// island.
     pub tree_cell: f32,
     pub tree_origin: f32,
-    /// The share of the trees the hamlet island would have that the
-    /// city island keeps, so its houses stand in the open.
-    pub city_trees: f32,
 }
 
 /// A cell of the grid the land lays its sites and corridors on.
 type Cell = (i32, i32);
 
-/// One of the two islands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum IslandId {
-    /// Where the profiles live, centred on the origin.
-    City,
-    /// Where the hamlets stand, across the channel.
-    Hamlet,
+/// The walled rise by the harbor that the Lighthouse, the Hall, the
+/// library and the Hearths stand on: a level round over the plains,
+/// with a ramp down on one side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Terrace {
+    pub at: Vec2,
+    pub radius: f32,
+    /// The height of its top.
+    pub y: f32,
+    /// The way from the island's middle out to it and on to sea.
+    pub seaward: Vec2,
+    /// The way down its ramp, from its middle.
+    pub ramp: Vec2,
 }
 
-impl IslandId {
-    pub const BOTH: [IslandId; 2] =
-        [IslandId::City, IslandId::Hamlet];
+impl Terrace {
+    /// Half the width of the ramp.
+    pub const RAMP_HALF: f32 = 2.6;
 
-    pub fn other(self) -> IslandId {
-        match self {
-            IslandId::City => IslandId::Hamlet,
-            IslandId::Hamlet => IslandId::City,
-        }
+    /// Width of the wall's face, over which its top falls to the
+    /// ground about it.
+    pub const FACE: f32 = 0.9;
+
+    /// `local`, measured in the terrace's frame, whose +Z is
+    /// seaward and +X to its right, as a place on the land.
+    pub fn place(&self, local: Vec2) -> Vec2 {
+        let right = Vec2::new(self.seaward.y, -self.seaward.x);
+        self.at + right * local.x + self.seaward * local.y
+    }
+
+    /// The turn about the vertical of something on the terrace that
+    /// faces `local`'s way in its frame.
+    pub fn turn(&self, local: Vec2) -> f32 {
+        let way = self.place(local) - self.at;
+        way.x.atan2(way.y)
+    }
+
+    /// The foot of the ramp: where it meets the ground below.
+    pub fn ramp_foot(&self, ramp: f32) -> Vec2 {
+        self.at + self.ramp * (self.radius + ramp)
+    }
+
+    /// How much of the terrace's height stands at `p`: all of it on
+    /// its top, falling over the wall's face, and gently down the
+    /// ramp `ramp` long.
+    pub fn share(&self, p: Vec2, ramp: f32) -> f32 {
+        let off = p - self.at;
+        let away = off.length();
+        let along = off.dot(self.ramp);
+        let aside = off.perp_dot(self.ramp).abs();
+        let on_ramp = if along > 0.0 {
+            smoothstep(Self::RAMP_HALF + 0.8, Self::RAMP_HALF, aside)
+        } else {
+            0.0
+        };
+        let run = lerp(Self::FACE, ramp, on_ramp);
+        smoothstep(self.radius + run, self.radius, away)
     }
 }
 
 /// A piece of land with water all round it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Island {
-    /// Where it lies. Its noise and its rivers are measured from
-    /// here, so that it moves as one.
-    pub centre: Vec2,
-    /// The points its land reaches about: its centre, then what
-    /// stands on it.
+    /// The points its land reaches about: its middle, the origin,
+    /// then the towns on it.
     pub shores: Vec<Vec2>,
 }
 
-/// Where a point stands on the land: its island, its place measured
-/// from that island's centre, and how far inside the coast it lies.
+/// Where a point stands on the land: its place, and how far inside
+/// the coast it lies.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frame {
-    pub isle: IslandId,
     pub local: Vec2,
     pub inside: f32,
 }
@@ -194,8 +226,9 @@ pub enum Unfit {
     /// On top of another town, or of something else that holds its
     /// ground.
     Crowded,
-    /// On the island of the other kind of place.
-    Elsewhere,
+    /// On the terrace, or so far toward it that the island would
+    /// grow past it.
+    Terrace,
 }
 
 /// The lie of the land for one seed, shared with the background
@@ -213,8 +246,8 @@ impl Land {
     }
 
     /// Readies one more site and returns its number: the nearest
-    /// cell to the middle of the hamlet island that suits a town,
-    /// lies clear of every site's claim and is not `taken`.
+    /// cell to the middle of the island that suits a town, lies clear
+    /// of every site's claim and is not `taken`.
     pub(crate) fn open_site(
         &mut self,
         taken: impl Fn(Vec2) -> bool,
@@ -227,9 +260,7 @@ impl Land {
                 let open = !(0..self.sites.len()).any(|s| {
                     self.sites[s].at.distance(home)
                         < room + self.claim(s)
-                }) && self.island_at(home)
-                    == IslandId::Hamlet
-                    && self.suits(home).is_ok()
+                }) && self.suits(home).is_ok()
                     && !taken(home);
                 open.then_some((cell, home))
             });
@@ -265,7 +296,7 @@ impl Land {
         let land = Arc::make_mut(&mut self.0);
         land.sites[site].place = to;
         land.lay_out();
-        land.reshore();
+        land.gather();
     }
 
     /// Keeps each round of ground level and clear of trees, and lets
@@ -286,10 +317,10 @@ impl Land {
             .collect();
     }
 
-    /// Grows the hamlet island about the sites in `settled`, which
-    /// have towns, each with the radius its town builds within, in
-    /// the order the towns were founded. Lets go of the land about
-    /// any others.
+    /// Grows the island about the sites in `settled`, which have
+    /// towns, each with the radius its town builds within, in the
+    /// order the towns were founded. Lets go of the land about any
+    /// others.
     pub fn settle(&mut self, settled: &[(usize, f32)]) {
         if self.settled == settled {
             return;
@@ -306,24 +337,7 @@ impl Land {
             }
         }
         land.lay_out();
-        land.reshore();
-    }
-
-    /// The places the city island is grown about, in the order
-    /// [`Land::fill_city`] was given them.
-    pub fn city_spots(&self) -> &[Vec2] {
-        &self.city
-    }
-
-    /// Grows the city island about `spots`, the places of what
-    /// stands in the city, and lets go of the land about any others.
-    pub fn fill_city(&mut self, spots: &[Vec2]) {
-        if self.city == spots {
-            return;
-        }
-        let land = Arc::make_mut(&mut self.0);
-        land.city = spots.to_vec();
-        land.reshore();
+        land.gather();
     }
 }
 
@@ -340,12 +354,10 @@ pub struct LandData {
     pub seed: u32,
     /// The settings it was built from.
     pub set: GeneratorSettings,
-    /// The sites of the hamlet island.
+    /// The sites of the island.
     pub sites: Vec<Site>,
-    /// The city island, then the hamlet island.
-    islands: [Island; 2],
-    /// The way from the city island to the hamlet island.
-    bearing: Vec2,
+    island: Island,
+    terrace: Terrace,
     river_dir: Vec2,
     /// The sites that reach into each square of ground.
     near: HashMap<Cell, Vec<u32>>,
@@ -353,13 +365,9 @@ pub struct LandData {
     grown: f32,
     /// Ground held level by something that is not a town.
     holds: Vec<Hold>,
-    /// The sites that have a town, which the hamlet island reaches
-    /// about, each with its radius, in the order the towns were
-    /// founded.
+    /// The sites that have a town, which the island reaches about,
+    /// each with its radius, in the order the towns were founded.
     settled: Vec<(usize, f32)>,
-    /// The places of what stands in the city, which its island
-    /// reaches about.
-    city: Vec<Vec2>,
     pub pal: Palette,
 }
 
@@ -376,6 +384,10 @@ struct Hold {
 /// its own lie.
 const HOLD_EASE: f32 = 7.0;
 
+/// Open ground a town keeps between its edge and the terrace's wall
+/// or the foot of its ramp.
+const TERRACE_CLEAR: f32 = 6.0;
+
 /// Distance a road between towns keeps from a hold's edge.
 const HOLD_CLEAR: f32 = 3.0;
 
@@ -391,26 +403,28 @@ impl LandData {
         let a = unit(key(&[seed, 11])) * TAU;
         let rings = set.land.site_rings;
         let spacing = set.land.site_spacing;
-        let bearing = Vec2::from_angle(unit(key(&[seed, 16])) * TAU);
         let mut land = Self {
             seed,
             set,
             sites: Vec::new(),
-            islands: [(); 2].map(|()| Island {
-                centre: Vec2::ZERO,
+            island: Island {
                 shores: vec![Vec2::ZERO],
-            }),
-            bearing,
+            },
+            terrace: Terrace {
+                at: Vec2::ZERO,
+                radius: 0.0,
+                y: 0.0,
+                seaward: Vec2::Y,
+                ramp: Vec2::X,
+            },
             river_dir: Vec2::new(a.cos(), a.sin()),
             near: HashMap::default(),
             grown: 0.0,
             holds: Vec::new(),
             settled: Vec::new(),
-            city: Vec::new(),
             pal,
         };
-        land.islands[1].centre = land.hamlet_goal();
-        land.islands[1].shores = vec![land.islands[1].centre];
+        land.terrace = land.lay_terrace();
         // Outward from the middle, so the first towns are neighbours.
         for ring in 0..=rings {
             for cell in land.ring(ring) {
@@ -422,7 +436,7 @@ impl LandData {
                 land.sites.push(Site {
                     at: home,
                     turn: land.turn_of(cell),
-                    buildable: !crowded,
+                    buildable: !crowded && !land.by_terrace(home),
                     home,
                     place: home,
                     radius: land.set.town.radius,
@@ -445,9 +459,8 @@ impl LandData {
                 }
             }
         }
-        let centre = self.hamlet_centre();
         cells.sort_by_key(|&(q, r)| {
-            let p = self.hex_at(q, r) - centre;
+            let p = self.hex_at(q, r);
             (p.y.atan2(p.x) * 1000.0) as i32
         });
         cells
@@ -534,9 +547,7 @@ impl LandData {
                 // of them all.
                 let way = (place - first)
                     .try_normalize()
-                    .or_else(|| {
-                        (place - self.hamlet_centre()).try_normalize()
-                    })
+                    .or_else(|| place.try_normalize())
                     .unwrap_or(Vec2::X);
                 while let Some((other, given)) = inside(at) {
                     let o = at - other;
@@ -614,7 +625,7 @@ impl LandData {
     }
 
     /// The place of a cell's site: a jittered hex grid about the
-    /// hamlet island's middle, moved back from the river.
+    /// island's middle, moved back from the river.
     fn hex_at(&self, q: i32, r: i32) -> Vec2 {
         let turn = unit(key(&[self.seed, 12])) * TAU;
         let grid = Vec2::new(
@@ -625,17 +636,14 @@ impl LandData {
             signed(key(&[self.seed, 14, q as u32, r as u32])),
             signed(key(&[self.seed, 15, q as u32, r as u32])),
         ) * 6.0;
-        let p = self.hamlet_centre()
-            + Vec2::from_angle(turn).rotate(grid)
-            + jitter;
+        let p = Vec2::from_angle(turn).rotate(grid) + jitter;
         self.clear_of_river(p, self.set.town.radius + 3.0)
     }
 
     /// The cell whose middle `p` is nearest, jitter aside.
     fn cell_of(&self, p: Vec2) -> Cell {
         let turn = unit(key(&[self.seed, 12])) * TAU;
-        let grid = Vec2::from_angle(-turn)
-            .rotate(p - self.hamlet_centre())
+        let grid = Vec2::from_angle(-turn).rotate(p)
             / self.set.land.site_spacing;
         let r = grid.y / 0.866_025_4;
         let q = grid.x - r * 0.5;
@@ -673,70 +681,40 @@ impl LandData {
             .map(|h| Vec4::new(h.at.x, h.at.y, h.radius, h.y))
     }
 
-    /// The island `id`.
-    pub fn island(&self, id: IslandId) -> &Island {
-        &self.islands[id as usize]
+    /// The island.
+    pub fn island(&self) -> &Island {
+        &self.island
     }
 
-    /// The way from the city island to the hamlet island, as a unit
-    /// vector.
-    pub fn bearing(&self) -> Vec2 {
-        self.bearing
+    /// The terrace by the harbor.
+    pub fn terrace(&self) -> &Terrace {
+        &self.terrace
     }
 
-    /// The middle of the hamlet island.
-    pub fn hamlet_centre(&self) -> Vec2 {
-        self.islands[IslandId::Hamlet as usize].centre
-    }
-
-    /// The points either island reaches about.
+    /// The points the island reaches about.
     pub fn shores(&self) -> impl Iterator<Item = Vec2> + '_ {
-        self.islands
-            .iter()
-            .flat_map(|isle| isle.shores.iter().copied())
+        self.island.shores.iter().copied()
     }
 
-    /// How far the land of `id` can lie from its middle: from its
+    /// How far the land can lie from the island's middle: from its
     /// farthest shore, out by the island's reach, the coast's
     /// wobble and the most the smooth joining of the reaches adds.
-    pub fn extent(&self, id: IslandId) -> f32 {
+    pub fn extent(&self) -> f32 {
         let set = &self.set.land;
-        let isle = self.island(id);
-        let out = isle
-            .shores
-            .iter()
-            .map(|at| at.distance(isle.centre))
-            .fold(0.0, f32::max);
+        let out = self.shores().map(Vec2::length).fold(
+            self.terrace.at.length() + self.terrace.radius,
+            f32::max,
+        );
         out + set.island * 1.3 + set.coast.1 + set.ragged
     }
 
-    /// The radius the island `id` counts for in keeping the two
-    /// apart: its [`LandData::extent`] rounded up to a step.
-    pub fn radius(&self, id: IslandId) -> f32 {
-        let step = self.set.land.island_step.max(1.0);
-        (self.extent(id) / step).ceil().max(1.0) * step
-    }
-
-    /// The way from the middle of the island `id` to the middle of
-    /// the other, as a unit vector.
-    pub fn toward_other(&self, id: IslandId) -> Vec2 {
-        match id {
-            IslandId::City => self.bearing,
-            IslandId::Hamlet => -self.bearing,
-        }
-    }
-
-    /// The water's edge of the island `id` on the straight way to
-    /// the other island's middle: out from its middle to where the
-    /// land's field says the sea begins, then back in to the last
-    /// dry ground.
-    pub fn coast_toward_other(&self, id: IslandId) -> Vec2 {
+    /// The water's edge on the straight way from `from` along `way`:
+    /// out to the first water, then back in to the last dry ground.
+    pub fn coast_from(&self, from: Vec2, way: Vec2) -> Vec2 {
         const STEP: f32 = 0.5;
-        let from = self.island(id).centre;
-        let way = self.toward_other(id);
-        let reach = from.distance(self.island(id.other()).centre);
+        let reach = self.extent() * 2.0;
         let mut out = 0.0;
-        while out < reach && self.inside(from + way * out) > 0.0 {
+        while out < reach && !self.is_water(from + way * out) {
             out += STEP;
         }
         while out > 0.0 && self.is_water(from + way * out) {
@@ -745,38 +723,48 @@ impl LandData {
         from + way * out
     }
 
-    /// Where the hamlet island's middle belongs: past the city
-    /// island's radius and its own, and the channel, along the
-    /// bearing.
-    fn hamlet_goal(&self) -> Vec2 {
-        let apart = self.radius(IslandId::City)
-            + self.radius(IslandId::Hamlet)
-            + self.set.land.channel;
-        self.islands[IslandId::City as usize].centre
-            + self.bearing * apart
+    /// Where the terrace stands: out from the middle toward the sea
+    /// on the first bearing, of twelve from the seed's, whose ground
+    /// no river runs near.
+    fn lay_terrace(&self) -> Terrace {
+        let set = &self.set.land;
+        let first = unit(key(&[self.seed, 16])) * TAU;
+        let clear = set.terrace_radius + set.terrace_ramp + 20.0;
+        let terrace = |k: u32| {
+            let seaward =
+                Vec2::from_angle(first + k as f32 * TAU / 12.0);
+            // The ramp runs down on the right, toward the pier.
+            let ramp = Vec2::from_angle(-110f32.to_radians())
+                .rotate(seaward);
+            let at = seaward * set.terrace_out;
+            Terrace {
+                at,
+                radius: set.terrace_radius,
+                y: set.plain_y + set.terrace_rise,
+                seaward,
+                ramp,
+            }
+        };
+        (0..12)
+            .map(terrace)
+            .find(|terrace| self.river_dist(terrace.at) > clear)
+            .unwrap_or_else(|| terrace(0))
     }
 
-    /// Gathers each island's shores again, and pushes the hamlet
-    /// island out or back where its radius or the city's has crossed
-    /// a step: every site and the island move by one vector.
-    fn reshore(&mut self) {
-        self.gather();
-        let by = self.hamlet_goal() - self.hamlet_centre();
-        if by == Vec2::ZERO {
-            return;
-        }
-        for site in &mut self.sites {
-            site.at += by;
-            site.home += by;
-            site.place += by;
-        }
-        self.islands[IslandId::Hamlet as usize].centre += by;
-        self.index();
-        self.gather();
+    /// True when a town at `at` would stand on the terrace or so far
+    /// toward it that the island would grow past it to the sea.
+    pub fn by_terrace(&self, at: Vec2) -> bool {
+        let terrace = &self.terrace;
+        let room = self.set.town.radius + TERRACE_CLEAR;
+        let foot = terrace.ramp_foot(self.set.land.terrace_ramp);
+        at.distance(terrace.at) < terrace.radius + room
+            || at.distance(foot) < room
+            || at.dot(terrace.seaward)
+                > (terrace.at.length() + terrace.radius) * 0.4
     }
 
-    /// Sets each island's shores to its centre and what stands on
-    /// it: a town, and the rim of what it has grown.
+    /// Sets the island's shores to its middle and the towns on it,
+    /// each with the rim of what it has grown.
     fn gather(&mut self) {
         let base = self.set.town.radius;
         let towns = self
@@ -795,20 +783,8 @@ impl LandData {
                 std::iter::once(site.at)
                     .chain(rim.into_iter().flatten())
             });
-        let hamlet = std::iter::once(self.hamlet_centre())
-            .chain(towns)
-            .collect::<Vec<_>>();
-        let city =
-            std::iter::once(self.island(IslandId::City).centre)
-                .chain(self.city.iter().copied())
-                .collect::<Vec<_>>();
-        self.islands[IslandId::City as usize].shores = city;
-        self.islands[IslandId::Hamlet as usize].shores = hamlet;
-    }
-
-    /// The island whose land `p` lies nearest.
-    pub fn island_at(&self, p: Vec2) -> IslandId {
-        self.frame(p).isle
+        self.island.shores =
+            std::iter::once(Vec2::ZERO).chain(towns).collect();
     }
 
     /// The rounds of ground that are held, each with its radius.
@@ -821,11 +797,16 @@ impl LandData {
         self.holds.iter().map(|h| (h.at, h.radius))
     }
 
-    /// True when `p` lies on held ground or within `margin` of it.
+    /// True when `p` lies on held ground or the terrace, or within
+    /// `margin` of either.
     pub fn is_held(&self, p: Vec2, margin: f32) -> bool {
-        self.holds
-            .iter()
-            .any(|h| h.at.distance(p) < h.radius + margin)
+        let terrace = &self.terrace;
+        terrace.share(p, self.set.land.terrace_ramp + margin) > 0.0
+            || terrace.at.distance(p) < terrace.radius + margin
+            || self
+                .holds
+                .iter()
+                .any(|h| h.at.distance(p) < h.radius + margin)
     }
 
     /// Difference of the ground about a hold of `radius` from the

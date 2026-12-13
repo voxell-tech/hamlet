@@ -41,7 +41,7 @@ use crate::society::hamlets::{self, Founding};
 use crate::society::oversight::{self, Raise, WaitKind};
 use crate::society::rejection::Rejection;
 use crate::society::spend::{self, micros, money};
-use crate::society::{authority, channels, city, limits, record};
+use crate::society::{authority, channels, hall, limits, record};
 use crate::tools::builtin::Outcome;
 use crate::tools::catalogue::Society;
 use crate::tools::mcp;
@@ -154,7 +154,7 @@ impl Core<'_, '_> {
                     } else {
                         character
                     };
-                    let made = done!(city::make(
+                    let made = done!(hall::make(
                         cx, &name, owner, &character, None,
                     ));
                     Ok(Ok(arrived(cx, env, made, &character)?))
@@ -532,7 +532,6 @@ impl Core<'_, '_> {
             | Called::Welcome(_)
             | Called::TurnAway(_)
             | Called::NameProfile(_)
-            | Called::MoveHouse(_)
             | Called::RemoveProfile(_)
             | Called::RestoreProfile(_)
             | Called::EraseProfile(_)) => {
@@ -937,7 +936,7 @@ impl Core<'_, '_> {
             }
             found
         };
-        // A profile of the city, or a blank agent when none fits.
+        // A profile of the Hall, or a blank agent when none fits.
         let choice = match (named.is_empty(), blank.is_empty()) {
             (false, true) => done!(self.chosen_profile(&named)),
             (true, _) => ProfileChoice::Blank {
@@ -955,7 +954,7 @@ impl Core<'_, '_> {
                 &hamlet,
             )?
         {
-            let name = city::get(db, *profile)?.label();
+            let name = hall::get(db, *profile)?.label();
             reject!(Rejection::ProfileNotOwn { name });
         }
         let owner = self.owner(call, Some(&hamlet))?;
@@ -1025,20 +1024,20 @@ fn arrived(
     id: ProfileId,
     character: &str,
 ) -> Result<String> {
-    let made = city::get(cx.db, id)?;
+    let made = hall::get(cx.db, id)?;
     let name = made.label();
-    if made.arrival == city::Arrival::Housed {
+    if made.arrival == hall::Arrival::Housed {
         return Ok(format!(
-            "The profile {name} lives in the city; add an agent of \
+            "The profile {name} lives in the Hall; add an agent of \
              it next."
         ));
     }
-    if city::awaits_hand(cx.db, id)? {
+    if hall::awaits_hand(cx.db, id)? {
         welcome::judge(cx, env, id, character)?;
     }
     Ok(format!(
         "The profile {name} is made and waits at the harbor until \
-         it is let into the city; you can add an agent of it now."
+         it is let into the Hall; you can add an agent of it now."
     ))
 }
 

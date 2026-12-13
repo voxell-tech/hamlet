@@ -42,7 +42,7 @@ system prompt is built again from these parts, in this order:
 | The place | Who it is, who it answers to and who answers to it, its channels, the tools turned off for it, how its hamlet was run lately (H17) | The record |
 
 A changed part counts from the agent's next step. Agents read spending
-with `read_budget` (H8, H35) and the current realm and city listings with
+with `read_budget` (H8, H35) and the current realm and Hall listings with
 `read_realm` (H35).
 
 A notification, a request or a response reaches the model under a bracketed

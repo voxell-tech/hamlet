@@ -1,11 +1,11 @@
-//! The city of profiles, the hamlets founded in it and the agents in
+//! The Hall of profiles, the hamlets founded in it and the agents in
 //! their trees, by a chief's commands.
 
 use hamlet_acceptance::*;
 use hamlet_protocol::client::*;
 
 #[tokio::test]
-async fn a_new_realm_holds_the_hand_and_an_empty_city() {
+async fn a_new_realm_holds_the_hand_and_an_empty_hall() {
     let mut s = Session::start(Faux::new()).await;
     let realm = s.chief.realm();
     assert_eq!(realm.agents.len(), 1);
@@ -21,7 +21,7 @@ async fn a_new_realm_holds_the_hand_and_an_empty_city() {
     );
     assert_eq!(
         s.chief.command(hand, "/profiles").await,
-        "The city has no profile yet."
+        "The Hall has no profile yet."
     );
 }
 
@@ -135,7 +135,7 @@ async fn agents_form_a_tree_and_ending_one_can_be_undone() {
 }
 
 #[tokio::test]
-async fn the_city_keeps_profiles_until_they_are_erased() {
+async fn the_hall_keeps_profiles_until_they_are_erased() {
     let mut s = Session::start(Faux::new()).await;
     let hand = s.hand();
     let ada = s.found("docs", "ada", "keep the docs").await;
@@ -158,7 +158,7 @@ async fn the_city_keeps_profiles_until_they_are_erased() {
         s.chief.rejected(hand, "/profile new : no name").await;
     assert!(reply.contains("1 to 40 characters"), "{reply}");
 
-    // Adding an agent of a profile of the city, then removing the
+    // Adding an agent of a profile of the Hall, then removing the
     // profile ends its agents.
     let agent = s.add_agent(ada, "sam", "read the docs").await;
     let sam = format!("profile#{}", sam.id.0);

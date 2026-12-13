@@ -20,7 +20,7 @@ the decisions that are hard to reverse.
 | [`sandbox.md`](sandbox.md) | What an agent's tools can reach |
 | [`mcp.md`](mcp.md) | The MCP servers whose tools agents are offered |
 | [`prompt.md`](prompt.md) | What an agent is told every turn |
-| [`islands.md`](islands.md) | The islands, the harbor and the ground |
+| [`islands.md`](islands.md) | The island, the terrace, the harbor and the ground |
 | [`robots.md`](robots.md) | How the robots move |
 | [`working-alone.md`](working-alone.md) | A robot in its yard |
 | [`chief.md`](chief.md) | The Hearth, the mascot and Wickstep |

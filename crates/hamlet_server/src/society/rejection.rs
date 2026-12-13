@@ -36,30 +36,20 @@ pub(crate) enum Rejection {
     NoProfile { address: String },
     #[error("`{name}` is another chief's profile")]
     ProfileNotOwn { name: String },
-    #[error("the profile `{name}` no longer lives in the city")]
+    #[error("the profile `{name}` no longer lives in the Hall")]
     ProfileGone { name: String },
     #[error("the profile `{name}` is still living; remove it first")]
     ProfileLiving { name: String },
     #[error("the profile `{name}` was erased")]
     ProfileErased { name: String },
     #[error(
-        "`{name}` is a blank agent's own, not a profile of the city"
+        "`{name}` is a blank agent's own, not a profile of the Hall"
     )]
     Apart { name: String },
-    #[error("the profile `{name}` lives in the city already")]
+    #[error("the profile `{name}` lives in the Hall already")]
     Housed { name: String },
     #[error("the profile `{name}` was turned away already")]
     TurnedAway { name: String },
-    #[error(
-        "the profile `{name}` waits at the harbor; welcome it into \
-         the city first"
-    )]
-    AtHarbor { name: String },
-    #[error(
-        "the house of `{name}` would stand on another house or the \
-         city's middle"
-    )]
-    Crowded { name: String },
     #[error("`{name}` still has agents that may come back: {agents}")]
     ProfileHasAgents { name: String, agents: String },
     #[error("`{name}` has no version `{version}`")]
@@ -341,7 +331,7 @@ pub(crate) enum Rejection {
     #[error("Say which hamlet to add an agent to.")]
     NoHamletToAddTo,
     #[error(
-        "Give `profile` to add an agent of one in the city, or \
+        "Give `profile` to add an agent of one in the Hall, or \
          `name` for a blank agent, not both."
     )]
     AddBoth,

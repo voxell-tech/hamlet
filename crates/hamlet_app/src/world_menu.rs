@@ -117,7 +117,7 @@ pub(crate) enum Open {
     Ground(Vec2),
     /// The form a hamlet is founded with.
     Founding(Vec2),
-    /// The form a profile is made in the city with.
+    /// The form a profile of the Hall is made with.
     NewProfile(Vec2),
     /// The form an agent is added under a parent with.
     AddAgent(Entity, Vec2),

@@ -338,8 +338,8 @@ fn meet(
 }
 
 /// The robot the pointer is on as `thing`: a hamlet's robot, or a
-/// profile's figure in the city when the pointer is on the figure
-/// itself, not on the house that shares its name.
+/// profile's figure on the pier or the stage when the pointer is on
+/// the figure itself.
 fn robot_under(
     thing: Thing,
     boxes: &Query<(Entity, &Thing, &ChildOf)>,

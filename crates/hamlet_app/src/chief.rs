@@ -30,9 +30,7 @@ use hamlet_client::realm::Chief as SignedIn;
 use hamlet_realm::chief::{
     self, Beside, Chief, Cloak, Hat, Holds, Kept, Light, Look, Player,
 };
-use hamlet_realm::generator::society::Ground;
-use hamlet_realm::library::{Library, Stood};
-use hamlet_realm::moving;
+use hamlet_realm::library::Library;
 use hamlet_realm::palette::Palette;
 use hamlet_realm::pick::{Selected, Thing, bring_into_view, select};
 use hamlet_ui::styles::{
@@ -82,21 +80,6 @@ pub(crate) fn enter(world: &mut World) {
     let kept = world.resource::<Kept>().clone();
     let chief = chief::arrive(world, &name, kept.look(&name));
     world.entity_mut(chief).insert(Player);
-    if let Some(stands) = kept.place(&name) {
-        world.entity_mut(chief).insert(stands);
-    }
-    // The place the library was last set down, too.
-    if let (Some(at), Some(mut stood)) =
-        (kept.library, world.get_resource_mut::<Stood>())
-    {
-        stood.0 = Some(at);
-    }
-}
-
-/// Takes the place of this window's chief in hand, to be set down
-/// with a click on the ground.
-pub(crate) fn carry_home(world: &mut World) {
-    moving::pick_up(world, Ground::Chief);
 }
 
 /// Selects the place of the chief this window belongs to, and
@@ -498,7 +481,6 @@ mod tests {
         app.add_plugins(ClientPlugin { server: None })
             .insert_resource(ViewFolder(view.to_path_buf()))
             .init_resource::<Kept>()
-            .init_resource::<Stood>()
             .add_plugins(plugin);
         app.update();
         assert!(chief::named(app.world_mut(), "").is_none());
@@ -516,14 +498,9 @@ mod tests {
     #[test]
     fn the_chiefs_look_returns_from_the_view_folder_at_launch() {
         use hamlet_client::ViewFolder;
-        use hamlet_realm::chief::Stands;
         use hamlet_testing::Scratch;
 
         let dir = Scratch::new("chief-look");
-        let stands = Stands(bevy::math::Vec2::new(123.5, -96.0));
-        stands.write(&dir.join("view"), "wren").unwrap();
-        let library = Stands(bevy::math::Vec2::new(-400.0, 72.5));
-        library.write_at(&Stood::file(&dir.join("view"))).unwrap();
         let make = || {
             let mut app = App::new();
             app.insert_resource(ViewFolder(dir.join("view")))
@@ -531,7 +508,6 @@ mod tests {
                     Kept::read(&dir.join("view")).unwrap(),
                 )
                 .insert_resource(SignedIn("wren".into()))
-                .init_resource::<Stood>()
                 .add_plugins(plugin);
             app
         };
@@ -554,14 +530,6 @@ mod tests {
         relaunched.update();
         let chief =
             chief::named(relaunched.world_mut(), "wren").unwrap();
-        assert_eq!(
-            relaunched.world().get::<Stands>(chief),
-            Some(&stands)
-        );
-        assert_eq!(
-            relaunched.world().resource::<Stood>().0,
-            Some(library.0)
-        );
         let look = relaunched.world().get::<Look>(chief).unwrap();
         assert_eq!(look.hat, Hat::Crown);
         assert_eq!(look.light, Light::Moon);

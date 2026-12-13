@@ -19,7 +19,7 @@ use crate::society::access::Access;
 use crate::society::addresses::{self, wire_agent, wire_profile};
 use crate::society::agents::{Agent, AgentKind, Effort, EndHow};
 use crate::society::channels::{self, ChannelKind, Way};
-use crate::society::city::{self, Arrival, Profile};
+use crate::society::hall::{self, Arrival, Profile};
 use crate::society::hamlet_agents::HamletAgent;
 use crate::society::hamlets::{self, Hamlet};
 use crate::society::limits::{
@@ -115,7 +115,7 @@ pub(crate) fn compose(
     }
     repositories.writes = writes;
     let mut profiles_shown = Vec::new();
-    for profile in city::all(db)? {
+    for profile in hall::all(db)? {
         let repository = match kept.remove(&profile.id) {
             Some(view) => Some(view),
             None => {
@@ -561,14 +561,6 @@ fn profile_view(
             None => None,
         },
         chief,
-        house: match (profile.house_x, profile.house_z) {
-            (Some(x), Some(z)) => Some(protocol::HouseAt {
-                turn: profile.house_turn.unwrap_or_default(),
-                x,
-                z,
-            }),
-            _ => None,
-        },
         id: wire_profile(profile.id),
         left: match profile.left_at {
             Some(left) => Some(protocol::ProfileLeft {

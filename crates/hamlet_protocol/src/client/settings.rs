@@ -28,7 +28,7 @@ pub struct SettingsView {
     pub workspace: SettingsViewWorkspace,
 }
 
-/// Who lets a profile an agent made into the city. One a chief makes
+/// Who lets a profile an agent made into the Hall. One a chief makes
 /// is always let in.
 #[derive(
     Clone,

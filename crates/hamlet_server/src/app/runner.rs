@@ -389,7 +389,7 @@ mod tests {
         let chief = core.realm.chief();
         let ada = core
             .attempt(Actor::Chief(chief), |cx, _| {
-                crate::society::city::make(
+                crate::society::hall::make(
                     cx, "ada", chief, "Careful.", None,
                 )
             })
@@ -397,7 +397,7 @@ mod tests {
             .unwrap();
         until(&mut server, "the profile planted", |core| {
             let db = core.realm.store().connection();
-            Ok(crate::society::city::get(db, ada)?.planted)
+            Ok(crate::society::hall::get(db, ada)?.planted)
         })
         .await
         .unwrap();

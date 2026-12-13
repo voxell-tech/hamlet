@@ -1,13 +1,14 @@
-//! The profiles that are not let into the city yet, each a small
-//! figure standing on the city's pier until it has a house.
+//! The profiles that are not let into the Hall yet, each a small
+//! figure standing on the pier until it is let in, when it walks up
+//! the ramp and into the Hall.
 
 use bevy::prelude::*;
 use hamlet_client::realm::Profile;
 use hamlet_protocol::client::Arrival;
 
-use super::houses;
+use super::to_hall;
 use crate::Clock;
-use crate::generator::land::{IslandId, Land};
+use crate::generator::land::Land;
 use crate::harbor::Harbor;
 use crate::keeper::{self, Kit, Motion, Trip, Who};
 use crate::pick::{self, Named, PickSettings, Thing, hit_box};
@@ -16,13 +17,13 @@ use crate::pick::{self, Named, PickSettings, Thing, hit_box};
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Newcomer(pub(super) Entity);
 
-/// The figure of a profile that was let in, walking to its house.
+/// The figure of a profile that was let in, walking to the Hall.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Homebound;
 
 /// Stands a figure on the pier for each profile that waits, in the
-/// order of their ids, sends the figure of one that is let in home
-/// and takes down the figure of one that has left.
+/// order of their ids, sends the figure of one that is let in to the
+/// Hall and takes down the figure of one that has left.
 pub(super) fn wait(
     mut commands: Commands,
     clock: Res<Clock>,
@@ -54,24 +55,19 @@ pub(super) fn wait(
         if waiting.iter().any(|(_, profile)| *profile == figure.0) {
             continue;
         }
-        let door = profiles
-            .get(figure.0)
-            .ok()
-            .filter(|(_, profile)| profile.0.left.is_none())
-            .and_then(|(_, profile)| profile.0.house.as_ref())
-            .map(|house| houses::door(&land, house));
-        let Some(door) = door else {
+        let let_in =
+            profiles.get(figure.0).is_ok_and(|(_, profile)| {
+                profile.0.left.is_none()
+                    && profile.0.arrival == Arrival::Housed
+            });
+        if !let_in {
             commands.entity(entity).despawn();
             continue;
-        };
-        // From where it stands to the foot of the pier, then home.
+        }
+        // From where it stands to the foot of the pier, then up to
+        // the Hall.
         let mut way = vec![at.translation];
-        way.extend(
-            harbor
-                .walk_ashore(&land, IslandId::City, door)
-                .into_iter()
-                .skip(1),
-        );
+        way.extend(to_hall(&land, harbor.shore()));
         commands.entity(entity).remove::<Newcomer>().insert((
             Homebound,
             Trip::journey(way, clock.t, &motion),
@@ -79,9 +75,9 @@ pub(super) fn wait(
     }
     let deck = land.set.land.water_y + Harbor::DECK;
     for (slot, (number, profile)) in waiting.into_iter().enumerate() {
-        let at = harbor.queue(IslandId::City, slot);
+        let at = harbor.queue(slot);
         // Facing the land, as one waits to be let in.
-        let facing = harbor.seaward(IslandId::City)
+        let facing = harbor.seaward()
             + std::f32::consts::PI
             + 0.25 * (slot as f32 % 3.0 - 1.0);
         let stands = Transform::from_xyz(at.x, deck, at.y)
@@ -118,7 +114,7 @@ pub(super) fn wait(
     }
 }
 
-/// Takes down the figure of a profile that has reached its house.
+/// Takes down the figure of a profile that has reached the Hall.
 pub(super) fn arrive(
     mut commands: Commands,
     clock: Res<Clock>,

@@ -47,7 +47,7 @@ struct Facts {
     hand: bool,
     worker: bool,
     purpose: String,
-    /// The profile of the city it is of.
+    /// The profile of the Hall it is of.
     profile: Option<ProfileTag>,
     /// Its address, and what it is called in the world.
     address: String,
@@ -274,7 +274,7 @@ fn about(facts: &Facts) -> Option<AnyView> {
         if let Some(tag) = &facts.profile {
             parts.push(setting(
                 "Profile",
-                "The profile of the city it is an agent of",
+                "The profile of the Hall it is an agent of",
                 profile_link(tag),
             ));
         }

@@ -9,7 +9,7 @@ use crate::society::addresses::{self, Reach};
 use crate::society::agents::{self, AgentKind};
 use crate::society::hamlet_agents::ProfileChoice;
 use crate::society::rejection::Rejection;
-use crate::society::{authority, city, hamlets};
+use crate::society::{authority, hall, hamlets};
 
 pub(super) fn is_profile(word: &str) -> bool {
     word.starts_with("profile#")
@@ -27,7 +27,7 @@ impl Core<'_, '_> {
         let db = self.realm.store().connection();
         let (profile, version) =
             done!(addresses::profile_pinned(db, text));
-        if city::get(db, profile)?.chief != Some(chief) {
+        if hall::get(db, profile)?.chief != Some(chief) {
             reject!(Rejection::ProfileNotOwn {
                 name: addresses::profile_name_of(db, profile)?,
             });

@@ -776,7 +776,7 @@ fn card(toast: &Toast) -> AnyView {
                 let (head, line, kind) = if *housed {
                     (
                         "The Hand let a profile in",
-                        format!("{name} has a house in the city."),
+                        format!("{name} moved into the Hall."),
                         StatusKind::Success,
                     )
                 } else {

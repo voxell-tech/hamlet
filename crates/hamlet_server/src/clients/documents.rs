@@ -17,7 +17,7 @@ use crate::knowledge::papers::papers;
 use crate::knowledge::{CHARACTER, memory_path};
 use crate::realm::change::{Done, checked, done, reject};
 use crate::society::authority;
-use crate::society::city::{self, CHARACTER_MOST};
+use crate::society::hall::{self, CHARACTER_MOST};
 use crate::society::limits::{self, Limit, Limits, RealmLimits};
 use crate::society::rejection::Rejection;
 use crate::society::spend::micros;
@@ -206,7 +206,7 @@ impl Core<'_, '_> {
     fn keeps(&mut self, profile: ProfileId) -> Done<()> {
         let chief = self.realm.chief();
         let db = self.realm.store().connection();
-        let Some(found) = city::find(db, profile)? else {
+        let Some(found) = hall::find(db, profile)? else {
             return Ok(Err(Rejection::NoProfile {
                 address: format!("profile#{profile}"),
             }));

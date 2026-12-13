@@ -182,11 +182,16 @@ fn there_is_always_room_for_one_more_town() {
 fn meadow(land: &Land, s: &Society, town: TownId) -> Vec2 {
     (0..900)
         .map(|i| {
-            land.hamlet_centre()
-                + Vec2::from_angle(i as f32)
-                    * (150.0 + i as f32 * 0.4)
+            Vec2::from_angle(i as f32) * (150.0 + i as f32 * 0.4)
         })
-        .find(|&p| s.fits(land, Ground::Town(town), p).is_ok())
+        .find(|&p| {
+            s.fits(land, Ground::Town(town), p).is_ok()
+                // Not on the town's own site, which another may take.
+                && s.towns.iter().all(|t| {
+                    land.sites[t.site].at.distance(p)
+                        >= land.set.town.keep_apart
+                })
+        })
         .unwrap()
 }
 
@@ -265,28 +270,24 @@ fn a_town_is_not_set_down_on_water_or_on_another_place() {
     };
 
     let river = (0..4000)
-        .map(|i| {
-            land.hamlet_centre()
-                + Vec2::new(i as f32 * 0.5 - 1000.0, 40.0)
-        })
-        .find(|&p| land.river_dist(p) < 1.0)
+        .map(|i| Vec2::new(i as f32 * 0.5 - 1000.0, 40.0))
+        .find(|&p| land.river_dist(p) < 1.0 && !land.by_terrace(p))
         .unwrap();
     rejected(&mut s, &mut land, river, Unfit::Water);
 
     let there = land.sites[s.town(other).unwrap().site].at;
-    rejected(
-        &mut s,
-        &mut land,
-        there + Vec2::new(20.0, 5.0),
-        Unfit::Crowded,
-    );
+    let beside = (0..16)
+        .map(|k| there + Vec2::from_angle(k as f32 * 0.4) * 9.0)
+        .find(|&p| land.suits(p).is_ok())
+        .unwrap();
+    rejected(&mut s, &mut land, beside, Unfit::Crowded);
     let peak = (0..4000)
         .map(|i| {
-            land.hamlet_centre()
-                + Vec2::from_angle(i as f32)
-                    * (150.0 + i as f32 * 0.2)
+            Vec2::from_angle(i as f32) * (150.0 + i as f32 * 0.2)
         })
-        .find(|&p| land.mound(p) > 0.5)
+        .find(|&p| {
+            land.mound(p) > 0.5 && land.suits(p) == Err(Unfit::Steep)
+        })
         .unwrap();
     rejected(&mut s, &mut land, peak, Unfit::Steep);
 
@@ -299,14 +300,11 @@ fn a_town_is_not_set_down_on_water_or_on_another_place() {
         radius: 12.0,
     });
     rejected(&mut s, &mut land, to, Unfit::Crowded);
-    // A town stays on the hamlet island, and the Hearth in the city.
+    // Nor on the terrace.
+    let terrace = land.terrace().at;
     assert_eq!(
-        s.fits(&land, Ground::Chief, there),
-        Err(Unfit::Elsewhere)
-    );
-    assert_eq!(
-        s.fits(&land, Ground::Town(town), Vec2::new(20.0, 0.0)),
-        Err(Unfit::Elsewhere)
+        s.fits(&land, Ground::Town(town), terrace),
+        Err(Unfit::Terrace)
     );
     assert_eq!(land.sites[site], stood[site]);
     let home = stood
@@ -361,10 +359,17 @@ fn a_town_that_grows_pushes_the_towns_after_it_aside() {
 fn a_town_is_founded_clear_of_one_that_was_moved() {
     let mut land = land();
     let mut s = small(&mut land);
+    let first = s.town(TownId(0)).unwrap().site;
     let free = (0..land.sites.len())
-        .find(|&i| i > 0 && land.sites[i].buildable)
+        .find(|&i| i != first && land.sites[i].buildable)
         .unwrap();
-    let near = land.sites[free].at + Vec2::new(8.0, 3.0);
+    let near = (0..16)
+        .map(|k| {
+            land.sites[free].at
+                + Vec2::from_angle(k as f32 * 0.4) * 8.0
+        })
+        .find(|&p| s.fits(&land, Ground::Town(TownId(0)), p).is_ok())
+        .unwrap();
     assert_eq!(s.move_town(&mut land, TownId(0), near), Ok(()));
     let next = s.found_town(&mut land);
     let site = s.town(next).unwrap().site;
@@ -386,24 +391,6 @@ fn a_town_is_founded_clear_of_one_that_was_moved() {
     let again = s.found_town(&mut land);
     let site = s.town(again).unwrap().site;
     assert_eq!(land.sites[site].at, land.sites[site].home);
-}
-
-#[test]
-fn a_house_keeps_clear_of_the_citys_middle() {
-    use crate::generator::land::IslandId;
-    let land = land();
-    let mut s = Society::default();
-    let city = land.island(IslandId::City).centre;
-    let house = Ground::House(hamlet_protocol::client::ProfileId(1));
-    s.claims.push(Claim {
-        place: house,
-        at: city + Vec2::new(80.0, 0.0),
-        radius: 6.0,
-    });
-    assert_eq!(
-        s.fits(&land, house, city + Vec2::new(30.0, 0.0)),
-        Err(Unfit::Crowded)
-    );
 }
 
 /// Where an agent's house stands.

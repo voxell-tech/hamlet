@@ -522,7 +522,7 @@ async fn two_leads_agree_a_channel_between_their_hamlets() {
 }
 
 #[tokio::test]
-async fn a_leads_blank_agent_stays_out_of_the_city_and_the_harbor() {
+async fn a_leads_blank_agent_stays_out_of_the_hall_and_the_harbor() {
     // The lead, agent 2, adds a blank agent.
     let mut s = Session::start(Faux::new().agent(
         2,
@@ -541,6 +541,6 @@ async fn a_leads_blank_agent_stays_out_of_the_city_and_the_harbor() {
     s.chief.shows(&chat(ada), "Added sam.").await;
     assert!(s.chief.agent("agent#3").is_some());
     let sam = s.chief.profile("sam").unwrap();
-    assert_eq!((sam.arrival, sam.house), (Arrival::Apart, None));
+    assert_eq!(sam.arrival, Arrival::Apart);
     assert!(s.chief.waits().is_empty(), "{:?}", s.chief.waits());
 }

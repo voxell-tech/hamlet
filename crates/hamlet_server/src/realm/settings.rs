@@ -17,7 +17,7 @@ use crate::core::Core;
 use crate::realm::change::{Done, reject};
 use crate::realm::credentials::WorkspaceAddress;
 use crate::society::agents::Effort;
-use crate::society::city::CHARACTER_MOST;
+use crate::society::hall::CHARACTER_MOST;
 use crate::society::rejection::Rejection;
 
 /// The settings after this process's overrides.
@@ -72,7 +72,7 @@ pub(crate) struct Settings {
     /// otherwise (H29a).
     pub effort: Option<Effort>,
     pub dreams: Dreams,
-    /// Who lets a profile an agent made into the city.
+    /// Who lets a profile an agent made into the Hall.
     pub newcomers: Newcomers,
     /// The character a profile made blank starts from.
     pub character: String,

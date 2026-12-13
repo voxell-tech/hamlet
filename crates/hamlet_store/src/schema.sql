@@ -30,7 +30,7 @@ CREATE TABLE document (
     chief INTEGER REFERENCES chief(id)
 ) STRICT, WITHOUT ROWID;
 
--- The city
+-- The Hall
 
 -- A profile, or the Hand's own knowledge. Its repository is
 -- profiles/<id>.git. Its name is a label that may repeat.
@@ -42,18 +42,13 @@ CREATE TABLE profile (
     since INTEGER NOT NULL,
     made_by TEXT NOT NULL,
     planted INTEGER NOT NULL DEFAULT 0 CHECK (planted IN (0, 1)),
-    -- Whether it lives in the city or waits at its harbor, or is a
-    -- blank agent's own and never of the city.
+    -- Whether it lives in the Hall or waits at its harbor, or is a
+    -- blank agent's own and never of the Hall.
     arrival TEXT NOT NULL DEFAULT 'housed'
         CHECK (arrival IN ('housed', 'waiting', 'turned', 'apart')),
     -- Who last let it in, kept it waiting or turned it away; none
     -- while it is as it was made.
     arrival_by TEXT,
-    -- Its house's spot from the city's middle and the way its door
-    -- faces, while it lives in the city.
-    house_x REAL,
-    house_z REAL,
-    house_turn REAL,
     fork_of INTEGER REFERENCES profile(id),
     fork_at TEXT,
     left_at INTEGER,

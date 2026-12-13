@@ -285,7 +285,7 @@ fn sandbox_warning() -> AnyView {
 const EFFORTS: [(Option<Effort>, &str); 8] =
     crate::models::efforts("Model's own");
 
-/// Who can let a profile into the city, as the pick shows them.
+/// Who can let a profile into the Hall, as the pick shows them.
 const NEWCOMERS: [(protocol::Newcomers, &str); 3] = [
     (protocol::Newcomers::Open, "Anyone"),
     (protocol::Newcomers::Chief, "A chief"),

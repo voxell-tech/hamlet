@@ -1,6 +1,6 @@
-//! The harbor as meshes: a plank pier, a small sailing boat and the
-//! dashes of the sea route. A pier and a boat have +Z as the way they
-//! point out to sea, and rest on the water at `y = 0`.
+//! The harbor as meshes: a plank pier and a small sailing boat. A
+//! pier and a boat have +Z as the way they point out to sea, and rest
+//! on the water at `y = 0`.
 
 use bevy::prelude::*;
 
@@ -12,9 +12,6 @@ use crate::palette::Palette;
 pub(super) const INLAND: f32 = 3.0;
 pub(super) const SEAWARD: f32 = 16.0;
 const WIDTH: f32 = 2.4;
-
-/// How far past the head of a pier the sea route begins.
-pub(super) const OFFING: f32 = 3.0;
 
 /// How high the deck lies over the water.
 pub(super) const DECK: f32 = 0.75;
@@ -205,30 +202,6 @@ pub(super) fn boat(pal: &Palette, paint: Vec3) -> Meshing {
         let mut belly = sail;
         belly[1].x = side * 0.04;
         m.face(belly, Vec3::X * side, pal.whitewash);
-    }
-    m
-}
-
-/// A line of dashes along +Z from the origin, `length` long, `width`
-/// across, lying flat.
-pub(super) fn route(length: f32, width: f32) -> Meshing {
-    let mut m = Meshing::new();
-    let (dash, gap) = (6.0, 10.0);
-    let mut z = 0.0;
-    while z < length {
-        let end = (z + dash).min(length);
-        let half = width * 0.5;
-        m.face(
-            [
-                Vec3::new(-half, 0.0, z),
-                Vec3::new(half, 0.0, z),
-                Vec3::new(half, 0.0, end),
-                Vec3::new(-half, 0.0, end),
-            ],
-            Vec3::Y,
-            Vec3::ONE,
-        );
-        z += dash + gap;
     }
     m
 }

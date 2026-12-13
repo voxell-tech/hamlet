@@ -1,6 +1,6 @@
 # The hamlet: the society of agents
 
-Chiefs, the Hand, the city of profiles, hamlets with their agents, the
+Chiefs, the Hand, the Hall of profiles, hamlets with their agents, the
 channels and messages between them, the tasks and budgets that bound their
 work, the library, dreams, and what waits for a chief. One agent on its own
 is in [`core.md`](core.md).
@@ -38,7 +38,7 @@ the chief is talking to.
 | `/queue`, `/allow`, `/always`, `/deny`, `/go`, `/withdraw`, `/reply`, `/dismiss` | Answer what waits (H11, H10) |
 | `/grants`, `/revoke <address> <network\|unconfined>` | The lasting permissions, and taking one back |
 | `/hamlets`, `/create-hamlet [profile#id\|blank] <name>[: purpose]` | List hamlets with their ids, or create one named `<name>` with a profile as its lead, a blank agent named Lead by default (H6, H36) |
-| `/name-hamlet <hamlet> <name>`, `/move-hamlet <hamlet> <x> <z>` | Give a hamlet another name to be shown by, or set it down elsewhere on the hamlet island (H32) |
+| `/name-hamlet <hamlet> <name>`, `/move-hamlet <hamlet> <x> <z>` | Give a hamlet another name to be shown by, or set it down elsewhere on the island (H32) |
 | `/remove-hamlet <hamlet> [reason]`, `/restore-hamlet <hamlet> [reason]`, `/erase-hamlet <hamlet>` | Remove, restore or permanently erase a hamlet (H19, H20) |
 | `/tier <50\|100\|200\|500>` | Set how many agents the hamlet holds (H40) |
 | `/lead <address> [reason]` | Give the hamlet's office to another agent (H18) |
@@ -56,11 +56,10 @@ the chief is talking to.
 | `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent goes without asking (C21, ADR 0018) |
 | `/budget`, `/reset-budget` | The hamlet's spend, and starting its period again (H8) |
 | `/history` | The record: who was added, ended, merged and restored, and the other decisions (H17) |
-| `/profiles`, `/profile new <name>[: <character>]`, `/name-profile <profile#id> <name>` | List the city's profiles, make one, or give one a new name (H38) |
-| `/make-profile <address> [name]` | Make a profile of the city of what an agent learned (H38) |
-| `/welcome <profile#id> [reason]`, `/turn-away <profile#id> [reason]` | Let a profile at the harbor into the city, or send one back there (H45) |
+| `/profiles`, `/profile new <name>[: <character>]`, `/name-profile <profile#id> <name>` | List the Hall's profiles, make one, or give one a new name (H38) |
+| `/make-profile <address> [name]` | Make a profile of the Hall of what an agent learned (H38) |
+| `/welcome <profile#id> [reason]`, `/turn-away <profile#id> [reason]` | Let a profile at the harbor into the Hall, or send one back there (H45) |
 | `/remove-profile <profile#id> <reason>`, `/restore-profile <profile#id> [reason]`, `/erase-profile <profile#id>` | Archive a profile and end its agents, bring it back, or erase it for good (H38) |
-| `/move-house <profile#id> <x> <z> [degrees]` | Set a profile's house down elsewhere in the city |
 | `/tag`, `/versions`, `/pin`, `/revert`, `/fork`, `/purge` | A profile's versions and history (H39) |
 | `/dream <profile#id\|address>` | Have an agent bring its learning home, or a profile's agents and then the profile, now or in its turn (H43) |
 | `/unshelve <skill> [reason]` | Take a skill out of the library (H33) |
@@ -72,10 +71,10 @@ only the actions it advertises.
 
 **H37.** A realm is made with the Hand, the chiefs' own agent, and the Hand
 is always there: it cannot be ended or removed. A new realm has the Hand, an
-empty city and no hamlet.
+empty Hall and no hamlet.
 
 - The Hand has a profile of its own, never added to a hamlet or listed in
-  the city, whose character starts from the app's default for it, and a
+  the Hall, whose character starts from the app's default for it, and a
   worktree. A chief edits its character as any profile's.
 - Every chief talks to the Hand first. It has a channel to each lead and to
   no other agent.
@@ -83,7 +82,7 @@ empty city and no hamlet.
   the realm: found hamlets (H6), give a hamlet's office to another agent
   (H18), name, move, remove, restore and erase a hamlet (H19), set its tier,
   folders, limits and budget, read a hamlet's record, read and change
-  profiles and let newcomers into the city (H38, H39, H45), restore and
+  profiles and let newcomers into the Hall (H38, H39, H45), restore and
   erase agents, pin, dream, reflect and stop, read an agent's prompt and
   papers, and change the realm's settings and charter (H35).
 - It never signs in or sets a credential, an endpoint or the network, never
@@ -96,9 +95,9 @@ empty city and no hamlet.
 - Its spend and that of the workers it starts are charged to the realm's
   budget, not a hamlet's (H8).
 
-## The city
+## The Hall
 
-**H38.** The city holds the realm's profiles. A profile is a git repository
+**H38.** The Hall holds the realm's profiles. A profile is a git repository
 that the server alone writes, holding what the profile knows with its whole
 history:
 
@@ -122,26 +121,22 @@ skills/<name>/SKILL.md    one folder per skill, with its files
 - A chief makes one (`/profile new <name>[: <character>]`), or the Hand or
   a parent does (`create_profile`). It starts with one commit holding its
   character and an empty `memory/`. One a chief or the Hand makes has a
-  house in the city at once; one a parent makes may wait at the harbor
+  place in the Hall at once; one a parent makes may wait at the harbor
   (H45).
 - A chief, the Hand or a parent over an agent, living or ended, can make a
-  profile of the city of what it has become (`/make-profile`,
-  `make_profile`). A blank agent's own profile joins the city with the
-  agent's branch merged into its `main`. An agent of a city profile starts a
+  profile of the Hall of what it has become (`/make-profile`,
+  `make_profile`). A blank agent's own profile joins the Hall with the
+  agent's branch merged into its `main`. An agent of a Hall profile starts a
   new profile from its branch's tip instead, and stays its old profile's.
   Either arrives as a profile newly made by its maker does.
 - A blank agent is an agent of a hamlet that is not of a profile of the
-  city: `/add-agent blank`, `add_agent` with no profile, or a hamlet
+  Hall: `/add-agent blank`, `add_agent` with no profile, or a hamlet
   founded with no profile named. It is a profile of its own all the same,
   made for that agent alone, from the realm's default character for one an
   agent makes, and named Lead, or Agent and its number, unless a name is
-  given. Until a profile of the city is made of its agent, it has no house,
-  never waits at the harbor, is not listed with the city's profiles and no
-  other agent is added of it.
-- The server sets a new house down at the first free spot on a spiral out
-  from the city's middle, clear of the middle and of every other house, its
-  door toward the middle. A chief can set it down elsewhere
-  (`/move-house`), on a spot just as clear.
+  given. Until a profile of the Hall is made of its agent, it never waits
+  at the harbor, is not listed with the Hall's profiles and no other agent
+  is added of it.
 - `main` changes by a chief's edit of the character or a memory file, a
   dream (H43), or a revert (H39), never by an agent's tool.
 - Archiving a profile ends its living agents first, each with a final
@@ -151,12 +146,12 @@ skills/<name>/SKILL.md    one folder per skill, with its files
   agents and their worktrees, and cannot be undone.
 
 **H45.** A profile a parent makes is a newcomer, which the realm's
-`newcomers` setting lets into the city:
+`newcomers` setting lets into the Hall:
 
 - `open`: it moves in at once.
-- `chief` [the default]: it waits at the city's harbor, and a wait asks a
+- `chief` [the default]: it waits at the harbor, and a wait asks a
   chief to welcome it, or to leave it there for later.
-- `hand`: the Hand judges it in one call with no tools, given the city's
+- `hand`: the Hand judges it in one call with no tools, given the Hall's
   profiles and the newcomer's character, and lets it in or turns it away
   with a reason the record keeps.
 
@@ -499,8 +494,7 @@ worktrees and the agents' branches. No hamlet is special: any can be
 removed.
 
 **H32.** A chief can give a hamlet another name to be shown by, while its ID
-stays for commands, and set it down elsewhere on the hamlet island, as it
-can a profile's house in the city.
+stays for commands, and set it down elsewhere on the island.
 
 ## The library
 
@@ -587,7 +581,7 @@ only the tools in its own row:
 | Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
 | A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
 | A lead, when other hamlets live | `agree_channel` |
-| The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `move_house`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
+| The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |
 | A dream | None of the society's |

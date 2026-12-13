@@ -224,7 +224,7 @@ pub(super) fn follow(world: &mut World, hub: Entity, thing: Thing) {
         Target::Agent(_) | Target::Gone(_) | Target::Hamlet(_) => {
             Some(Tab::Hamlets)
         }
-        Target::Profile(_) => Some(Tab::City),
+        Target::Profile(_) => Some(Tab::Hall),
         Target::Realm
         | Target::Hand
         | Target::Library
@@ -413,7 +413,7 @@ impl Default for Width {
 pub enum Tab {
     #[default]
     Hamlets,
-    City,
+    Hall,
 }
 
 /// Whether `group` starts folded, kept in `opened` once opened.
@@ -585,7 +585,7 @@ pub(super) enum Group {
     Parent(Entity),
     /// The workers an agent or a chief started, folded into one row.
     Workers(Entity),
-    City,
+    Hall,
     /// Newcomers waiting to be let in, and those turned away.
     Harbor,
     Left,
@@ -625,7 +625,7 @@ pub(super) struct Line {
     pub target: Target,
     pub glyph: Glyph,
     pub name: String,
-    /// The profile of the city its agent is of.
+    /// The profile of the Hall its agent is of.
     pub tag: Option<ProfileTag>,
     /// What its tooltip says beside what it is.
     pub detail: String,
@@ -1206,7 +1206,7 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
                 glyph: Glyph::Profile,
                 name: format!("{name} · harbor"),
                 tag: None,
-                detail: "Wants to move into the city".into(),
+                detail: "Wants to move into the Hall".into(),
                 since: wait.since,
                 mark: Some(Standing::Waits),
                 address: name,
@@ -1290,10 +1290,10 @@ fn capitalised(text: &str) -> String {
     })
 }
 
-/// The city's profiles, the harbor, the library and those that left,
+/// The Hall's profiles, the harbor, the library and those that left,
 /// in `hub`'s rail.
 fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
-    let mut city = Vec::new();
+    let mut hall = Vec::new();
     let mut harbor = Vec::new();
     let mut gone = Vec::new();
     // A newcomer waits for the chief only while the chief holds the
@@ -1325,7 +1325,7 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
             let (title, mark) = match (&profile.left, profile.arrival)
             {
                 (Some(_), _) => {
-                    ("Left the city".into(), Some(Standing::Gone))
+                    ("Left the Hall".into(), Some(Standing::Gone))
                 }
                 (None, protocol::Arrival::Waiting) => (
                     "Waits to be let in".into(),
@@ -1346,7 +1346,7 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
                 (None, protocol::Arrival::Housed) => {
                     (format!("In {}", hamlets.join(", ")), None)
                 }
-                // A blank agent's profile is not the city's.
+                // A blank agent's profile is not the Hall's.
                 (None, protocol::Arrival::Apart) => continue,
             };
             let line = page_line(
@@ -1361,13 +1361,13 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
             match (&profile.left, profile.arrival) {
                 (Some(_), protocol::Arrival::Apart) => {}
                 (Some(_), _) => gone.push(line),
-                (None, protocol::Arrival::Housed) => city.push(line),
+                (None, protocol::Arrival::Housed) => hall.push(line),
                 (None, _) => harbor.push(line),
             }
         }
     }
     for (group, title, lines) in [
-        (Group::City, "City", city),
+        (Group::Hall, "Hall", hall),
         (Group::Harbor, "At the harbor", harbor),
     ] {
         sections.push(Section {
@@ -1589,7 +1589,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         // Every part with a header folds, but never over a wait.
         if matches!(
             section.group,
-            Group::City | Group::Harbor | Group::Left
+            Group::Hall | Group::Harbor | Group::Left
         ) {
             let shut = match starts_folded(section.group) {
                 true => !opened.contains(&section.group),
@@ -1608,7 +1608,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         if section.group == Group::Left {
             section.lines.retain(|line| {
                 matches!(line.target, Target::Profile(_))
-                    == (tab == Tab::City)
+                    == (tab == Tab::Hall)
             });
             section.count = section.lines.len();
         }
@@ -1628,7 +1628,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
                     && (!hides
                         || section.mark == Some(Standing::Waits))
             }
-            Group::City | Group::Harbor => tab == Tab::City,
+            Group::Hall | Group::Harbor => tab == Tab::Hall,
         };
         shown && !section.lines.is_empty()
     });
@@ -1650,11 +1650,11 @@ fn hamlet_names(world: &World) -> Vec<(Entity, String)> {
     found
 }
 
-/// The tabs of `hub`'s rail between the hamlets and the city.
+/// The tabs of `hub`'s rail between the hamlets and the Hall.
 fn tabs_of(hub: Entity) -> [((Entity, Tab), Glyph, &'static str); 2] {
     [
         ((hub, Tab::Hamlets), Glyph::Hamlet, "Hamlets"),
-        ((hub, Tab::City), Glyph::Profile, "City"),
+        ((hub, Tab::Hall), Glyph::Profile, "Hall"),
     ]
 }
 
@@ -1711,7 +1711,7 @@ fn search_row(hub: Entity) -> impl View {
             }),
         ),
         on(
-            Tab::City,
+            Tab::Hall,
             tool(
                 Glyph::Plus,
                 "Make a profile",
@@ -1982,7 +1982,7 @@ fn tabs_and_search(hub: Entity) -> impl View {
         column((
             tabs::tipped_strip(
                 &tabs_of(hub),
-                &[words::HAMLET, words::CITY],
+                &[words::HAMLET, words::HALL],
                 Spread::Shared,
                 |world, (hub, tab)| turn(world, hub, tab),
             ),
@@ -2307,7 +2307,7 @@ fn group_meaning(group: Group) -> Option<&'static str> {
     match group {
         Group::Needs => Some(words::NEEDS),
         Group::Hamlet(_) => Some(words::HAMLET),
-        Group::City => Some(words::CITY),
+        Group::Hall => Some(words::HALL),
         Group::Harbor => Some(words::HARBOR),
         Group::Left => Some(words::LEFT),
         Group::Top | Group::Parent(_) | Group::Workers(_) => None,

@@ -397,9 +397,7 @@ fn a_town_set_down_elsewhere_goes_house_by_house_with_its_roads() {
     let was = land.sites[society.town(moved).unwrap().site].at;
     let to = (0..900)
         .map(|i| {
-            land.hamlet_centre()
-                + Vec2::from_angle(i as f32)
-                    * (700.0 + i as f32 * 3.0)
+            Vec2::from_angle(i as f32) * (700.0 + i as f32 * 3.0)
         })
         .find(|&p| {
             society.fits(&land, Ground::Town(moved), p).is_ok()

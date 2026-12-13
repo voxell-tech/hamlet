@@ -1,7 +1,8 @@
 // A page of the land, one texel to a point of a grid, as `land/terrain.rs`
 // has it: its height as `Land::height_wide` has it, with rolling plains,
-// flat-topped hills, town sites levelled, rivers cut, each island's coast
-// falling to the sea floor and held ground kept level; and its share of
+// flat-topped hills, town sites levelled, rivers cut, the island's coast
+// falling to the sea floor, held ground kept level and the terrace raised;
+// and its share of
 // woods, as `forest` has it, and of heath. The two must give the same land,
 // so a change to one is a change to the other.
 
@@ -21,11 +22,10 @@ struct Relief {
     drift: vec4<f32>,
     wilds: vec4<f32>,
     counts: vec4<u32>,
-    held: vec4<u32>,
-    centres: vec4<f32>,
-    // Sites, then the shores of the city island and of the hamlet island,
-    // as x and z; then held ground as x, z, radius and the height it is held
-    // at.
+    terrace: vec4<f32>,
+    ramp: vec4<f32>,
+    // Sites, then the island's shores, as x and z; then held ground as x, z,
+    // radius and the height it is held at.
     points: array<vec4<f32>>,
 }
 
@@ -48,10 +48,13 @@ const OPEN: f32 = 40.0;
 // in `hamlet_vfx`'s `water.rs`.
 const SHORE_REACH: f32 = 40.0;
 
-// `Frame` in `land.rs`: the island a point is on, its place measured from
-// that island's middle, and how far inside the coast it lies.
+// `Terrace::RAMP_HALF` and `Terrace::FACE` in `land.rs`.
+const RAMP_HALF: f32 = 2.6;
+const FACE: f32 = 0.9;
+
+// `Frame` in `land.rs`: a point's place, and how far inside the coast it
+// lies.
 struct Frame {
-    hamlet: bool,
     local: vec2<f32>,
     inside: f32,
 }
@@ -82,8 +85,8 @@ fn ragged(p: vec2<f32>) -> f32 {
 // `near_town` in `terrain.rs`.
 fn near_town(p: vec2<f32>, reach: f32) -> bool {
     let clear = reach + relief.town.y;
-    let first = relief.counts.y + relief.counts.z;
-    for (var i = first; i < first + relief.counts.w; i++) {
+    let first = relief.counts.y;
+    for (var i = first; i < first + relief.counts.z; i++) {
         if distance(relief.points[i].xy, p) < clear {
             return true;
         }
@@ -91,8 +94,7 @@ fn near_town(p: vec2<f32>, reach: f32) -> bool {
     return false;
 }
 
-// `hill_in` in `terrain.rs`, with `p` measured from the hamlet island's
-// middle.
+// `hill_in` in `terrain.rs`.
 fn hill(p: vec2<f32>) -> f32 {
     let side = relief.mounds.x;
     let share = relief.mounds.y;
@@ -121,7 +123,7 @@ fn hill(p: vec2<f32>) -> f32 {
             let flat = mix(relief.sizes.x, relief.sizes.y, unit_of(s, x, z, 6u));
             let skirt = radians(mix(relief.sizes.z, relief.sizes.w, unit_of(s, x, z, 7u)));
             let run = tall / max(tan(skirt), 0.05);
-            if near_town(mid + relief.centres.zw, flat + run + length(half) + 8.0) {
+            if near_town(mid, flat + run + length(half) + 8.0) {
                 continue;
             }
             let along = segment_dist(p, mid - half, mid + half);
@@ -138,13 +140,10 @@ fn hill(p: vec2<f32>) -> f32 {
 // `wild` in `terrain.rs`.
 fn wild(f: Frame, d: f32) -> f32 {
     let p = f.local;
-    let h = relief.plains.x
+    return relief.plains.x
         + relief.plains.z * fbm(p * relief.plains.y, 4u, seed() + 20u)
-        + relief.rise.x * perlin(p * relief.plains.w, seed() + 30u);
-    if !f.hamlet {
-        return h;
-    }
-    return h + hill(p) * smooth_step(8.0, 40.0, d);
+        + relief.rise.x * perlin(p * relief.plains.w, seed() + 30u)
+        + hill(p) * smooth_step(8.0, 40.0, d);
 }
 
 // `river_centre` in `terrain.rs`.
@@ -160,11 +159,8 @@ fn river_centre(k: i32, u: f32) -> f32 {
         + relief.drift.x * perlin(vec2<f32>(u * relief.river.w, 9.1), s);
 }
 
-// `river_dist_in` in `terrain.rs`: only the hamlet island has rivers.
+// `river_dist_in` in `terrain.rs`.
 fn river_dist(f: Frame) -> f32 {
-    if !f.hamlet {
-        return FAR;
-    }
     let p = f.local;
     let dir = relief.town.zw;
     let u = dot(p, dir);
@@ -213,27 +209,30 @@ fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     return mix(b, a, h) - k * h * (1.0 - h);
 }
 
-// How near `p` lies to the `count` shores from `first`, their reaches run
-// smoothly together.
-fn near_shores(first: u32, count: u32, p: vec2<f32>) -> f32 {
-    let island = relief.tops.z;
-    var near = FAR;
-    for (var i = first; i < first + count; i++) {
-        near = smooth_min(near, distance(relief.points[i].xy, p), island * 0.3);
-    }
-    return near;
-}
-
 // `frame` in `terrain.rs`.
 fn frame_of(p: vec2<f32>) -> Frame {
     let island = relief.tops.z;
-    let city = near_shores(relief.counts.y, relief.counts.z, p);
-    let hamlet = near_shores(relief.counts.y + relief.counts.z, relief.counts.w, p);
-    let on_hamlet = !(city < hamlet);
-    let local = p - select(relief.centres.xy, relief.centres.zw, on_hamlet);
-    let near = select(city, hamlet, on_hamlet);
-    let inside = island - near - relief.sea.y * perlin(local * relief.sea.x, seed() + 40u);
-    return Frame(on_hamlet, local, inside);
+    var near = FAR;
+    for (var i = relief.counts.y; i < relief.counts.y + relief.counts.z; i++) {
+        near = smooth_min(near, distance(relief.points[i].xy, p), island * 0.3);
+    }
+    let inside = island - near - relief.sea.y * perlin(p * relief.sea.x, seed() + 40u);
+    return Frame(p, inside);
+}
+
+// `Terrace::share` in `land.rs`.
+fn terrace_share(p: vec2<f32>) -> f32 {
+    let off = p - relief.terrace.xy;
+    let away = length(off);
+    let along = dot(off, relief.ramp.xy);
+    let aside = abs(off.x * relief.ramp.y - off.y * relief.ramp.x);
+    var on_ramp = 0.0;
+    if along > 0.0 {
+        on_ramp = smooth_step(RAMP_HALF + 0.8, RAMP_HALF, aside);
+    }
+    let run = mix(FACE, relief.ramp.z, on_ramp);
+    let radius = relief.terrace.z;
+    return smooth_step(radius + run, radius, away);
 }
 
 // `unit(key(&[a, b, c, d]))` in `noise.rs`.
@@ -291,20 +290,17 @@ fn height(p: vec2<f32>, f: Frame, wide: f32) -> f32 {
     h = mix(h, -1.3, smooth_step(5.2, 2.2, dw));
     h = shore(f, h);
 
-    let first = relief.counts.y + relief.counts.z + relief.counts.w;
-    for (var i = first; i < first + relief.held.x; i++) {
+    let first = relief.counts.y + relief.counts.z;
+    for (var i = first; i < first + relief.counts.w; i++) {
         let hold = relief.points[i];
         let away = distance(hold.xy, p);
         h = mix(h, hold.w, smooth_step(hold.z + HOLD_EASE, hold.z, away));
     }
-    return h;
+    return mix(h, relief.terrace.w, terrace_share(p));
 }
 
 // `afar` in `terrain.rs`.
 fn afar(f: Frame) -> f32 {
-    if !f.hamlet {
-        return 0.0;
-    }
     let plains = relief.rise.y;
     return smooth_step(plains, plains + 500.0, length(f.local));
 }

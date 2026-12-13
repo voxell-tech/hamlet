@@ -817,9 +817,9 @@ pub(in crate::screens::hub) fn page(
                     })
                     .boxed(),
                     crumb_slash().boxed(),
-                    crumb("City", move |world| {
+                    crumb("Hall", move |world| {
                         show(world, hub, Showing::Realm);
-                        rail::turn(world, hub, rail::Tab::City);
+                        rail::turn(world, hub, rail::Tab::Hall);
                     })
                     .boxed(),
                     crumb_slash().boxed(),
@@ -846,7 +846,7 @@ pub(in crate::screens::hub) fn page(
                 .when(moved(hub, profile)),
                 move |drawn| match drawn {
                     Some(drawn) => page_body(hub, drawn.clone()),
-                    None => note("That profile is not in the city.")
+                    None => note("That profile is not in the Hall.")
                         .boxed(),
                 },
             )

@@ -97,7 +97,6 @@ pub fn profile(
     serde_json::from_value(json!({
         "id": id, "name": name, "chief": "chief", "since": 0,
         "arrival": "housed", "arrivalBy": null,
-        "house": {"x": 40.0, "z": 0.0, "turn": 0.0},
         "skills": [], "versions": [], "agents": agents
     }))
     .unwrap()

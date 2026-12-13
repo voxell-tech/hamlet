@@ -2,7 +2,7 @@
 //! meshes in the place's own frame, whose +Z is the way the door
 //! faces.
 
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+use std::f32::consts::{FRAC_PI_4, TAU};
 
 use bevy::prelude::*;
 
@@ -12,25 +12,41 @@ use crate::generator::land::Land;
 use crate::lantern::lantern_cage;
 use crate::meshes::{Meshing, Rng};
 use crate::palette::Palette;
+use crate::terrace::HEARTH;
 
-/// The spot of a chief's place or of the library in the city, clear
-/// of the middles in `taken`: on the ring about the Hand's tower,
-/// starting at the side off the harbor. None when the ring is full.
+/// The spot of a chief's place, clear of the middles in `taken`: the
+/// Hearth's spot on the terrace while it is free, else the first dry
+/// spot on a ring about the terrace's foot, from the side away from
+/// the sea. None when the ring is full.
 pub fn stand(land: &Land, taken: &[Vec2]) -> Option<Vec2> {
-    let set = &land.set.land;
+    let terrace = land.terrace();
     let free = |at: Vec2| {
-        taken
-            .iter()
-            .all(|other| other.distance(at) > set.site_spacing * 0.5)
+        taken.iter().all(|other| other.distance(at) > APART)
     };
-    let first = land.bearing().to_angle() + FRAC_PI_2;
-    (0..6)
+    let first = terrace.place(HEARTH);
+    if free(first) {
+        return Some(first);
+    }
+    let ring = terrace.radius + land.set.land.terrace_ramp + 8.0;
+    let back = (-terrace.seaward).to_angle();
+    (0..12)
         .map(|i| {
-            let turn = first + i as f32 * TAU / 6.0;
-            Vec2::from_angle(turn) * set.city_ring
+            // Out from the back, a step to one side then the other.
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let turn =
+                back + side * (i + 1) as f32 / 2.0 * TAU / 12.0;
+            terrace.at + Vec2::from_angle(turn) * ring
         })
-        .find(|&at| free(at) && land.suits(at).is_ok())
+        .find(|&at| {
+            free(at)
+                && !land.is_water(at)
+                && land.river_dist(at) > 14.0
+        })
 }
+
+/// The least distance between the middles of two chiefs' places, or
+/// of one and anything else that holds ground.
+const APART: f32 = 18.0;
 
 /// The mascot's pastime at a spot of its grounds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

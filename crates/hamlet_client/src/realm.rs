@@ -180,7 +180,7 @@ pub struct OwnEffort(pub hamlet_protocol::Effort);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Fast;
 
-/// A profile of the city, with its `Name`.
+/// A profile of the Hall, with its `Name`.
 #[derive(Component, Clone, Debug, PartialEq)]
 #[component(
     immutable,
@@ -581,8 +581,8 @@ pub fn profile(
     world.get_resource::<Index>()?.profile(id)
 }
 
-/// The city's profile `agent` is of, if any.
-pub fn city_profile(world: &World, agent: Entity) -> Option<Entity> {
+/// The Hall's profile `agent` is of, if any.
+pub fn hall_profile(world: &World, agent: Entity) -> Option<Entity> {
     let found = profile(world, world.get::<OfProfile>(agent)?.0)?;
     (world.get::<Profile>(found)?.0.arrival
         != protocol::Arrival::Apart)
@@ -1217,8 +1217,7 @@ pub struct Consulted {
     pub agent: Option<Entity>,
 }
 
-/// A hamlet's optional place on the hamlet island, measured from its
-/// middle.
+/// A hamlet's optional place on the island, measured from its middle.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Spot(pub Option<(f32, f32)>);
 
