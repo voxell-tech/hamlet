@@ -583,9 +583,10 @@ impl Core<'_, '_> {
                 Ok(Ok(budget(db, agent)?))
             }
             Called::ReadRealm(_) => {
+                let layout = self.realm.layout().clone();
                 let db = self.realm.store().connection();
                 Ok(Ok(crate::conversations::prompt::realm_state(
-                    db, agent,
+                    db, &layout, agent,
                 )?))
             }
             Called::RequestMcpServer(args) => {
