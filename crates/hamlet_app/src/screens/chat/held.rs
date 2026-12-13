@@ -76,11 +76,12 @@ pub(super) fn waiting(chat: Entity, id: String) -> impl View {
             })
             .when(every_frame());
         let now = action(Glyph::Send, "Send it now", move |world| {
-            let request = RequestId::new();
-            crate::toasts::watch(world, request.clone());
+            // A rejection is left unsaid, as a withdrawal's is: the
+            // line is no longer queued, or is being sent already, and
+            // the button is not offered while a stop holds it.
             world.trigger(SteerNow {
                 chat,
-                request,
+                request: RequestId::new(),
                 item: press.clone(),
             });
         });
