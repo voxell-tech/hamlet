@@ -34,7 +34,7 @@ impl Pass<'_, '_, '_> {
                 archived: agent.archived,
                 cleared: agent.cleared,
                 banner: town.lead == agent.id
-                    || society.leads_any(agent.id),
+                    || society.is_parent(agent.id),
                 wings: agent.wings,
             };
             let spot = plot(land, town.site, agent.plot);
@@ -148,7 +148,7 @@ impl Pass<'_, '_, '_> {
                 banner: signature.banner,
                 pad: pad(land, town.site, agent.plot).map(|pad| {
                     let ground = land.on_ground(spot.at).y;
-                    (pad.top - ground, pad.top - pad.low + 0.15)
+                    (pad.top - ground, pad.skirt)
                 }),
                 remains: agent.remains(&land.set.house),
                 wings: agent.wings,

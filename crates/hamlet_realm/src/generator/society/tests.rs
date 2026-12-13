@@ -124,7 +124,7 @@ fn towns_are_founded_where_they_always_were() {
     // The land was not touched: every plot is where it was.
     assert_eq!(land.sites, first.sites);
     for &site in &sites[..5] {
-        for k in 0..land.set.town.plots {
+        for k in 0..land.set.town.plots() {
             assert_eq!(plot(&land, site, k), plot(&first, site, k));
         }
     }
@@ -163,7 +163,7 @@ fn there_is_always_room_for_one_more_town() {
                 let d = land.sites[other.site].at.distance(at);
                 assert!(d >= apart, "{d} apart");
             }
-            let usable = (0..land.set.town.plots)
+            let usable = (0..land.set.town.plots())
                 .filter(|&k| plot(&land, site, k).usable)
                 .count();
             assert!(usable > 20, "{usable} plots");
@@ -421,7 +421,7 @@ fn the_leads_agents_ring_the_common_and_a_parent_moves_to_a_cluster_of_its_own()
     for old in before.iter().filter(|a| a.id != subs[1]) {
         assert_eq!(s.agent(old.id).unwrap().plot, old.plot);
     }
-    assert!(s.leads_any(subs[1]) && !s.leads_any(subs[0]));
+    assert!(s.is_parent(subs[1]) && !s.is_parent(subs[0]));
     // Every road is a parent and its child, and each has one.
     for road in &s.roads {
         assert!(s.is_tree_road(road.pair), "{:?}", road.pair);

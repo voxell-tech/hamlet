@@ -18,10 +18,6 @@ pub struct TownSettings {
     pub radius: f32,
     /// Distance from the centre at which roads join a corridor.
     pub gate_radius: f32,
-    /// Plots a town has, the hall's included: the hall, the `ring`
-    /// round the common and `clusters` clusters of `cluster_slots`
-    /// houses each.
-    pub plots: u32,
     /// Houses round the common, for the lead's agents that have
     /// none under them, and their distance from the centre.
     pub ring: u32,
@@ -43,6 +39,10 @@ pub struct TownSettings {
     pub pad_radius: f32,
     pub pad_out: f32,
     pub pad_lift: f32,
+    /// How far a house stands off its place, and how far its door
+    /// turns off its way, at most.
+    pub plot_jitter: f32,
+    pub door_jitter: f32,
     pub plaza_radius: f32,
     /// Height of the common's paving above the ground.
     pub plaza_lift: f32,
@@ -68,6 +68,11 @@ pub struct TownSettings {
 }
 
 impl TownSettings {
+    /// Plots a town has: the hall, the ring and the clusters'.
+    pub fn plots(&self) -> u32 {
+        1 + self.ring + self.clusters * self.cluster_slots
+    }
+
     /// How far from its middle the farthest house of a town stands.
     /// A town's ground is claimed out to [`TownSettings::radius`],
     /// which must hold it.
@@ -79,7 +84,7 @@ impl TownSettings {
     /// the way in from the common: the houses gather in front of the
     /// middle's door, either side of the way in and then further
     /// round, so the road in comes straight to the door.
-    fn cluster_turn(&self, slot: u32) -> f32 {
+    fn slot_turn(&self, slot: u32) -> f32 {
         let k = slot.saturating_sub(1);
         let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
         side * (k / 2 + 1) as f32 * self.cluster_turn.to_radians()
@@ -108,6 +113,7 @@ pub enum Placing {
 }
 
 impl Placing {
+    /// Where plot `k` of a town laid out by `town` stands.
     pub fn of(town: &TownSettings, k: u32) -> Self {
         let Some(j) = k.checked_sub(1) else {
             return Self::Hall;
@@ -126,13 +132,20 @@ impl Placing {
         }
     }
 
+    /// The cluster it is in.
     pub fn cluster(self) -> Option<u32> {
         match self {
             Self::Cluster(c, _) => Some(c),
             _ => None,
         }
     }
+
+    /// A cluster's middle, kept for the lead's agents.
+    pub fn is_middle(self) -> bool {
+        matches!(self, Self::Cluster(_, 0))
+    }
 }
+
 /// A place for one house.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plot {
@@ -203,10 +216,11 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
     let jitter = Vec2::new(
         signed(key(&[seed, 31, sk, kk])),
         signed(key(&[seed, 32, sk, kk])),
-    ) * 0.3;
+    ) * town.plot_jitter;
+    let placing = Placing::of(town, k);
     // Where it stands in the town's frame, and what its door looks
     // toward: the common, or its cluster's middle.
-    let (local, toward) = match Placing::of(town, k) {
+    let (local, toward) = match placing {
         Placing::Ring(i) => {
             let a = spread(i, town.ring) * TAU;
             (Vec2::from_angle(a) * town.ring_out, Vec2::ZERO)
@@ -218,7 +232,7 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
             if slot == 0 {
                 (middle, Vec2::ZERO)
             } else {
-                let turn = a + PI + town.cluster_turn(slot);
+                let turn = a + PI + town.slot_turn(slot);
                 let about =
                     Vec2::from_angle(turn) * town.cluster_reach;
                 (middle + about, middle)
@@ -238,9 +252,10 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
     let f = (in_town(land, site, toward) - at).normalize();
     // A door a little off, but a cluster's middle square on to the
     // common, so its pad lies clear of the houses about it.
-    let off = match Placing::of(town, k) {
-        Placing::Cluster(_, 0) => 0.0,
-        _ => 0.2,
+    let off = if placing.is_middle() {
+        0.0
+    } else {
+        town.door_jitter
     };
     let yaw = f.x.atan2(f.y) + signed(key(&[seed, 33, sk, kk])) * off;
     let dry = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
@@ -259,23 +274,23 @@ pub fn plot(land: &Land, site: usize, k: u32) -> Plot {
 /// The small paved round in front of a cluster middle's door.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pad {
+    /// Its middle.
     pub at: Vec2,
     /// The height of its paving.
     pub top: f32,
-    /// The height of the lowest ground under it, which its skirt
-    /// reaches down past.
-    pub low: f32,
+    /// How far below its paving its skirt reaches.
+    pub skirt: f32,
 }
 
 /// The pad of plot `k` when it is a cluster's middle. Its paving
 /// lies level above the highest ground under it, and never below the
 /// house's own ground, so neither the grass nor the door's flagstones
-/// cover it.
+/// cover it; its skirt reaches past the lowest.
 pub fn pad(land: &Land, site: usize, k: u32) -> Option<Pad> {
     let town = &land.set.town;
-    let Placing::Cluster(_, 0) = Placing::of(town, k) else {
+    if !Placing::of(town, k).is_middle() {
         return None;
-    };
+    }
     let p = plot(land, site, k);
     let at = p.at + p.facing() * town.pad_out;
     let ground = core::iter::once(at)
@@ -290,10 +305,11 @@ pub fn pad(land: &Land, site: usize, k: u32) -> Option<Pad> {
         .copied()
         .fold(land.on_ground(p.at).y, f32::max);
     let low = ground.iter().copied().fold(f32::INFINITY, f32::min);
+    let top = high + town.pad_lift;
     Some(Pad {
         at,
-        top: high + town.pad_lift,
-        low,
+        top,
+        skirt: top - low + town.pad_lift,
     })
 }
 
@@ -312,7 +328,7 @@ pub(crate) fn common_fixtures(
 fn obstacles(land: &Land, site: usize) -> Vec<(Vec2, f32)> {
     let town = &land.set.town;
     let clear = town.road_clearance;
-    let mut out = (0..town.plots)
+    let mut out = (0..town.plots())
         .map(|k| (plot(land, site, k).at, town.house_radius + clear))
         .collect::<Vec<_>>();
     out.extend(
@@ -559,18 +575,13 @@ mod tests {
      {
         let land = testing::land(1);
         let town = &land.set.town;
-        assert_eq!(
-            town.plots,
-            1 + town.ring + town.clusters * town.cluster_slots,
-            "the plots are the hall, the ring and the clusters"
-        );
         assert!(
             town.extent() < town.radius - 1.5,
             "houses out to {} in a town of {}",
             town.extent(),
             town.radius
         );
-        let spots = (0..town.plots)
+        let spots = (0..town.plots())
             .map(|k| plot(&land, 0, k).at)
             .collect::<Vec<_>>();
         for (a, b) in (0..spots.len())
@@ -606,7 +617,7 @@ mod tests {
                 pad.top > land.surface(at),
                 "the pad of {middle} is buried"
             );
-            for k in (0..town.plots).filter(|&k| k != middle) {
+            for k in (0..town.plots()).filter(|&k| k != middle) {
                 let d = spots[k as usize].distance(at);
                 assert!(
                     d > town.pad_radius + town.house_radius,
@@ -616,7 +627,7 @@ mod tests {
         }
         assert_eq!(pad(&land, 0, town.cluster_plot(0, 1)), None);
         assert_eq!(Placing::of(town, HALL_PLOT), Placing::Hall);
-        assert_eq!(Placing::of(town, town.plots), Placing::Beyond);
+        assert_eq!(Placing::of(town, town.plots()), Placing::Beyond);
     }
 
     #[test]
@@ -635,8 +646,8 @@ mod tests {
             let (ea, eb) =
                 (End { site: 0, plot: a }, End { site: 0, plot: b });
             let route = Route::between(&land, ea, eb);
-            for k in
-                (0..land.set.town.plots).filter(|&k| k != a && k != b)
+            for k in (0..land.set.town.plots())
+                .filter(|&k| k != a && k != b)
             {
                 let c = plot(&land, 0, k).at;
                 let (d, _) = route.line.nearest(c.x, c.y);

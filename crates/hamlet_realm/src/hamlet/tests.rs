@@ -303,7 +303,7 @@ fn a_newcomer_takes_the_plot_of_one_who_left_and_keeps_it() {
 #[test]
 fn an_agent_with_no_plot_waits_for_one_and_the_society_rests() {
     let (mut app, hamlet) = app();
-    let plots = app.world().resource::<Land>().set.town.plots;
+    let plots = app.world().resource::<Land>().set.town.plots();
     let all = (1..=plots as u64 + 1).collect::<Vec<_>>();
     tell(&mut app, hamlet, &all, &[]);
     let waiting = |app: &mut App| {

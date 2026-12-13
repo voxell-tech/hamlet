@@ -100,7 +100,7 @@ fn build_house(land: &Land, recipe: HouseRecipe) -> HouseBuilt {
     );
     if let Some((up, skirt)) = recipe.pad {
         let at = Vec3::new(0.0, up, land.set.town.pad_out);
-        common::pad(&mut built.body, land, recipe.agent.0, at, skirt);
+        common::pad(&mut built.body, land, recipe.agent, at, skirt);
     }
     HouseBuilt {
         cost: Cost::of(&[&built.body, &built.panes]),

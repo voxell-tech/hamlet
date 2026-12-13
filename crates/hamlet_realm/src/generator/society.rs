@@ -123,6 +123,14 @@ pub struct Society {
     next_town: u32,
 }
 
+/// Whether agents answer to an agent, which decides where one of the
+/// lead's lives: on the ring, or at a cluster's middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TreeRole {
+    Parent,
+    Leaf,
+}
+
 /// The outcome of a change asked of the [`Society`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -222,15 +230,24 @@ impl Society {
     /// The lowest plot of a town that is fit to build on and holds
     /// no house.
     fn free_plot(&self, land: &Land, town: &Town) -> Option<u32> {
-        (0..land.set.town.plots)
+        (0..land.set.town.plots())
             .find(|&k| self.is_free(land, town, k))
     }
 
     /// Whether a living agent answers to `agent`.
-    pub(crate) fn leads_any(&self, agent: AgentId) -> bool {
+    pub(crate) fn is_parent(&self, agent: AgentId) -> bool {
         self.agents
             .iter()
             .any(|a| !a.archived && a.parent == Some(agent))
+    }
+
+    /// Its place in the tree, for `plot_for`.
+    fn role(&self, agent: AgentId) -> TreeRole {
+        if self.is_parent(agent) {
+            TreeRole::Parent
+        } else {
+            TreeRole::Leaf
+        }
     }
 
     /// The lowest free middle of a cluster of `town`.
@@ -243,17 +260,17 @@ impl Society {
 
     /// The plot for a new house of an agent that answers to
     /// `parent`. An agent of the lead lives on the ring round the
-    /// common, or, when agents answer to it (`leads`), at the middle
-    /// of a cluster of its own. An agent under another lives in its
-    /// parent's cluster, as near its parent as there is room. When
-    /// that is full, the free house nearest its parent that is no
-    /// cluster's middle; the middles are kept for the lead's agents.
+    /// common, or, as a parent, at the middle of a cluster of its
+    /// own. An agent under another lives in its parent's cluster, as
+    /// near its parent as there is room. When that is full, the free
+    /// house nearest its parent that is no cluster's middle; the
+    /// middles are kept for the lead's agents.
     fn plot_for(
         &self,
         land: &Land,
         town: &Town,
         parent: Option<AgentId>,
-        leads: bool,
+        role: TreeRole,
     ) -> Option<u32> {
         let set = &land.set.town;
         let free = |k: &u32| self.is_free(land, town, *k);
@@ -267,16 +284,16 @@ impl Society {
             let d = |k: u32| plot(land, town.site, k).at.distance(at);
             plots.filter(free).min_by(|a, b| d(*a).total_cmp(&d(*b)))
         };
-        let not_middle = |k: &u32| {
-            !matches!(Placing::of(set, *k), Placing::Cluster(_, 0))
-        };
+        let not_middle = |k: &u32| !Placing::of(set, *k).is_middle();
         match parent {
             None => ring().or_else(|| self.free_plot(land, town)),
             Some(p) if p.id == town.lead => {
-                let first = if leads {
-                    self.free_middle(land, town).or_else(ring)
-                } else {
-                    ring().or_else(|| self.free_middle(land, town))
+                let first = match role {
+                    TreeRole::Parent => {
+                        self.free_middle(land, town).or_else(ring)
+                    }
+                    TreeRole::Leaf => ring()
+                        .or_else(|| self.free_middle(land, town)),
                 };
                 first.or_else(|| self.free_plot(land, town))
             }
@@ -286,16 +303,41 @@ impl Society {
                         .map(move |slot| set.cluster_plot(c, slot))
                 };
                 let own = match Placing::of(set, p.plot) {
-                    // About its middle, the first out from the
-                    // common.
+                    // About its middle, the nearest the way in first.
                     Placing::Cluster(c, 0) => houses(c).find(free),
                     Placing::Cluster(c, _) => nearest(&mut houses(c)),
                     _ => None,
                 };
                 own.or_else(|| {
-                    nearest(&mut (1..set.plots).filter(not_middle))
+                    nearest(&mut (1..set.plots()).filter(not_middle))
                 })
             }
+        }
+    }
+
+    /// Whether `agent` is a living agent of the lead that lives on
+    /// the ring.
+    fn is_on_ring(
+        &self,
+        land: &Land,
+        town: &Town,
+        agent: AgentId,
+    ) -> bool {
+        self.agent(agent).is_some_and(|a| {
+            !a.archived
+                && a.parent == Some(town.lead)
+                && matches!(
+                    Placing::of(&land.set.town, a.plot),
+                    Placing::Ring(_)
+                )
+        })
+    }
+
+    /// Moves `agent` to plot `k`, clearing what was left there.
+    fn rehouse(&mut self, town: TownId, agent: AgentId, k: u32) {
+        self.clear(town, k);
+        if let Some(a) = self.agent_mut(agent) {
+            a.plot = k;
         }
     }
 
@@ -303,23 +345,11 @@ impl Society {
     /// middle of a cluster of its own, as agents come to answer to
     /// it. Unchanged when it lives elsewhere or no middle is free.
     fn promote(&mut self, land: &Land, town: &Town, agent: AgentId) {
-        let set = &land.set.town;
-        let on_ring = self.agent(agent).is_some_and(|a| {
-            !a.archived
-                && a.parent == Some(town.lead)
-                && matches!(
-                    Placing::of(set, a.plot),
-                    Placing::Ring(_)
-                )
-        });
-        if !on_ring {
+        if !self.is_on_ring(land, town, agent) {
             return;
         }
         if let Some(k) = self.free_middle(land, town) {
-            self.clear(town.id, k);
-            if let Some(a) = self.agent_mut(agent) {
-                a.plot = k;
-            }
+            self.rehouse(town.id, agent, k);
         }
     }
 
@@ -349,13 +379,9 @@ impl Society {
             parent.and_then(|id| self.agent(id)).is_some_and(|a| {
                 a.town == town.id && !a.archived && a.id != town.lead
             });
-        (0..set.plots).any(|k| {
+        (0..set.plots()).any(|k| {
             self.is_free(land, town, k)
-                && !(nested
-                    && matches!(
-                        Placing::of(set, k),
-                        Placing::Cluster(_, 0)
-                    ))
+                && !(nested && Placing::of(set, k).is_middle())
         })
     }
 
@@ -386,7 +412,8 @@ impl Society {
             return None;
         }
         self.promote(land, &t, parent);
-        let plot = self.plot_for(land, &t, Some(parent), false)?;
+        let plot =
+            self.plot_for(land, &t, Some(parent), TreeRole::Leaf)?;
         self.clear(town, plot);
         let id = self.spawn_agent(town, plot, Some(parent));
         self.add_road(id, parent);
@@ -476,9 +503,9 @@ impl Society {
             if let Some(parent) = parent {
                 self.promote(land, &town, parent);
             }
-            let leads = self.leads_any(id);
+            let role = self.role(id);
             let plot = self
-                .plot_for(land, &town, parent, leads)
+                .plot_for(land, &town, parent, role)
                 .unwrap_or(old);
             if let Some(a) = self.agent_mut(id) {
                 a.plot = plot;
@@ -633,8 +660,8 @@ impl Society {
             if let Some(parent) = parent {
                 self.promote(land, &town, parent);
             }
-            let leads = self.leads_any(id);
-            match self.plot_for(land, &town, parent, leads) {
+            let role = self.role(id);
+            match self.plot_for(land, &town, parent, role) {
                 Some(plot) => plot,
                 None => return Outcome::Unchanged,
             }
@@ -747,24 +774,10 @@ impl Society {
             }
         }
         if gained && let Some(town) = self.town(was.town).cloned() {
-            let set = &land.set.town;
-            let ring = self.agent(kept).is_some_and(|a| {
-                a.parent == Some(town.lead)
-                    && matches!(
-                        Placing::of(set, a.plot),
-                        Placing::Ring(_)
-                    )
-            });
-            if ring
-                && matches!(
-                    Placing::of(set, was.plot),
-                    Placing::Cluster(_, 0)
-                )
-            {
-                self.clear(town.id, was.plot);
-                if let Some(a) = self.agent_mut(kept) {
-                    a.plot = was.plot;
-                }
+            let middle =
+                Placing::of(&land.set.town, was.plot).is_middle();
+            if middle && self.is_on_ring(land, &town, kept) {
+                self.rehouse(town.id, kept, was.plot);
             } else {
                 self.promote(land, &town, kept);
             }

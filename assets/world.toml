@@ -449,7 +449,6 @@ city_trees = 0.15
 [generator.town]
 radius = 27.5
 gate_radius = 29.5
-plots = 43
 ring = 6
 ring_out = 11.0
 clusters = 6
@@ -460,6 +459,8 @@ cluster_turn = 55.0
 pad_radius = 1.9
 pad_out = 3.7
 pad_lift = 0.12
+plot_jitter = 0.3
+door_jitter = 0.2
 plaza_radius = 5.4
 plaza_lift = 0.1
 hall_out = 5.2
