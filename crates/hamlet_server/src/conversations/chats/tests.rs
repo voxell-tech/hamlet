@@ -113,7 +113,7 @@ fn a_line_said_during_a_turn_steers_it_in_its_task() {
     assert_eq!(steer.task, running.task);
     assert_eq!(
         next(&mut realm, conversation),
-        [steer.request.clone()]
+        std::slice::from_ref(&steer.request)
     );
     // Once the runtime queues it, it is not sent again, and it shows
     // as waiting until the runtime places it.
@@ -159,7 +159,7 @@ fn a_line_said_with_no_turn_running_starts_one() {
     let steer = say_to(&mut realm, lead, "r1");
     assert_eq!(
         next(&mut realm, steer.conversation),
-        [steer.request.clone()]
+        std::slice::from_ref(&steer.request)
     );
     let line =
         inputs::find(realm.db(), steer.conversation, &steer.request)
