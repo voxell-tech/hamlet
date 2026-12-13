@@ -45,11 +45,14 @@ impl Pass<'_, '_, '_> {
             }
             stays
         });
-        // The old or new place of a town: a road between towns that
-        // passes near may have to find another way, or may have a
-        // shorter one.
-        let sites =
-            land.sites.iter().map(|s| s.at).collect::<Vec<_>>();
+        // The old or new place and radius of a town that moved or
+        // grew: a road between towns that passes near may have to
+        // find another way, or may have a shorter one.
+        let sites = land
+            .sites
+            .iter()
+            .map(|s| (s.at, s.radius))
+            .collect::<Vec<_>>();
         let mut shifted = (0..sites.len().max(drawn.sites.len()))
             .filter(|&i| sites.get(i) != drawn.sites.get(i))
             .flat_map(|i| [sites.get(i), drawn.sites.get(i)])
@@ -70,18 +73,18 @@ impl Pass<'_, '_, '_> {
                         .iter()
                         .filter(|hold| !holds.contains(hold)),
                 )
-                .map(|hold| hold.0)
+                .map(|hold| (hold.0, land.set.town.radius))
                 .collect::<Vec<_>>();
             shifted.extend(changed);
             drawn.holds = holds;
         }
-        let near = land.set.town.radius + land.set.land.site_spacing;
+        let spacing = land.set.land.site_spacing;
         let crossed = |road: &RoadDrawn| {
             road.course.is_between_towns()
                 && road.route.line.pts.iter().step_by(8).any(|p| {
-                    shifted
-                        .iter()
-                        .any(|at| at.distance(p.xz()) < near)
+                    shifted.iter().any(|(at, radius)| {
+                        at.distance(p.xz()) < radius + spacing
+                    })
                 })
         };
         let reach = land.set.road.bridge_half * 2.0;

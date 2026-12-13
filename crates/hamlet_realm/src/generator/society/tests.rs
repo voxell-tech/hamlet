@@ -124,7 +124,7 @@ fn towns_are_founded_where_they_always_were() {
     // The land was not touched: every plot is where it was.
     assert_eq!(land.sites, first.sites);
     for &site in &sites[..5] {
-        for k in 0..land.set.town.plots() {
+        for k in 0..land.set.town.first_plots() {
             assert_eq!(plot(&land, site, k), plot(&first, site, k));
         }
     }
@@ -163,7 +163,7 @@ fn there_is_always_room_for_one_more_town() {
                 let d = land.sites[other.site].at.distance(at);
                 assert!(d >= apart, "{d} apart");
             }
-            let usable = (0..land.set.town.plots())
+            let usable = (0..land.set.town.first_plots())
                 .filter(|&k| plot(&land, site, k).usable)
                 .count();
             assert!(usable > 20, "{usable} plots");
@@ -329,6 +329,35 @@ fn a_town_is_not_set_down_on_water_or_on_another_place() {
 }
 
 #[test]
+fn a_town_that_grows_pushes_the_towns_after_it_aside() {
+    let mut land = land();
+    let mut s = Society::default();
+    let first = s.found_town(&mut land);
+    let second = s.found_town(&mut land);
+    let site = |s: &Society, t: TownId| s.town(t).unwrap().site;
+    let (a, b) = (site(&s, first), site(&s, second));
+    let apart =
+        |land: &Land| land.sites[a].at.distance(land.sites[b].at);
+    let was = apart(&land);
+    // The first grows past a step: the second, founded after it,
+    // gives way by as much, and the first stays.
+    let lead = s.town(first).unwrap().lead;
+    let sub = s.add_child(&land, first, Some(lead)).unwrap();
+    for _ in 0..30 {
+        s.add_child(&land, first, Some(sub)).unwrap();
+    }
+    land.settle(&s.settled(&land));
+    let grown = land.sites[a].radius - land.set.town.radius;
+    assert!(grown > 0.0);
+    assert_eq!(land.sites[a].at, land.sites[a].place);
+    assert!(
+        apart(&land)
+            >= was.min(land.set.town.keep_apart) + grown - 1e-3
+    );
+    assert!(land.sites[b].has_moved() && !land.sites[b].is_pinned());
+}
+
+#[test]
 fn a_town_is_founded_clear_of_one_that_was_moved() {
     let mut land = land();
     let mut s = small(&mut land);
@@ -438,7 +467,8 @@ fn the_leads_agents_ring_the_common_and_a_parent_moves_to_a_cluster_of_its_own()
 }
 
 #[test]
-fn a_full_ring_or_cluster_sends_a_newcomer_elsewhere() {
+fn a_full_ring_sends_the_lead_s_agents_to_middles_and_a_cluster_grows_rows()
+ {
     let mut land = land();
     let mut s = Society::default();
     let t = s.found_town(&mut land);
@@ -456,24 +486,28 @@ fn a_full_ring_or_cluster_sends_a_newcomer_elsewhere() {
         })
         .count();
     assert_eq!(ringed, set.ring as usize);
-    // A parent whose cluster is full sends its newcomer to another,
-    // and keeps its house.
+    // A parent's cluster never fills: past the houses in front of
+    // its middle, its newcomers take rows behind it, further out,
+    // and the town's radius grows with them.
     let mut s = Society::default();
     let t = s.found_town(&mut land);
     let lead = s.town(t).unwrap().lead;
     let sub = s.add_child(&land, t, Some(lead)).unwrap();
-    let mut placed = 0;
-    while s.add_child(&land, t, Some(sub)).is_some_and(|kid| {
-        cluster(&land, &s, kid) == cluster(&land, &s, sub)
-    }) {
-        placed += 1;
+    let kids = (0..set.cluster_slots * 4)
+        .map(|_| s.add_child(&land, t, Some(sub)).unwrap())
+        .collect::<Vec<_>>();
+    assert!(placing(&land, &s, sub).is_middle());
+    for kid in &kids {
+        assert_eq!(cluster(&land, &s, *kid), cluster(&land, &s, sub));
     }
-    assert!(placed > 0 && placed < set.cluster_slots);
-    let home = s.agent(sub).unwrap().plot;
-    let extra = s.add_child(&land, t, Some(sub)).unwrap();
-    assert_ne!(cluster(&land, &s, extra), cluster(&land, &s, sub));
-    assert_eq!(s.agent(extra).unwrap().parent, Some(sub));
-    assert_eq!(s.agent(sub).unwrap().plot, home);
+    let town = s.town(t).unwrap();
+    let middle = land.sites[town.site].at;
+    let from = |agent: AgentId| {
+        let k = s.agent(agent).unwrap().plot;
+        plot(&land, town.site, k).at.distance(middle)
+    };
+    assert!(from(*kids.last().unwrap()) > from(sub));
+    assert!(s.radius(&land, town) > set.radius);
 }
 
 #[test]

@@ -38,7 +38,7 @@ fn a_robot_set_down_across_the_town_goes_home_round_the_houses() {
     run(&mut app, id, 0.2);
     let land = app.world().resource::<Land>();
     let town = land.set.town.clone();
-    let others = (0..town.plots())
+    let others = (0..town.first_plots())
         .filter(|&k| k != 3)
         .map(|k| plot(land, 0, k))
         .filter(|p| p.usable)

@@ -43,7 +43,12 @@ pub(crate) fn land(seed: u32) -> Land {
 /// island reaches about all of them.
 pub(crate) fn settled_land(seed: u32) -> Land {
     let mut land = land(seed);
-    land.settle(&(0..land.sites.len()).collect::<Vec<_>>());
+    let radius = land.set.town.radius;
+    land.settle(
+        &(0..land.sites.len())
+            .map(|s| (s, radius))
+            .collect::<Vec<_>>(),
+    );
     land
 }
 

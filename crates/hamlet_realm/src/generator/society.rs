@@ -230,8 +230,39 @@ impl Society {
     /// The lowest plot of a town that is fit to build on and holds
     /// no house.
     fn free_plot(&self, land: &Land, town: &Town) -> Option<u32> {
-        (0..land.set.town.plots())
+        (0..self.bound(land, town))
             .find(|&k| self.is_free(land, town, k))
+    }
+
+    /// The plots worth looking at for a new house: past those built
+    /// on, two more rounds of every cluster's rows, so every cluster
+    /// has room in them.
+    fn bound(&self, land: &Land, town: &Town) -> u32 {
+        let set = &land.set.town;
+        // A house being moved has no plot meanwhile (`reparent`).
+        let built = self
+            .agents
+            .iter()
+            .filter(|a| a.town == town.id && !a.cleared)
+            .filter(|a| a.plot != u32::MAX)
+            .map(|a| a.plot + 1)
+            .max()
+            .unwrap_or(0);
+        built.max(set.first_plots())
+            + 2 * set.all_clusters() * set.cluster_slots
+    }
+
+    /// The radius a town builds within: out past its farthest house,
+    /// ruins included.
+    pub fn radius(&self, land: &Land, town: &Town) -> f32 {
+        let set = &land.set.town;
+        let far = self
+            .agents
+            .iter()
+            .filter(|a| a.town == town.id && !a.cleared)
+            .map(|a| set.reach_of(a.plot))
+            .fold(0.0, f32::max);
+        set.radius_for(far)
     }
 
     /// Whether a living agent answers to `agent`.
@@ -250,10 +281,11 @@ impl Society {
         }
     }
 
-    /// The lowest free middle of a cluster of `town`.
+    /// The lowest free middle of a cluster of `town`: of the first
+    /// clusters, then of the outer ones.
     fn free_middle(&self, land: &Land, town: &Town) -> Option<u32> {
         let set = &land.set.town;
-        (0..set.clusters)
+        (0..set.all_clusters())
             .map(|c| set.cluster_plot(c, 0))
             .find(|&k| self.is_free(land, town, k))
     }
@@ -262,9 +294,10 @@ impl Society {
     /// `parent`. An agent of the lead lives on the ring round the
     /// common, or, as a parent, at the middle of a cluster of its
     /// own. An agent under another lives in its parent's cluster, as
-    /// near its parent as there is room. When that is full, the free
-    /// house nearest its parent that is no cluster's middle; the
-    /// middles are kept for the lead's agents.
+    /// near its parent as there is room; a cluster grows rows behind
+    /// its middle without end. Where those are wet, the free house
+    /// nearest its parent that is no cluster's middle; the middles
+    /// are kept for the lead's agents.
     fn plot_for(
         &self,
         land: &Land,
@@ -285,6 +318,7 @@ impl Society {
             plots.filter(free).min_by(|a, b| d(*a).total_cmp(&d(*b)))
         };
         let not_middle = |k: &u32| !Placing::of(set, *k).is_middle();
+        let bound = self.bound(land, town);
         match parent {
             None => ring().or_else(|| self.free_plot(land, town)),
             Some(p) if p.id == town.lead => {
@@ -299,8 +333,9 @@ impl Society {
             }
             Some(p) => {
                 let houses = |c| {
-                    (1..set.cluster_slots)
+                    (1..)
                         .map(move |slot| set.cluster_plot(c, slot))
+                        .take_while(move |&k| k < bound)
                 };
                 let own = match Placing::of(set, p.plot) {
                     // About its middle, the nearest the way in first.
@@ -309,7 +344,7 @@ impl Society {
                     _ => None,
                 };
                 own.or_else(|| {
-                    nearest(&mut (1..set.plots()).filter(not_middle))
+                    nearest(&mut (1..bound).filter(not_middle))
                 })
             }
         }
@@ -362,37 +397,8 @@ impl Society {
         }
     }
 
-    /// True when a town has a plot left for one more agent that
-    /// answers to `parent`. One under an agent of the lead takes no
-    /// cluster's middle (`plot_for`).
-    pub(crate) fn has_room(
-        &self,
-        land: &Land,
-        town: TownId,
-        parent: Option<AgentId>,
-    ) -> bool {
-        let Some(town) = self.town(town) else {
-            return false;
-        };
-        let set = &land.set.town;
-        // A parent on the ring leaves its house there for it.
-        if parent.is_some_and(|id| self.is_on_ring(land, town, id))
-            && self.free_middle(land, town).is_some()
-        {
-            return true;
-        }
-        let nested =
-            parent.and_then(|id| self.agent(id)).is_some_and(|a| {
-                a.town == town.id && !a.archived && a.id != town.lead
-            });
-        (0..set.plots()).any(|k| {
-            self.is_free(land, town, k)
-                && !(nested && Placing::of(set, k).is_middle())
-        })
-    }
-
     /// Adds an agent that answers to its lead, with a house and a
-    /// road to it. None when the town has no plot left.
+    /// road to it. None when every plot looked at is wet.
     pub fn add_agent(
         &mut self,
         land: &Land,
@@ -404,8 +410,8 @@ impl Society {
     /// Adds an agent that answers to `parent`, or to the lead when
     /// there is none in the town, with a house in its parent's
     /// cluster and a road to its parent. A parent on the ring moves
-    /// to a cluster of its own first. None when the town has no plot
-    /// left.
+    /// to a cluster of its own first. None when every plot looked at
+    /// is wet.
     pub fn add_child(
         &mut self,
         land: &Land,
@@ -414,9 +420,6 @@ impl Society {
     ) -> Option<AgentId> {
         let t = self.town(town)?.clone();
         let parent = self.parent_in(&t, parent);
-        if !self.has_room(land, town, Some(parent)) {
-            return None;
-        }
         self.promote(land, &t, parent);
         let plot =
             self.plot_for(land, &t, Some(parent), TreeRole::Leaf)?;
