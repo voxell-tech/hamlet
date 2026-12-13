@@ -1,11 +1,13 @@
 //! The channels between agents, drawn as roads, and who walks them.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 use hamlet_client::realm::{Carried, Channel, ChannelUse, Traffic};
 
 use super::{Housed, Laid};
 use crate::generator::Trips;
-use crate::generator::society::{Pair, RoadLevel, Society};
+use crate::generator::society::{AgentId, Pair, RoadLevel, Society};
 
 fn level(level: ChannelUse) -> RoadLevel {
     match level {
@@ -16,15 +18,32 @@ fn level(level: ChannelUse) -> RoadLevel {
     }
 }
 
-/// Lays a road for every channel the world has not met, and follows
-/// the use of those it has.
+/// The most used of the levels `a` and `b`.
+fn busier(a: Option<RoadLevel>, b: RoadLevel) -> RoadLevel {
+    a.map_or(b, |a| a.max(b))
+}
+
+/// Keeps the roads of the channels the world has met, and their
+/// use. Inside a town the roads are its tree, laid when an agent is
+/// housed: a channel that is not between a parent and its child
+/// has none, and the road to an agent shows the traffic of all that
+/// answer to it. Between towns each channel has its own road.
 pub(super) fn lay(
     mut commands: Commands,
     mut society: ResMut<Society>,
     agents: Query<&Housed>,
-    new: Query<(Entity, &Channel, &Traffic), Without<Laid>>,
-    used: Query<(&Laid, &Traffic), Changed<Traffic>>,
+    channels: Query<(Entity, &Channel, &Traffic, Has<Laid>)>,
+    changed: Query<(), Or<(Added<Channel>, Changed<Traffic>)>>,
+    mut asked: Local<usize>,
 ) {
+    // A road is looked at again when a channel or its use changed,
+    // or when the society's tree did.
+    let moved = society.is_changed() || !changed.is_empty();
+    let count = channels.iter().count();
+    if !moved && *asked == count {
+        return;
+    }
+    *asked = count;
     let set = |society: &mut ResMut<Society>,
                pair: Pair,
                level: RoadLevel| {
@@ -32,21 +51,53 @@ pub(super) fn lay(
             society.set_level(pair, level);
         }
     };
-    for (entity, channel, traffic) in &new {
+    // What each agent's own channels say of the use of its road.
+    let mut own = BTreeMap::<AgentId, RoadLevel>::new();
+    for (entity, channel, traffic, laid) in &channels {
         let (Ok(a), Ok(b)) =
             (agents.get(channel.ends.0), agents.get(channel.ends.1))
         else {
             continue;
         };
-        let pair = Pair::new(a.0, b.0);
-        if society.road(pair).is_none() {
-            society.add_road(a.0, b.0);
+        let used = level(traffic.level);
+        let town = |id: AgentId| society.agent(id).map(|a| a.town);
+        if town(a.0) != town(b.0) {
+            // Between towns: its own road.
+            let pair = Pair::new(a.0, b.0);
+            if society.road(pair).is_none() {
+                society.add_road(a.0, b.0);
+            }
+            set(&mut society, pair, used);
+            if !laid {
+                commands.entity(entity).try_insert(Laid(pair));
+            }
+            continue;
         }
-        set(&mut society, pair, level(traffic.level));
-        commands.entity(entity).try_insert(Laid(pair));
+        for end in [a.0, b.0] {
+            let level = busier(own.get(&end).copied(), used);
+            own.insert(end, level);
+        }
+        let pair = Pair::new(a.0, b.0);
+        if !laid && society.is_tree_road(pair) {
+            commands.entity(entity).try_insert(Laid(pair));
+        }
     }
-    for (laid, traffic) in &used {
-        set(&mut society, laid.0, level(traffic.level));
+    // A street shows the traffic of everything along and beyond it.
+    let children = society
+        .agents
+        .iter()
+        .filter(|a| !a.archived)
+        .filter_map(|a| Some((a.id, a.parent?)))
+        .collect::<Vec<_>>();
+    for (child, parent) in children {
+        let shown = society
+            .subtree(child)
+            .iter()
+            .filter_map(|id| own.get(id).copied())
+            .max();
+        if let Some(shown) = shown {
+            set(&mut society, Pair::new(child, parent), shown);
+        }
     }
 }
 
@@ -60,7 +111,9 @@ pub(super) fn unlay(
     let Ok(laid) = channels.get(gone.entity) else {
         return;
     };
-    if society.road(laid.0).is_some() {
+    // The roads inside a town are its tree, whose agents keep them.
+    if society.road(laid.0).is_some() && !society.is_tree_road(laid.0)
+    {
         society.roads.retain(|r| r.pair != laid.0);
     }
 }

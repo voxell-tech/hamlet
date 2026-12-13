@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use hamlet_client::realm::{
     HamletId, Identity, Kind, Lead, Left, Lived, LivesIn, MergedInto,
-    Spot,
+    Parent, Spot,
 };
 use hamlet_protocol::client::AgentKind;
 
@@ -68,9 +68,11 @@ pub(super) fn house(
             Option<&MergedInto>,
             &Lived,
             &Kind,
+            Option<&Parent>,
         ),
         (Without<Housed>, Without<Unhoused>),
     >,
+    identities: Query<(Entity, &Identity)>,
     names: Query<&Name>,
 ) {
     if homeless.is_empty() {
@@ -106,25 +108,31 @@ pub(super) fn house(
         // free at the time, as it did when the world last saw it.
         let new = homeless
             .iter()
-            .filter(|(.., kind)| kind.0 == AgentKind::Hamlet)
+            .filter(|(.., kind, _)| kind.0 == AgentKind::Hamlet)
             .filter(|(_, _, lives, ..)| lives.0 == hamlet)
             .collect::<Vec<_>>();
         let mut story = new
             .iter()
-            .flat_map(|(entity, id, _, left, into, lived, _)| {
+            .flat_map(|(entity, id, _, left, into, lived, _, up)| {
                 let came = (lived.since, id.0, false);
                 let went = left.then(|| {
                     let at = lived.until.unwrap_or(u64::MAX);
                     (at, id.0, true)
                 });
                 let host = into.map(|m| m.0);
+                let up = up.and_then(|up| {
+                    identities
+                        .iter()
+                        .find(|(_, id)| id.0 == up.0)
+                        .map(|(parent, _)| parent)
+                });
                 core::iter::once(came)
                     .chain(went)
-                    .map(move |when| (when, *entity, host))
+                    .map(move |when| (when, *entity, host, up))
             })
             .collect::<Vec<_>>();
         story.sort_by_key(|(when, ..)| *when);
-        for ((_, _, goes), entity, host) in story {
+        for ((_, _, goes), entity, host, up) in story {
             if !goes {
                 // The first to come, the lead it was founded with,
                 // is housed in the hall. A later lead trades houses
@@ -134,7 +142,11 @@ pub(super) fn house(
                 let agent = if hall_free {
                     Some(lead)
                 } else if society.has_room(&land, town) {
-                    society.add_agent(&land, town)
+                    // At the end of its parent's street, when its
+                    // parent is housed already.
+                    let up =
+                        up.and_then(|up| homes.get(&up)).copied();
+                    society.add_child(&land, town, up)
                 } else {
                     None
                 };
@@ -194,6 +206,27 @@ pub(super) fn seat(
         if !seated {
             society.seat(housed.0);
         }
+    }
+}
+
+/// An agent now answers to another: it, and those that answer to
+/// it, move to the end of the new parent's street.
+pub(super) fn regroup(
+    mut society: ResMut<Society>,
+    land: Res<Land>,
+    moved: Query<
+        (&Housed, &Parent),
+        (Changed<Parent>, Without<Left>),
+    >,
+    identities: Query<(&Identity, &Housed)>,
+) {
+    for (housed, parent) in &moved {
+        let Some((_, up)) =
+            identities.iter().find(|(id, _)| id.0 == parent.0)
+        else {
+            continue;
+        };
+        society.reparent(&land, housed.0, up.0);
     }
 }
 

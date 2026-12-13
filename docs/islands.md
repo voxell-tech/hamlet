@@ -37,6 +37,26 @@ Trees are cut into tiles (`ground::wanted`). A tile's trees follow from the
 seed, what stands on the islands and the tile's own place, so they are the
 same every time; tests hold it to that.
 
+## A hamlet is its tree
+
+A hamlet is a star: its lead in the hall on the common, and `[generator.town]
+streets` streets out from it, each with `street_slots` houses on its two sides
+in turn (`generator/layout.rs`, `plot`). The roads are the tree. An agent
+that answers to the lead takes the first house of a street of its own; an
+agent under another takes the end of its parent's street
+(`Society::add_child`), so nothing else moves. Giving an agent a new parent
+moves it and those under it to the end of the new street
+(`Society::reparent`), and a lead and the lead before it trade houses as
+before. The road of a parent and its child is the only road inside a hamlet;
+it shows the traffic of the child and everything under it
+(`hamlet/roads.rs`). A channel between two others has no road, and the road
+between two houses on one street runs along its middle line.
+
+The star fits the round a hamlet claims: `TownSettings::extent` is held below
+`radius`, so `keep_apart`, `open_site` and `reshore` take their claim from
+the layout as before. A street that is full, or has wet ground at its end,
+sends the newcomer to the quietest street that has room.
+
 ## Always room for one more hamlet
 
 `Society::found_town` never fails. `Land::open_site` walks a grid of cells

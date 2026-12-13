@@ -273,7 +273,7 @@ impl Society {
     fn found_on(&mut self, land: &mut Land, site: usize) -> TownId {
         let id = TownId(self.next_town);
         self.next_town += 1;
-        let lead = self.spawn_agent(id, HALL_PLOT);
+        let lead = self.spawn_agent(id, HALL_PLOT, None);
         let others =
             self.towns.iter().map(|t| t.lead).collect::<Vec<_>>();
         self.towns.push(Town { id, site, lead });

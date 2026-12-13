@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use super::*;
 use crate::generator::land::Unfit;
-use crate::generator::layout::{End, HALL_PLOT, Route};
+use crate::generator::layout::{End, HALL_PLOT, Route, street_of};
 use crate::generator::testing;
 
 fn land() -> Land {
@@ -74,13 +74,18 @@ fn growth_moves_nothing() {
 fn merging_keeps_the_roads_of_both() {
     let mut land = land();
     let mut s = small(&mut land);
-    s.add_road(AgentId(2), AgentId(4));
-    s.set_level(Pair::new(AgentId(2), AgentId(4)), RoadLevel::Rail);
+    // Agent 6 answers to agent 2, and its road is used.
+    let kid =
+        s.add_child(&land, TownId(0), Some(AgentId(2))).unwrap();
+    s.set_level(Pair::new(AgentId(2), kid), RoadLevel::Rail);
     assert_eq!(s.merge(AgentId(1), AgentId(2)), Outcome::Changed);
     assert!(s.agent(AgentId(2)).unwrap().archived);
     assert_eq!(s.agent(AgentId(2)).unwrap().into, Some(AgentId(1)));
     assert_eq!(s.agent(AgentId(1)).unwrap().wings, 1);
-    let kept = s.road(Pair::new(AgentId(1), AgentId(4))).unwrap();
+    // What answered to the agent merged away answers to the one it
+    // went into, by a road of the same use.
+    assert_eq!(s.agent(kid).unwrap().parent, Some(AgentId(1)));
+    let kept = s.road(Pair::new(AgentId(1), kid)).unwrap();
     assert_eq!(kept.level, RoadLevel::Rail);
     assert!(s.roads.iter().all(|r| !r.pair.has_end(AgentId(2))));
 
@@ -367,4 +372,233 @@ fn a_house_keeps_clear_of_the_citys_middle() {
         s.fits(&land, house, city + Vec2::new(30.0, 0.0)),
         Err(Unfit::Crowded)
     );
+}
+
+/// The street a plot is on.
+fn street(land: &Land, s: &Society, agent: AgentId) -> Option<u32> {
+    let plot = s.agent(agent)?.plot;
+    street_of(&land.set.town, plot).map(|(street, _)| street)
+}
+
+/// The slot of an agent's house along its street.
+fn slot(land: &Land, s: &Society, agent: AgentId) -> u32 {
+    let plot = s.agent(agent).unwrap().plot;
+    street_of(&land.set.town, plot).unwrap().1
+}
+
+#[test]
+fn each_child_of_the_lead_has_a_street_and_the_rest_follow_their_parent()
+ {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    // Three sub-leads under the lead, each on a street of its own.
+    let subs = (0..3)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    let streets = subs
+        .iter()
+        .map(|&sub| street(&land, &s, sub).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(streets, [0, 1, 2]);
+    assert!(subs.iter().all(|&sub| slot(&land, &s, sub) == 0));
+    // The agents under the second, one after another, take its
+    // street at the end, and nothing else moves. Two plots at the
+    // end of it are wet on this land, so it has room for three.
+    let before = s.agents.clone();
+    let under = (0..3)
+        .map(|_| s.add_child(&land, t, Some(subs[1])).unwrap())
+        .collect::<Vec<_>>();
+    for &agent in &under {
+        assert_eq!(street(&land, &s, agent), Some(1));
+    }
+    let slots = under
+        .iter()
+        .map(|&agent| slot(&land, &s, agent))
+        .collect::<Vec<_>>();
+    assert_eq!(slots, [1, 2, 3]);
+    // A fourth goes to another street rather than into the water.
+    let more = s.add_child(&land, t, Some(subs[1])).unwrap();
+    assert_ne!(street(&land, &s, more), Some(1));
+    assert_eq!(s.agent(more).unwrap().parent, Some(subs[1]));
+    for old in before {
+        assert_eq!(s.agent(old.id).unwrap().plot, old.plot);
+    }
+    // Every road is a parent and its child, and each has one.
+    for road in &s.roads {
+        assert!(s.is_tree_road(road.pair), "{:?}", road.pair);
+    }
+    for agent in s.agents.iter().filter(|a| a.id != lead) {
+        let parent = agent.parent.unwrap();
+        assert!(s.road(Pair::new(agent.id, parent)).is_some());
+    }
+    // A subtree is the agent and all that answer to it.
+    let mut tree = s.subtree(subs[1]);
+    tree.sort();
+    assert_eq!(tree.len(), 5);
+    assert!(tree.contains(&subs[1]) && !tree.contains(&subs[0]));
+}
+
+#[test]
+fn a_street_that_is_full_or_a_town_of_many_leaves_share_streets() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let slots = land.set.town.street_slots;
+    // More children of the lead than there are streets: the extra
+    // ones take the quietest street.
+    let kids = (0..land.set.town.streets + 2)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    let mut per_street = vec![0; land.set.town.streets as usize];
+    for &kid in &kids {
+        per_street[street(&land, &s, kid).unwrap() as usize] += 1;
+    }
+    assert_eq!(per_street.iter().sum::<usize>(), kids.len());
+    assert!(per_street.iter().max().unwrap() <= &2);
+    // A parent whose street is full sends its newcomer elsewhere.
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    for _ in 1..slots {
+        s.add_child(&land, t, Some(sub)).unwrap();
+    }
+    let own = street(&land, &s, sub);
+    let extra = s.add_child(&land, t, Some(sub)).unwrap();
+    assert_ne!(street(&land, &s, extra), own);
+    assert_eq!(s.agent(extra).unwrap().parent, Some(sub));
+}
+
+#[test]
+fn an_agent_given_a_new_parent_takes_those_under_it_to_the_new_street()
+ {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let a = s.add_child(&land, t, Some(lead)).unwrap();
+    let b = s.add_child(&land, t, Some(lead)).unwrap();
+    let kid = s.add_child(&land, t, Some(a)).unwrap();
+    let grand = s.add_child(&land, t, Some(kid)).unwrap();
+    assert_eq!(street(&land, &s, kid), street(&land, &s, a));
+    assert_eq!(s.reparent(&land, kid, b), Outcome::Changed);
+    // It and the agent under it live along the street of b now, and
+    // the road to a is gone and one to b laid.
+    for agent in [kid, grand] {
+        assert_eq!(street(&land, &s, agent), street(&land, &s, b));
+    }
+    assert!(s.road(Pair::new(kid, a)).is_none());
+    assert!(s.road(Pair::new(kid, b)).is_some());
+    assert_eq!(s.agent(grand).unwrap().parent, Some(kid));
+    // No two houses share a plot.
+    let mut plots =
+        s.agents_of(t).map(|a| a.plot).collect::<Vec<_>>();
+    plots.sort();
+    plots.dedup();
+    assert_eq!(plots.len(), s.agents_of(t).count());
+    // Not under itself, not the lead, not again.
+    assert_eq!(s.reparent(&land, b, grand), Outcome::Unchanged);
+    assert_eq!(s.reparent(&land, lead, a), Outcome::Unchanged);
+    assert_eq!(s.reparent(&land, kid, b), Outcome::Unchanged);
+}
+
+#[test]
+fn what_answered_to_an_agent_that_is_removed_answers_to_its_parent() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let sub = s.add_child(&land, t, Some(lead)).unwrap();
+    let kid = s.add_child(&land, t, Some(sub)).unwrap();
+    assert_eq!(s.remove_agent(sub), Outcome::Changed);
+    assert_eq!(s.agent(kid).unwrap().parent, Some(lead));
+    assert!(s.road(Pair::new(kid, lead)).is_some());
+    assert!(s.roads.iter().all(|r| !r.pair.has_end(sub)));
+}
+
+#[test]
+fn a_new_lead_answers_to_no_one_and_the_old_to_it() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let old = s.town(t).unwrap().lead;
+    let new = s.add_child(&land, t, Some(old)).unwrap();
+    assert_eq!(s.seat(new), Outcome::Changed);
+    assert_eq!(s.agent(new).unwrap().parent, None);
+    assert_eq!(s.agent(old).unwrap().parent, Some(new));
+    assert_eq!(s.agent(new).unwrap().plot, HALL_PLOT);
+    assert!(s.road(Pair::new(old, new)).is_some());
+}
+
+/// True when the segments `a`-`b` and `c`-`d` cross.
+fn cross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    let side = |p: Vec2, q: Vec2, r: Vec2| (q - p).perp_dot(r - p);
+    // Segments that run along each other, as roads along one street
+    // do, are not crossing.
+    let clear = |x: f32| x.abs() > 0.02;
+    let (c1, c2) = (side(a, b, c), side(a, b, d));
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    [c1, c2, d1, d2].into_iter().all(clear)
+        && c1 * c2 < 0.0
+        && d1 * d2 < 0.0
+}
+
+#[test]
+fn the_roads_of_a_busy_hamlet_do_not_cross() {
+    let mut land = land();
+    let mut s = Society::default();
+    let t = s.found_town(&mut land);
+    let lead = s.town(t).unwrap().lead;
+    let subs = (0..5)
+        .map(|_| s.add_child(&land, t, Some(lead)).unwrap())
+        .collect::<Vec<_>>();
+    for (i, &sub) in subs.iter().enumerate() {
+        for _ in 0..(2 + i % 3) {
+            if let Some(kid) = s.add_child(&land, t, Some(sub))
+                && i == 0
+            {
+                s.add_child(&land, t, Some(kid));
+            }
+        }
+    }
+    assert!(s.agents_of(t).count() > 15);
+    let site = s.town(t).unwrap().site;
+    let lines = s
+        .roads
+        .iter()
+        .map(|r| {
+            let end = |id: AgentId| End {
+                site,
+                plot: s.agent(id).unwrap().plot,
+            };
+            let route =
+                Route::between(&land, end(r.pair.0), end(r.pair.1));
+            let line = route
+                .line
+                .pts
+                .iter()
+                .map(|v| Vec2::new(v.x, v.z))
+                .collect::<Vec<_>>();
+            (r.pair, line)
+        })
+        .collect::<Vec<_>>();
+    let mut crossings = Vec::new();
+    for (i, (pa, la)) in lines.iter().enumerate() {
+        for (pb, lb) in &lines[i + 1..] {
+            // Roads of one agent meet at its door.
+            if pa.has_end(pb.0) || pa.has_end(pb.1) {
+                continue;
+            }
+            let crossed = la.windows(2).any(|a| {
+                lb.windows(2).any(|b| cross(a[0], a[1], b[0], b[1]))
+            });
+            if crossed {
+                crossings.push((*pa, *pb));
+            }
+        }
+    }
+    assert!(crossings.is_empty(), "roads cross: {crossings:?}");
 }
