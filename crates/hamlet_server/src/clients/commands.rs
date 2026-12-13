@@ -70,13 +70,6 @@ const CHAT: &[Command] = &[
         run: |core, line| Ok(Ok(core.compact_chat(line.agent)?)),
     },
     Command {
-        name: "steer",
-        usage: "/steer <text>",
-        does: "Steer the running turn with a line, after its \
-               current call",
-        run: |core, line| core.steer_turn(line.agent, &line.rest),
-    },
-    Command {
         name: "retry",
         usage: "/retry",
         does: "Carry on a failed or stopped turn",

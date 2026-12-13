@@ -23,11 +23,6 @@ pub struct Say {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 20))]
     pub images: Vec<AttachedImage>,
-    /// Steers the agent's running turn: the line reaches the model
-    /// after the call it is making, and the turn goes on. With no
-    /// turn running it is an ordinary line.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub steer: bool,
     pub text: String,
     pub to: AgentId,
 }

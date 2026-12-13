@@ -73,22 +73,10 @@ fn chief_requests_carry_addresses_ids_and_choices() {
             files: Vec::new(),
             id: id(),
             images: Vec::new(),
-            steer: false,
             to: agent(),
             text: "Hello".into(),
         }),
         json!({"type": "say", "id": ID, "to": 2, "text": "Hello"}),
-    );
-    client(
-        ClientMessage::Say(Say {
-            files: Vec::new(),
-            id: id(),
-            images: Vec::new(),
-            steer: true,
-            to: agent(),
-            text: "Use the other file".into(),
-        }),
-        json!({"type": "say", "id": ID, "steer": true, "to": 2, "text": "Use the other file"}),
     );
     client(
         ClientMessage::Say(Say {
@@ -101,7 +89,6 @@ fn chief_requests_carry_addresses_ids_and_choices() {
                     id: IMAGE.parse().unwrap(),
                 },
             ],
-            steer: false,
             to: agent(),
             text: "Look".into(),
         }),
@@ -117,7 +104,6 @@ fn chief_requests_carry_addresses_ids_and_choices() {
             }],
             id: id(),
             images: Vec::new(),
-            steer: false,
             to: agent(),
             text: "Read".into(),
         }),

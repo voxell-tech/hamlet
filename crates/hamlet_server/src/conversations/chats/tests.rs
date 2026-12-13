@@ -85,24 +85,6 @@ fn a_stop_holds_the_queue_until_a_chiefs_line_runs_first_or_a_resume()
     assert_eq!(next(&mut realm, conversation), [waiting.request]);
 }
 
-/// A chief's line that steers, said to `agent`.
-fn steer_to(realm: &mut Realm, agent: AgentId, id: &str) -> Said {
-    let (env, chief) = (env(), realm.chief);
-    realm
-        .chief(|cx| {
-            Ok(Ok(say_with(
-                cx,
-                &env,
-                agent,
-                chief,
-                id,
-                &Line::words("Use the other file."),
-                true,
-            )?))
-        })
-        .unwrap()
-}
-
 /// Starts a turn on the line `said` and has its runtime admit it.
 fn run(realm: &mut Realm, said: &Said) {
     let db = realm.db();
@@ -121,18 +103,14 @@ fn run(realm: &mut Realm, said: &Said) {
 }
 
 #[test]
-fn a_line_that_steers_is_sent_during_the_turn_in_its_task() {
+fn a_line_said_during_a_turn_steers_it_in_its_task() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada").agent;
     let running = say_to(&mut realm, lead, "r1");
     run(&mut realm, &running);
     let conversation = running.conversation;
-    // An ordinary line waits for the turn to end.
-    let waiting = say_to(&mut realm, lead, "r2");
-    assert!(next(&mut realm, conversation).is_empty());
-    let steer = steer_to(&mut realm, lead, "r3");
+    let steer = say_to(&mut realm, lead, "r2");
     assert_eq!(steer.task, running.task);
-    assert_ne!(waiting.task, running.task);
     assert_eq!(
         next(&mut realm, conversation),
         [steer.request.clone()]
@@ -175,10 +153,10 @@ fn a_line_that_steers_is_sent_during_the_turn_in_its_task() {
 }
 
 #[test]
-fn a_line_that_steers_with_no_turn_running_starts_one() {
+fn a_line_said_with_no_turn_running_starts_one() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada").agent;
-    let steer = steer_to(&mut realm, lead, "r1");
+    let steer = say_to(&mut realm, lead, "r1");
     assert_eq!(
         next(&mut realm, steer.conversation),
         [steer.request.clone()]
@@ -187,18 +165,23 @@ fn a_line_that_steers_with_no_turn_running_starts_one() {
         inputs::find(realm.db(), steer.conversation, &steer.request)
             .unwrap()
             .unwrap();
-    assert!(line.steer);
+    assert!(!line.steer);
 }
 
 #[test]
-fn a_line_that_steers_a_stopped_turn_is_the_next_turns() {
+fn a_line_said_to_a_stopped_turn_is_the_next_turns() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada").agent;
     let running = say_to(&mut realm, lead, "r1");
     run(&mut realm, &running);
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
-    let steer = steer_to(&mut realm, lead, "r2");
+    let steer = say_to(&mut realm, lead, "r2");
     assert_ne!(steer.task, running.task);
+    let kept =
+        inputs::find(realm.db(), steer.conversation, &steer.request)
+            .unwrap()
+            .unwrap();
+    assert!(!kept.steer);
     inputs::settled(
         realm.db(),
         running.conversation,

@@ -427,27 +427,25 @@ pub(crate) fn is_running(
         > 0)
 }
 
-/// The task of the turn `conversation` runs now, which a line that
-/// steers it joins.
-pub(crate) fn running_task(
+/// The input whose turn `conversation` runs now, which a chief's line
+/// steers.
+pub(crate) fn running_turn(
     db: &mut Db,
     conversation: ConversationId,
-) -> Result<Option<TaskId>> {
+) -> Result<Option<Input>> {
     Ok(input::table
         .filter(input::conversation.eq(conversation))
         .filter(input::state.eq(State::Admitted))
         .filter(input::kind.ne_all(NOT_TURNS))
-        .filter(input::task.is_not_null())
         .filter(
             input::status.is_null().or(input::status
                 .ne(Status::Done)
                 .and(input::status.ne(Status::Unanswered))),
         )
         .order(input::ordinal)
-        .select(input::task)
-        .first::<Option<TaskId>>(db)
-        .optional()?
-        .flatten())
+        .select(Input::as_select())
+        .first(db)
+        .optional()?)
 }
 
 /// Whether an input of `task` is neither dropped nor ended.

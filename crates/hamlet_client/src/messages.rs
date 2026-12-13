@@ -26,7 +26,6 @@ pub fn plugin(app: &mut App) {
                         files: message.files.clone(),
                         id: message.request.clone(),
                         images: message.images.clone(),
-                        steer: message.steer,
                         to: message.to,
                         text: message.text.clone(),
                     },
@@ -152,8 +151,6 @@ pub struct ChiefMessage {
     pub images: Vec<protocol::AttachedImage>,
     /// The files the line carries, already uploaded (C33).
     pub files: Vec<protocol::AttachedFile>,
-    /// Whether it steers the agent's running turn.
-    pub steer: bool,
 }
 
 impl ChiefMessage {
@@ -165,7 +162,6 @@ impl ChiefMessage {
             text,
             images: Vec::new(),
             files: Vec::new(),
-            steer: false,
         }
     }
 }

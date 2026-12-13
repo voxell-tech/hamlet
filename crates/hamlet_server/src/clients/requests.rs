@@ -212,9 +212,7 @@ impl Core<'_, '_> {
             self.credentials.scrub_text(words)
         });
         let said = self.change(Actor::Chief(chief), |cx, env| {
-            chats::say_with(
-                cx, env, agent, chief, &request, &line, say.steer,
-            )
+            chats::say_with(cx, env, agent, chief, &request, &line)
         })?;
         self.connections.owe(
             client,
