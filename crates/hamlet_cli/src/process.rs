@@ -8,7 +8,7 @@
 
 pub mod server;
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::{
     fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
@@ -19,7 +19,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 use std::{env, fs};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use hamlet_protocol::client::Confinement;
 use hamlet_protocol::client::discovery::{self, Chosen, Running};
 use hamlet_update::Version;
@@ -167,7 +167,7 @@ fn signal(pid: u32, signal: Signal) -> Result<()> {
     let pid = process(pid).context("Invalid process ID")?;
     match kill_process(pid, signal) {
         Err(error) if error != Errno::SRCH => {
-            Err(std::io::Error::from(error).into())
+            Err(io::Error::from(error).into())
         }
         _ => Ok(()),
     }
@@ -309,9 +309,7 @@ async fn stop(pid: u32, home: &Path) -> Result<()> {
     kernel32::terminate(pid)?;
     wait_gone(pid, home, "it was terminated").await?;
     match fs::remove_file(home.join("server.json")) {
-        Err(error)
-            if error.kind() != std::io::ErrorKind::NotFound =>
-        {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
             Err(error.into())
         }
         _ => Ok(()),
@@ -601,23 +599,37 @@ pub fn open_detached(address: &ServerAddress) -> Result<()> {
 pub fn open_window(
     address: &ServerAddress,
 ) -> Result<std::process::Child> {
-    let opened = (|| -> Result<std::process::Child> {
-        let mut command = window_command(
-            &find_binary("hamlet_app", "HAMLET_APP")?,
-            address,
-        );
-        session(&mut command);
-        Ok(command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?)
-    })();
-    opened.context(
-        "Cannot open a window. Build hamlet_app or set HAMLET_APP \
-         to its executable, then open again. No stop was requested; \
-         hamlet status reports the server.",
-    )
+    const SERVES: &str =
+        "No stop was requested; hamlet status reports the server.";
+    let app =
+        find_binary("hamlet_app", "HAMLET_APP").map_err(|error| {
+            anyhow!("Cannot open a window: {error} {SERVES}")
+        })?;
+    let mut command = window_command(&app, address);
+    session(&mut command);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            // Security software that blocks a program makes Windows
+            // deny starting it.
+            let advice = if cfg!(windows)
+                && error.kind() == io::ErrorKind::PermissionDenied
+            {
+                "Security software may be blocking it: allow \
+                 Hamlet's folder there, then open again."
+            } else {
+                "Reinstall Hamlet, or set HAMLET_APP to the window's \
+                 executable."
+            };
+            anyhow!(
+                "Cannot open a window: {} did not start: \
+                 {error}\n\n{advice} {SERVES}",
+                app.display()
+            )
+        })
 }
 
 fn exit_code(status: ExitStatus) -> i32 {
@@ -693,8 +705,8 @@ fn log_tail(home: &Path) -> String {
                     }
                 }
             }
-            Err(error)
-                if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            }
             Err(error) => return Err(error.into()),
         }
         secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
@@ -936,9 +948,7 @@ async fn local_service(
 fn canonical(path: &Path) -> Result<PathBuf> {
     match fs::canonicalize(path) {
         Ok(path) => Ok(path),
-        Err(error)
-            if error.kind() == std::io::ErrorKind::NotFound =>
-        {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let parent =
                 path.parent().context("No parent for home")?;
             Ok(canonical(parent)?
@@ -1314,7 +1324,7 @@ pub async fn develop(
 }
 
 /// Kills `child`, unless it has been waited for.
-fn end(child: &mut Child) -> std::io::Result<()> {
+fn end(child: &mut Child) -> io::Result<()> {
     if child.id().is_some() {
         child.start_kill()
     } else {
