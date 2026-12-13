@@ -5,6 +5,7 @@ use super::*;
 use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::messages::{self, MessageKind, Send};
 use crate::realm::settings::{Overrides, Settings};
+use crate::society::rejection::Rejection;
 use crate::testing::Realm;
 
 fn env() -> EffectiveSettings {
@@ -83,6 +84,214 @@ fn a_stop_holds_the_queue_until_a_chiefs_line_runs_first_or_a_resume()
     assert!(next(&mut realm, conversation).is_empty());
     realm.chief(|cx| Ok(Ok(resume(cx, lead)?))).unwrap();
     assert_eq!(next(&mut realm, conversation), [waiting.request]);
+}
+
+/// Starts a turn on the line `said` and has its runtime admit it.
+fn run(realm: &mut Realm, said: &Said) {
+    let db = realm.db();
+    conversations::bound(db, said.conversation, "c1", "pi", "1")
+        .unwrap();
+    inputs::admitted(
+        db,
+        said.conversation,
+        &said.request,
+        "s1",
+        Status::Placed,
+        None,
+        None,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_line_said_during_a_turn_steers_it_in_its_task() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    assert_eq!(steer.task, running.task);
+    assert_eq!(
+        next(&mut realm, conversation),
+        std::slice::from_ref(&steer.request)
+    );
+    // Once the runtime queues it, it is not sent again, and it shows
+    // as waiting until the runtime places it.
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(next(&mut realm, conversation).is_empty());
+    assert!(
+        inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == steer.request)
+    );
+    assert!(
+        inputs::placed(realm.db(), conversation, &steer.request)
+            .unwrap()
+    );
+    assert!(
+        !inputs::placed(realm.db(), conversation, &steer.request)
+            .unwrap()
+    );
+    assert!(
+        !inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == steer.request)
+    );
+    // Its task is answered only when both ended.
+    assert!(inputs::task_is_open(realm.db(), running.task).unwrap());
+}
+
+#[test]
+fn a_line_said_with_no_turn_running_starts_one() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let steer = say_to(&mut realm, lead, "r1");
+    assert_eq!(
+        next(&mut realm, steer.conversation),
+        std::slice::from_ref(&steer.request)
+    );
+    let line =
+        inputs::find(realm.db(), steer.conversation, &steer.request)
+            .unwrap()
+            .unwrap();
+    assert!(!line.steer);
+}
+
+#[test]
+fn a_line_said_to_a_stopped_turn_is_the_next_turns() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
+    let steer = say_to(&mut realm, lead, "r2");
+    assert_ne!(steer.task, running.task);
+    let kept =
+        inputs::find(realm.db(), steer.conversation, &steer.request)
+            .unwrap()
+            .unwrap();
+    assert!(!kept.steer);
+    inputs::settled(
+        realm.db(),
+        running.conversation,
+        &running.request,
+        Status::Unanswered,
+        Some("stopped"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        next(&mut realm, running.conversation),
+        [steer.request]
+    );
+}
+
+/// A chief's line said to `agent`, queued behind its running turn.
+fn queue_to(realm: &mut Realm, agent: AgentId, id: &str) -> Said {
+    let (env, chief) = (env(), realm.chief);
+    realm
+        .chief(|cx| {
+            Ok(Ok(say_with(
+                cx,
+                &env,
+                agent,
+                chief,
+                id,
+                &Line::words("Later."),
+                true,
+            )?))
+        })
+        .unwrap()
+}
+
+fn steer_now_of(
+    realm: &mut Realm,
+    agent: AgentId,
+    said: &Said,
+) -> Result<(), Rejection> {
+    let chief = realm.chief;
+    let item = format!("{}{}", super::super::QUEUED, said.request);
+    realm.chief(|cx| steer_now(cx, agent, chief, &item))
+}
+
+#[test]
+fn a_queued_line_waits_and_send_now_makes_it_a_steer() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let queued = queue_to(&mut realm, lead, "r2");
+    // It has a task of its own and waits for the turn to end.
+    assert_ne!(queued.task, running.task);
+    assert!(next(&mut realm, conversation).is_empty());
+    steer_now_of(&mut realm, lead, &queued).unwrap();
+    // Now it is sent into the running turn, and shows as steering.
+    assert_eq!(
+        next(&mut realm, conversation),
+        std::slice::from_ref(&queued.request)
+    );
+    let shown = inputs::queued(realm.db(), conversation).unwrap();
+    assert!(
+        shown.iter().any(|i| i.request == queued.request && i.steer)
+    );
+    // A line already sent in is refused.
+    assert!(steer_now_of(&mut realm, lead, &queued).is_err());
+}
+
+#[test]
+fn send_now_after_the_turn_ended_leaves_the_line_the_next_turn() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let queued = queue_to(&mut realm, lead, "r2");
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    steer_now_of(&mut realm, lead, &queued).unwrap();
+    assert_eq!(
+        next(&mut realm, conversation),
+        std::slice::from_ref(&queued.request)
+    );
+}
+
+#[test]
+fn send_now_is_refused_for_a_line_a_stop_holds() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let queued = queue_to(&mut realm, lead, "r2");
+    realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
+    assert!(steer_now_of(&mut realm, lead, &queued).is_err());
+    let kept = inputs::find(
+        realm.db(),
+        queued.conversation,
+        &queued.request,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(!kept.steer);
 }
 
 #[test]

@@ -212,7 +212,9 @@ impl Core<'_, '_> {
             self.credentials.scrub_text(words)
         });
         let said = self.change(Actor::Chief(chief), |cx, env| {
-            chats::say_with(cx, env, agent, chief, &request, &line)
+            chats::say_with(
+                cx, env, agent, chief, &request, &line, say.queue,
+            )
         })?;
         self.connections.owe(
             client,
@@ -235,6 +237,20 @@ impl Core<'_, '_> {
             chats::compact(cx, env, agent)
         })?;
         Ok(COMPACTING.into())
+    }
+
+    /// Sends the chief's queued line `item` into `agent`'s running
+    /// turn now (C25a).
+    pub(crate) fn steer_line(
+        &mut self,
+        agent: AgentId,
+        item: &str,
+    ) -> Done<String> {
+        let chief = self.realm.chief();
+        let done = self.attempt(Actor::Chief(chief), |cx, _| {
+            chats::steer_now(cx, agent, chief, item)
+        })?;
+        Ok(done.map(|()| String::new()))
     }
 
     /// Takes the chief's queued line `item` back out of `agent`'s

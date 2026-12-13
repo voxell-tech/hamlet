@@ -216,6 +216,12 @@ fn kept(
             if !items::keep(db, conversation.id, &kept.item)? {
                 return Ok(());
             }
+            // A line that steers waited in the runtime until now.
+            if let Some(request) = &kept.item.request
+                && inputs::placed(db, conversation.id, request)?
+            {
+                core.changed.queues.insert(conversation.id);
+            }
             let loaded = core.live.contains_key(&conversation.id);
             let live = core.live(conversation.id)?;
             // A fold read now already holds the entry.

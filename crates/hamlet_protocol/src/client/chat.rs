@@ -23,6 +23,10 @@ pub struct Say {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 20))]
     pub images: Vec<AttachedImage>,
+    /// Queues the line behind the running turn, which it then does
+    /// not steer. With no turn running it starts one all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub queue: bool,
     pub text: String,
     pub to: AgentId,
 }
@@ -79,6 +83,20 @@ pub struct Compact {
 )]
 #[serde(deny_unknown_fields)]
 pub struct Withdraw {
+    pub chat: ChatRef,
+    pub id: RequestId,
+    /// The queued item's id.
+    pub item: String,
+}
+
+/// Sends a chief's queued line into the agent's running turn now, as
+/// a steer. With no turn running it starts the next one. A line
+/// already sent, or one a stop holds, is refused.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SteerNow {
     pub chat: ChatRef,
     pub id: RequestId,
     /// The queued item's id.
@@ -275,6 +293,12 @@ pub struct Item {
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "bool")]
     pub rewindable: Option<bool>,
+    /// A queued line that steers: it was sent, or is sent next, into
+    /// the running turn, and waits only for the runtime to place it.
+    /// A queued line that is not steering waits for its turn and may
+    /// be sent now with `steer-now`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steering: bool,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]

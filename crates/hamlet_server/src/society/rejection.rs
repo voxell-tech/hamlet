@@ -160,6 +160,10 @@ pub(crate) enum Rejection {
     ChannelEnds,
     #[error("that line is no longer queued")]
     NotQueued,
+    #[error("a stop holds this line; resume the agent first")]
+    HeldByStop,
+    #[error("that line is being sent into the turn already")]
+    AlreadySteering,
     #[error("a turn is running here; stop it, then {then}")]
     TurnRunning { then: String },
     #[error(

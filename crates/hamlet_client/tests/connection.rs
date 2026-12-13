@@ -96,6 +96,7 @@ fn say(app: &mut App, text: &str) -> protocol::RequestId {
             files: Vec::new(),
             id,
             images: Vec::new(),
+            queue: false,
             to: protocol::AgentId(2),
             text: text.into(),
         })

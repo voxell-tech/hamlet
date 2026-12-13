@@ -322,6 +322,17 @@ pub(crate) fn owed(
         if resend == Resend::Unended {
             owed.extend(open);
         }
+        // A line that steers does not wait for the turn to end: its
+        // runtime places it after the call the turn is making.
+        if !hold.held {
+            owed.extend(
+                waiting
+                    .iter()
+                    .filter(|row| row.steer)
+                    .copied()
+                    .cloned(),
+            );
+        }
     } else if let Some(on_way) =
         waiting.iter().find(|row| sent(&row.request))
     {
@@ -416,6 +427,91 @@ pub(crate) fn is_running(
         > 0)
 }
 
+/// The input whose turn `conversation` runs now, which a chief's line
+/// steers.
+pub(crate) fn running_turn(
+    db: &mut Db,
+    conversation: ConversationId,
+) -> Result<Option<Input>> {
+    Ok(input::table
+        .filter(input::conversation.eq(conversation))
+        .filter(input::state.eq(State::Admitted))
+        .filter(input::kind.ne_all(NOT_TURNS))
+        .filter(
+            input::status.is_null().or(input::status
+                .ne(Status::Done)
+                .and(input::status.ne(Status::Unanswered))),
+        )
+        .order(input::ordinal)
+        .select(Input::as_select())
+        .first(db)
+        .optional()?)
+}
+
+/// Makes the kept input `request` a steer, which `owed` sends into
+/// the running turn.
+pub(crate) fn steer(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+    request: &str,
+) -> Result<()> {
+    diesel::update(
+        input::table
+            .find((conversation, request))
+            .filter(input::state.eq(State::Kept)),
+    )
+    .set(input::steer.eq(true))
+    .execute(cx.db)?;
+    cx.touched.queues.insert(conversation);
+    Ok(())
+}
+
+/// Whether an input of `task` is neither dropped nor ended.
+pub(crate) fn task_is_open(
+    db: &mut Db,
+    task: TaskId,
+) -> Result<bool> {
+    Ok(input::table
+        .filter(input::task.eq(task))
+        .filter(input::state.ne(State::Dropped))
+        .filter(input::kind.ne_all(NOT_TURNS))
+        .filter(
+            input::status.is_null().or(input::status
+                .ne(Status::Done)
+                .and(input::status.ne(Status::Unanswered))),
+        )
+        .count()
+        .get_result::<i64>(db)?
+        > 0)
+}
+
+/// Keeps that the runtime placed the line that steers, `request`,
+/// in the conversation, so it no longer waits. Returns whether it
+/// had not been placed before.
+pub(crate) fn placed(
+    db: &mut Db,
+    conversation: ConversationId,
+    request: &str,
+) -> Result<bool> {
+    Ok(diesel::update(
+        input::table
+            .find((conversation, request))
+            .filter(input::steer.eq(true))
+            .filter(input::state.ne(State::Dropped))
+            .filter(
+                input::status
+                    .is_null()
+                    .or(input::status.eq(Status::Queued)),
+            ),
+    )
+    .set((
+        input::state.eq(State::Admitted),
+        input::status.eq(Status::Placed),
+    ))
+    .execute(db)?
+        == 1)
+}
+
 /// Keeps what its runtime said of an input it admitted. Returns
 /// whether the input has ended now and had not before.
 pub(crate) fn admitted(
@@ -433,6 +529,11 @@ pub(crate) fn admitted(
     if kept.state == State::Dropped || kept.is_ended() {
         return Ok(false);
     }
+    // A line that steers may be placed before its admission is heard.
+    let status = match (kept.status, status) {
+        (Some(Status::Placed), Status::Queued) => Status::Placed,
+        _ => status,
+    };
     diesel::update(input::table.find((conversation, request)))
         .set((
             input::state.eq(State::Admitted),

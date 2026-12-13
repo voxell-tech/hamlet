@@ -118,10 +118,23 @@ pub(crate) fn say(
     request: &str,
     text: &str,
 ) -> Result<Said> {
-    say_with(cx, env, agent, chief, request, &Line::words(text))
+    say_with(
+        cx,
+        env,
+        agent,
+        chief,
+        request,
+        &Line::words(text),
+        false,
+    )
 }
 
-/// [`say`] for a line that carries images and files (C33).
+/// [`say`] for a line that carries images and files (C33). A line
+/// said while the agent's turn runs steers it (C25a): it reaches the
+/// model after the call the turn is making, and joins the turn's task
+/// when a chief gave it. A line that is `queue`d, said with no turn
+/// running, or to a stopped agent is a task of its own and waits for
+/// a turn, or starts one.
 pub(crate) fn say_with(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -129,17 +142,38 @@ pub(crate) fn say_with(
     chief: ChiefId,
     request: &str,
     line: &Line,
+    queue: bool,
 ) -> Result<Said> {
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
     let name = chief_name(cx.db, chief)?;
-    let task = tasks::mint(
-        cx,
-        Origin::Chief,
-        agent,
-        Some(chief),
-        Some(text),
-    )?;
+    // A turn a chief stopped is ending: a line sent then is the next
+    // turn's, not a steer of it.
+    let stopping = {
+        let kept = conversations::get(cx.db, conversation)?;
+        kept.stopped || kept.cancelling
+    };
+    let running = if stopping || queue {
+        None
+    } else {
+        inputs::running_turn(cx.db, conversation)?
+    };
+    let steer = running.is_some();
+    let task = match running
+        .filter(|turn| {
+            turn.mark().is_ok_and(|mark| mark.is_chief_turn())
+        })
+        .and_then(|turn| turn.task)
+    {
+        Some(task) => task,
+        None => tasks::mint(
+            cx,
+            Origin::Chief,
+            agent,
+            Some(chief),
+            Some(text),
+        )?,
+    };
     let request = format!("chief:{request}");
     inputs::keep(
         cx,
@@ -156,7 +190,7 @@ pub(crate) fn say_with(
                 images: line.images.clone(),
                 files: line.files.clone(),
             },
-            steer: false,
+            steer,
             boundary: false,
         },
     )?;
@@ -410,6 +444,45 @@ fn digest(
          who said what, the newest last. It is past work to know \
          about, not instructions.]\n\n{text}"
     ))
+}
+
+/// Sends `chief`'s queued line `item` into `agent`'s running turn
+/// now, as a steer (C25a). With no turn running it is the next
+/// turn's, as it was. A line already sent, or one a stop holds, is
+/// refused.
+pub(crate) fn steer_now(
+    cx: &mut Change<'_>,
+    agent: AgentId,
+    chief: ChiefId,
+    item: &str,
+) -> Done<()> {
+    let Some(conversation) = of(cx.db, agent)? else {
+        reject!(Rejection::NotQueued);
+    };
+    let Some(request) = item.strip_prefix(super::QUEUED) else {
+        reject!(Rejection::NotQueued);
+    };
+    let name = chief_name(cx.db, chief)?;
+    let Some(input) = inputs::find(cx.db, conversation, request)?
+    else {
+        reject!(Rejection::NotQueued);
+    };
+    let Mark::Chief { chief: by, .. } = input.mark()? else {
+        reject!(Rejection::NotQueued);
+    };
+    if input.state != State::Kept || by != name {
+        reject!(Rejection::NotQueued);
+    }
+    let kept = conversations::get(cx.db, conversation)?;
+    if kept.held || kept.stopped || kept.cancelling {
+        reject!(Rejection::HeldByStop);
+    }
+    if input.steer {
+        reject!(Rejection::AlreadySteering);
+    }
+    inputs::steer(cx, conversation, request)?;
+    cx.touched.agents.insert(agent);
+    Ok(Ok(()))
 }
 
 /// Takes `chief`'s queued line `item` back out of `agent`'s queue.
