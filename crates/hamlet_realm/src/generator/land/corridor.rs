@@ -94,7 +94,7 @@ impl LandData {
             self.set.town.gate_radius + 12.0,
             ds,
         );
-        let q = (p - self.hamlet_centre()) * 0.021;
+        let q = p * 0.021;
         p + Vec2::new(
             perlin(q, self.seed + 90),
             perlin(q, self.seed + 91),

@@ -1,5 +1,5 @@
 //! The form an agent is added with, under a parent: a blank agent or
-//! a profile of the city found by a search, and folded under them the
+//! a profile of the Hall found by a search, and folded under them the
 //! version and what it is added to do, which may be left out.
 
 use bevy::ecs::entity::Entity;
@@ -54,7 +54,7 @@ struct Choice {
     agents: usize,
 }
 
-/// The profiles of the city that are not archived whose names hold
+/// The profiles of the Hall that are not archived whose names hold
 /// `search`, by name.
 fn choices(world: &World, search: &str) -> Vec<Choice> {
     let Some(mut profiles) = world.try_query::<&Profile>() else {

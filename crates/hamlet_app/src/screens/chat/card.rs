@@ -252,7 +252,7 @@ fn event_words(
             (Glyph::Moon, format!("Dreamed · {summary}"))
         }
         Event::Profile { .. } => {
-            (Glyph::Profile, "Became a profile of the city".into())
+            (Glyph::Profile, "Became a profile of the Hall".into())
         }
         Event::Renamed { name } => {
             (Glyph::Rename, format!("Renamed to {name}"))

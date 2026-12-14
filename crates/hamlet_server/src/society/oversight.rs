@@ -54,7 +54,7 @@ pub(crate) enum WaitKind {
     /// An objection to a chief's instruction.
     Objection,
     /// A profile an agent made, waiting at the harbor to be let
-    /// into the city.
+    /// into the Hall.
     Newcomer,
     /// An MCP server an agent asks a chief to add (C36).
     McpServer,
@@ -181,7 +181,7 @@ pub(crate) enum Ruling {
     Withdraw,
     Reply,
     Dismiss,
-    /// A newcomer was let into the city.
+    /// A newcomer was let into the Hall.
     Welcome,
     /// The turn that raised it was stopped.
     Stopped,

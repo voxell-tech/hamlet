@@ -1,4 +1,4 @@
-//! A profile of the city made of what an agent learned (H38).
+//! A profile of the Hall made of what an agent learned (H38).
 
 use hamlet_store::ids::Actor;
 
@@ -7,7 +7,7 @@ use crate::core::Core;
 use crate::knowledge::promotion;
 use crate::realm::change::done;
 use crate::society::addresses::Reach;
-use crate::society::city;
+use crate::society::hall;
 
 /// `/make-profile <address> [name]`.
 pub(super) fn make_profile(
@@ -35,8 +35,8 @@ pub(super) fn make_profile(
     let db = core.realm.store().connection();
     Ok(match made {
         Ok(made) => Ok(format!(
-            "{} lives in the city, made of what `{text}` learned.",
-            city::get(db, made.profile)?.label()
+            "{} lives in the Hall, made of what `{text}` learned.",
+            hall::get(db, made.profile)?.label()
         )),
         Err(rejection) => Err(rejection),
     })

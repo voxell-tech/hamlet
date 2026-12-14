@@ -9,7 +9,7 @@ use super::hamlet_agents::{
 use super::hamlets::{self, Founding};
 use super::rejection::Rejection;
 use super::workers::{self, Start, Starter};
-use super::{authority, chiefs, city, merges, tree};
+use super::{authority, chiefs, hall, merges, tree};
 use crate::conversations::{chats, models};
 use crate::realm::change::{Change, Done};
 use crate::realm::settings::{
@@ -59,12 +59,12 @@ fn new(name: &str) -> ProfileChoice {
     }
 }
 
-/// A new profile of the city named `name`, which, unlike a blank
+/// A new profile of the Hall named `name`, which, unlike a blank
 /// agent's, can have another agent added.
-fn of_city(realm: &mut Realm, name: &str) -> ProfileChoice {
+fn of_hall(realm: &mut Realm, name: &str) -> ProfileChoice {
     let chief = realm.chief;
     let profile = realm
-        .chief(|cx| city::make(cx, name, chief, "", None))
+        .chief(|cx| hall::make(cx, name, chief, "", None))
         .unwrap();
     ProfileChoice::Existing { profile, pin: None }
 }
@@ -100,7 +100,7 @@ fn an_agent_is_addressed_by_its_id_never_by_name() {
     let docs = lead.hamlet.clone();
     // A hamlet's id is made for it: not its name.
     assert_ne!(docs.as_str(), "docs");
-    let scouting = of_city(&mut realm, "scout");
+    let scouting = of_hall(&mut realm, "scout");
     let scout = add(&mut realm, &docs, lead.agent, scouting).unwrap();
     let again = add(
         &mut realm,
@@ -167,14 +167,14 @@ fn a_profile_is_renamed_without_changing_its_address() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada");
     realm
-        .chief(|cx| city::rename(cx, lead.profile, "Ada Lovelace"))
+        .chief(|cx| hall::rename(cx, lead.profile, "Ada Lovelace"))
         .unwrap();
     assert_eq!(
         name(&mut realm, lead.agent),
         format!("agent#{} (Ada Lovelace)", lead.agent)
     );
     assert!(matches!(
-        realm.chief(|cx| city::rename(cx, lead.profile, "a: b")),
+        realm.chief(|cx| hall::rename(cx, lead.profile, "a: b")),
         Err(Rejection::BadName { .. })
     ));
 }
@@ -303,14 +303,14 @@ fn a_removed_hamlet_comes_back_whole_only_while_its_profiles_live() {
         Err(Rejection::NoOne { .. })
     ));
     realm
-        .chief(|cx| city::archive(cx, scout.profile, "retired"))
+        .chief(|cx| hall::archive(cx, scout.profile, "retired"))
         .unwrap();
     assert!(matches!(
         realm.chief(|cx| hamlets::restore(cx, &docs, "again")),
         Err(Rejection::ProfileGone { .. })
     ));
     realm
-        .chief(|cx| city::restore(cx, scout.profile, "back"))
+        .chief(|cx| hall::restore(cx, scout.profile, "back"))
         .unwrap();
     realm
         .chief(|cx| hamlets::restore(cx, &docs, "again"))
@@ -382,7 +382,7 @@ fn a_profile_leaves_with_its_agents_and_comes_back_with_them() {
     let mut realm = Realm::new();
     let (docs, lead) = found(&mut realm, "docs", "ada");
     let site = realm.found("site", "bea").hamlet;
-    let scouting = of_city(&mut realm, "scout");
+    let scouting = of_hall(&mut realm, "scout");
     let scout = add(&mut realm, &docs, lead, scouting).unwrap();
     let site_lead = tree::lead(realm.db(), &site).unwrap();
     let there = add(
@@ -397,18 +397,18 @@ fn a_profile_leaves_with_its_agents_and_comes_back_with_them() {
     .unwrap();
     let ada = hamlet_agents::get(realm.db(), lead).unwrap().profile;
     assert_eq!(
-        realm.chief(|cx| city::archive(cx, ada, "retired")),
+        realm.chief(|cx| hall::archive(cx, ada, "retired")),
         Err(Rejection::EndingLead),
         "a lead's profile stays while it holds the office"
     );
     realm
-        .chief(|cx| city::archive(cx, scout.profile, "retired"))
+        .chief(|cx| hall::archive(cx, scout.profile, "retired"))
         .unwrap();
     assert!(
         !agents::get(realm.db(), there.agent).unwrap().is_living()
     );
     realm
-        .chief(|cx| city::restore(cx, scout.profile, "back"))
+        .chief(|cx| hall::restore(cx, scout.profile, "back"))
         .unwrap();
     assert!(
         agents::get(realm.db(), scout.agent).unwrap().is_living()
@@ -519,28 +519,6 @@ fn a_worker_starts_no_worker_and_works_where_its_starter_does() {
 }
 
 #[test]
-fn houses_keep_apart_and_clear_of_the_middle() {
-    let mut realm = Realm::new();
-    let chief = realm.chief;
-    for name in ["ada", "bo", "cy", "di", "ed", "flo"] {
-        realm
-            .chief(|cx| city::make(cx, name, chief, "", None))
-            .unwrap();
-    }
-    let spots = city::all(realm.db())
-        .unwrap()
-        .into_iter()
-        .map(|s| (s.house_x.unwrap(), s.house_z.unwrap()))
-        .collect::<Vec<_>>();
-    for (at, (x, z)) in spots.iter().enumerate() {
-        assert!(x.hypot(*z) >= city::MIDDLE);
-        for (ox, oz) in &spots[at + 1..] {
-            assert!((x - ox).hypot(z - oz) >= city::APART);
-        }
-    }
-}
-
-#[test]
 fn a_profile_an_agent_makes_waits_at_the_harbor_until_let_in() {
     use crate::society::oversight::{self, WaitKind};
     let mut realm = Realm::new();
@@ -550,46 +528,33 @@ fn a_profile_an_agent_makes_waits_at_the_harbor_until_let_in() {
     let hand = realm.hand;
     let kept = realm
         .by(Actor::Agent(hand), |cx| {
-            city::make(cx, "kept", chief, "", None)
+            hall::make(cx, "kept", chief, "", None)
         })
         .unwrap();
     let arrival = |realm: &mut Realm, id| {
-        let found = city::get(realm.db(), id).unwrap();
-        (found.arrival, found.house_x.is_some())
+        hall::get(realm.db(), id).unwrap().arrival
     };
-    assert_eq!(
-        arrival(&mut realm, kept),
-        (city::Arrival::Housed, true)
-    );
+    assert_eq!(arrival(&mut realm, kept), hall::Arrival::Housed);
     let sam = realm
         .by(Actor::Agent(lead), |cx| {
-            city::make(cx, "sam", chief, "", None)
+            hall::make(cx, "sam", chief, "", None)
         })
         .unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Waiting, false)
-    );
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Waiting);
     let waits = |realm: &mut Realm| {
         oversight::open(realm.db()).unwrap().iter().any(|w| {
             w.kind == WaitKind::Newcomer && w.profile == Some(sam)
         })
     };
     assert!(waits(&mut realm));
-    realm.chief(|cx| city::welcome(cx, sam, "")).unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Housed, true)
-    );
+    realm.chief(|cx| hall::welcome(cx, sam, "")).unwrap();
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Housed);
     assert!(!waits(&mut realm));
     // A chief can send it back again.
     realm
-        .chief(|cx| city::turn_away(cx, sam, "not yet"))
+        .chief(|cx| hall::turn_away(cx, sam, "not yet"))
         .unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Turned, false)
-    );
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Turned);
 }
 
 #[test]

@@ -511,7 +511,7 @@ fn agent_wire() -> Value {
 fn profile_wire() -> Value {
     json!({
         "id": 1, "name": "founder", "chief": "chief", "since": 0,
-        "arrival": "waiting", "arrivalBy": "chief", "house": null,
+        "arrival": "waiting", "arrivalBy": "chief",
         "skills": ["release"], "versions": [{"at": 5, "name": "v1", "note": "First"}], "agents": [2]
     })
 }
@@ -783,8 +783,6 @@ fn society_and_realm_fields_round_trip_without_losing_departures_or_profiles()
     wire["profiles"][0]["left"] =
         json!({"at": 14, "by": "the chief", "reason": "Retired"});
     wire["profiles"][0]["arrival"] = json!("housed");
-    wire["profiles"][0]["house"] =
-        json!({"x": 1.0, "z": 2.0, "turn": 0.5});
     wire["hamlets"][0]["at"] = json!({"x": 2.5, "z": -3.5});
     wire["library"] = json!([{"name": "maps", "description": "Draw maps", "by": "scout"}]);
     wire["closed"] = json!([{"id": "mill", "name": "The Mill", "at": 13, "by": "the chief", "reason": "Finished"}]);

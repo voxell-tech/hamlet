@@ -16,7 +16,7 @@ use crate::knowledge::history::{self, DiffOf};
 use crate::realm::change::Done;
 use crate::society::rejection::Rejection;
 use crate::society::{
-    addresses, authority, chiefs, city, dreams, hamlet_agents,
+    addresses, authority, chiefs, dreams, hall, hamlet_agents,
 };
 
 impl Core<'_, '_> {
@@ -116,7 +116,7 @@ impl Core<'_, '_> {
     fn may_read(&mut self, profile: ProfileId) -> Done<()> {
         let chief = self.realm.chief();
         let db = self.realm.store().connection();
-        let Some(found) = city::find(db, profile)? else {
+        let Some(found) = hall::find(db, profile)? else {
             return Ok(Err(Rejection::NoProfile {
                 address: addresses::profile_address(profile),
             }));

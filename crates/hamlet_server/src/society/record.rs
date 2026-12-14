@@ -47,11 +47,10 @@ pub(crate) enum DecisionKind {
     Access,
     Limits,
     ProfileMade,
-    /// A newcomer let into the city.
+    /// A newcomer let into the Hall.
     Welcomed,
     /// A newcomer, or a profile sent back, kept at the harbor.
     TurnedAway,
-    HouseMoved,
     ProfileArchived,
     ProfileRestored,
     ProfileErased,
@@ -60,7 +59,7 @@ pub(crate) enum DecisionKind {
     Tagged,
     Reverted,
     Forked,
-    /// A profile of the city made of what an agent has become.
+    /// A profile of the Hall made of what an agent has become.
     MadeProfile,
     Purged,
     Added,
@@ -263,7 +262,7 @@ impl DecisionKind {
             Self::Pinned => "pinned",
             Self::AgentNamed | Self::ProfileNamed => "renamed",
             Self::Purpose => "changed the purpose of",
-            Self::MadeProfile => "made a profile of the city of",
+            Self::MadeProfile => "made a profile of the Hall of",
             _ => "changed",
         }
     }

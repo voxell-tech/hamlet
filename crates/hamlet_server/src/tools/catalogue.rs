@@ -55,7 +55,6 @@ pub(crate) enum Society {
     Welcome,
     TurnAway,
     NameProfile,
-    MoveHouse,
     RemoveProfile,
     RestoreProfile,
     EraseProfile,
@@ -178,7 +177,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 69] = {
+pub(crate) const FACTS: [Facts; 68] = {
     use Offered::{
         Chats, Everyone, HamletAgents, Hand, Leads, Parents,
     };
@@ -258,7 +257,6 @@ pub(crate) const FACTS: [Facts; 69] = {
         facts(S::Welcome, "welcome", Hand),
         facts(S::TurnAway, "turn_away", Hand),
         facts(S::NameProfile, "name_profile", Hand),
-        facts(S::MoveHouse, "move_house", Hand),
         facts(S::RemoveProfile, "remove_profile", Hand)
             .reserved(Reserve::Hand),
         facts(S::RestoreProfile, "restore_profile", Hand),

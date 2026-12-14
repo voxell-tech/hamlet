@@ -1,28 +1,40 @@
-# The two islands, and moving hamlets
+# The island, the terrace, and moving hamlets
 
-The world is two islands with open water between them. The **city island**
-holds the Hand's tower, the Library, the Hearth and a house for each
-profile. The **hamlet island** holds the hamlets. The code is
-`hamlet_realm/src/generator/`, `hamlet_realm/src/city/` and
+The world is one island in open sea, its middle at the origin. The hamlets
+stand on it. By its coast a **terrace** rises a storey over the plains,
+holding the Hall, where the profiles live, the stage before the Hall, the
+Library and the first Hearth. The Lighthouse, where the Hand works, stands
+in a cove cut into the terrace's seaward side, the harbor's pier running
+out from it.
+The code is `hamlet_realm/src/generator/`, `hamlet_realm/src/terrace/` and
 `hamlet_realm/src/harbor.rs`. The generator's type for what it draws a
 hamlet as is `Town` (`society.found_town`).
 
-`cargo run --release --example far_lands -- --out <dir>` draws both islands
+`cargo run --release --example far_lands -- --out <dir>` draws the island
 to stills. Settings are in `assets/world.toml`.
 
-## Where the islands lie
+## Where things lie
 
-An island's radius is rounded up to `[land] island_step`. When either island
-grows across a step, the hamlet island moves out as a whole, every site with
-it (`reshore`), and the ground is built again. Between steps nothing moves.
+The island grows about its middle and every town on it; nothing that stands
+moves when it grows. Positions on the wire and in the record are world
+positions.
 
-Positions on the wire and in the record are kept from an island's middle;
-the world turns them into world positions in one place.
+The terrace lies `[land] terrace_out` from the middle, toward the sea on the
+first of twelve bearings from the seed that no river runs near
+(`LandData::lay_terrace`). A town keeps off it and off the side of the
+island toward it (`LandData::by_terrace`), so the island never grows past
+the terrace and it stays on the coast.
 
 ## The ground and the trees
 
 The land is a function: `LandData::height(p)` gives the height at any point
-from the seed and from what stands on the islands. No part of it is stored.
+from the seed and from what stands on the island. No part of it is stored.
+The terrace is raised last (`Terrace::share`): level on its top, whose edge
+wanders a little about its radius, and falling over `[land] terrace_slope`
+to the ground about it. The cove is cut after it (`Cove::share`): a
+round just wide enough for the Lighthouse and its walkway, opening by a
+narrow inlet that widens out to sea, its walls wandering back a little.
+`relief.wesl` raises the terrace and cuts the cove the same way.
 The ground and the sea are drawn in patches (`hamlet_vfx::patch`), chosen
 each frame.
 
@@ -34,7 +46,7 @@ true ground, so a patch seen from far never covers what stands on the near
 ground.
 
 Trees are cut into tiles (`ground::wanted`). A tile's trees follow from the
-seed, what stands on the islands and the tile's own place, so they are the
+seed, what stands on the island and the tile's own place, so they are the
 same every time; tests hold it to that.
 
 ## A hamlet is its tree
@@ -75,7 +87,7 @@ radius` while its houses stand on its first plots, and more by whole
 `radius_step`s once a house stands further out (`Society::radius`). Its
 claim is its radius and the room `keep_apart` keeps about it
 (`LandData::claim`). The ground is levelled, trees are kept off and the
-hamlet island reaches as far out as a hamlet has grown.
+island reaches as far out as a hamlet has grown.
 
 Every window lays the hamlets down the same way (`LandData::lay_out`): each
 at its place, the cell `open_site` gave it or where a chief set it down, in
@@ -90,16 +102,24 @@ roads and the harbor follow it.
 ## Always room for one more hamlet
 
 `Society::found_town` never fails. `Land::open_site` walks a grid of cells
-outward from the middle of the hamlet island and takes the first one that is
-dry, clear of rivers and of every hamlet's claim. The island then
-grows about the new hamlet; nothing that stood moves unless the island
-crosses a step.
+outward from the middle of the island and takes the first one that is dry,
+clear of rivers, the terrace and every hamlet's claim. The island then grows
+about the new hamlet; nothing that stood moves.
 
-## The city and the harbor
+## The terrace and the harbor
 
-A profile's house stands at a free spot on a spiral out from the city's
-middle ([`society.md`](society.md)). Each pier stands where its island's
-coast faces the other (`Land::coast_toward_other`).
+Where each thing stands on the terrace is fixed in its frame
+(`terrace.rs`), and none of it moves. A second chief's Hearth stands on a
+ring about the terrace's foot (`chief::place::stand`). The Lighthouse
+stands on its plinth at the head of the cove (`LandData::cove`), and the
+pier runs out along the inlet from the plinth (`Harbor::of`). A timber
+walkway winds up about the tower from the plinth to a platform a step over
+the terrace (`terrace::Spiral`). The Hand's robot stands on the top
+gallery, at work while the Hand is. Newcomers wait on the pier, and one let in
+walks up the walkway, off the platform and into the Hall
+(`terrace::to_hall`). The profile whose page the following
+Hub shows (`terrace::Staged`) comes out of the Hall as a hologram and stands
+on the stage.
 
 What is drawn is bounded by the view and by `DetailSettings::town_far` and
 `robots_far`, not by how many hamlets there are. The camera's focus is kept
@@ -108,31 +128,25 @@ within `CameraSettings::pan` of a place or the way between two
 
 ## Moving a hamlet
 
-A hamlet may stand (`Society::fits`) on the hamlet island's dry ground away
-from rivers, far enough from every other hamlet and claim, with every house
-on a dry plot.
+A hamlet may stand (`Society::fits`) on the island's dry ground away from
+rivers and the terrace, far enough from every other hamlet and claim, with
+every house on a dry plot.
 
 The hamlet keeps its site and the site moves (`Land::move_site`); everything
 about the hamlet is keyed by its site and its agents.
 
 The click in the world moves nothing itself. It sends `/move-hamlet <hamlet>
-<x> <z>`, measured from the hamlet island's middle, and the world moves the
-hamlet when the server's state says so. A place the ground cannot take is
-refused by the world.
+<x> <z>` and the world moves the hamlet when the server's state says so. A
+place the ground cannot take is refused by the world.
 
-## Another kind of place
+## Other places
 
-Moving is built on `Ground`, which names a place that holds a round of
-ground and can be picked up and set down. A hamlet (`Ground::Town`) is one
-kind; a profile's house, the Hearth (`Ground::Chief`) and the Library are
-others. A kind of place needs:
-
-1. **A claim on its ground** (an entry of `society.claims`), which keeps
-   hamlets and new sites off it and lets the camera go to it.
-2. **A way to start a move**: `moving::pick_up`. The footprint, colours,
-   words and click are the same code for every kind.
-3. **A record**: an arm in `set_down` in `hamlet_realm/src/orders.rs`.
-4. **A way to show it going.** The house-by-house move is for hamlets.
+`Ground` names a place that holds a round of ground: a hamlet
+(`Ground::Town`), a Hearth (`Ground::Chief`), the Library and the terrace.
+Each has a claim on its ground (an entry of `society.claims`), which keeps
+hamlets and new sites off it and lets the camera go to it. Only a hamlet is
+picked up (`moving::pick_up`) and set down (`set_down` in
+`hamlet_realm/src/orders.rs`).
 
 A claim only keeps hamlets away. The ground itself is held by `Land::hold`,
-which keeps a round level and clear of trees.
+which keeps a round level and clear of trees; the terrace keeps its own.

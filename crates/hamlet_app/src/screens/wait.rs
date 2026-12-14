@@ -519,7 +519,7 @@ fn head(
             format!("{} ran into an error", need.shown)
         }
         WaitDetail::Newcomer { .. } => {
-            format!("{profile} wants to move into the city")
+            format!("{profile} wants to move into the Hall")
         }
         WaitDetail::McpServer { name, .. } => {
             format!("{} asks for the MCP server {name}", need.shown)

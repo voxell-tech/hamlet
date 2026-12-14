@@ -70,8 +70,8 @@ impl Trip {
         }
     }
 
-    /// A walk across the city or from a pier: never slower than a
-    /// walk, and a long one hurried so it takes about ten seconds
+    /// A walk across the terrace or from the pier: never slower than
+    /// a walk, and a long one hurried so it takes about ten seconds
     /// rather than minutes.
     pub fn journey(
         way: Vec<Vec3>,

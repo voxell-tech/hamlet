@@ -5,7 +5,6 @@
 pub mod beacon;
 pub mod bubble;
 pub mod chief;
-pub mod city;
 pub mod debug;
 pub mod generator;
 pub mod hamlet;
@@ -27,6 +26,7 @@ pub mod sky;
 pub mod sound;
 pub mod stage;
 pub mod stock;
+pub mod terrace;
 
 mod label;
 #[cfg(test)]
@@ -64,7 +64,7 @@ impl Plugin for RealmPlugin {
                 orders::plugin,
                 chief::plugin,
                 library::plugin,
-                city::plugin,
+                terrace::plugin,
                 harbor::plugin,
                 moving::plugin,
                 lantern::plugin,

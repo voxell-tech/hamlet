@@ -126,10 +126,12 @@ pub enum Thing {
     ChiefPlace(Entity),
     /// The library every agent shares.
     Library,
-    /// The Hand's tower, at the middle of the city.
+    /// The Lighthouse, where the Hand works.
     Hand,
-    /// The house of a profile: the entity that carries its
-    /// `Profile` and `Name`.
+    /// The Hall, where the profiles live.
+    Hall,
+    /// The figure of a profile, on the pier or the stage: the entity
+    /// that carries its `Profile` and `Name`.
     Profile(Entity),
 }
 
@@ -197,10 +199,9 @@ impl Thing {
                 format!("{}'s Hearth", named(chief))
             }
             Thing::Library => "The Library".into(),
-            Thing::Hand => "The Hand's Tower".into(),
-            Thing::Profile(profile) => {
-                format!("{}'s House", lodged(profile, names))
-            }
+            Thing::Hand => "The Lighthouse".into(),
+            Thing::Hall => "The Hall".into(),
+            Thing::Profile(profile) => lodged(profile, names),
         }
     }
 }
@@ -222,7 +223,7 @@ impl Thing {
             }
             // A hamlet is known by the name over its common.
             Thing::Common(hamlet) => Thing::Agent(hamlet).name(names),
-            // A profile's house carries what it is lodged under.
+            // A profile's figure carries what it is lodged under.
             Thing::Profile(profile) => match names.get(profile) {
                 Ok((_, _, Some(lodging), ..)) => lodging.0.clone(),
                 _ => Thing::Agent(profile).name(names),

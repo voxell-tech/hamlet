@@ -11,7 +11,7 @@ use hamlet_store::schema::{agent, hamlet_agent, profile, worker};
 use super::agents::{self, AgentKind};
 use super::names::hamlet_id;
 use super::rejection::Rejection;
-use super::{chiefs, city, hamlets, hand, tree};
+use super::{chiefs, hall, hamlets, hand, tree};
 use crate::realm::change::{Done, checked, done, reject};
 
 /// Which agents or profiles an address may name.
@@ -61,8 +61,8 @@ pub(crate) fn profile_at(
     reach: Reach,
 ) -> Done<ProfileId> {
     let id = checked!(parse_profile(text));
-    let found = city::find(db, id)?.filter(|found| {
-        found.kind == city::ProfileKind::Profile
+    let found = hall::find(db, id)?.filter(|found| {
+        found.kind == hall::ProfileKind::Profile
             && (reach == Reach::Kept || found.is_living())
     });
     Ok(match found {

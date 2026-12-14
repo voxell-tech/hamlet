@@ -11,7 +11,7 @@ use super::worker::RepositoryWriteLock;
 use super::{CHARACTER, branch, outside_git, worktree};
 use crate::realm::jobs::{Fork, Job};
 use crate::realm::layout::Layout;
-use crate::society::{city, hamlet_agents, library as shelf};
+use crate::society::{hall, hamlet_agents, library as shelf};
 
 /// The longest a failed job waits before it runs again.
 const MOST_WAIT: i64 = 300_000;
@@ -201,7 +201,7 @@ fn plant(
     if let Ok(repo) = Repository::open(&path)
         && repo.tip(MAIN)?.is_some()
     {
-        return city::planted(db, profile);
+        return hall::planted(db, profile);
     }
     remove_folder(&path)?;
     let repo = Repository::create(&path)?;
@@ -229,7 +229,7 @@ fn plant(
             )?;
         }
     }
-    city::planted(db, profile)
+    hall::planted(db, profile)
 }
 
 /// Starts the branch of `agent` when it has none, and checks out its
@@ -240,7 +240,7 @@ fn make_worktree(
     agent: AgentId,
 ) -> Result<()> {
     let found = worktree(db, layout, agent)?;
-    if !city::get(db, found.profile)?.planted {
+    if !hall::get(db, found.profile)?.planted {
         bail!("its profile's repository is not made yet");
     }
     let repo = Repository::open(&layout.repository(found.profile))?;

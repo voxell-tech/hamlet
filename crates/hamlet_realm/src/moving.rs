@@ -457,8 +457,8 @@ fn tell(
         (_, Err(Unfit::Crowded)) => {
             ("Too close to another place", pal.place_unfit)
         }
-        (_, Err(Unfit::Elsewhere)) => {
-            ("Not on this island", pal.place_unfit)
+        (_, Err(Unfit::Terrace)) => {
+            ("Too close to the terrace", pal.place_unfit)
         }
     };
     let colour = Color::LinearRgba(LinearRgba::from_vec3(colour));
@@ -533,7 +533,6 @@ fn keys(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generator::land::IslandId;
     use crate::generator::society::TownId;
     use crate::generator::testing;
 
@@ -607,17 +606,11 @@ mod tests {
     /// Open ground far from every town.
     fn meadow(app: &App) -> Vec2 {
         let land = app.world().resource::<Land>();
-        let centre = land.hamlet_centre();
         (0..600)
             .map(|i| {
-                centre
-                    + Vec2::from_angle(i as f32)
-                        * (150.0 + i as f32 * 0.4)
+                Vec2::from_angle(i as f32) * (150.0 + i as f32 * 0.4)
             })
-            .find(|&p| {
-                land.suits(p).is_ok()
-                    && land.island_at(p) == IslandId::Hamlet
-            })
+            .find(|&p| land.suits(p).is_ok())
             .unwrap()
     }
 
@@ -651,11 +644,10 @@ mod tests {
         pick_up(app.world_mut(), Ground::Town(town));
         let land = app.world().resource::<Land>().clone();
         let river = (0..4000)
-            .map(|i| {
-                land.hamlet_centre()
-                    + Vec2::new(i as f32 * 0.5 - 1000.0, 40.0)
+            .map(|i| Vec2::new(i as f32 * 0.5 - 1000.0, 40.0))
+            .find(|&p| {
+                land.river_dist(p) < 1.0 && !land.by_terrace(p)
             })
-            .find(|&p| land.river_dist(p) < 1.0)
             .unwrap();
         point(&mut app, river);
         assert_eq!(carried(&app).unwrap().fits, Err(Unfit::Water));
@@ -663,7 +655,12 @@ mod tests {
         assert!(carried(&app).is_some());
         assert!(set_down(&mut app).is_empty());
 
-        let other = land.sites[1].at + Vec2::new(9.0, 4.0);
+        let society = app.world().resource::<Society>();
+        let there = land.sites[society.towns[1].site].at;
+        let other = (0..16)
+            .map(|k| there + Vec2::from_angle(k as f32 * 0.4) * 9.0)
+            .find(|&p| land.suits(p).is_ok())
+            .unwrap();
         point(&mut app, other);
         assert_eq!(carried(&app).unwrap().fits, Err(Unfit::Crowded));
         press(&mut app, PointerButton::Primary);

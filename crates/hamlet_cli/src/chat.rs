@@ -43,7 +43,7 @@ fn event_words(event: &ItemEvent) -> String {
             format!("dreamed: {summary}")
         }
         ItemEvent::Profile { profile } => {
-            format!("became {profile}, a profile of the city")
+            format!("became {profile}, a profile of the Hall")
         }
         ItemEvent::Renamed { name } => format!("renamed to {name}"),
         ItemEvent::Fast { on: true } => "fast tier on".into(),

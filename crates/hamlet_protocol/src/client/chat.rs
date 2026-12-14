@@ -380,7 +380,7 @@ pub enum ItemEvent {
     /// A dream ended; `summary` is the first line of its answer.
     #[serde(rename = "dreamed")]
     Dreamed { summary: String },
-    /// A profile of the city, `profile`, was made of what it became.
+    /// A profile of the Hall, `profile`, was made of what it became.
     #[serde(rename = "profile")]
     Profile { profile: String },
     /// The name it is shown by now.

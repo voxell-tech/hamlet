@@ -121,7 +121,7 @@ fn rule_wait(
         && ruling == Ruling::Welcome
         && let Some(profile) = wait.profile
     {
-        let _ = crate::society::city::welcome(cx, profile, text)?;
+        let _ = crate::society::hall::welcome(cx, profile, text)?;
     }
     if wait.kind == WaitKind::McpServer
         && let (Some(asked), Some(conversation)) =

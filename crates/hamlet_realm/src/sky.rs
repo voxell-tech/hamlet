@@ -319,8 +319,8 @@ pub struct CameraSettings {
     pub shadow_map: usize,
     /// Distance from the focus before anyone moves it.
     pub distance: f32,
-    /// Distance added for each unit the places of the city and the
-    /// hamlets lie from their middle, so that all of them are in
+    /// Distance added for each unit the terrace and the hamlets lie
+    /// from their middle, so that all of them are in
     /// view.
     pub spread_distance: f32,
     /// Degrees below the horizon before anyone moves it.

@@ -14,9 +14,8 @@ use hamlet_client::realm::{
     Left, LivesIn,
 };
 use hamlet_protocol::client as protocol;
-use hamlet_realm::generator::society::Ground;
+use hamlet_realm::orders;
 use hamlet_realm::pick::{Also, Selected, Thing, focus_on, select};
-use hamlet_realm::{moving, orders};
 use hamlet_ui::styles::ICON;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
 use hamlet_ui::{AnyView, View, with_cx};
@@ -119,7 +118,7 @@ fn add_under(world: &World, parent: Entity) -> Option<AnyView> {
     })
 }
 
-/// The items about the city profile `agent` is of.
+/// The items about the profile of the Hall `agent` is of.
 fn of_profile(world: &World, agent: Entity) -> Vec<AnyView> {
     let Some(tag) = ProfileTag::of(world, agent) else {
         return Vec::new();
@@ -151,7 +150,7 @@ fn of_profile(world: &World, agent: Entity) -> Vec<AnyView> {
     items
 }
 
-/// Makes a city profile of what the agent `agent` learned.
+/// Makes a profile of the Hall of what the agent `agent` learned.
 fn make_profile(world: &World, agent: Entity) -> Option<AnyView> {
     let of_hamlet = world.get::<Kind>(agent).map(|kind| kind.0)
         == Some(protocol::AgentKind::Hamlet);
@@ -460,21 +459,6 @@ fn for_chief(thing: Thing, chief: Entity) -> Vec<AnyView> {
                 focus_on(w, home, false);
             },
         ),
-        item(
-            Glyph::Move,
-            Tone::Dim,
-            "Move the Hearth",
-            crate::chief::carry_home,
-        ),
-    ]
-}
-
-fn for_library(thing: Thing) -> Vec<AnyView> {
-    vec![
-        focus(thing),
-        item(Glyph::Move, Tone::Dim, "Move", |w| {
-            moving::pick_up(w, Ground::Library);
-        }),
     ]
 }
 
@@ -513,29 +497,13 @@ pub(super) fn items(
         Thing::Chief(chief) | Thing::ChiefPlace(chief) => {
             for_chief(thing, chief)
         }
-        Thing::Library => for_library(thing),
-        // Its tower stays where the city puts it.
+        // What stands on the terrace stays where it is.
+        Thing::Library | Thing::Hall => vec![focus(thing)],
         Thing::Hand => match agents::hand(world) {
             Some(hand) => Vec::from_iter(stop_hand(world, hand)),
             None => Vec::new(),
         },
         // Selecting it already opens its page.
-        Thing::Profile(profile) => {
-            let mut items = Vec::new();
-            let housed = world
-                .get::<hamlet_client::realm::Profile>(profile)
-                .is_some_and(|s| s.0.house.is_some());
-            if housed && Actions::is_allowed(world, "move-house") {
-                items.push(item(
-                    Glyph::Move,
-                    Tone::Dim,
-                    "Move",
-                    move |w| {
-                        orders::carry_house(w, profile);
-                    },
-                ));
-            }
-            items
-        }
+        Thing::Profile(_) => Vec::new(),
     }
 }

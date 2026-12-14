@@ -24,7 +24,7 @@ use hamlet_realm::chief::{
 };
 use hamlet_realm::generator::{Loading, Robot};
 use hamlet_realm::hamlet::Housed;
-use hamlet_realm::library::{Librarian, Library, Stood};
+use hamlet_realm::library::{Librarian, Library};
 use hamlet_realm::pick::{Centre, Glide, Orbit};
 use hamlet_realm::sky::{CameraSettings, SkySettings};
 use hamlet_realm::{
@@ -68,8 +68,6 @@ enum Do {
     /// Looks at a thing from this far, turned this much from the
     /// way its door faces, this many radians under the usual tilt.
     See(On, f32, f32, f32),
-    /// Sets the library down a little way off.
-    MoveLibrary,
     /// Has an agent call on the librarian.
     Consult,
     Shot(&'static str),
@@ -215,10 +213,6 @@ fn script() -> Vec<Do> {
         Wait(40),
         Shot("33-called-on-by-night"),
         Night(false),
-        MoveLibrary,
-        See(On::Library, 44.0, 0.55, -0.1),
-        Wait(90),
-        Shot("34-the-library-set-down-elsewhere"),
         // The last file is given time to be written.
         Wait(40),
     ]);
@@ -420,19 +414,6 @@ fn direct(
         }
         Do::Consult => {
             commands.trigger(Consulted { agent: None });
-        }
-        Do::MoveLibrary => {
-            commands.queue(|world: &mut World| {
-                let at = world
-                    .query::<&Library>()
-                    .iter(world)
-                    .next()
-                    .map(|library| library.held);
-                if let Some(at) = at {
-                    world.resource_mut::<Stood>().0 =
-                        Some(at + Vec2::new(24.0, 6.0));
-                }
-            });
         }
         Do::See(on, far, turn, tilt) => {
             sheet.seen = Some((on, far, turn, tilt));

@@ -127,7 +127,7 @@ fn tiles_share_no_tree_and_far_ones_hold_fewer() {
         z: 0,
     }
     .side(chunk);
-    let at = (land.hamlet_centre() / side).floor();
+    let at = (Vec2::ZERO / side).floor();
     let wood = Tile {
         level: 3,
         x: at.x as i32,

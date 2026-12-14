@@ -159,7 +159,7 @@ impl Capture {
             .0
     }
 
-    /// Makes the profile `name` in the city and waits for it.
+    /// Makes the profile `name` in the Hall and waits for it.
     pub async fn make(&mut self, name: &str) -> u64 {
         self.say(HAND, &format!("/profile new {name}")).await;
         self.until(|c| {

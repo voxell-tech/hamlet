@@ -28,7 +28,7 @@ _Avoid_: scholar, persona, template, house
 
 **Blank agent**:
 An agent of a hamlet whose profile is made for it alone, outside the
-city.
+Hall.
 _Avoid_: blank profile, temp agent
 
 **Address**:
@@ -108,20 +108,27 @@ Making one agent of two. **Split** undoes it (`/restore`).
 Everything one chief keeps, in one folder (`HAMLET_HOME`).
 _Avoid_: home, world, server
 
-**City**:
-Where the profiles live, apart from any hamlet. In the world, the **city
-island**.
-_Avoid_: town (for anything), guild
+**Hall**:
+Where the profiles live, apart from any hamlet. In the world, the building
+on the **Terrace** that holds every profile of the realm.
+_Avoid_: city, town, guild
 
-**Hamlet island**:
-The island where the hamlets stand.
-_Avoid_: mainland, the world
+**Island**:
+The one island, where the hamlets stand.
+_Avoid_: mainland, city island
+
+**Terrace**:
+The rise by the harbor that holds the **Hall**, the Library and the
+**Hearth**.
+
+**Lighthouse**:
+The Hand's tower, in the cove cut into the terrace's seaward side.
 
 **Hearth**:
-A chief's own house on the city island.
+A chief's own house on the terrace.
 
 **Harbor**:
-The pier on each island.
+The pier out from the Lighthouse, where newcomers wait.
 
 **Newcomer**:
 A profile a parent made, waiting at the harbor until let in.

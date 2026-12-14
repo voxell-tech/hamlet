@@ -174,9 +174,9 @@ pub(crate) struct ProposeFolder {
     pub reason: String,
 }
 
-/// Make a new profile of the city, to add an agent of next. Without
+/// Make a new profile of the Hall, to add an agent of next. Without
 /// a character it starts from the realm's own. A profile you make may
-/// wait at the harbor until it is let into the city; its agents work
+/// wait at the harbor until it is let into the Hall; its agents work
 /// all the same.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct CreateProfile {
@@ -191,7 +191,7 @@ pub(crate) struct CreateProfile {
 /// Add an agent of a profile to your hamlet under you, or under an
 /// agent of your tree. Leave out `profile` to add a blank agent
 /// instead, which starts from the realm's character and the library's
-/// skills and is not a profile of the city; do so only when no
+/// skills and is not a profile of the Hall; do so only when no
 /// profile in `read_realm` does the work.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct AddAgent {
@@ -212,8 +212,8 @@ pub(crate) struct AddAgent {
     pub hamlet: String,
 }
 
-/// Make a profile of the city from what an agent under you learned: a
-/// blank agent's own profile joins it; an agent of a city profile
+/// Make a profile of the Hall from what an agent under you learned: a
+/// blank agent's own profile joins it; an agent of a Hall profile
 /// starts a new profile with its memory and skills, and stays where
 /// it is. It may wait at the harbor until let in.
 #[derive(Deserialize, JsonSchema)]
@@ -454,7 +454,7 @@ pub(crate) struct NameHamlet {
     pub name: String,
 }
 
-/// Set a hamlet down elsewhere on the hamlet island.
+/// Set a hamlet down elsewhere on the island.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct MoveHamlet {
     #[schemars(description = HAMLET)]
@@ -604,7 +604,7 @@ pub(crate) struct Purge {
     pub path: String,
 }
 
-/// Let a profile waiting at the harbor into the city.
+/// Let a profile waiting at the harbor into the Hall.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Welcome {
     #[schemars(description = PROFILE)]
@@ -615,7 +615,7 @@ pub(crate) struct Welcome {
 }
 
 /// Keep a profile at the harbor, or send one back there from the
-/// city. Its agents work all the same.
+/// Hall. Its agents work all the same.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct TurnAway {
     #[schemars(description = PROFILE)]
@@ -632,18 +632,6 @@ pub(crate) struct NameProfile {
     pub profile: String,
     /// One line, up to 40 characters, no colon.
     pub name: String,
-}
-
-/// Set a profile's house down elsewhere in the city.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct MoveHouse {
-    #[schemars(description = PROFILE)]
-    pub profile: String,
-    pub x: f64,
-    pub z: f64,
-    /// Which way its door faces.
-    #[serde(default)]
-    pub degrees: Option<f64>,
 }
 
 /// Archive a profile and end its agents; a chief approves it first.
@@ -798,7 +786,7 @@ pub(crate) struct EditSettings {
     /// Turns of a chat before its agent reflects; 0 never.
     #[serde(default)]
     pub reflect_every: Option<u64>,
-    /// Who lets a newcomer into the city.
+    /// Who lets a newcomer into the Hall.
     #[serde(default)]
     #[schemars(extend("enum" = ["open", "chief", "hand"]))]
     pub newcomers: Option<String>,
@@ -923,7 +911,6 @@ called!(
     Welcome,
     TurnAway,
     NameProfile,
-    MoveHouse,
     RemoveProfile,
     RestoreProfile,
     EraseProfile,

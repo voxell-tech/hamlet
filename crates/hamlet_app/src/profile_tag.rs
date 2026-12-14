@@ -1,4 +1,4 @@
-//! The tag of an agent's city profile, which opens its page.
+//! The tag of an agent's profile of the Hall, which opens its page.
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
@@ -11,7 +11,7 @@ use bevy_fynix::views::{
 };
 use bevy_fynix::{ScopedExt, ViewExt, style};
 use hamlet_client::realm::{
-    Learned, Profile, city_profile, shown_of,
+    Learned, Profile, hall_profile, shown_of,
 };
 use hamlet_ui::styles::{note, small_rules};
 use hamlet_ui::theme::HamletTheme;
@@ -30,7 +30,7 @@ const MARK: f32 = 12.0;
 const BADGE: f32 = 10.0;
 const BADGE_ICON: f32 = 7.0;
 
-/// The profile of the city an agent is of, as its tag shows it.
+/// The profile of the Hall an agent is of, as its tag shows it.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct ProfileTag {
     pub profile: Entity,
@@ -42,9 +42,9 @@ pub(crate) struct ProfileTag {
 }
 
 impl ProfileTag {
-    /// The tag of `agent`, while it is of a profile of the city.
+    /// The tag of `agent`, while it is of a profile of the Hall.
     pub(crate) fn of(world: &World, agent: Entity) -> Option<Self> {
-        let profile = city_profile(world, agent)?;
+        let profile = hall_profile(world, agent)?;
         let name = world.get::<Profile>(profile)?.0.name.clone();
         Some(Self {
             profile,
@@ -56,7 +56,7 @@ impl ProfileTag {
 
     /// What the tag says under the pointer.
     pub(crate) fn tip(&self) -> String {
-        let of = format!("Of {}, a profile of the city", self.name);
+        let of = format!("Of {}, a profile of the Hall", self.name);
         if self.learned {
             format!("{of}\n{}", learned_words(&self.name))
         } else {

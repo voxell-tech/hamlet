@@ -92,7 +92,7 @@ impl Session {
         self.chief.hand()
     }
 
-    /// The id of the city's living profile `name`, made first when
+    /// The id of the Hall's living profile `name`, made first when
     /// there is none.
     pub async fn profile(&mut self, name: &str) -> ProfileId {
         let living = |c: &Client| {
@@ -114,7 +114,7 @@ impl Session {
     }
 
     /// Founds the hamlet named `hamlet` under the profile called
-    /// `profile`, made if the city has none, keeps its id in
+    /// `profile`, made if the Hall has none, keeps its id in
     /// [`NAMES`] and gives the lead's id.
     pub async fn found(
         &mut self,
@@ -162,7 +162,7 @@ impl Session {
     }
 
     /// Has `parent` add an agent of the profile called `profile`,
-    /// made if the city has none, and gives the new agent's id.
+    /// made if the Hall has none, and gives the new agent's id.
     pub async fn add_agent(
         &mut self,
         parent: AgentId,

@@ -17,7 +17,7 @@ use super::agents::{self, AgentKind, EndHow};
 use super::limits::{self, Micros};
 use super::record::{self, Decision, DecisionKind};
 use super::rejection::Rejection;
-use super::{city, hamlets, tree};
+use super::{hall, hamlets, tree};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::jobs::{self, Job};
 use crate::tools::mcp;
@@ -54,7 +54,7 @@ pub(crate) enum LastDream {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ProfileChoice {
     /// A blank agent: a profile made for this agent alone, apart from
-    /// the city, so it has no house and never waits at the harbor.
+    /// the Hall, so it never waits at the harbor.
     /// With no name it is named for its place: Lead, or Agent and
     /// its number.
     Blank { name: String, character: String },
@@ -125,13 +125,13 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
                 }
                 given => given.to_owned(),
             };
-            let made = done!(city::make_apart(
+            let made = done!(hall::make_apart(
                 cx, &name, spec.owner, &character
             ));
             (made, None, true)
         }
         ProfileChoice::Existing { profile, pin } => {
-            let found = city::get(cx.db, profile)?;
+            let found = hall::get(cx.db, profile)?;
             if let Some(rejection) =
                 found.gone().or_else(|| found.apart())
             {
@@ -395,7 +395,7 @@ pub(crate) fn come_back(
             id: agent.hamlet.to_string()
         });
     }
-    let profile = city::get(cx.db, agent.profile)?;
+    let profile = hall::get(cx.db, agent.profile)?;
     if let Some(rejection) = profile.gone() {
         reject!(rejection);
     }

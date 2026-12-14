@@ -7,7 +7,7 @@ client protocol; it reads no records from the realm's disk. The glossary is
 [`spec/hamlet.md`](spec/hamlet.md). Commands are in `clients/commands/`;
 `/help` lists them.
 
-## The Hand and the city
+## The Hand and the Hall
 
 The Hand is the realm's own agent, above every lead, with a worktree
 `hand/` and a profile no chief adds agents of. It has a tool for each of the
@@ -15,22 +15,22 @@ chief's acts on the realm (H35) except sign-in, credentials, endpoints, the
 network, answering waits, grants and its own model. Its reserved acts wait
 for a chief (`Reserve::Hand` in `tools/catalogue.rs`).
 
-The city holds the profiles. A profile is a git repository
+The Hall holds the profiles. A profile is a git repository
 (`profiles/<id>.git`) with a character, memory and skills. One a parent or
 the Hand makes belongs to the chief whose task the turn works on.
 
 A profile is its id: its address is `profile#<id>`. Its name is a label of
 one line, 1 to 40 characters with no colon, which may repeat; changing it is
-a decision of the chief's like `/name-hamlet`. Houses are set down on a
-spiral out from the city's middle (`society/city.rs`).
+a decision of the chief's like `/name-hamlet`. The Hall is
+`society/hall.rs`.
 
 A profile a chief or the Hand makes moves in at once. One a parent makes is a
 newcomer, which the `newcomers` setting lets in (H45): `open`, `chief` (the
 default) or `hand` (`calls/society/welcome.rs`). A newcomer waits at the
 harbor, its agents working all the while.
 
-`/make-profile` makes a profile of the city of what an agent has learned
-(`city::make_of_agent`). Each save of a profile's character or memory is a
+`/make-profile` makes a profile of the Hall of what an agent has learned
+(`hall::make_of_agent`). Each save of a profile's character or memory is a
 commit on `main`; the Hand's `edit_profile`, `tag`, `revert` and `purge` wait
 for the chief.
 
@@ -41,7 +41,7 @@ erasure; commands name a hamlet by it. Its name is a label that may repeat
 and holds no colon.
 
 A hamlet holds up to its tier of agents (`/tier`). `blank` adds an agent
-whose profile is not of the city: it has no house and never waits at the
+whose profile is not of the Hall: it never waits at the
 harbor (`Profile.arrival` is `apart`).
 
 An address names an agent by ids, never by a name: `hand`, `lead@<hamlet>`,

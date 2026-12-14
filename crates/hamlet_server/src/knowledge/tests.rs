@@ -3,7 +3,7 @@ use hamlet_git::{Author, Change as GitChange, MAIN, Repository};
 use super::{CHARACTER, branch, run};
 use crate::realm::jobs::Job;
 use crate::society::agents::EndHow;
-use crate::society::city;
+use crate::society::hall;
 use crate::society::hamlet_agents::{self, LastDream};
 use crate::testing::Realm;
 
@@ -211,13 +211,13 @@ fn a_merge_keeps_both_sides_learning_and_a_split_takes_it_out() {
 }
 
 #[test]
-fn a_city_profiles_agent_starts_a_new_profile_and_stays_an_agent() {
+fn a_hall_profiles_agent_starts_a_new_profile_and_stays_an_agent() {
     let mut realm = Realm::new();
     let layout = realm.layout();
     let lead = realm.found("docs", "ada");
     let chief = realm.chief;
     let ada = realm
-        .chief(|cx| city::make(cx, "ada", chief, "Careful.", None))
+        .chief(|cx| hall::make(cx, "ada", chief, "Careful.", None))
         .unwrap();
     let added = realm
         .chief(|cx| {
@@ -248,7 +248,7 @@ fn a_city_profiles_agent_starts_a_new_profile_and_stays_an_agent() {
     let tip = repo.tip(&branch(added.agent)).unwrap().unwrap();
     let made = realm
         .chief(|cx| {
-            city::make_of_agent(
+            hall::make_of_agent(
                 cx,
                 added.agent,
                 "Ada of docs",
