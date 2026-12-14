@@ -1,0 +1,5341 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Hamlet bazaar server",
+    "version": "0.1.0",
+    "description": "The marketplace behind Hamlet's Agent Bazaar: chiefs (Hamlet users) put agents, hamlets and plugins up for sale, and buy those of others and the official looks, through Stripe. [`docs/api.md`](https://github.com/voxell-tech/hamlet-server/blob/main/docs/api.md) tells the rest in prose; this document is the contract, drawn from the server's own schemas.\n\n**Authentication.** Sign in (`sign_in`, or `verify_email` after `sign_up`) for a session token, and send it as `Authorization: Bearer <token>`. A client that cannot set headers, such as a sandboxed plugin, sends it as the `token` query parameter instead (the header wins when both are sent), and a POST with `?_method=PUT`, `PATCH` or `DELETE` for those methods. A route that takes the token optionally answers anyone, and more to a signed-in user.\n\n**Errors.** Every route under `/v1` answers a status of 400 or more with `{\"error\": {\"code\", \"message\"}}` (`ErrorResponse`). The accounts routes, which are Better Auth's, answer `{\"code\", \"message\"}` (`Error`).\n\n**Conventions.** Times are ISO 8601 strings. Money is integer cents, in `usd`. Ids are opaque strings. A cover's address is relative to the server."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8787"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Whether the server is up."
+    },
+    {
+      "name": "Accounts",
+      "description": "Hamlet accounts, which are Better Auth's, at `/api/auth`. Only the routes the Hamlet app calls are here. A session token comes back as `token` in the body of a sign-in and of verifying the email."
+    },
+    {
+      "name": "Me",
+      "description": "The signed-in user: their profile, seller terms, payouts, listings and library."
+    },
+    {
+      "name": "Vault",
+      "description": "The vault that keeps the OpenRouter key on every computer. The server stores opaque strings and never opens them."
+    },
+    {
+      "name": "Listings",
+      "description": "The shop: search, a listing's page and its cover, and the tags in use."
+    },
+    {
+      "name": "Selling",
+      "description": "A seller's own listings: making and changing them, their covers, and sending a package in parts."
+    },
+    {
+      "name": "Versions",
+      "description": "One version of a listing: its details and cover while a draft, publishing it, verifying it, and its files."
+    },
+    {
+      "name": "Packages",
+      "description": "Downloading what a listing sells."
+    },
+    {
+      "name": "Feedback",
+      "description": "What buyers and sellers say of a listing: reviews, reports and the checks."
+    },
+    {
+      "name": "Purchases",
+      "description": "Buying a listing and following its payment."
+    },
+    {
+      "name": "Assets",
+      "description": "The official assets (looks) the platform sells itself. Specified in `docs/assets.md`."
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health_check",
+        "summary": "Whether the server is up",
+        "tags": [
+          "Health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "It is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-up/email": {
+      "post": {
+        "operationId": "sign_up",
+        "summary": "Make an account",
+        "description": "Emails a 6-digit code (see `verify_email`). There is no session until it is entered: `token` is null. An email already taken answers `200` too, with a made-up user, so that nobody can tell who has an account.",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The account, not yet verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignUpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/email-otp/verify-email": {
+      "post": {
+        "operationId": "verify_email",
+        "summary": "Verify the email with the emailed code, which signs in",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Verified and signed in.",
+            "headers": {
+              "set-auth-token": {
+                "description": "The session token signed as `<token>.<signature>`, for a client that reads headers.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/email-otp/send-verification-otp": {
+      "post": {
+        "operationId": "send_verification_otp",
+        "summary": "Email a new code",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendVerificationOtpRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A new code was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/sign-in/email": {
+      "post": {
+        "operationId": "sign_in",
+        "summary": "Sign in with email and password",
+        "description": "`403 EMAIL_NOT_VERIFIED` when the email is not verified yet: a new code is emailed. `401 INVALID_EMAIL_OR_PASSWORD` otherwise.",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "headers": {
+              "set-auth-token": {
+                "description": "The session token signed as `<token>.<signature>`, for a client that reads headers.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AccountsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountsForbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "operationId": "sign_out",
+        "summary": "End the session",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/email-otp/request-password-reset": {
+      "post": {
+        "operationId": "request_password_reset",
+        "summary": "Email a code to choose a new password with",
+        "description": "Answers `200` whether or not the account exists.",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPasswordResetRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A code was sent if the account exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/email-otp/reset-password": {
+      "post": {
+        "operationId": "reset_password",
+        "summary": "Choose a new password with the emailed code",
+        "description": "Every session is signed out, and the vault is emptied: it was locked with the old password.",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The password is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/update-user": {
+      "post": {
+        "operationId": "update_user",
+        "summary": "Change the username",
+        "description": "`400 USERNAME_IS_ALREADY_TAKEN` or another code when it is not allowed.",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AccountsUnauthorized"
+          }
+        }
+      }
+    },
+    "/api/auth/change-password": {
+      "post": {
+        "operationId": "change_password",
+        "summary": "Change the password",
+        "tags": [
+          "Accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePasswordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AccountsBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AccountsUnauthorized"
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "get_me",
+        "summary": "The signed-in user",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The user, with whether Stripe lets them be paid, asked live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/me/vault": {
+      "get": {
+        "operationId": "get_vault",
+        "summary": "The vault: the locked data key and the sealed OpenRouter key",
+        "description": "Opaque strings the server keeps and never opens: `v1:` then standard padded base64.",
+        "tags": [
+          "Vault"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vault.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vault"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "operationId": "set_vault",
+        "summary": "Keep the vault's salt and locked data key",
+        "tags": [
+          "Vault"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Kept, replacing both."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/me/vault/openrouter": {
+      "put": {
+        "operationId": "set_vault_openrouter_key",
+        "summary": "Keep the sealed OpenRouter key",
+        "tags": [
+          "Vault"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultOpenrouterRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_vault_openrouter_key",
+        "summary": "Forget the OpenRouter key",
+        "tags": [
+          "Vault"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/seller-terms": {
+      "get": {
+        "operationId": "get_seller_terms",
+        "summary": "The current seller terms",
+        "tags": [
+          "Me"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The terms, as markdown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerTerms"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/seller-terms": {
+      "post": {
+        "operationId": "accept_seller_terms",
+        "summary": "Agree to the seller terms",
+        "description": "Publishing needs the current version accepted.",
+        "tags": [
+          "Me"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptSellerTermsRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stored with the time."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/me/payouts": {
+      "post": {
+        "operationId": "create_payouts_link",
+        "summary": "A link to set up payouts on Stripe",
+        "description": "Makes the user a Stripe connected account when they have none. Open the link in a browser; Stripe comes back to `/payouts/return`.",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The onboarding link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutsLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      },
+      "get": {
+        "operationId": "get_payouts",
+        "summary": "Whether Stripe lets the user be paid",
+        "description": "Asked of Stripe each time.",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where payouts stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payouts"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/me/listings": {
+      "get": {
+        "operationId": "list_my_listings",
+        "summary": "The user's own listings, in every status",
+        "description": "Newest first, each with what it shows, every version (newest first) and the checks of the newest.",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyListings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/me/library": {
+      "get": {
+        "operationId": "get_library",
+        "summary": "Everything the user owns",
+        "description": "Unlisted listings included, removed ones not.",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listings owned, with their live versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/me/assets": {
+      "get": {
+        "operationId": "list_my_assets",
+        "summary": "The official assets the user owns",
+        "description": "Those no longer listed included.",
+        "tags": [
+          "Assets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assets, each `owned`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assets"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/listings": {
+      "get": {
+        "operationId": "list_listings",
+        "summary": "Search the shop",
+        "description": "Only listed listings with a live version, each as its latest live version shows it. `q` is words: every one must appear, in any case, in the title, summary, description, tags or the seller's username.",
+        "tags": [
+          "Listings"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "hamlet",
+                "plugin"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "verified",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "popular",
+              "type": "string",
+              "enum": [
+                "popular",
+                "rated",
+                "cheapest",
+                "newest"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A page of listings and how many match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_listing",
+        "summary": "Put up a listing as a draft",
+        "description": "With `package` it is uploaded as version `0.0.1`, a draft with these details; without, the details wait on the listing for its first version. `priceCents` is 0 or 99 to 50000, 199 when left out.",
+        "tags": [
+          "Selling"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateListingRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new listing, a `draft`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listing"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}": {
+      "get": {
+        "operationId": "get_listing",
+        "summary": "A listing, its live versions and its reviews",
+        "description": "Visible when listed; otherwise to its seller and owners (and admins), and a removed one to its seller and admins only. `owned` and `mine` are false when not signed in.",
+        "tags": [
+          "Listings"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing's page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_listing",
+        "summary": "Change the listing's details",
+        "description": "Seller only. Changes the newest version while it is a draft, or the listing's own details while it has no version. Not allowed on a removed listing.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDetailsRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listing"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/cover": {
+      "get": {
+        "operationId": "get_listing_cover",
+        "summary": "A listing's cover picture",
+        "tags": [
+          "Listings"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture, as it was uploaded.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`private, max-age=300`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "operationId": "set_listing_cover",
+        "summary": "Set the cover of the newest version",
+        "description": "Seller only. The raw bytes of a picture, with its own content type; a cover is at most 400 KiB and 2048 pixels a side. `400` when the bytes are not a picture of that type.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_listing_cover",
+        "summary": "Remove the cover of the newest version",
+        "description": "Seller only.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/publish": {
+      "post": {
+        "operationId": "publish_listing",
+        "summary": "Publish the newest version unverified and list the listing",
+        "description": "Seller only. Needs the current seller terms accepted, and payouts that can take payments when the price is not 0. An unlisted listing with a live version is listed again.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listing"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManySubmissions"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/unlist": {
+      "post": {
+        "operationId": "unlist_listing",
+        "summary": "Take the listing off the shelves",
+        "description": "Seller only. Owners keep what they bought.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing, `unlisted`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listing"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/uploads": {
+      "post": {
+        "operationId": "start_upload",
+        "summary": "Start sending a package in parts",
+        "description": "Seller only. For a client that cannot send a package in one request: send each part with `upload_part`, then `create_version` with `upload` and `parts` in place of `package`.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The upload's id and the size of a part.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStart"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/uploads/{upload}/parts/{index}": {
+      "post": {
+        "operationId": "upload_part",
+        "summary": "Send one part of a package",
+        "description": "Seller only. Sending a part again replaces it.",
+        "tags": [
+          "Selling"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's id, from `start_upload`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "description": "The part's place, from 0.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The part, 1 byte to `partBytes`; any content type is taken.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions": {
+      "post": {
+        "operationId": "create_version",
+        "summary": "Upload a package as a new draft version",
+        "description": "Seller only. Send `package`, or `upload` and `parts` after sending it in parts. `version` is left out for the next one. `400` when the package is invalid (the message says what), `413` past the kind's limit, `409` when the version is not greater than the last or a draft is waiting.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVersionRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new draft, with its checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionWithCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}": {
+      "patch": {
+        "operationId": "update_version",
+        "summary": "Change a draft version's details",
+        "description": "Seller only. Draft only: another state answers `409 version_locked`.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDetailsRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version, with its checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionWithCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_version",
+        "summary": "Discard a draft version and its package",
+        "description": "Seller only. Draft only.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Discarded."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/cover": {
+      "put": {
+        "operationId": "set_version_cover",
+        "summary": "Set a draft version's cover",
+        "description": "Seller only. Draft only. The raw bytes of a picture, with its own content type; a cover is at most 400 KiB and 2048 pixels a side. `400` when the bytes are not a picture of that type.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_version_cover",
+        "summary": "Remove a draft version's cover",
+        "description": "Seller only. Draft only.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "get": {
+        "operationId": "get_version_cover",
+        "summary": "A version's cover picture",
+        "description": "Public once the version is live, else for its seller and admins.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture, as it was uploaded.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`private, max-age=300`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/publish": {
+      "post": {
+        "operationId": "publish_version",
+        "summary": "Publish a draft or rejected version, unverified",
+        "description": "Seller only. Buyers get it at once, with no badge and no checks. Needs the current seller terms accepted, payouts that can take payments when the price is not 0, and a verified email on an account 7 days old; at most 3 submissions in 24 hours.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version, with its checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionWithCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManySubmissions"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/verify": {
+      "post": {
+        "operationId": "verify_version",
+        "summary": "Pay to have a version checked",
+        "description": "Seller only. From a draft, or a published version. Open `checkoutUrl` in a browser; once Stripe says it is paid the version is checked. Poll `get_payment`. Asking again makes a new checkout.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stripe Checkout for the fee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyCheckout"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManySubmissions"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/files": {
+      "get": {
+        "operationId": "list_version_files",
+        "summary": "A version's files against another version's",
+        "description": "Seller or admin. Every file of the version and of `against` (the version before when left out), each with how it changed.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "against",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionFiles"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/human-review": {
+      "post": {
+        "operationId": "request_human_review",
+        "summary": "Ask a person to look again at a rejected version",
+        "description": "Seller only. Free; once, and only for a rejected version (or one published unverified after its rejection) no admin has decided on.",
+        "tags": [
+          "Versions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanReviewRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version's checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Check"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/versions/{version}/package": {
+      "get": {
+        "operationId": "download_package",
+        "summary": "Download a version's package",
+        "description": "For the seller, owners and admins, never of a removed listing (except to admins); owners get live versions only. The package is served as it was stored. With `offset` or `limit` the answer is `206` with those bytes only, for a client that cannot take the whole in one answer; the version's `size` says how many there are. An `offset` at the end gives no bytes, one past it `400`.",
+        "tags": [
+          "Packages"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "A version's number, such as `1.2.0`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "The first byte. With `limit`, the answer is `206` with those bytes only.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "The most bytes. A part shorter than this is the last.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The package.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Package"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Part of the package.",
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes <first>-<last>/<size>`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/checks": {
+      "get": {
+        "operationId": "get_listing_checks",
+        "summary": "The checks of every version",
+        "description": "The seller or an admin.",
+        "tags": [
+          "Feedback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every version's checks, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingChecks"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/reviews": {
+      "post": {
+        "operationId": "create_review",
+        "summary": "Review a listing",
+        "description": "Owners only, not the seller. One per user per listing: posting again replaces it.",
+        "tags": [
+          "Feedback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/report": {
+      "post": {
+        "operationId": "report_listing",
+        "summary": "Report a listing",
+        "description": "Anyone who can see the listing but its seller (`400`). Once per user per listing (`409`).",
+        "tags": [
+          "Feedback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Reported."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/purchase": {
+      "post": {
+        "operationId": "purchase_listing",
+        "summary": "Buy a listing",
+        "description": "Free: owned at once. Paid: open `checkoutUrl` in a browser, and poll `get_purchase` until it is `paid`. `409` when already owned, `400` when buying one's own listing, `403 payouts_required` when the seller cannot take payments right now. All sales are final.",
+        "tags": [
+          "Purchases"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned, or where to pay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bought"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/purchases/{id}": {
+      "get": {
+        "operationId": "get_purchase",
+        "summary": "Where a purchase stands",
+        "description": "The buyer only. While it is pending the server asks Stripe, so a late webhook does not leave it pending.",
+        "tags": [
+          "Purchases"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The purchase's id, from `purchase_listing`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The purchase.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Purchase"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}": {
+      "get": {
+        "operationId": "get_payment",
+        "summary": "Where a payment stands",
+        "description": "The payer only. While it is pending the server asks Stripe.",
+        "tags": [
+          "Purchases"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The payment's id, such as the `paymentId` of `verify_version`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/sell/config": {
+      "get": {
+        "operationId": "get_sell_config",
+        "summary": "What can be sold, the fees to verify, and the least price",
+        "tags": [
+          "Selling"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The terms for selling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tags": {
+      "get": {
+        "operationId": "list_tags",
+        "summary": "The most used tags",
+        "description": "The 8 most used tags of the listed listings, most used first.",
+        "tags": [
+          "Listings"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 24
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/v1/assets": {
+      "get": {
+        "operationId": "list_assets",
+        "summary": "The official assets on sale",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "hamlet"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "emote",
+                "skin",
+                "mesh"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every listed asset, by target, category and price.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assets"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/v1/assets/{id}": {
+      "get": {
+        "operationId": "get_asset",
+        "summary": "An official asset",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The asset's id, such as `agent-skin-sakura`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/assets/{id}/view": {
+      "get": {
+        "operationId": "view_asset",
+        "summary": "An asset's file, veiled, for viewing",
+        "description": "Public, never cached. The file is veiled (docs/assets.md), so that browsing works signed out but the answer is not a file to save.",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The asset's id, such as `agent-skin-sakura`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The veiled file.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Asset-Version": {
+                "description": "The version of the file.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/assets/{id}/purchase": {
+      "post": {
+        "operationId": "purchase_asset",
+        "summary": "Buy an official asset",
+        "description": "Free: owned at once. Paid: open `checkoutUrl` in a browser, and poll `get_asset_purchase`. `409` when already owned.",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The asset's id, such as `agent-skin-sakura`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned, or where to pay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bought"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/asset-purchases/{id}": {
+      "get": {
+        "operationId": "get_asset_purchase",
+        "summary": "Where an asset purchase stands",
+        "description": "The buyer only. While it is pending the server asks Stripe.",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The purchase's id, from `purchase_asset`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The purchase.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetPurchase"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "$ref": "#/components/responses/StripeError"
+          }
+        }
+      }
+    },
+    "/v1/assets/{id}/file": {
+      "get": {
+        "operationId": "download_asset_file",
+        "summary": "Download an owned asset's file",
+        "description": "Owners only, even of an asset since unlisted. With `offset` or `limit` the answer is `206` with those bytes only, as for a package.",
+        "tags": [
+          "Assets"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The asset's id, such as `agent-skin-sakura`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "The first byte. With `limit`, the answer is `206` with those bytes only.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "The most bytes. A part shorter than this is the last.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, byte for byte as published.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`private, no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Asset-Version": {
+                "description": "The version of the file.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Part of the file.",
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes <first>-<last>/<size>`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Asset-Version": {
+                "description": "The version of the file.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The session token from signing in (the `token` of the answer), sent as `Authorization: Bearer <token>`, or as the `token` query parameter."
+      }
+    },
+    "schemas": {
+      "AcceptSellerTermsRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "AgentMeta": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "character": {
+            "type": "string",
+            "description": "CHARACTER.md, cut to 4000 chars (1000 for a hamlet's agent)."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "model",
+          "character",
+          "skills",
+          "notes"
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "hamlet"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "emote",
+                  "skin",
+                  "mesh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "False when not signed in."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "category",
+          "title",
+          "summary",
+          "priceCents",
+          "currency",
+          "version",
+          "owned",
+          "updatedAt"
+        ]
+      },
+      "AssetPurchase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "status"
+        ]
+      },
+      "Assets": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Set to the username."
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "banned": {
+            "type": "boolean"
+          },
+          "banReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "banExpires": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "emailVerified",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "Bought": {
+        "type": "object",
+        "properties": {
+          "owned": {
+            "type": "boolean",
+            "description": "True when it is free, and so owned at once."
+          },
+          "purchaseId": {
+            "description": "When it is not owned yet.",
+            "type": "string"
+          },
+          "checkoutUrl": {
+            "description": "Stripe Checkout, to pay on.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owned"
+        ]
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 10,
+            "description": "At least 10 characters."
+          },
+          "revokeOtherSessions": {
+            "description": "Sign every other session out; the answer then has a new token.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
+      "ChangePasswordResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "A new session token when the other sessions were revoked, else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        },
+        "required": [
+          "token",
+          "user"
+        ]
+      },
+      "Check": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/VersionState"
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verificationPaymentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "humanReview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdicts": {
+            "description": "For admins only.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Verdict"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "submittedAt",
+          "verifiedAt",
+          "verificationPaymentId",
+          "reasons",
+          "humanReview"
+        ]
+      },
+      "CreateListingRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "summary": {
+            "default": "",
+            "type": "string",
+            "maxLength": 140
+          },
+          "description": {
+            "default": "",
+            "type": "string",
+            "maxLength": 5000
+          },
+          "tags": {
+            "maxItems": 8,
+            "description": "Lowercased; repeats are dropped.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            }
+          },
+          "priceCents": {
+            "default": 199,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50000,
+            "description": "0 (free), or 99 to 50000 cents."
+          },
+          "package": {
+            "$ref": "#/components/schemas/Package"
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ]
+      },
+      "CreateVersionRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "details": {
+            "$ref": "#/components/schemas/UpdateDetailsRequest"
+          },
+          "upload": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "parts": {
+            "type": "integer"
+          },
+          "package": {
+            "$ref": "#/components/schemas/Package"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What went wrong, for a program to act on. The bazaar's own routes use `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too_large`, `payouts_required`, `email_unverified`, `account_too_new`, `too_many_submissions`, `too_many_pending`, `version_locked`, `kind_unavailable`, `stripe_error`, `internal`; the accounts routes use Better Auth's, in capitals, such as `INVALID_EMAIL_OR_PASSWORD` or `EMAIL_NOT_VERIFIED`. Treat a code you do not know as its status."
+          },
+          "message": {
+            "type": "string",
+            "description": "In words, for a person."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "How every route under `/v1` answers a status of 400 or more."
+      },
+      "HamletMeta": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "string",
+            "description": "A decimal string: a u64 is too big for a JSON number."
+          },
+          "mayor": {
+            "$ref": "#/components/schemas/AgentMeta"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMeta"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "kind",
+          "purpose",
+          "seed",
+          "mayor",
+          "agents"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "HumanReview": {
+        "type": "object",
+        "properties": {
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "decided": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "askedAt",
+          "note",
+          "decided"
+        ]
+      },
+      "HumanReviewRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "default": "",
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "hamlet",
+          "plugin"
+        ]
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "LibraryItem": {
+        "type": "object",
+        "properties": {
+          "listing": {
+            "$ref": "#/components/schemas/Listing"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            },
+            "description": "The live versions, newest first."
+          },
+          "ownedSince": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "listing",
+          "versions",
+          "ownedSince"
+        ]
+      },
+      "Listing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Always `usd`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ListingStatus"
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/User"
+          },
+          "coverUrl": {
+            "description": "Relative to the server; null when there is no cover.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Version"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest live version, if any."
+          },
+          "owners": {
+            "type": "integer"
+          },
+          "stars": {
+            "type": "number"
+          },
+          "reviews": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "description",
+          "tags",
+          "priceCents",
+          "currency",
+          "status",
+          "statusReason",
+          "verified",
+          "seller",
+          "coverUrl",
+          "latest",
+          "owners",
+          "stars",
+          "reviews",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ListingChecks": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ListingStatus"
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "description": "Every version's, newest first."
+          }
+        },
+        "required": [
+          "status",
+          "statusReason",
+          "items"
+        ]
+      },
+      "ListingPage": {
+        "type": "object",
+        "properties": {
+          "listing": {
+            "$ref": "#/components/schemas/Listing"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            },
+            "description": "The live versions, newest first."
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "Newest first, at most 50."
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "mine": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listing",
+          "versions",
+          "reviews",
+          "owned",
+          "mine"
+        ]
+      },
+      "ListingsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Listing"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "ListingStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "listed",
+          "unlisted",
+          "removed"
+        ]
+      },
+      "MyListing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Always `usd`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ListingStatus"
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/User"
+          },
+          "coverUrl": {
+            "description": "Relative to the server; null when there is no cover.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Version"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest live version, if any."
+          },
+          "owners": {
+            "type": "integer"
+          },
+          "stars": {
+            "type": "number"
+          },
+          "reviews": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shown": {
+            "$ref": "#/components/schemas/VersionDetails"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerVersion"
+            },
+            "description": "Every version, newest first."
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Check"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checks of the newest version."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "description",
+          "tags",
+          "priceCents",
+          "currency",
+          "status",
+          "statusReason",
+          "verified",
+          "seller",
+          "coverUrl",
+          "latest",
+          "owners",
+          "stars",
+          "reviews",
+          "createdAt",
+          "updatedAt",
+          "shown",
+          "versions",
+          "check"
+        ]
+      },
+      "MyListings": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyListing"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Package": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "integer",
+                "const": 1
+              },
+              "kind": {
+                "type": "string",
+                "const": "agent"
+              },
+              "agent": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "string"
+                        },
+                        "executable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "data"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "purpose",
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "kind",
+              "agent"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "integer",
+                "const": 1
+              },
+              "kind": {
+                "type": "string",
+                "const": "hamlet"
+              },
+              "hamlet": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "seed": {
+                    "type": "string",
+                    "pattern": "^\\d{1,20}$"
+                  },
+                  "mayor": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "model": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string"
+                            },
+                            "data": {
+                              "type": "string"
+                            },
+                            "executable": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "data"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "purpose",
+                      "files"
+                    ]
+                  },
+                  "agents": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "data": {
+                                "type": "string"
+                              },
+                              "executable": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "data"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "purpose",
+                        "files"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "title",
+                  "kind",
+                  "purpose",
+                  "seed",
+                  "mayor",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "kind",
+              "hamlet"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "integer",
+                "const": 1
+              },
+              "kind": {
+                "type": "string",
+                "const": "plugin"
+              },
+              "plugin": {
+                "type": "object",
+                "properties": {
+                  "tools": {
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "data": {
+                                "type": "string"
+                              },
+                              "executable": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "data"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "files"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "tools"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "kind",
+              "plugin"
+            ]
+          }
+        ]
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "purchase",
+              "verification"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "expired",
+              "failed"
+            ]
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "status",
+          "amountCents",
+          "currency",
+          "createdAt",
+          "paidAt"
+        ]
+      },
+      "Payouts": {
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "chargesEnabled": {
+            "type": "boolean"
+          },
+          "payoutsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connected",
+          "chargesEnabled",
+          "payoutsEnabled"
+        ]
+      },
+      "PayoutsLink": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "PluginMeta": {
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "description",
+                "permissions"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tools"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string",
+            "description": "`user` or `admin`."
+          },
+          "sellerTerms": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "version",
+                  "at"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payouts": {
+            "$ref": "#/components/schemas/Payouts"
+          },
+          "vault": {
+            "type": "boolean",
+            "description": "Whether the account has a vault."
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "username",
+          "emailVerified",
+          "role",
+          "sellerTerms",
+          "payouts",
+          "vault"
+        ]
+      },
+      "Purchase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "listingId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "listingId",
+          "status"
+        ]
+      },
+      "ReportRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RequestPasswordResetRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          },
+          "otp": {
+            "type": "string",
+            "description": "The 6-digit code emailed to the account."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "description": "The new password; at least 10 characters."
+          }
+        },
+        "required": [
+          "email",
+          "otp",
+          "password"
+        ]
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "object",
+            "properties": {
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "username"
+            ]
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "words": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "by",
+          "stars",
+          "words",
+          "createdAt"
+        ]
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "properties": {
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "words": {
+            "default": "",
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "stars"
+        ]
+      },
+      "SellConfig": {
+        "type": "object",
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                "available": {
+                  "type": "boolean"
+                },
+                "verifyCents": {
+                  "type": "integer"
+                },
+                "maxBytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kind",
+                "available",
+                "verifyCents",
+                "maxBytes"
+              ]
+            }
+          },
+          "updateVerifyCents": {
+            "type": "integer"
+          },
+          "minPriceCents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kinds",
+          "updateVerifyCents",
+          "minPriceCents"
+        ]
+      },
+      "SellerFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "executable": {
+            "type": "boolean"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "removed",
+              "same"
+            ]
+          },
+          "text": {
+            "description": "UTF-8 files only, cut at 64 KB.",
+            "type": "string"
+          },
+          "previousText": {
+            "description": "UTF-8 files only, not for `same`.",
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "executable",
+          "change"
+        ]
+      },
+      "SellerTerms": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "text"
+        ]
+      },
+      "SellerVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/VersionState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "fileCount": {
+            "type": "integer"
+          },
+          "details": {
+            "$ref": "#/components/schemas/VersionDetails"
+          },
+          "verificationPaymentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "description": "When a check said no.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "humanAskedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "createdAt",
+          "size",
+          "fileCount",
+          "details",
+          "verificationPaymentId",
+          "verifiedAt"
+        ]
+      },
+      "SendVerificationOtpRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "email-verification",
+              "sign-in",
+              "forget-password",
+              "change-email"
+            ],
+            "description": "What the code is for; the app sends `email-verification`."
+          }
+        },
+        "required": [
+          "email",
+          "type"
+        ]
+      },
+      "SignInRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "SignInResponse": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "The session token, to send as the bearer token."
+          },
+          "url": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        },
+        "required": [
+          "redirect",
+          "token",
+          "user"
+        ]
+      },
+      "SignUpRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "description": "At least 10 characters."
+          },
+          "name": {
+            "type": "string",
+            "description": "Better Auth needs one; the server sets it to the username."
+          },
+          "username": {
+            "description": "3 to 24 of `a-z0-9_-`; the public name.",
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{3,24}$"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "name"
+        ]
+      },
+      "SignUpResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "null",
+            "description": "No session until the emailed code is entered."
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        },
+        "required": [
+          "token",
+          "user"
+        ]
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "TagCount": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ]
+      },
+      "TagCounts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/TagCount"
+        }
+      },
+      "UpdateDetailsRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "tags": {
+            "maxItems": 8,
+            "description": "Lowercased; repeats are dropped.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            }
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50000,
+            "description": "0 (free), or 99 to 50000 cents."
+          }
+        }
+      },
+      "UpdateUserRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{3,24}$",
+            "description": "3 to 24 of `a-z0-9_-`; unique."
+          }
+        },
+        "required": [
+          "username"
+        ]
+      },
+      "UploadStart": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "partBytes": {
+            "type": "integer",
+            "description": "The most bytes of one part."
+          }
+        },
+        "required": [
+          "id",
+          "partBytes"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ]
+      },
+      "Vault": {
+        "type": "object",
+        "properties": {
+          "salt": {
+            "type": "string"
+          },
+          "dataKey": {
+            "type": "string"
+          },
+          "openrouterKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "salt",
+          "dataKey",
+          "openrouterKey"
+        ]
+      },
+      "VaultOpenrouterRequest": {
+        "type": "object",
+        "properties": {
+          "sealed": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": "^v1:[A-Za-z0-9+/]+={0,2}$"
+          }
+        },
+        "required": [
+          "sealed"
+        ]
+      },
+      "VaultRequest": {
+        "type": "object",
+        "properties": {
+          "salt": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^v1:[A-Za-z0-9+/]+={0,2}$"
+          },
+          "dataKey": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^v1:[A-Za-z0-9+/]+={0,2}$"
+          }
+        },
+        "required": [
+          "salt",
+          "dataKey"
+        ]
+      },
+      "Verdict": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "`agent-1` to `agent-6`, `automatic` or `admin`."
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "agent",
+          "approved",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "VerifyCheckout": {
+        "type": "object",
+        "properties": {
+          "checkoutUrl": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checkoutUrl",
+          "paymentId",
+          "amountCents"
+        ]
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The account's email."
+          },
+          "otp": {
+            "type": "string",
+            "description": "The 6-digit code emailed to the account."
+          }
+        },
+        "required": [
+          "email",
+          "otp"
+        ]
+      },
+      "VerifyEmailResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "The session token: verifying signs in."
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        },
+        "required": [
+          "status",
+          "token",
+          "user"
+        ]
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "MAJOR.MINOR.PATCH."
+          },
+          "state": {
+            "$ref": "#/components/schemas/VersionState"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Buyers get live versions only."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes of the stored package."
+          },
+          "fileCount": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/VersionDetails"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/VersionMeta"
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "verified",
+          "live",
+          "size",
+          "fileCount",
+          "sha256",
+          "createdAt",
+          "verifiedAt",
+          "publishedAt",
+          "details",
+          "meta"
+        ]
+      },
+      "VersionDetails": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverUrl": {
+            "description": "Relative to the server; null when there is no cover.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "description",
+          "priceCents",
+          "tags",
+          "coverUrl"
+        ]
+      },
+      "VersionFiles": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "against": {
+            "description": "The version compared with; null with none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerFile"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "against",
+          "files"
+        ]
+      },
+      "VersionMeta": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AgentMeta"
+          },
+          {
+            "$ref": "#/components/schemas/HamletMeta"
+          },
+          {
+            "$ref": "#/components/schemas/PluginMeta"
+          }
+        ],
+        "description": "Read by the server from the package, never sent by the seller: an agent's, a hamlet's or a plugin's, by the listing's kind."
+      },
+      "VersionState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "unverified",
+          "checking",
+          "verified",
+          "rejected"
+        ]
+      },
+      "VersionWithCheck": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "MAJOR.MINOR.PATCH."
+          },
+          "state": {
+            "$ref": "#/components/schemas/VersionState"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Buyers get live versions only."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes of the stored package."
+          },
+          "fileCount": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/VersionDetails"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/VersionMeta"
+          },
+          "check": {
+            "$ref": "#/components/schemas/Check"
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "verified",
+          "live",
+          "size",
+          "fileCount",
+          "sha256",
+          "createdAt",
+          "verifiedAt",
+          "publishedAt",
+          "details",
+          "meta",
+          "check"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is not valid: `bad_request`. The message says what.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Not signed in, or the token is unknown or has expired: `unauthorized`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Not allowed: `forbidden`, `payouts_required` (the seller's Stripe account cannot take payments), `email_unverified` or `account_too_new` (on submitting), or `kind_unavailable` (plugins cannot be sold yet).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such thing, or not one the caller may see: `not_found`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "`conflict`, or `version_locked` when something other than a draft version's details is changed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "`too_large`: a package or a cover past its limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "TooManySubmissions": {
+        "description": "`too_many_submissions` or `too_many_pending`: the limits on submitting versions to the checks.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "StripeError": {
+        "description": "`stripe_error`: Stripe refused, or could not be reached.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "AccountsBadRequest": {
+        "description": "Better Auth refused it: `VALIDATION_ERROR`, or a code that says what, such as `USERNAME_IS_ALREADY_TAKEN` or `INVALID_OTP`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AccountsUnauthorized": {
+        "description": "`INVALID_EMAIL_OR_PASSWORD`, or not signed in.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AccountsForbidden": {
+        "description": "`EMAIL_NOT_VERIFIED` (a new code is emailed), or the account is banned.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

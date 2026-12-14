@@ -1,6 +1,7 @@
-//! The listings of the stalls that nothing sells behind yet:
-//! agents other chiefs made, tools and whole hamlets. Made up, to
-//! show the stalls as they will be.
+//! The samples: agents other chiefs made, tools and whole hamlets,
+//! made up, shown on their stalls where the bazaar's server cannot be
+//! reached, and said to be samples there. A sample hamlet can still
+//! be founded from its template, for nothing.
 
 pub(crate) mod agents;
 pub(crate) mod hamlets;
@@ -15,9 +16,6 @@ use crate::bazaar::samples::agents::{CANDIDATES, Candidate};
 use crate::bazaar::samples::hamlets::{FOR_SALE, Template};
 use crate::bazaar::samples::tools::{CONTRAPTIONS, Contraption};
 use crate::bazaar::shelf::{self, Stock};
-
-/// The part of each sale that goes to its seller, in percent.
-pub(crate) const SELLERS_SHARE: u32 = 80;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((

@@ -48,7 +48,7 @@ impl Plugin for GalleryPlugin {
             DockPlugin::<HamletTheme>::default(),
         ));
         theme::show(app.world_mut(), HamletTheme::designed());
-        if matches!(self.0, Scene::Stall(..)) {
+        if matches!(self.0, Scene::Stall(..) | Scene::Market(..)) {
             app.add_plugins(stalls::plugin);
         }
         if let Some((theme, shade)) = chosen() {
@@ -245,6 +245,8 @@ pub enum Scene {
     /// The Agent Bazaar at a stall's tab, with the buttons of these
     /// words pressed one after another.
     Stall(Stall, &'static [&'static str]),
+    /// The same with the bazaar's server answering as `Trade` says.
+    Market(Stall, Trade, &'static [&'static str]),
     /// Every icon, at each size it is drawn for.
     Icons,
     /// The panels with the HAMLET menu open.
@@ -275,6 +277,19 @@ pub enum Scene {
     Context,
     /// A chat while its earlier messages are summarized.
     Compacting,
+}
+
+/// How the bazaar's server stands in a scene of the market.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trade {
+    SignedOut,
+    SignedIn,
+    /// A listing waits to be paid for on Stripe's page.
+    Paying,
+    /// A listing bought is set up in the realm.
+    Installing,
+    /// The bazaar cannot be reached, so the stalls show samples.
+    Unreached,
 }
 
 impl Scene {

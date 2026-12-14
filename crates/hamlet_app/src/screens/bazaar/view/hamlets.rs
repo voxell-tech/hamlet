@@ -8,14 +8,16 @@ use hamlet_ui::styles::{action, bare, good_action, note};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, markdown};
 
-use super::listings::{rating, seller_words, share};
+use super::listings::{rating, seller_words};
 use super::parts::{
     Line, deal, fact, mark, nothing, page_head, rows, section,
     sections, told, top,
 };
 use super::shelf::{Shown, said};
+use super::trade::{samples_foot, samples_notice};
 use super::words::grouped;
 use crate::bazaar::hamlets::{self, Founding, owns};
+use crate::bazaar::listings::SELLERS_SHARE;
 use crate::bazaar::samples::Price;
 use crate::bazaar::samples::hamlets::{Settler, Template};
 use crate::roll::{either, hamlets_moved, moved};
@@ -26,6 +28,14 @@ impl Shown for Template {
     const NOUN: &'static str = "hamlets";
     const FIND: &'static str =
         "Search by a hamlet's name or what it does.";
+
+    fn notice() -> AnyView {
+        samples_notice()
+    }
+
+    fn foot() -> AnyView {
+        samples_foot()
+    }
 
     fn title(&self) -> String {
         self.title.to_string()
@@ -136,9 +146,10 @@ fn founding(template: &Template) -> AnyView {
             if price != Price::Free {
                 notes.push(
                     note(format!(
-                        "Paying is not open yet. When it is, {} \
-                         Until then it is founded for nothing.",
-                        share(&seller)
+                        "A sample, founded for nothing. At the \
+                         bazaar's server {} would receive \
+                         {SELLERS_SHARE}% of each sale.",
+                        seller.name
                     ))
                     .boxed(),
                 );

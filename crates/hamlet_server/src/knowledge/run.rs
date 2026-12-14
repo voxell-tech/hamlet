@@ -128,6 +128,26 @@ pub(crate) fn run(
             notes,
             skills,
         } => move_in(db, layout, *agent, notes, skills, at),
+        Job::Unpack {
+            agent,
+            chief,
+            character,
+            notes,
+            skills,
+            ..
+        } => super::unpack::unpack(
+            db,
+            layout,
+            *agent,
+            *chief,
+            character.as_deref(),
+            notes.as_deref(),
+            skills,
+            at,
+        ),
+        Job::InstallTools { tools, .. } => {
+            super::unpack::install_tools(layout, tools)
+        }
         Job::DreamEnd {
             dream,
             last,
@@ -452,7 +472,7 @@ fn bring_home(
 
 /// Takes `main`, or the pin, into the branch of the idle `agent` and
 /// writes what changed into its worktree.
-fn take_in(
+pub(super) fn take_in(
     db: &mut Db,
     layout: &Layout,
     agent: AgentId,

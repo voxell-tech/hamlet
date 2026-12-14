@@ -294,6 +294,15 @@ impl Core<'_, '_> {
                 return self.read_diff(client, id, profile, of);
             }
             Read::Models { id, .. } => self.catalogue_read(&id)?,
+            Read::Bought { id } => {
+                return self.read_bought(client, &id);
+            }
+            Read::Tools { id } => {
+                return self.read_tools(client, &id);
+            }
+            Read::Package { id, of } => {
+                return self.read_package(client, id, &of);
+            }
             Read::Papers { of, id, .. } => {
                 let layout = self.realm.layout().clone();
                 let db = self.realm.store().connection();

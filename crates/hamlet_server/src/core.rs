@@ -31,6 +31,7 @@ use crate::conversations::dreams::Learned;
 use crate::conversations::inputs::{self, Resend};
 use crate::conversations::{self, prompt};
 use crate::knowledge::worker::RepositoryWriteLock;
+use crate::market::upload::SettleUpload;
 use crate::providers::Providers;
 use crate::realm::Realm;
 use crate::realm::change::{Change, Done, Touched};
@@ -170,6 +171,11 @@ pub(crate) struct Uploads<'w, 's> {
         'w,
         's,
         (Entity, &'static UploadOf, &'static mut FileUpload),
+    >,
+    pub settles: Query<
+        'w,
+        's,
+        (Entity, &'static UploadOf, &'static mut SettleUpload),
     >,
 }
 

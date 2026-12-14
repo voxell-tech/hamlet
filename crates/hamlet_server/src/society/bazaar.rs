@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 
 use hamlet_protocol::client::{
-    FoundFrom, RequestId, Settler, TakeSkill,
+    FoundFrom, RequestId, Settler, TakeSkill, Template,
 };
-use hamlet_store::ids::AgentId;
+use hamlet_store::ids::{AgentId, ChiefId, HamletId};
 use hamlet_store::marker::{self, Identity, Marked, Request};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use super::hamlet_agents::{self, ProfileChoice, Spec};
 use super::hamlets::{self, Founding};
@@ -30,27 +31,27 @@ fn is_plain(name: &str) -> bool {
 /// Makes `make` once for the request `id` of the change's actor: a
 /// request made again has the answer the first got, and another
 /// request under the same id is rejected.
-fn once(
+pub(crate) fn once<T: Serialize + DeserializeOwned>(
     cx: &mut Change<'_>,
     kind: &'static str,
     id: &RequestId,
     message: &impl Serialize,
-    make: impl FnOnce(&mut Change<'_>) -> Done<String>,
-) -> Done<String> {
+    make: impl FnOnce(&mut Change<'_>) -> Done<T>,
+) -> Done<T> {
     let source = cx.actor.to_string();
     let identity = Identity {
         source: &source,
         key: id.as_str(),
     };
     let request = Request::new(kind, message)?;
-    match marker::read::<String>(cx.db, identity, &request)? {
-        Marked::Outcome(words) => return Ok(Ok(words)),
+    match marker::read::<T>(cx.db, identity, &request)? {
+        Marked::Outcome(outcome) => return Ok(Ok(outcome)),
         Marked::Conflict => reject!(Rejection::RequestReused),
         Marked::Unmarked | Marked::Begun => {}
     }
-    let words = done!(make(cx));
-    marker::settle(cx.db, identity, &request, &words, cx.at)?;
-    Ok(Ok(words))
+    let outcome = done!(make(cx));
+    marker::settle(cx.db, identity, &request, &outcome, cx.at)?;
+    Ok(Ok(outcome))
 }
 
 /// Checks the files of a skill: each at a path inside its folder,
@@ -203,64 +204,90 @@ pub(crate) fn found_from(
     };
     once(cx, "found-from", &found.id, found, |cx| {
         let template = &found.template;
-        let mut names = BTreeSet::new();
-        let settlers = std::iter::once(&template.lead)
-            .chain(&template.agents)
-            .collect::<Vec<_>>();
-        let mut brought = Vec::new();
-        for settler in &settlers {
-            let name = checked!(check_name(&settler.name));
-            if !names.insert(name.to_lowercase()) {
-                reject!(Rejection::TemplateTwice {
-                    name: name.to_owned(),
-                });
-            }
-            brought.push(checked!(belongings(settler)));
-        }
-        let blank = |settler: &Settler| ProfileChoice::Blank {
-            name: settler.name.clone(),
-            character: settler.character.clone(),
-        };
-        let lead = done!(hamlets::found(
-            cx,
-            Founding {
-                name: template.title.clone(),
-                chief,
-                lead: blank(&template.lead),
-                purpose: template.purpose.clone(),
-            },
-        ));
-        let mut moving = vec![(lead.agent, brought.remove(0))];
-        for (settler, brought) in template.agents.iter().zip(brought)
-        {
-            let added = done!(hamlet_agents::add(
-                cx,
-                Spec {
-                    hamlet: lead.hamlet.clone(),
-                    parent: Some(lead.agent),
-                    profile: blank(settler),
-                    purpose: settler.purpose.clone(),
-                    reason: format!(
-                        "came with the hamlet, founded from the \
-                         template {}",
-                        template.name
-                    ),
-                    owner: chief,
-                },
-            ));
-            moving.push((added.agent, brought));
-        }
-        for (agent, (notes, skills)) in moving {
-            move_in(cx, agent, notes, skills)?;
-        }
+        let reason = format!(
+            "came with the hamlet, founded from the template {}",
+            template.name
+        );
+        let founded =
+            done!(found_hamlet(cx, chief, template, &reason));
         Ok(Ok(format!(
             "Founded the hamlet {} (`{}`) with {} agents under its \
              lead.",
             template.title.trim(),
-            lead.hamlet,
+            founded.hamlet,
             template.agents.len(),
         )))
     })
+}
+
+/// A hamlet just founded from a template, with its agents, the lead
+/// first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Founded {
+    pub hamlet: HamletId,
+    pub agents: Vec<AgentId>,
+}
+
+/// Founds the hamlet of `template` for `chief`, its agents under its
+/// lead, each added for `reason`, with the notes and skills the
+/// template gives them kept as jobs.
+pub(crate) fn found_hamlet(
+    cx: &mut Change<'_>,
+    chief: ChiefId,
+    template: &Template,
+    reason: &str,
+) -> Done<Founded> {
+    let mut names = BTreeSet::new();
+    let settlers = std::iter::once(&template.lead)
+        .chain(&template.agents)
+        .collect::<Vec<_>>();
+    let mut brought = Vec::new();
+    for settler in &settlers {
+        let name = checked!(check_name(&settler.name));
+        if !names.insert(name.to_lowercase()) {
+            reject!(Rejection::TemplateTwice {
+                name: name.to_owned(),
+            });
+        }
+        brought.push(checked!(belongings(settler)));
+    }
+    let blank = |settler: &Settler| ProfileChoice::Blank {
+        name: settler.name.clone(),
+        character: settler.character.clone(),
+    };
+    let lead = done!(hamlets::found(
+        cx,
+        Founding {
+            name: template.title.clone(),
+            chief,
+            lead: blank(&template.lead),
+            purpose: template.purpose.clone(),
+        },
+    ));
+    let mut moving = vec![(lead.agent, brought.remove(0))];
+    for (settler, brought) in template.agents.iter().zip(brought) {
+        let added = done!(hamlet_agents::add(
+            cx,
+            Spec {
+                hamlet: lead.hamlet.clone(),
+                parent: Some(lead.agent),
+                profile: blank(settler),
+                purpose: settler.purpose.clone(),
+                reason: reason.to_owned(),
+                owner: chief,
+            },
+        ));
+        moving.push((added.agent, brought));
+    }
+    let agents =
+        moving.iter().map(|(agent, _)| *agent).collect::<Vec<_>>();
+    for (agent, (notes, skills)) in moving {
+        move_in(cx, agent, notes, skills)?;
+    }
+    Ok(Ok(Founded {
+        hamlet: lead.hamlet,
+        agents,
+    }))
 }
 
 /// Keeps the job that moves `notes` and `skills` into the worktree

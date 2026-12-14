@@ -222,3 +222,40 @@ fn a_stall_chosen_in_the_world_is_the_one_shown() {
         Stall::Hamlets
     );
 }
+
+#[test]
+fn a_stall_the_bazaar_cannot_be_reached_for_shows_samples_as_such() {
+    let mut app = bazaar_app(Stall::Agents);
+    mount(&mut app);
+    let words = all_words(&mut app);
+    assert!(words.contains("Samples, made up to show the stall"));
+    assert!(words.contains("Ask again"));
+}
+
+#[test]
+fn a_listing_of_the_bazaar_is_bought_by_the_one_signed_in() {
+    let mut app = bazaar_app(Stall::Tools);
+    let cal = StagedLot {
+        price_cents: 499,
+        ..StagedLot::new(
+            "l_cal",
+            protocol::PackageKind::Tools,
+            "Cal Clock",
+        )
+    };
+    stage(
+        app.world_mut(),
+        Staged {
+            lots: vec![cal],
+            user: Some("mira@example.com".into()),
+            ..Staged::default()
+        },
+    );
+    app.world_mut().resource_mut::<Shelf<Wares<Tools>>>().open =
+        Some("l_cal".into());
+    mount(&mut app);
+    assert!(all_words(&mut app).contains("Buy for $4.99"));
+    // The window here has no way to reach the bazaar.
+    press_and_update(&mut app, "Buy for $4.99");
+    assert!(all_words(&mut app).contains("could not be reached"));
+}

@@ -361,6 +361,12 @@ fn items(
                     crate::bazaar::browse_hamlets,
                 ),
                 item(
+                    Glyph::Plus,
+                    "Sell at the Agent Bazaar",
+                    None,
+                    crate::bazaar::sell,
+                ),
+                item(
                     Glyph::Aim,
                     "Go to the Bazaar",
                     None,

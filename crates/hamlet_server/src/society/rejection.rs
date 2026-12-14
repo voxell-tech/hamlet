@@ -424,4 +424,44 @@ pub(crate) enum Rejection {
     ProjectTooBig { most: u64 },
     #[error("That file is not a conversation Hamlet can bring in.")]
     NotAConversation,
+    #[error(
+        "A package is at most 10 MiB, named by its size and its \
+         lowercase SHA-256."
+    )]
+    BadSettle,
+    #[error("Too many packages are being sent at once.")]
+    TooManyPackagesSent,
+    #[error(
+        "No package of yours is being sent under that upload; \
+         settle it again."
+    )]
+    NoPackageUpload,
+    #[error(
+        "A part holds at most 512 KiB of the package, in base64; \
+         settle it again."
+    )]
+    PackagePartTooBig,
+    #[error("The package continues at byte {received}.")]
+    PackageContinuesAt { received: u64 },
+    #[error("The package is longer than declared.")]
+    PackageLongerThanDeclared,
+    #[error(
+        "The package's bytes are not those its settle announced; \
+         download it again."
+    )]
+    PackageMismatch,
+    #[error("The package cannot be read: {why}")]
+    PackageUnreadable { why: String },
+    #[error("Choose the hamlet the agent moves into.")]
+    ChooseHamlet,
+    #[error(
+        "A package of a hamlet or of tools moves into no hamlet."
+    )]
+    PackageMovesNowhere,
+    #[error("A tool named `{name}` was added already.")]
+    ToolTaken { name: String },
+    #[error("No tool added by hand is named `{name}`.")]
+    NoToolToPack { name: String },
+    #[error("That cannot be packed for sale: {why}")]
+    PackageUnfit { why: String },
 }

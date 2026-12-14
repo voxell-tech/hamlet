@@ -64,3 +64,33 @@ The panel's sizes are under `[bazaar]` in `assets/ui.toml`. The
 `bazaar-*` scenes of `cargo run --example ui_gallery` draw each stall and
 a page of each, with OpenRouter's and skills.sh's answers given by hand
 (`bazaar::offer`).
+
+## The bazaar's server
+
+The app calls the bazaar's server over HTTP, using a typed client generated from
+the server's OpenAPI specification. The server's address is the env `HAMLET_BAZAAR_URL`,
+trimmed of trailing slashes, or `http://localhost:8787` by default; the app
+re-reads it on each call, so it can be changed without restarting.
+
+The app signs in by email and password, `POST /api/auth/sign-in/email`, and
+keeps the token it returns, or reads from the `set-auth-token` header, in a
+token file `bazaar-token` beside the realm's credentials. The app sends the
+token only to the server it came from and signs out with `POST /api/auth/sign-out`.
+
+A session ends when the chief closes the app. Email verification, password reset,
+account rename, payouts and seller terms are not in this branch; sign-up is
+only once per address.
+
+The app can buy, sell, and install packages from the server. Buying a listing
+opens a Stripe checkout on the server, then polls the purchase state every 5 seconds
+up to 30 minutes, downloads the package once sold, and settles it into the realm
+(`settle`). Selling packs an agent, hamlet or tools, uploads versions,
+publishes them to list them, and unlists them. Installing runs the settled package
+through the jobs `unpack` (for agents and hamlets) and `install-tools` (for tools).
+
+The client code is `hamlet_app/src/screens/bazaar/market/client.rs` and
+`market/lot.rs`, the domain types the UI uses. The request builder is in
+`crates/hamlet_bazaar_client`, generated from `crates/hamlet_bazaar_client/openapi.json`,
+recorded from the server's commit in `openapi.commit`. Regenerate it with
+`./crates/hamlet_bazaar_client/regenerate.sh`, and the client's facade checks
+at build time that the protocol has been run once to initialize the generated schema.

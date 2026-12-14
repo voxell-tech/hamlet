@@ -26,7 +26,7 @@ use hamlet_app::pictures::Pictures;
 use hamlet_app::welcome::Step;
 
 use self::offscreen::{Target, word};
-use self::scenes::{GalleryPlugin, Scene, Stand, Strike};
+use self::scenes::{GalleryPlugin, Scene, Stand, Strike, Trade};
 
 /// A still of the world, shown where the world is drawn.
 const WORLD: &str = concat!(
@@ -52,7 +52,23 @@ const fn bazaar(name: &'static str, scene: Scene) -> Shot {
     }
 }
 
-const SHOTS: [Shot; 65] = [
+/// A still of the Agent Bazaar with its server answering as `trade`
+/// says.
+const fn market(
+    name: &'static str,
+    stall: Stall,
+    trade: Trade,
+    words: &'static [&'static str],
+) -> Shot {
+    Shot {
+        name,
+        scene: Scene::Market(stall, trade, words),
+        size: UVec2::new(1440, 1100),
+        scale: 1.0,
+    }
+}
+
+const SHOTS: [Shot; 79] = [
     bazaar("bazaar-models", Scene::Stall(Stall::Models, &[])),
     bazaar(
         "bazaar-model",
@@ -77,6 +93,85 @@ const SHOTS: [Shot; 65] = [
     bazaar(
         "bazaar-hamlet",
         Scene::Stall(Stall::Hamlets, &["Open Source Maintainer Kit"]),
+    ),
+    market("market-agents", Stall::Agents, Trade::SignedIn, &[]),
+    market(
+        "market-agents-signed-out",
+        Stall::Agents,
+        Trade::SignedOut,
+        &[],
+    ),
+    market(
+        "market-agents-samples",
+        Stall::Agents,
+        Trade::Unreached,
+        &[],
+    ),
+    market(
+        "market-agent-buy",
+        Stall::Agents,
+        Trade::SignedOut,
+        &["Wick Lantern"],
+    ),
+    market(
+        "market-agent-signed-in",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Wick Lantern"],
+    ),
+    market(
+        "market-agent-paying",
+        Stall::Agents,
+        Trade::Paying,
+        &["Wick Lantern"],
+    ),
+    market(
+        "market-agent-installing",
+        Stall::Agents,
+        Trade::Installing,
+        &["Wick Lantern"],
+    ),
+    market(
+        "market-agent-update",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Letter Scribe"],
+    ),
+    market(
+        "market-tools-owned",
+        Stall::Tools,
+        Trade::SignedIn,
+        &["Cal Clock"],
+    ),
+    market(
+        "market-hamlet",
+        Stall::Hamlets,
+        Trade::SignedIn,
+        &["Small Press"],
+    ),
+    market(
+        "market-sign-in",
+        Stall::Agents,
+        Trade::SignedOut,
+        &["Sign in"],
+    ),
+    market(
+        "market-desk",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Sell an agent"],
+    ),
+    market(
+        "market-yours",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Yours"],
+    ),
+    market(
+        "market-desk-change",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Yours", "Tutor Owl"],
     ),
     Shot {
         name: "merged",

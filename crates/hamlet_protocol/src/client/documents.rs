@@ -4,9 +4,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{
-    AgentId, Diff, DiffOf, Endpoint, History, ImageBytes, ImageId,
-    ImageInput, ImageSize, Listed, Price, ProfileId, RequestId,
-    Skill,
+    AgentId, Bought, Diff, DiffOf, Endpoint, History, ImageBytes,
+    ImageId, ImageInput, ImageSize, Listed, PackableTool,
+    PackagePart, Packing, Price, ProfileId, RequestId, Skill,
 };
 
 #[derive(
@@ -225,6 +225,15 @@ pub enum Read {
         #[schemars(with = "ImageSize")]
         size: Option<ImageSize>,
     },
+    /// What was bought at the bazaar's server and settled.
+    #[serde(rename = "bought")]
+    Bought { id: RequestId },
+    /// The tools added by hand that can be packed for sale.
+    #[serde(rename = "tools")]
+    Tools { id: RequestId },
+    /// A package for sale, answered in [`PackagePart`]s.
+    #[serde(rename = "package")]
+    Package { id: RequestId, of: Packing },
 }
 
 #[derive(
@@ -258,6 +267,18 @@ pub enum ReadResult {
     },
     Diff {
         diff: Diff,
+        to: RequestId,
+    },
+    Bought {
+        bought: Vec<Bought>,
+        to: RequestId,
+    },
+    Tools {
+        tools: Vec<PackableTool>,
+        to: RequestId,
+    },
+    Package {
+        package: PackagePart,
         to: RequestId,
     },
 }

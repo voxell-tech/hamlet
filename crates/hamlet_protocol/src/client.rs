@@ -102,7 +102,10 @@ impl ClientMessage {
                 | Read::Papers { id, .. }
                 | Read::Charter { id }
                 | Read::History { id, .. }
-                | Read::Diff { id, .. },
+                | Read::Diff { id, .. }
+                | Read::Bought { id }
+                | Read::Tools { id }
+                | Read::Package { id, .. },
             )
             | Self::MoveWorktrees(MoveWorktrees { id })
             | Self::Terminal(
@@ -113,6 +116,8 @@ impl ClientMessage {
             )
             | Self::TakeSkill(TakeSkill { id, .. })
             | Self::FoundFrom(FoundFrom { id, .. })
+            | Self::Settle(Settle { id, .. })
+            | Self::SettlePart(SettlePart { id, .. })
             | Self::WebIde(WebIde { id, .. }) => Some(id),
         }
     }
@@ -134,7 +139,10 @@ impl ServerMessage {
                 | ReadResult::Papers { to, .. }
                 | ReadResult::Charter { to, .. }
                 | ReadResult::History { to, .. }
-                | ReadResult::Diff { to, .. },
+                | ReadResult::Diff { to, .. }
+                | ReadResult::Bought { to, .. }
+                | ReadResult::Tools { to, .. }
+                | ReadResult::Package { to, .. },
             ) => Some(to),
             Self::State(_)
             | Self::Change(_)
@@ -206,6 +214,10 @@ pub enum ClientMessage {
     TakeSkill(TakeSkill),
     #[serde(rename = "found-from")]
     FoundFrom(FoundFrom),
+    #[serde(rename = "settle")]
+    Settle(Settle),
+    #[serde(rename = "settle-part")]
+    SettlePart(SettlePart),
     #[serde(rename = "web-window")]
     WebWindow(WebWindow),
     #[serde(rename = "web")]

@@ -32,10 +32,11 @@ in the same way.
 **Jobs are an outbox.** What must happen to files or repositories after a
 commit is a row written in the same transaction: `plant` (make a profile's
 repository), `worktree`, `commit`, `take-in` (of `main`), `erase-agent`,
-`erase-profile`, `erase-hamlet`, `merge`, `split`, `shelve` (a skill) and
-`dream-end`. A thread of its own, on a connection of its own, runs the jobs
-after each commit and every job not done at start. Each job is safe to run
-twice, and a key keeps two of one effect from waiting at once.
+`erase-profile`, `erase-hamlet`, `merge`, `split`, `shelve` (a skill),
+`unpack` (settle an agent or hamlet from a package), `install-tools` (put tools
+in the realm), and `dream-end`. A thread of its own, on a connection of its own,
+runs the jobs after each commit and every job not done at start. Each job is
+safe to run twice, and a key keeps two of one effect from waiting at once.
 
 The database has one schema and no upgrades: a database of a version not
 compatible with the server's is refused (ADR 0013). A folder with neither

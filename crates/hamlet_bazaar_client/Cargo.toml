@@ -1,0 +1,30 @@
+[package]
+name = "hamlet_bazaar_client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The bazaar server's routes the window calls, as a client generated from its OpenAPI document"
+
+# Generated code: it is not held to the workspace's lints.
+[lints.rust]
+unsafe_code = "deny"
+dead_code = "allow"
+
+[lints.clippy]
+all = { level = "allow", priority = -1 }
+
+[dependencies]
+anyhow.workspace = true
+better_default.workspace = true
+chrono.workspace = true
+http.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_html_form.workspace = true
+serde_json.workspace = true
+serde_with.workspace = true
+validator.workspace = true

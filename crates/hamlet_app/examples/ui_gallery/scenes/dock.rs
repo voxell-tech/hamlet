@@ -103,6 +103,7 @@ pub(super) fn open_settings(
                 | Scene::Sight
                 | Scene::Appearance(_)
                 | Scene::Stall(..)
+                | Scene::Market(..)
         )
     {
         return;
@@ -111,7 +112,7 @@ pub(super) fn open_settings(
     let mut tree = world.resource_mut::<DockTree>();
     if let Some(side) = tree.find_leaf_with_window("hub") {
         let tab = match scene {
-            Scene::Stall(..) => "bazaar",
+            Scene::Stall(..) | Scene::Market(..) => "bazaar",
             _ => "settings",
         };
         tree.add_tab(side, tab);

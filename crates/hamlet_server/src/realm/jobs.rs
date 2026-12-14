@@ -8,6 +8,7 @@ use hamlet_store::ids::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::market::package::{File, Tool};
 use crate::realm::change::Change;
 use crate::society::dreams::Outcome;
 
@@ -88,6 +89,24 @@ jobs! {
         notes: String,
         skills: Vec<(String, String)>,
     },
+    /// Brings what a package bought at the Agent Bazaar holds for an
+    /// agent into its worktree once it has one: the skills, which
+    /// replace those of their names, the notes unless the agent has
+    /// its own, and a character for its profile's `main`.
+    Unpack("unpack") {
+        agent: AgentId,
+        chief: ChiefId,
+        request: String,
+        character: Option<String>,
+        notes: Option<String>,
+        skills: Vec<File>,
+    },
+    /// Adds tools bought at the Agent Bazaar to the tools added by
+    /// hand, each replacing the one of its name.
+    InstallTools("install-tools") {
+        request: String,
+        tools: Vec<Tool>,
+    },
     /// Ends a dream whose turn ended as `last`: commits what it left
     /// and takes the new `main` in.
     DreamEnd("dream-end") {
@@ -122,6 +141,10 @@ impl Job {
             }
             Self::Shelve { offer } => offer.to_string(),
             Self::TakeSkill { skill, .. } => skill.clone(),
+            Self::Unpack { agent, request, .. } => {
+                format!("{agent}:{request}")
+            }
+            Self::InstallTools { request, .. } => request.clone(),
             Self::DreamEnd { dream, .. } => dream.to_string(),
         };
         format!("{}:{of}", self.kind())
@@ -134,7 +157,8 @@ impl Job {
             Self::Worktree { agent }
             | Self::TakeIn { agent }
             | Self::BringHome { agent }
-            | Self::MoveIn { agent, .. } => vec![*agent],
+            | Self::MoveIn { agent, .. }
+            | Self::Unpack { agent, .. } => vec![*agent],
             Self::Merge { merge } | Self::Split { merge } => {
                 crate::society::merges::get(db, *merge)
                     .map(|found| vec![found.kept, found.absorbed])
@@ -159,7 +183,8 @@ impl Job {
             | Self::EraseAgent { .. }
             | Self::EraseProfile { .. }
             | Self::EraseHamlet { .. }
-            | Self::TakeSkill { .. } => Vec::new(),
+            | Self::TakeSkill { .. }
+            | Self::InstallTools { .. } => Vec::new(),
         }
     }
 }

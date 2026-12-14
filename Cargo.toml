@@ -17,6 +17,7 @@ repository = "https://github.com/voxell-tech/hamlet"
 
 [workspace.dependencies]
 # hamlet
+hamlet_bazaar_client = { version = "0.1.0", path = "crates/hamlet_bazaar_client" }
 hamlet_client = { version = "0.1.0", path = "crates/hamlet_client" }
 hamlet_protocol = { version = "0.1.0", path = "crates/hamlet_protocol" }
 hamlet_desktop = { version = "0.1.0", path = "crates/hamlet_desktop" }
@@ -74,6 +75,9 @@ anyhow = "1"
 # holds text and raw pixels only.
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 base64 = "0.22"
+# The times the bazaar server's answers carry, parsed by its generated
+# client.
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 diesel = { version = "2.3", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35", "32-column-tables"] }
 futures = "0.3"
 # Each profile's repository, kept by the server with no git program.
@@ -106,6 +110,13 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # TLS through rustls with ring, which each binary installs as its
 # crypto provider; not aws-lc-rs, which builds C.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+# What the bazaar client, written by `oas3-gen`, uses.
+better_default = "1"
+http = "1"
+secrecy = "0.10"
+serde_html_form = { version = "0.4", default-features = false, features = ["ser", "std"] }
+serde_with = { version = "3", default-features = false, features = ["alloc", "macros"] }
+validator = { version = "0.21", default-features = false, features = ["derive"] }
 # The model providers' marks, drawn from their SVGs. No text or fonts.
 resvg = { version = "0.48.1", default-features = false }
 # The client of the MCP servers a chief lists: the protocol over a

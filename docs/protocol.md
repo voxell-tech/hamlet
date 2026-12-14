@@ -112,6 +112,7 @@ messages and watch failures can answer with `fault` (see
 | `terminal` | Open, type into, resize, watch, rename or close a terminal |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
 | `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
+| `settle`, `settle-part` | Settle a package bought from the bazaar's server: `settle` sends metadata and receives an upload token, `settle-part` sends chunks; the last part's reply says the outcome or rejection ([Settling packages](#settling-packages-from-the-bazaars-server)) |
 | `take-skill` | Put a skill in the library, brought from the Agent Bazaar; `reply` ([Agent Bazaar](#the-agent-bazaar)) |
 | `found-from` | Found a hamlet from a template, with its lead and agents; `reply` ([Agent Bazaar](#the-agent-bazaar)) |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
@@ -219,6 +220,61 @@ The hamlet and its agents, each with a blank profile of its name and
 character, are then recorded in one change. The notes and skills are
 put into each worktree by a job once the worktree exists. The new hamlet
 is the chief's, and comes to every client as the state changes.
+
+## Settling packages from the bazaar's server
+
+The app buys agents, hamlets or tools from the bazaar's server
+and settles them into the realm. `settle` begins the settlement
+with the package's metadata, and `settle-part` sends its bytes in order,
+at most `PACKAGE_PART` (512 KiB) each, base64-encoded. The last part's
+reply says the settlement's outcome or rejection.
+
+`settle` carries `id`, `listing` (the server listing's id), `title`,
+`version`, `sha256` (lowercase hex), `size` (1 to 10 MiB), and `into`
+(the hamlet id an agent moves into, or `null` for a hamlet or tools).
+The generic `ServerMessage::Reply` has `upload: Some(upload_string)`,
+which each `settle-part` sends back in its `upload` field. The server
+keeps at most 4 unsettled packages in flight per connection.
+
+`settle-part` carries `id`, `upload`, `offset` and `data` (base64,
+at most 699,052 characters for 512 KiB). Each non-last part gets a Notice
+reply "Received the part." The last part's reply is a Notice naming what
+the settlement came to (a list of `AgentId`s settled, or the hamlet id
+or tools count), or an Error rejection with a reason. A `settle` already
+settled under the same `id` is answered at once with the words and no
+`upload`; the same `id` with other fields is rejected.
+
+A settled package is validated against its `sha256` and `size`, and the app
+downloads it from the server. The app reads the package bytes, a JSON file
+with `format: 1`, `kind` ("agent", "hamlet", or "tools" / "plugin"), and
+the payload, with agent and hamlet files base64-encoded by path, the hamlet
+lead under the key `mayor`, and agent files only `CHARACTER.md`,
+`workspace/NOTES.md` and `workspace/skills/<name>/...`.
+
+Settlement creates agents under the given hamlet or founds a new hamlet, with
+the app sending the request and the server settling in one transaction
+(`market::settle::settle`, `market::settle::all_bought`, `society::bazaar::once`,
+`society::bazaar::found_hamlet`). Tools are stored in the realm's `tools/` folder.
+Settlement runs jobs `unpack` (for agents and hamlets) and `install-tools` (for tools).
+
+### Reading settled packages
+
+The `read` message with `what: "bought"` returns `ReadResult::Bought` with a
+list of `Bought` objects, one per settled listing. `Bought` has `listing`,
+`title`, `version`, `kind` (`PackageKind`: "agent", "hamlet", or "tools"),
+`agents` (the settled agent ids, with the hamlet's lead first; empty for tools),
+`hamlet` (the hamlet id the agent moved into or the founded hamlet, or `null`
+for tools), and `names` (what each was called when settled). Read `what: "tools"`
+to list `PackableTool` objects by name and description in the realm's tools,
+those that can be packed for resale.
+
+The `read` message with `what: "package"` and `of: Packing` returns one or more
+`ReadResult::Package` messages in order, each with a `PackagePart`: `data` (base64),
+`offset` and `size` (the whole package bytes). The last part's `offset + data` length
+equals `size`. Packing is an enum: `{what: "agent", agent: AgentId, notes: bool}`,
+`{what: "hamlet", hamlet: hamlet_id, kind: "...", notes: bool}`, or
+`{what: "tools", tools: ["name1", "name2"]}`. The app packs and uploads what
+the chief chose, then publishes versions for resale.
 
 ## Server to client
 

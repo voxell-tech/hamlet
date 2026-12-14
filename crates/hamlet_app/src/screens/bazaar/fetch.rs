@@ -15,7 +15,8 @@ use tokio::sync::mpsc::{
 };
 
 use crate::PanelSystems;
-use crate::bazaar::{models, skills};
+use crate::bazaar::market::client;
+use crate::bazaar::{covers, models, skills};
 
 /// The longest a fetch is waited for.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -40,6 +41,8 @@ pub(crate) enum Fetch {
     Search(String),
     /// The files of this skill.
     Files(skills::SkillId),
+    /// The picture at this address, chosen as a cover at the desk.
+    Picture(String),
 }
 
 /// What a fetch brought: the status and the body, or why there was
@@ -53,25 +56,15 @@ pub(crate) struct Fetches {
     sent: Vec<Fetch>,
     tx: UnboundedSender<(Fetch, Fetched)>,
     rx: UnboundedReceiver<(Fetch, Fetched)>,
-    client: Option<reqwest::Client>,
 }
 
 impl Default for Fetches {
     fn default() -> Self {
         let (tx, rx) = unbounded_channel();
-        // TLS runs on ring, installed once for the process.
-        let _ = rustls::crypto::ring::default_provider()
-            .install_default();
-        let client = reqwest::Client::builder()
-            .timeout(PATIENCE)
-            .user_agent(concat!("Hamlet/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .ok();
         Fetches {
             sent: Vec::new(),
             tx,
             rx,
-            client,
         }
     }
 }
@@ -93,15 +86,18 @@ pub(crate) fn send(
     let Some(tokio) = world.get_resource::<Tokio>().cloned() else {
         return false;
     };
-    let mut fetches = world.resource_mut::<Fetches>();
-    let Some(client) = fetches.client.clone() else {
+    // The bazaar's one client, which keeps the connections of every
+    // fetch.
+    let Ok(client) = client::http() else {
         return false;
     };
+    let mut fetches = world.resource_mut::<Fetches>();
     let tx = fetches.tx.clone();
     fetches.sent.push(fetch.clone());
     tokio.0.spawn(async move {
         let fetched = async {
-            let answer = client.get(url).send().await?;
+            let answer =
+                client.get(url).timeout(PATIENCE).send().await?;
             let status = answer.status().as_u16();
             Ok::<_, reqwest::Error>((
                 status,
@@ -155,6 +151,9 @@ fn answered(world: &mut World) {
                 skills::found(world, words, answer);
             }
             Fetch::Files(id) => skills::unrolled(world, id, answer),
+            Fetch::Picture(url) => {
+                covers::picked(world, &url, answer);
+            }
         }
     }
 }

@@ -50,8 +50,16 @@ impl Founding {
 /// stops waiting, in seconds since the app began.
 #[derive(Resource)]
 struct Seeking {
-    hamlet: String,
+    hamlet: Sought,
     until: f64,
+}
+
+/// How a hamlet sought is told from the others.
+enum Sought {
+    /// By the name it is shown by.
+    Named(String),
+    /// By its id.
+    Id(String),
 }
 
 /// The hamlet of the realm shown by `name`.
@@ -62,6 +70,23 @@ fn named(world: &World, name: &str) -> Option<Entity> {
         .iter(world)
         .find(|(_, _, shown)| shown.as_str() == name)
         .map(|(hamlet, _, _)| hamlet)
+}
+
+/// The hamlet of the realm with the id `id`.
+fn identified(world: &World, id: &str) -> Option<Entity> {
+    let mut hamlets = world.try_query::<(Entity, &HamletId)>()?;
+    hamlets
+        .iter(world)
+        .find(|(_, own)| own.0 == id)
+        .map(|(hamlet, _)| hamlet)
+}
+
+/// The hamlet of the realm that `sought` says.
+fn found(world: &World, sought: &Sought) -> Option<Entity> {
+    match sought {
+        Sought::Named(name) => named(world, name),
+        Sought::Id(id) => identified(world, id),
+    }
 }
 
 /// True when the realm has a hamlet shown by `name`.
@@ -102,15 +127,25 @@ pub(crate) fn buy(world: &mut World, name: &str) {
 /// Selects the hamlet shown by `name`, and brings it into view once
 /// it stands.
 pub(crate) fn visit(world: &mut World, name: &str) {
-    if let Some(hamlet) = named(world, name) {
-        select(world, Some(Thing::Common(hamlet)));
+    seek_out(world, Sought::Named(name.to_string()));
+}
+
+/// Selects the hamlet with the id `id`, and brings it into view once
+/// it stands.
+pub(crate) fn visit_id(world: &mut World, id: &str) {
+    seek_out(world, Sought::Id(id.to_string()));
+}
+
+fn seek_out(world: &mut World, hamlet: Sought) {
+    if let Some(entity) = found(world, &hamlet) {
+        select(world, Some(Thing::Common(entity)));
     }
     let waits = f64::from(world.resource::<StallSettings>().seek);
     let now = world
         .get_resource::<Time>()
         .map_or(0.0, Time::elapsed_secs_f64);
     world.insert_resource(Seeking {
-        hamlet: name.to_string(),
+        hamlet,
         until: now + waits,
     });
 }
@@ -126,9 +161,9 @@ fn seek(world: &mut World) {
     let now = world
         .get_resource::<Time>()
         .map_or(f64::INFINITY, Time::elapsed_secs_f64);
-    let found = named(world, hamlet);
+    let seen = found(world, hamlet);
     let late = now > *until;
-    let Some(hamlet) = found else {
+    let Some(hamlet) = seen else {
         if late {
             world.remove_resource::<Seeking>();
         }

@@ -3,12 +3,16 @@
 //! listings, with a page of its own for one of them, out of the
 //! [`parts`] Hamlet's own panels are made of.
 
+mod covers;
+mod desk;
 mod hamlets;
 mod listings;
 mod models;
 mod parts;
 mod shelf;
 mod skills;
+mod trade;
+mod wares;
 mod words;
 
 use bevy::app::{App, Update};
@@ -20,7 +24,10 @@ use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::widgets::tabs::{self, Spread};
 use hamlet_ui::{AnyView, Cx};
 
+use self::desk::Desk;
 pub(crate) use self::shelf::Shown;
+use crate::bazaar::listings::{Agents, Hamlets, Tools, Wares};
+use crate::bazaar::market::lot::Kind;
 use crate::bazaar::models::Ware;
 use crate::bazaar::samples::agents::Candidate;
 use crate::bazaar::samples::hamlets::Template;
@@ -35,7 +42,11 @@ pub(crate) fn plugin(app: &mut App) {
         shelf::typing::<Contraption>,
         shelf::typing::<Scroll>,
         shelf::typing::<Template>,
+        shelf::typing::<Wares<Agents>>,
+        shelf::typing::<Wares<Tools>>,
+        shelf::typing::<Wares<Hamlets>>,
     ))
+    .init_resource::<Desk>()
     .add_systems(Update, tabs::mark::<StallShown>);
 }
 
@@ -63,6 +74,8 @@ pub(crate) fn screen() -> AnyView {
                     line,
                     Spread::Shared,
                     |world: &mut World, shown| {
+                        // A tab leaves the seller's desk too.
+                        world.resource_mut::<Desk>().page = None;
                         show(world, shown.0);
                     },
                 )
@@ -83,14 +96,29 @@ pub(crate) fn screen() -> AnyView {
     })
 }
 
+/// Opens the page of what the chief sells and has bought.
+pub(crate) fn yours(world: &mut World) {
+    desk::open_yours(world);
+}
+
+/// Opens the seller's desk at `stall`, to sell what it sells.
+pub(crate) fn sell(world: &mut World, stall: Stall) {
+    let kind = match stall {
+        Stall::Tools => Kind::Tools,
+        Stall::Hamlets => Kind::Hamlet,
+        _ => Kind::Agent,
+    };
+    desk::open_form(world, kind, None);
+}
+
 /// The shelf of `stall`.
 fn wares(stall: Stall) -> AnyView {
     match stall {
         Stall::Models => shelf::stall::<Ware>(),
-        Stall::Agents => shelf::stall::<Candidate>(),
-        Stall::Tools => shelf::stall::<Contraption>(),
+        Stall::Agents => trade::stall::<Agents, Candidate>(),
+        Stall::Tools => trade::stall::<Tools, Contraption>(),
         Stall::Skills => shelf::stall::<Scroll>(),
-        Stall::Hamlets => shelf::stall::<Template>(),
+        Stall::Hamlets => trade::stall::<Hamlets, Template>(),
     }
     .boxed()
 }

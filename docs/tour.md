@@ -51,6 +51,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_sandbox` | What confines a command: the policy, its mapping to MXC and secret scrubbing |
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
+| `hamlet_bazaar_client` | The typed HTTP client to the bazaar's server, generated from its OpenAPI specification |
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
@@ -176,6 +177,8 @@ Search the module names above first. The ones that are not obvious:
 | The Agent Bazaar's panel, its stalls and fetches | `hamlet_app/src/screens/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
 | The Agent Bazaar in the world | `hamlet_realm/src/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
 | Bringing a skill or a template home | `hamlet_protocol/src/client/bazaar.rs`, `hamlet_server/src/society/bazaar.rs`; [`protocol.md`](protocol.md#the-agent-bazaar) |
+| The bazaar's server and package settlement | `hamlet_app/src/screens/bazaar/market/client.rs`, `market/lot.rs`; `hamlet_protocol/src/client/bazaar.rs`; [`bazaar.md`](bazaar.md#the-bazaars-server), [`protocol.md`](protocol.md#settling-packages-from-the-bazaar-server) |
+| Unpacking and installing packages | `hamlet_server/src/knowledge/unpack.rs`; [`realm.md`](realm.md) jobs `unpack` and `install-tools` |
 | An address's form | `hamlet_protocol/src/address.rs` |
 | Who may do what | `hamlet_server/src/society/authority.rs` |
 | The database's tables | `hamlet_store/src/schema.sql`, then `cargo test -p hamlet_store` |

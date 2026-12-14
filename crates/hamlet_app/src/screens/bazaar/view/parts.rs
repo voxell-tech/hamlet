@@ -5,15 +5,15 @@
 //! list and its buttons in a row.
 
 use bevy::ecs::world::World;
-use bevy::ui::{AlignItems, UiRect, px};
+use bevy::ui::{AlignItems, UiRect, percent, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
     BehaviorExt, FrameProps, button, column, label, row,
 };
 use bevy_fynix::{Prop, ScopedExt, ViewExt};
 use hamlet_ui::styles::{
-    Fills, ICON, back, buttons, hairline, link_row, note, note_rules,
-    title,
+    Fills, ICON, Looks, back, buttons, hairline, link_row, marked,
+    note, note_rules, title,
 };
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
@@ -186,6 +186,30 @@ pub(crate) fn sections(parts: Vec<AnyView>) -> AnyView {
     column(parts).gap(20.0).boxed()
 }
 
+/// A setting of a form, as Settings has one: its name over it, and
+/// what goes in it, dim, under it.
+pub(crate) fn setting(
+    name: &'static str,
+    control: AnyView,
+    hint: Option<String>,
+) -> AnyView {
+    let mut parts = vec![
+        label(name)
+            .size(12.0)
+            .bold(true)
+            .tone(Tone::Faint)
+            .tagged(DisplayText)
+            .boxed(),
+        control,
+    ];
+    parts.extend(hint.map(|hint| note(hint).boxed()));
+    column(parts)
+        .gap(6.0)
+        .align(AlignItems::Stretch)
+        .width(percent(100.0))
+        .boxed()
+}
+
 /// `rows` as a list, a hairline between each and the next.
 pub(crate) fn rows(rows: Vec<AnyView>) -> AnyView {
     AnyView::new(move |cx: &mut Cx| {
@@ -282,6 +306,29 @@ pub(crate) fn waiting(
 /// A view of nothing, where a part has nothing to show.
 pub(crate) fn nothing() -> AnyView {
     column(()).gap(0.0).boxed()
+}
+
+/// `control`, such as a dropdown, as wide as the part it is in, as
+/// the shelf lays its order and filters.
+pub(crate) fn wide(control: impl View + 'static) -> AnyView {
+    column((control,))
+        .align(AlignItems::Stretch)
+        .width(percent(100.0))
+        .boxed()
+}
+
+/// A button of the look of `variant`, with an icon before words that
+/// may change, that runs `act`.
+pub(crate) fn worded(
+    which: Glyph,
+    text: impl Into<Prop<String>>,
+    variant: Variant,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    marked(which, text)
+        .variant(variant)
+        .on_activate(act)
+        .boxed()
 }
 
 /// The way back to the shelf `front`, which `act` takes, and the

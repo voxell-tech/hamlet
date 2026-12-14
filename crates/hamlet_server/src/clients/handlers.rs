@@ -42,6 +42,10 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_handler::<FromClient<protocol::TakeSkill>, _>(take_skill)
         .add_handler::<FromClient<protocol::FoundFrom>, _>(found_from)
+        .add_handler::<FromClient<protocol::Settle>, _>(settle)
+        .add_handler::<FromClient<protocol::SettlePart>, _>(
+            settle_part,
+        )
         .add_handler::<FromClient<protocol::Retry>, _>(retry)
         .add_handler::<FromClient<protocol::Stop>, _>(stop)
         .add_handler::<FromClient<protocol::Edit>, _>(edit)
@@ -167,6 +171,8 @@ fn write(
         ClientMessage::ImportProject(m) => to(commands, client, m),
         ClientMessage::TakeSkill(m) => to(commands, client, m),
         ClientMessage::FoundFrom(m) => to(commands, client, m),
+        ClientMessage::Settle(m) => to(commands, client, m),
+        ClientMessage::SettlePart(m) => to(commands, client, m),
         ClientMessage::Retry(m) => to(commands, client, m),
         ClientMessage::Stop(m) => to(commands, client, m),
         ClientMessage::Edit(m) => to(commands, client, m),
@@ -494,6 +500,34 @@ fn found_from(
             Ok(())
         },
     )
+}
+
+/// The start of a package bought, which its parts follow.
+fn settle(
+    mut received: ResMut<Messages<FromClient<protocol::Settle>>>,
+    mut core: Core,
+) -> Result {
+    received
+        .drain()
+        .try_for_each(|FromClient { client, request }| {
+            let answer = core.settle_begin(client, request)?;
+            core.answer(client, answer)?;
+            Ok(())
+        })
+}
+
+/// A part of a package bought, which is settled with the last.
+fn settle_part(
+    mut received: ResMut<Messages<FromClient<protocol::SettlePart>>>,
+    mut core: Core,
+) -> Result {
+    received
+        .drain()
+        .try_for_each(|FromClient { client, request }| {
+            let answer = core.settle_part(client, request)?;
+            core.answer(client, answer)?;
+            Ok(())
+        })
 }
 
 fn retry(

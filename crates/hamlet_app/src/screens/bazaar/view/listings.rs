@@ -1,7 +1,8 @@
-//! The Agents and Tools stalls drawn: a listing's row, the kinds it
+//! The samples of the Agents and Tools stalls drawn, where the
+//! bazaar's server cannot be reached: a listing's row, the kinds it
 //! is narrowed to, and its page with its maker, what it does and what
-//! chiefs say of it. Joining and installing are not open yet, so its
-//! page says so and nothing is had.
+//! chiefs say of it. They are made up, so its page says so and
+//! nothing is had.
 
 use bevy_fynix::ViewExt;
 use bevy_fynix::tokens::Tone;
@@ -13,12 +14,12 @@ use super::parts::{
     Line, deal, fact, page_head, rows, section, sections, told, top,
 };
 use super::shelf::{Shown, kinds};
+use super::trade::{samples_foot, samples_notice};
 use super::words::{count, grouped};
+use crate::bazaar::listings::SELLERS_SHARE;
 use crate::bazaar::samples::agents::{Candidate, Craft};
 use crate::bazaar::samples::tools::{Addition, Contraption, Kind};
-use crate::bazaar::samples::{
-    Price, SELLERS_SHARE, Seller, Standing,
-};
+use crate::bazaar::samples::{Price, Seller, Standing};
 
 impl Shown for Candidate {
     const BACK: &'static str = "Agents";
@@ -27,6 +28,14 @@ impl Shown for Candidate {
     const NOUN: &'static str = "agents";
     const FIND: &'static str =
         "Search by an agent's name or what it does.";
+
+    fn notice() -> AnyView {
+        samples_notice()
+    }
+
+    fn foot() -> AnyView {
+        samples_foot()
+    }
 
     fn controls() -> Vec<AnyView> {
         vec![kinds::<Candidate, _>(
@@ -71,8 +80,9 @@ impl Shown for Candidate {
                 later(
                     self.price,
                     &self.maker,
-                    "Joining a hamlet is not open yet. Nobody moves \
-                     in yet, and nothing is paid.",
+                    "A sample: nobody moves in, and nothing is \
+                     paid. Agents to join a hamlet come from the \
+                     bazaar's server.",
                 ),
             ]),
             section(
@@ -121,6 +131,14 @@ impl Shown for Contraption {
     const FIND: &'static str =
         "Search by a tool's name or what it adds.";
 
+    fn notice() -> AnyView {
+        samples_notice()
+    }
+
+    fn foot() -> AnyView {
+        samples_foot()
+    }
+
     fn controls() -> Vec<AnyView> {
         vec![kinds::<Contraption, _>(
             "All kinds",
@@ -165,8 +183,8 @@ impl Shown for Contraption {
                 later(
                     self.price,
                     &self.publisher,
-                    "Installing is not open yet. Hamlet gains \
-                     nothing yet, and nothing is paid.",
+                    "A sample: nothing is installed or paid. Tools \
+                     for your agents come from the bazaar's server.",
                 ),
             ]),
             section(

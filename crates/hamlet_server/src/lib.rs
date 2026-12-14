@@ -57,6 +57,7 @@ mod tools;
 // The clients, and what a chief sends and types.
 mod attachments;
 mod clients;
+mod market;
 mod terminals;
 mod web;
 mod web_ide;
