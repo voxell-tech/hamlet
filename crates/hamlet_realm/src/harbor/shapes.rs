@@ -41,6 +41,287 @@ const BULWARK_THICK: f32 = 0.08;
 /// behind its middle point at `z = 0`.
 const STERN: f32 = 0.42;
 
+/// Where along the pier its welcome arch stands, how wide it stands
+/// and how high its beam is.
+pub(super) const ARCH: f32 = START + 1.2;
+const ARCH_HALF: f32 = WIDTH * 0.5 + 0.1;
+const ARCH_TALL: f32 = 3.1;
+
+/// Where the banner poles stand on the pier, along it and to each
+/// side, and how high a banner hangs.
+pub(super) const BANNERS: [(f32, f32); 2] = [
+    (START + 4.0, -WIDTH * 0.5 - 0.25),
+    (START + 4.0, WIDTH * 0.5 + 0.25),
+];
+pub(super) const BANNER_HIGH: f32 = DECK + 4.2;
+
+/// A pot of flowers standing at `at`.
+fn flowers(m: &mut Meshing, pal: &Palette, at: Vec3, salt: usize) {
+    m.lathe(
+        at,
+        &[
+            (0.0, 0.0),
+            (0.18, 0.0),
+            (0.24, 0.32),
+            (0.21, 0.34),
+            (0.0, 0.34),
+        ],
+        10,
+        |_, _| pal.terracotta,
+    );
+    for k in 0..6 {
+        let a = k as f32 * 2.4 + salt as f32;
+        let off = Vec3::new(
+            a.cos() * 0.12,
+            0.42 + 0.04 * (k % 2) as f32,
+            a.sin() * 0.12,
+        );
+        m.blob(at + off, Vec3::splat(0.085), 2, 0.0, 0.0, |_| {
+            pal.flowers[(k + salt) % pal.flowers.len()]
+        });
+    }
+    m.blob(
+        at + Vec3::Y * 0.36,
+        Vec3::new(0.2, 0.08, 0.2),
+        3,
+        0.0,
+        0.0,
+        |_| pal.foliage,
+    );
+}
+
+/// A lantern hung by its top at `at`, its frame in `m` and its glass
+/// in `glass`.
+fn lantern(
+    m: &mut Meshing,
+    glass: &mut Meshing,
+    pal: &Palette,
+    at: Vec3,
+) {
+    let (r, h) = (0.09, 0.22);
+    let middle = at - Vec3::Y * (h * 0.5 + 0.08);
+    crate::lantern::lantern_frame(m, middle, r, h, pal.brass);
+    glass.tube(
+        middle - Vec3::Y * h * 0.5,
+        middle + Vec3::Y * h * 0.5,
+        r * 0.93,
+        r * 0.93,
+        10,
+        Vec3::ONE,
+        true,
+    );
+}
+
+/// What welcomes a newcomer stepping off the boat, in the pier's
+/// frame: an arch of timber over the pier by the Lighthouse with a
+/// painted board under a little roof, lanterns and pots of flowers,
+/// the poles the banners fly from, lamp posts along the pier, and
+/// bollards with rope by the boat. Apart from them, the glass of the
+/// lanterns.
+pub(super) fn welcome(pal: &Palette) -> (Meshing, Meshing) {
+    let (mut m, mut glass) = (Meshing::new(), Meshing::new());
+    let dark = pal.timber_dark;
+    let floor = DECK + 0.06;
+    // The arch: two posts, a beam across with braces, and a little
+    // roof of shingles over it.
+    let top = floor + ARCH_TALL;
+    for side in [-1.0f32, 1.0] {
+        let x = side * ARCH_HALF;
+        m.rbox(
+            Vec3::new(x, (floor - 0.3 + top) * 0.5, ARCH),
+            Vec3::new(0.1, (top - floor + 0.3) * 0.5, 0.1),
+            0.02,
+            Quat::IDENTITY,
+            dark,
+            0.1,
+        );
+        m.rbox(
+            Vec3::new(x - side * 0.3, top - 0.32, ARCH),
+            Vec3::new(0.04, 0.38, 0.04),
+            0.01,
+            Quat::from_rotation_z(side * 0.75),
+            dark,
+            0.0,
+        );
+        flowers(
+            &mut m,
+            pal,
+            Vec3::new(x + side * 0.12, floor, ARCH - 0.45),
+            side as usize,
+        );
+        lantern(
+            &mut m,
+            &mut glass,
+            pal,
+            Vec3::new(x + side * 0.28, top - 0.1, ARCH),
+        );
+    }
+    m.rbox(
+        Vec3::new(0.0, top, ARCH),
+        Vec3::new(ARCH_HALF + 0.45, 0.09, 0.1),
+        0.02,
+        Quat::IDENTITY,
+        dark,
+        0.0,
+    );
+    for side in [-1.0f32, 1.0] {
+        m.slab(
+            [
+                Vec3::new(
+                    -ARCH_HALF - 0.55,
+                    top + 0.1,
+                    side * 0.45 + ARCH,
+                ),
+                Vec3::new(
+                    ARCH_HALF + 0.55,
+                    top + 0.1,
+                    side * 0.45 + ARCH,
+                ),
+                Vec3::new(ARCH_HALF + 0.55, top + 0.45, ARCH),
+                Vec3::new(-ARCH_HALF - 0.55, top + 0.45, ARCH),
+            ],
+            Vec3::new(0.0, 1.0, side),
+            0.05,
+            pal.slate_roof * (0.95 + 0.05 * side),
+        );
+    }
+    // The board hung under the beam, painted with the Lighthouse.
+    let board = Vec3::new(0.0, top - 0.55, ARCH);
+    for side in [-0.55f32, 0.55] {
+        m.tube(
+            board + Vec3::new(side, 0.25, 0.0),
+            Vec3::new(side, top - 0.08, ARCH),
+            0.012,
+            0.012,
+            4,
+            pal.dirt_shade,
+            false,
+        );
+    }
+    m.rbox(
+        board,
+        Vec3::new(0.82, 0.28, 0.04),
+        0.02,
+        Quat::IDENTITY,
+        dark,
+        0.0,
+    );
+    for z in [-1.0f32, 1.0] {
+        let face = board + Vec3::Z * z * 0.03;
+        m.rbox(
+            face,
+            Vec3::new(0.74, 0.21, 0.02),
+            0.01,
+            Quat::IDENTITY,
+            pal.livery[6],
+            0.0,
+        );
+        // The tower, its roof and its light, painted small.
+        let paint = face + Vec3::Z * z * 0.012;
+        m.rbox(
+            paint + Vec3::new(-0.42, -0.04, 0.0),
+            Vec3::new(0.05, 0.12, 0.012),
+            0.004,
+            Quat::IDENTITY,
+            pal.limestone_shade,
+            0.0,
+        );
+        m.rbox(
+            paint + Vec3::new(-0.42, 0.11, 0.0),
+            Vec3::new(0.035, 0.03, 0.012),
+            0.004,
+            Quat::IDENTITY,
+            pal.ochre,
+            0.0,
+        );
+        m.rbox(
+            paint + Vec3::new(-0.42, 0.17, 0.0),
+            Vec3::new(0.05, 0.03, 0.012),
+            0.004,
+            Quat::IDENTITY,
+            pal.slate_roof,
+            0.0,
+        );
+        // A wave under it, and a row of hearts for the welcome.
+        m.rbox(
+            paint + Vec3::new(0.12, -0.12, 0.0),
+            Vec3::new(0.48, 0.025, 0.012),
+            0.004,
+            Quat::IDENTITY,
+            pal.livery[7],
+            0.0,
+        );
+        for k in 0..4 {
+            let x = -0.12 + k as f32 * 0.17;
+            m.blob(
+                paint + Vec3::new(x, 0.04, 0.0),
+                Vec3::new(0.05, 0.05, 0.015),
+                2,
+                0.0,
+                0.0,
+                |_| pal.livery[(2 + k) % 8],
+            );
+        }
+    }
+    // The poles the banners fly from.
+    for (along, across) in BANNERS {
+        let foot = Vec3::new(across, floor - 0.4, along);
+        m.tube(
+            foot,
+            Vec3::new(across, BANNER_HIGH + 0.25, along),
+            0.06,
+            0.045,
+            6,
+            dark,
+            true,
+        );
+        m.blob(
+            Vec3::new(across, BANNER_HIGH + 0.3, along),
+            Vec3::splat(0.08),
+            3,
+            0.0,
+            0.0,
+            |_| pal.brass,
+        );
+    }
+    // Lamp posts along the pier, on each side by turns.
+    for (k, along) in [START + 8.0, START + 12.5, START + 17.0]
+        .into_iter()
+        .enumerate()
+    {
+        let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+        let x = side * (WIDTH * 0.5 - 0.15);
+        let foot = Vec3::new(x, floor, along);
+        m.tube(foot, foot + Vec3::Y * 2.0, 0.05, 0.04, 6, dark, true);
+        let arm = foot + Vec3::new(-side * 0.35, 1.95, 0.0);
+        m.tube(foot + Vec3::Y * 1.95, arm, 0.03, 0.03, 5, dark, true);
+        lantern(&mut m, &mut glass, pal, arm);
+    }
+    // Bollards by the boat, with rope coiled on the deck.
+    for along in [MOORED - 3.0, MOORED + 3.0] {
+        let at = Vec3::new(WIDTH * 0.5 - 0.25, floor, along);
+        m.tube(at, at + Vec3::Y * 0.4, 0.13, 0.11, 8, pal.ink, true);
+        m.torus(
+            at + Vec3::Y * 0.28,
+            Vec3::Y,
+            0.13,
+            0.035,
+            10,
+            pal.dirt_shade,
+        );
+    }
+    m.torus(
+        Vec3::new(-0.6, floor + 0.05, MOORED),
+        Vec3::Y,
+        0.22,
+        0.06,
+        12,
+        pal.dirt_shade,
+    );
+    flowers(&mut m, pal, Vec3::new(-0.75, floor, START + 2.6), 3);
+    (m, glass)
+}
+
 /// The planks and posts of a pier.
 pub(super) fn pier(pal: &Palette) -> Meshing {
     let mut m = Meshing::new();

@@ -6,17 +6,27 @@
 
 mod shapes;
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use hamlet_vfx::NowOffset;
 use hamlet_vfx::boats::{self, BoatMaterial};
+use hamlet_vfx::flag::{
+    FlagMaterial, FlagSettings, Waving, cloth, flag,
+};
 
 use crate::generator::Robot;
 use crate::generator::land::Land;
 use crate::palette::Palette;
-use crate::terrace::{LANDING, Lighthouse, PLINTH, Spiral};
+use crate::terrace::{Glass, LANDING, Lighthouse, PLINTH, Spiral};
+use crate::{RealmSystems, Stock};
 
 /// How far the Lighthouse's platform stands over the terrace.
 const PLATFORM_LIFT: f32 = 0.3;
-use crate::{RealmSystems, Stock};
+
+/// The banners over the pier: how long and tall each is, and its
+/// colours in turn, from the livery.
+const BANNER: Vec2 = Vec2::new(1.5, 0.75);
+const BANNER_COLOURS: [[usize; 2]; 2] = [[2, 6], [4, 6]];
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Startup, paint)
@@ -210,6 +220,13 @@ fn raise(
     pal: Res<Palette>,
     stock: Res<Stock>,
     paint: Option<Res<BoatPaint>>,
+    glass: Option<Res<Glass>>,
+    (waving, flags, flag_set, offset): (
+        Option<ResMut<Waving>>,
+        Option<ResMut<Assets<FlagMaterial>>>,
+        Option<Res<FlagSettings>>,
+        Option<Res<NowOffset>>,
+    ),
     mut meshes: ResMut<Assets<Mesh>>,
     mut lighthouses: Query<&mut Transform, With<Lighthouse>>,
     standing: Query<Entity, With<Pier>>,
@@ -243,6 +260,54 @@ fn raise(
             Visibility::Inherited,
         ))
         .id();
+    // The arch, the lamp posts and the rest that welcome a newcomer,
+    // their lanterns glowing after dark.
+    let (welcome, lamps) = shapes::welcome(&pal);
+    commands.spawn((
+        Mesh3d(meshes.add(welcome.build())),
+        MeshMaterial3d(stock.matte.clone()),
+        ChildOf(pier),
+    ));
+    if let Some(glass) = &glass {
+        commands.spawn((
+            Mesh3d(meshes.add(lamps.build())),
+            MeshMaterial3d(glass.windows.clone()),
+            NotShadowCaster,
+            ChildOf(pier),
+        ));
+    }
+    // The banners, flying from their poles.
+    if let (
+        Some(mut waving),
+        Some(mut flags),
+        Some(set),
+        Some(offset),
+    ) = (waving, flags, flag_set, offset)
+    {
+        for ((along, across), colours) in
+            shapes::BANNERS.into_iter().zip(BANNER_COLOURS)
+        {
+            let colours = colours.map(|k| pal.livery[k]);
+            let mesh =
+                meshes.add(cloth(&set, BANNER.x, BANNER.y, &colours));
+            commands.spawn((
+                flag(
+                    &mut waving,
+                    &mut flags,
+                    &set,
+                    *offset,
+                    mesh,
+                    BANNER.x,
+                ),
+                Transform::from_xyz(
+                    across,
+                    shapes::BANNER_HIGH,
+                    along,
+                ),
+                ChildOf(pier),
+            ));
+        }
+    }
     let boat = commands
         .spawn((
             Boat,

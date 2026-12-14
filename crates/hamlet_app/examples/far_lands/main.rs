@@ -224,6 +224,20 @@ fn stills() -> Vec<Step> {
         },
         Shot("02e-the-pier"),
         Look {
+            at: Pier,
+            dist: 13.0,
+            yaw: 0.5,
+            pitch: 14.0,
+        },
+        Shot("02l-the-welcome"),
+        Look {
+            at: Lighthouse,
+            dist: 19.0,
+            yaw: 2.4,
+            pitch: 36.0,
+        },
+        Shot("02m-the-platform"),
+        Look {
             at: Boat,
             dist: 16.0,
             yaw: 1.2,

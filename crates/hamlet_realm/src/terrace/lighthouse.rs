@@ -269,7 +269,11 @@ fn gallery(
 /// The stone, timber, plaster and slate of the Lighthouse, its
 /// walkway and its platform, and apart from them the glass of its
 /// windows and its lantern, which burn while the Hand works.
-pub(super) fn build(pal: &Palette, spiral: &Spiral) -> (Mesh, Mesh) {
+pub(super) fn build(
+    pal: &Palette,
+    spiral: &Spiral,
+    ways: [Vec2; 2],
+) -> (Mesh, Mesh) {
     let (mut m, mut glass) = (Meshing::new(), Meshing::new());
     let mut rng = Rng::seeded("the Lighthouse");
     let (stone, shade) = (pal.limestone, pal.limestone_shade);
@@ -349,28 +353,95 @@ pub(super) fn build(pal: &Palette, spiral: &Spiral) -> (Mesh, Mesh) {
     lid(&mut m, BASE + 0.18, base_top + 0.32, true, shade);
 
     // The door at the foot, beside where the walkway sets off, under
-    // a stone lintel.
-    let turn = Quat::from_rotation_y(0.75);
+    // a stone lintel and a little roof on brackets, a lantern beside
+    // it and a mat before it.
+    let turn = Quat::from_rotation_y(PI / 4.0);
     let face = BASE * (PI / 8.0).cos();
+    let on =
+        |x: f32, y: f32, z: f32| turn * Vec3::new(x, y, face + z);
     m.rbox(
-        turn * Vec3::new(0.0, 0.95, face),
+        on(0.0, 0.95, 0.0),
         Vec3::new(0.42, 0.95, 0.06),
         0.03,
         turn,
         dark * 1.2,
         0.2,
     );
+    for x in [-0.2f32, 0.2] {
+        for y in [0.5f32, 1.4] {
+            m.rbox(
+                on(x, y, 0.07),
+                Vec3::new(0.14, 0.025, 0.012),
+                0.005,
+                turn,
+                pal.ink,
+                0.0,
+            );
+        }
+    }
+    m.blob(
+        on(0.3, 0.95, 0.09),
+        Vec3::splat(0.04),
+        3,
+        0.0,
+        0.0,
+        |_| pal.brass,
+    );
     m.rbox(
-        turn * Vec3::new(0.0, 2.0, face + 0.03),
+        on(0.0, 2.0, 0.03),
         Vec3::new(0.6, 0.12, 0.08),
         0.03,
         turn,
         shade,
         0.0,
     );
+    m.slab(
+        [
+            on(-0.75, 2.55, 0.02),
+            on(0.75, 2.55, 0.02),
+            on(0.75, 2.2, 0.75),
+            on(-0.75, 2.2, 0.75),
+        ],
+        turn * Vec3::new(0.0, 1.0, 0.3),
+        0.06,
+        pal.slate_roof,
+    );
+    for x in [-0.6f32, 0.6] {
+        let (p, q) = (on(x, 1.85, 0.03), on(x, 2.25, 0.62));
+        let along = q - p;
+        m.rbox(
+            (p + q) * 0.5,
+            Vec3::new(0.04, along.length() * 0.5, 0.04),
+            0.01,
+            Quat::from_rotation_arc(Vec3::Y, along.normalize()),
+            dark,
+            0.0,
+        );
+    }
+    let hang = on(0.78, 1.75, 0.22);
+    crate::lantern::lantern_frame(
+        &mut m, hang, 0.09, 0.22, pal.brass,
+    );
+    glass.tube(
+        hang - Vec3::Y * 0.11,
+        hang + Vec3::Y * 0.11,
+        0.084,
+        0.084,
+        10,
+        Vec3::ONE,
+        true,
+    );
+    m.rbox(
+        on(0.0, 0.02, 0.6),
+        Vec3::new(0.5, 0.02, 0.32),
+        0.01,
+        turn,
+        pal.livery[2] * 0.8,
+        0.0,
+    );
 
     ramp(&mut m, pal, spiral);
-    platform(&mut m, &mut glass, &mut rng, pal, spiral);
+    platform(&mut m, &mut glass, &mut rng, pal, spiral, ways);
 
     // The timber stage: plaster between posts at the corners, a rail
     // at its sill and braces across, with a window on every other
@@ -749,6 +820,7 @@ fn platform(
     rng: &mut Rng,
     pal: &Palette,
     spiral: &Spiral,
+    ways: [Vec2; 2],
 ) {
     let (wood, dark) = (pal.timber, pal.timber_dark);
     let top = spiral.rise - 0.01;
@@ -1024,6 +1096,183 @@ fn platform(
         wood * 0.85,
         0.1,
     );
+
+    // The signpost by the way off the platform, an arrow pointing
+    // along each of `ways`.
+    let sign = sign(spiral);
+    m.tube(sign, sign + Vec3::Y * 2.3, 0.06, 0.05, 6, dark, true);
+    m.blob(
+        sign + Vec3::Y * 2.35,
+        Vec3::splat(0.08),
+        3,
+        0.0,
+        0.0,
+        |_| pal.brass,
+    );
+    for (k, way) in ways.into_iter().enumerate() {
+        let way = way.normalize_or(Vec2::NEG_Y);
+        let turn = Quat::from_rotation_y((-way.y).atan2(way.x));
+        let y = 1.95 - k as f32 * 0.38;
+        let at =
+            sign + Vec3::new(way.x, 0.0, way.y) * 0.45 + Vec3::Y * y;
+        let paint = pal.livery[[2, 7][k % 2]];
+        m.rbox(
+            at,
+            Vec3::new(0.42, 0.12, 0.03),
+            0.015,
+            turn,
+            paint,
+            0.0,
+        );
+        // The point of the arrow.
+        for s in [-1.0f32, 1.0] {
+            m.rbox(
+                at + turn * Vec3::new(0.46, s * 0.06, 0.0),
+                Vec3::new(0.09, 0.04, 0.03),
+                0.01,
+                turn * Quat::from_rotation_z(-s * 0.75),
+                paint,
+                0.0,
+            );
+        }
+        m.rbox(
+            at,
+            Vec3::new(0.3, 0.025, 0.035),
+            0.005,
+            turn,
+            pal.livery[6],
+            0.0,
+        );
+    }
+
+    // A board for newcomers' notices, facing the tower, pinned with
+    // papers.
+    let a = landward - 0.32;
+    let board = round(a, PLATFORM - 0.6) + Vec3::Y * top;
+    let face = Quat::from_rotation_y(FRAC_PI_2 - a + PI);
+    for x in [-0.6f32, 0.6] {
+        let post = board + face * Vec3::new(x, 0.0, 0.0);
+        m.rbox(
+            post + Vec3::Y * 0.85,
+            Vec3::new(0.05, 0.85, 0.05),
+            0.01,
+            face,
+            dark,
+            0.1,
+        );
+    }
+    let middle = board + Vec3::Y * 1.25;
+    m.rbox(
+        middle,
+        Vec3::new(0.62, 0.38, 0.04),
+        0.015,
+        face,
+        dark,
+        0.0,
+    );
+    m.rbox(
+        middle + face * Vec3::Z * 0.03,
+        Vec3::new(0.55, 0.32, 0.02),
+        0.01,
+        face,
+        pal.leather,
+        0.0,
+    );
+    m.slab(
+        [
+            middle + face * Vec3::new(-0.72, 0.42, 0.25),
+            middle + face * Vec3::new(0.72, 0.42, 0.25),
+            middle + face * Vec3::new(0.72, 0.58, -0.12),
+            middle + face * Vec3::new(-0.72, 0.58, -0.12),
+        ],
+        Vec3::Y,
+        0.04,
+        pal.slate_roof,
+    );
+    for (x, y, w, h) in [
+        (-0.32, 0.1, 0.14, 0.17),
+        (0.02, 0.14, 0.12, 0.14),
+        (0.3, 0.06, 0.15, 0.12),
+        (-0.12, -0.16, 0.13, 0.1),
+        (0.26, -0.18, 0.11, 0.1),
+    ] {
+        m.rbox(
+            middle + face * Vec3::new(x, y, 0.055),
+            Vec3::new(w, h, 0.006),
+            0.002,
+            face * Quat::from_rotation_z(rng.sym(0.12)),
+            pal.parchment * rng.range(0.92, 1.04),
+            0.0,
+        );
+    }
+
+    // A bench looking out over the terrace, and planters each side of
+    // the way off the platform.
+    let a = landward - 0.28;
+    let bench = round(a, 4.6) + Vec3::Y * top;
+    let turn = Quat::from_rotation_y(FRAC_PI_2 - a);
+    m.rbox(
+        bench + Vec3::Y * 0.42,
+        Vec3::new(0.7, 0.04, 0.2),
+        0.01,
+        turn,
+        wood,
+        0.0,
+    );
+    m.rbox(
+        bench + turn * Vec3::new(0.0, 0.72, -0.2),
+        Vec3::new(0.7, 0.12, 0.03),
+        0.01,
+        turn,
+        wood,
+        0.0,
+    );
+    for x in [-0.6f32, 0.6] {
+        m.rbox(
+            bench + turn * Vec3::new(x, 0.21, 0.0),
+            Vec3::new(0.04, 0.21, 0.17),
+            0.01,
+            turn,
+            dark,
+            0.0,
+        );
+    }
+    for x in [-1.1f32, 1.1] {
+        let at = Vec3::new(x, top, -(PLATFORM - 0.45));
+        m.rbox(
+            at + Vec3::Y * 0.2,
+            Vec3::new(0.3, 0.2, 0.3),
+            0.02,
+            Quat::IDENTITY,
+            dark,
+            0.1,
+        );
+        for k in 0..5 {
+            let p = k as f32 * 1.3 + x;
+            m.blob(
+                at + Vec3::new(p.cos() * 0.14, 0.45, p.sin() * 0.14),
+                Vec3::splat(0.09),
+                2,
+                0.0,
+                0.0,
+                |_| pal.flowers[k % pal.flowers.len()],
+            );
+        }
+        m.blob(
+            at + Vec3::Y * 0.4,
+            Vec3::new(0.26, 0.1, 0.26),
+            3,
+            0.0,
+            0.0,
+            |_| pal.foliage,
+        );
+    }
+}
+
+/// Where the signpost stands on the platform, by the way off it, in
+/// the tower's frame.
+pub(super) fn sign(spiral: &Spiral) -> Vec3 {
+    Vec3::new(0.85, spiral.rise - 0.01, -(PLATFORM - 1.0))
 }
 
 /// The lamp's two beams, opposite each other, from the lamp's middle

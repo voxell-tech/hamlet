@@ -104,9 +104,10 @@ struct Beams;
 
 /// The glass of the terrace's buildings, each made once.
 #[derive(Resource, Clone)]
-struct Glass {
-    /// The Hall's windows.
-    windows: Handle<StandardMaterial>,
+pub(crate) struct Glass {
+    /// The Hall's windows, and the harbor's lanterns, which glow
+    /// after dark.
+    pub(crate) windows: Handle<StandardMaterial>,
     /// The Lighthouse's windows and lantern room.
     lamp: Handle<StandardMaterial>,
     /// The beams, seen only while the lamp burns.
@@ -173,8 +174,16 @@ fn raise(
 
     // The Lighthouse in the harbor, which the harbor moves should the
     // coast move.
+    // Its signpost points the way to the Hall and to the library.
     let spiral = Harbor::spiral(&land);
-    let (walls, glazing) = lighthouse::build(&pal, &spiral);
+    let place = Harbor::of(&land).lighthouse(&land);
+    let sign = place.transform_point(lighthouse::sign(&spiral)).xz();
+    let ways = [door(&land), terrace.place(LIBRARY)].map(|to| {
+        let way =
+            place.rotation.inverse() * (to - sign).extend(0.0).xzy();
+        way.xz()
+    });
+    let (walls, glazing) = lighthouse::build(&pal, &spiral, ways);
     let lamp = lighthouse::lamp(&spiral);
     let tower = commands
         .spawn((
