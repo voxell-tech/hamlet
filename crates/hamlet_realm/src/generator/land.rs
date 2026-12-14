@@ -160,6 +160,70 @@ impl Terrace {
     }
 }
 
+/// The cove cut into the terrace's seaward side, the Lighthouse
+/// tucked into its head: a round of sea water just wide enough for
+/// the Lighthouse and its ramp, opening by a narrow inlet that widens
+/// as it runs out to the open sea, its walls rough rock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cove {
+    /// The middle of its round head, where the Lighthouse stands.
+    pub at: Vec2,
+    /// The way out of it to sea.
+    pub out: Vec2,
+    /// The height of its bed, under the water.
+    pub bed: f32,
+    /// The seed its walls wander by.
+    seed: u32,
+}
+
+impl Cove {
+    /// The way from the terrace's middle to the cove's head, in the
+    /// terrace's frame, whose +Z is seaward.
+    const BEARING: Vec2 = Vec2::new(-0.25, 1.0);
+
+    /// The radius of its head, about the Lighthouse's ramp.
+    pub const HEAD: f32 = 4.0;
+
+    /// Half the inlet's width by the head and out at sea, and how far
+    /// out from the head it opens from the one to the other.
+    pub const NARROW: f32 = 2.0;
+    pub const WIDE: f32 = 6.5;
+    pub const OPENS: (f32, f32) = (4.0, 15.0);
+
+    /// The width over which its walls rise to the ground about it,
+    /// and how far the inlet runs out to sea.
+    pub const EASE: f32 = 0.9;
+    pub const LENGTH: f32 = 45.0;
+
+    /// How far its walls wander in or out, and the scale they wander
+    /// at, in waves a metre.
+    pub const WANDER: f32 = 0.7;
+    pub const WANDER_SCALE: f32 = 0.35;
+
+    /// How deep its bed lies under the water.
+    const DEPTH: f32 = 1.6;
+
+    /// How much of the way down to its bed the ground at `p` is cut:
+    /// all of it inside, none past its walls.
+    pub fn share(&self, p: Vec2) -> f32 {
+        let off = p - self.at;
+        let along = off.dot(self.out).clamp(0.0, Self::LENGTH);
+        let (open, wide) = Self::OPENS;
+        let half = Self::NARROW
+            + (Self::WIDE - Self::NARROW)
+                * smoothstep(open, wide, along);
+        let inlet = off.distance(self.out * along) - half;
+        let head = off.length() - Self::HEAD;
+        // Its walls only ever wander back, so that they never close
+        // in on the Lighthouse or the pier.
+        let back = Self::WANDER
+            * (0.5
+                + 0.5
+                    * perlin(p * Self::WANDER_SCALE, self.seed + 67));
+        smoothstep(Self::EASE, 0.0, inlet.min(head) - back)
+    }
+}
+
 /// A piece of land with water all round it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Island {
@@ -351,6 +415,7 @@ pub struct LandData {
     pub sites: Vec<Site>,
     island: Island,
     terrace: Terrace,
+    cove: Cove,
     river_dir: Vec2,
     /// The sites that reach into each square of ground.
     near: HashMap<Cell, Vec<u32>>,
@@ -411,6 +476,12 @@ impl LandData {
                 seaward: Vec2::Y,
                 seed,
             },
+            cove: Cove {
+                at: Vec2::ZERO,
+                out: Vec2::Y,
+                bed: 0.0,
+                seed,
+            },
             river_dir: Vec2::new(a.cos(), a.sin()),
             near: HashMap::default(),
             grown: 0.0,
@@ -419,6 +490,7 @@ impl LandData {
             pal,
         };
         land.terrace = land.lay_terrace();
+        land.cove = land.lay_cove();
         // Outward from the middle, so the first towns are neighbours.
         for ring in 0..=rings {
             for cell in land.ring(ring) {
@@ -683,6 +755,27 @@ impl LandData {
     /// The terrace by the harbor.
     pub fn terrace(&self) -> &Terrace {
         &self.terrace
+    }
+
+    /// The cove the Lighthouse stands in.
+    pub fn cove(&self) -> &Cove {
+        &self.cove
+    }
+
+    /// The cove at the terrace's seaward edge: its head at the least
+    /// reach of the terrace's top on [`Cove::BEARING`], so that the
+    /// ground past its wall on the landward side is the top, running
+    /// out away from the terrace's middle.
+    fn lay_cove(&self) -> Cove {
+        let terrace = &self.terrace;
+        let out = (terrace.place(Cove::BEARING) - terrace.at)
+            .normalize_or(terrace.seaward);
+        Cove {
+            at: terrace.at + out * (terrace.radius - Terrace::WANDER),
+            out,
+            bed: self.set.land.water_y - Cove::DEPTH,
+            seed: self.seed,
+        }
     }
 
     /// The points the island reaches about.

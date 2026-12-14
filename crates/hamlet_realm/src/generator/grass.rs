@@ -180,11 +180,11 @@ fn tread(
 }
 
 /// What treads the grass down: each road's steps, each town's square
-/// and the stair up from the pier, each as a line from one point to
+/// and the Lighthouse's platform, each as a line from one point to
 /// another with how far it reaches to each side. Held ground is only
 /// levelled, and grows grass up to the walls on it.
 fn marks(land: &Land, drawn: &Drawn) -> Vec<(Vec2, Vec2, f32)> {
-    let mut out = vec![Harbor::of(land).stair_ground(land)];
+    let mut out = vec![Harbor::of(land).platform_ground()];
     let square = land.set.town.plaza_radius;
     out.extend(land.settled().iter().filter_map(|&(site, _)| {
         land.sites.get(site).map(|s| (s.at, s.at, square))

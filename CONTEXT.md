@@ -118,17 +118,17 @@ The one island, where the hamlets stand.
 _Avoid_: mainland, city island
 
 **Terrace**:
-The rise by the harbor that holds the **Lighthouse**, the **Hall**,
-the Library and the **Hearth**.
+The rise by the harbor that holds the **Hall**, the Library and the
+**Hearth**.
 
 **Lighthouse**:
-The Hand's tower on the terrace.
+The Hand's tower, in the cove cut into the terrace's seaward side.
 
 **Hearth**:
 A chief's own house on the terrace.
 
 **Harbor**:
-The pier below the terrace, where newcomers wait.
+The pier out from the Lighthouse, where newcomers wait.
 
 **Newcomer**:
 A profile a parent made, waiting at the harbor until let in.

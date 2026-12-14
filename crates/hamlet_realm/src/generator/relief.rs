@@ -40,7 +40,7 @@ use hamlet_vfx::ground::{GroundMaterial, LEVELS, PagesUniform};
 use hamlet_vfx::patch;
 use hamlet_vfx::water::WaterMaterial;
 
-use super::land::{Land, Terrace};
+use super::land::{Cove, Land, Terrace};
 use super::{DetailSettings, Kit};
 use crate::WorldCamera;
 
@@ -104,8 +104,17 @@ struct ReliefInput {
     /// The terrace's middle, radius and height.
     terrace: Vec4,
     /// The width of the terrace's slope, how far its edge wanders
-    /// and the scale it wanders at.
+    /// and the scale it wanders at, and the height of the cove's
+    /// bed.
     edge: Vec4,
+    /// The middle of the cove's head and the way out of it to sea.
+    cove: Vec4,
+    /// The radius of the cove's head, the width its walls rise over,
+    /// the length of its inlet and how far its walls wander.
+    cove_size: Vec4,
+    /// Half the inlet's width by the head and out at sea, and how
+    /// far out it opens from the one to the other.
+    cove_inlet: Vec4,
     #[shader(size(runtime))]
     points: Vec<Vec4>,
 }
@@ -138,11 +147,25 @@ impl ReliefInput {
         );
         let t = land.terrace();
         let terrace = Vec4::new(t.at.x, t.at.y, t.radius, t.y);
+        let c = land.cove();
         let edge = Vec4::new(
             t.slope,
             Terrace::WANDER,
             Terrace::WANDER_SCALE,
-            0.0,
+            c.bed,
+        );
+        let cove = Vec4::new(c.at.x, c.at.y, c.out.x, c.out.y);
+        let cove_size = Vec4::new(
+            Cove::HEAD,
+            Cove::EASE,
+            Cove::LENGTH,
+            Cove::WANDER,
+        );
+        let cove_inlet = Vec4::new(
+            Cove::NARROW,
+            Cove::WIDE,
+            Cove::OPENS.0,
+            Cove::OPENS.1,
         );
         let points = [sites, shores, holds].concat();
         Self {
@@ -205,6 +228,9 @@ impl ReliefInput {
             counts,
             terrace,
             edge,
+            cove,
+            cove_size,
+            cove_inlet,
             points,
         }
     }

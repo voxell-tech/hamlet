@@ -1,12 +1,16 @@
-//! The Lighthouse as meshes, built as the stone lighthouses of a
-//! coast were: a whitewashed tower that tapers as it rises from a
-//! round plinth, a stone gallery on corbels with an iron rail about
-//! it, the lantern room of glass between iron bars under a red domed
-//! roof with its ventilator ball and vane, and the keeper's cottage
-//! against its landward side. Every part is a closed solid, so that
-//! none shows a hole from any side. Its +Z is the way its door
-//! faces, through the cottage. The beams its lamp throws while the
-//! Hand works are apart.
+//! The Lighthouse as meshes, built as a hamlet's lighthouse would
+//! have been and tucked into the cove at the foot of the cliff: a
+//! round plinth of rock out of the water, an eight-sided tower of
+//! rough stone that a timber walkway winds up about to the height of
+//! the terrace, a timber-framed stage over it, a gallery of planks on
+//! braces, a watch room of boards, a second gallery, the lantern of
+//! glass between timber posts, and a steep pointed roof of slate. A
+//! broad timber platform wraps its landward side at the terrace's
+//! height, with the keeper's house on it against the tower. Every
+//! part is a closed solid, so that none shows a hole from any side.
+//! Its middle at the top of its plinth is its origin, level with the
+//! pier's deck, and its +Z is the way out to sea. The beams its lamp
+//! throws while the Hand works are apart.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -14,470 +18,1012 @@ use bevy::prelude::*;
 
 use super::hall::timber;
 use crate::generator::house::{self, TownStyle};
+use crate::generator::land::Cove;
 use crate::meshes::{Meshing, Rng};
 use crate::palette::Palette;
 
-/// The height of the tower to the top of its vane, and of the lamp
-/// in its lantern room.
-pub(super) const HEIGHT: f32 = 15.6;
-pub(super) const LAMP: f32 = 12.6;
+/// The radius of the plinth, the widest the Lighthouse is, and how
+/// deep it reaches under its top.
+pub(crate) const PLINTH: f32 = 3.7;
+const PLINTH_DEPTH: f32 = 4.5;
 
-/// The radius of the shaft at its foot, which is also the reach of
-/// the box the tower is picked by.
-pub(super) const FOOT: f32 = 1.7;
+/// The corner radius of the tower's stone base, where the walkway
+/// winds about it, and of the timber stage over it.
+const BASE: f32 = 2.0;
+const STAGE: f32 = 1.75;
 
-/// The radius of the plinth, the widest the tower is.
-pub(super) const FOOTING: f32 = 2.5;
+/// The heights of the timber stage and the watch room, the lantern's
+/// glass, and the roof over it.
+const STAGE_HEIGHT: f32 = 4.2;
+const WATCH_HEIGHT: f32 = 1.5;
+const LANTERN_HEIGHT: f32 = 1.3;
+const ROOF_HEIGHT: f32 = 2.4;
 
-/// The height of the top of the plinth.
-const PLINTH: f32 = 0.35;
+/// The thickness of a gallery's deck.
+const DECK: f32 = 0.16;
 
-/// The height the shaft rises to, and its radius there.
-const SHAFT_TOP: f32 = 10.3;
-const TOP: f32 = 1.1;
+/// The walkway: the radius of the tower's face it runs from, of its
+/// outer edge and of the line one walks it on, how thick it is and
+/// the slope it climbs at, about.
+const RAMP_INNER: f32 = 1.75;
+const RAMP_OUTER: f32 = 3.4;
+const RAMP_MIDDLE: f32 = 2.65;
+const RAMP_THICK: f32 = 0.18;
+const GRADE: f32 = 0.2;
 
-/// The heights of the gallery's floor and of its top, its radius and
-/// that of its rail.
-const GALLERY: (f32, f32) = (10.85, 11.05);
-const GALLERY_RADIUS: f32 = 2.05;
-const RAIL: f32 = 1.95;
+/// How far from the Lighthouse's middle the platform at the top of
+/// the walkway reaches back into the terrace, past the cove's wall,
+/// and how far round the tower it reaches each way from the landward
+/// side, in radians.
+const PLATFORM: f32 = Cove::HEAD + Cove::EASE + Cove::WANDER + 1.8;
+const PLATFORM_SPREAD: f32 = 1.2;
 
-/// The lantern room: the radius and top of its wall, the radius of
-/// its glass and the height the glass rises to.
-const PEDESTAL: (f32, f32) = (1.05, 11.85);
-const GLASS: (f32, f32) = (0.98, 13.3);
-
-/// The sides of the lantern room.
-const SIDES: usize = 10;
+/// Where one walking up from the pier steps off the platform onto
+/// the terrace, out from the Lighthouse's middle.
+pub(crate) const LANDING: f32 = PLATFORM + 0.6;
 
 /// The length of a beam and its radius at its far end.
 const BEAM: (f32, f32) = (40.0, 2.6);
 
-/// The keeper's cottage: half its width and depth, the height of its
-/// walls, and where its middle stands out from the tower's.
-const COTTAGE: Vec2 = Vec2::new(1.25, 1.05);
-const COTTAGE_WALL: f32 = 1.75;
-const COTTAGE_AT: f32 = FOOT + 0.75;
-
-/// The shaft's radius at a height: wide at its foot and drawing in
-/// as it rises, the curve of a tower built to stand the wind.
-fn shaft(y: f32) -> f32 {
-    let u = ((y - PLINTH) / (SHAFT_TOP - PLINTH)).clamp(0.0, 1.0);
-    TOP + (FOOT - TOP) * (1.0 - u).powf(1.35)
+/// The walkway about the tower, which climbs `rise` from the plinth
+/// to the terrace's height. It starts on the side of the plinth
+/// toward the sea, where the pier meets it, and turns the way of
+/// `turn` to end on the side toward the land, at the platform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Spiral {
+    rise: f32,
+    turn: f32,
 }
 
-/// The stone, whitewash, iron and paint of the tower and its
-/// cottage, and apart from them the glass of its windows and its
-/// lantern room, which burn while the Hand works.
-pub(super) fn build(pal: &Palette) -> (Mesh, Mesh) {
+impl Spiral {
+    /// The walkway that climbs `rise`, turning half a turn and as
+    /// many whole turns again as keep it to about [`GRADE`].
+    pub(crate) fn new(rise: f32) -> Self {
+        let whole = ((rise / (GRADE * RAMP_MIDDLE) - PI) / TAU)
+            .round()
+            .max(0.0);
+        Self {
+            rise,
+            turn: PI + TAU * whole,
+        }
+    }
+
+    /// The angle about the tower `share` of the way up, from +X
+    /// toward +Z.
+    fn angle(&self, share: f32) -> f32 {
+        FRAC_PI_2 + self.turn * share
+    }
+
+    /// The point `radius` out on the walkway's top `share` of the
+    /// way up, in the tower's frame.
+    fn at(&self, share: f32, radius: f32) -> Vec3 {
+        let a = self.angle(share);
+        Vec3::new(
+            a.cos() * radius,
+            self.rise * share,
+            a.sin() * radius,
+        )
+    }
+
+    /// The way up the walkway's middle in the tower's frame, from the
+    /// foot to the top, a point every few metres.
+    pub(crate) fn way(&self) -> Vec<Vec3> {
+        let steps = (self.turn * RAMP_MIDDLE / 1.5).ceil() as usize;
+        (0..=steps)
+            .map(|k| self.at(k as f32 / steps as f32, RAMP_MIDDLE))
+            .collect()
+    }
+
+    /// A point on the plinth just short of where the walkway sets
+    /// off, from which one steps onto it along its way.
+    pub(crate) fn foot(&self) -> Vec3 {
+        let a = FRAC_PI_2 - 0.4;
+        Vec3::new(a.cos() * RAMP_MIDDLE, 0.0, a.sin() * RAMP_MIDDLE)
+    }
+
+    /// Where one steps off the top of the walkway onto the platform:
+    /// at its outer edge, toward the land.
+    pub(crate) fn off(&self) -> Vec3 {
+        Vec3::new(0.0, self.rise, -(RAMP_OUTER - 0.1))
+    }
+
+    /// The height of the top of the stone base, over the walkway's
+    /// end.
+    fn base_top(&self) -> f32 {
+        self.rise + 0.9
+    }
+
+    /// The heights of the first gallery's deck, the second's, and the
+    /// top of the lantern's glass.
+    fn levels(&self) -> (f32, f32, f32) {
+        let first = self.base_top() + STAGE_HEIGHT + DECK;
+        let second = first + WATCH_HEIGHT + DECK;
+        (first, second, second + LANTERN_HEIGHT)
+    }
+}
+
+/// The height of the lamp in the lantern over the plinth.
+pub(super) fn lamp(spiral: &Spiral) -> f32 {
+    let (_, second, head) = spiral.levels();
+    (second + head) * 0.5
+}
+
+/// The height of the tower over its plinth to the top of its finial.
+pub(super) fn height(spiral: &Spiral) -> f32 {
+    spiral.levels().2 + ROOF_HEIGHT + 0.8
+}
+
+/// The reach of the Lighthouse from its middle: the plinth's.
+pub(super) const REACH: f32 = PLINTH;
+
+/// The corner of an eight-sided round `k` of radius `r`, turned so
+/// that a face looks along each axis.
+fn corner(k: usize, r: f32) -> Vec2 {
+    let a = (k as f32 + 0.5) / 8.0 * TAU;
+    Vec2::new(a.cos(), a.sin()) * r
+}
+
+/// An eight-sided band from radius `r.0` at the height `y.0` to `r.1`
+/// at `y.1`, each face flat and coloured by `colour`.
+fn band(
+    m: &mut Meshing,
+    r: (f32, f32),
+    y: (f32, f32),
+    colour: impl Fn(usize) -> Vec3,
+) {
+    for k in 0..8 {
+        let (a, b) = (corner(k, 1.0), corner(k + 1, 1.0));
+        let p =
+            |c: Vec2, r: f32, y: f32| Vec3::new(c.x * r, y, c.y * r);
+        let out = (a + b) * 0.5;
+        m.face(
+            [
+                p(a, r.0, y.0),
+                p(b, r.0, y.0),
+                p(b, r.1, y.1),
+                p(a, r.1, y.1),
+            ],
+            Vec3::new(out.x, 0.0, out.y),
+            colour(k),
+        );
+    }
+}
+
+/// An eight-sided flat round of radius `r` at the height `y`, facing
+/// up or down.
+fn lid(m: &mut Meshing, r: f32, y: f32, up: bool, colour: Vec3) {
+    let toward = if up { Vec3::Y } else { Vec3::NEG_Y };
+    for k in 0..8 {
+        let (a, b) = (corner(k, r), corner(k + 1, r));
+        let middle = Vec3::Y * y;
+        m.face(
+            [
+                middle,
+                Vec3::new(a.x, y, a.y),
+                Vec3::new(b.x, y, b.y),
+                middle,
+            ],
+            toward,
+            colour,
+        );
+    }
+}
+
+/// An eight-sided deck of planks, `r` out at its corners, its top at
+/// `y`, on a timber brace under each corner from the tower's face at
+/// radius `wall`, with a rail of timber about it.
+fn gallery(
+    m: &mut Meshing,
+    pal: &Palette,
+    r: f32,
+    y: f32,
+    wall: f32,
+) {
+    let (wood, dark) = (pal.timber, pal.timber_dark);
+    band(m, (r, r), (y - DECK, y), |_| dark);
+    lid(m, r, y, true, wood);
+    lid(m, r, y - DECK, false, dark);
+    for k in 0..8 {
+        let a = corner(k, 1.0);
+        let out = Vec3::new(a.x, 0.0, a.y);
+        // A brace from low on the wall out to the deck's corner.
+        let from = out * wall + Vec3::Y * (y - 1.0);
+        let to = out * (r - 0.15) + Vec3::Y * (y - DECK);
+        let along = to - from;
+        m.rbox(
+            (from + to) * 0.5,
+            Vec3::new(0.06, along.length() * 0.5, 0.06),
+            0.015,
+            Quat::from_rotation_arc(Vec3::Y, along.normalize()),
+            dark,
+            0.0,
+        );
+        // A post at the corner, and a rail to the next.
+        let post = out * (r - 0.08);
+        m.rbox(
+            post + Vec3::Y * (y + 0.45),
+            Vec3::new(0.06, 0.45, 0.06),
+            0.015,
+            Quat::from_rotation_y(-(k as f32 + 0.5) / 8.0 * TAU),
+            dark,
+            0.0,
+        );
+        let next = corner(k + 1, r - 0.08);
+        let next = Vec3::new(next.x, 0.0, next.y);
+        for h in [0.45, 0.88] {
+            let (p, q) =
+                (post + Vec3::Y * (y + h), next + Vec3::Y * (y + h));
+            let along = q - p;
+            m.rbox(
+                (p + q) * 0.5,
+                Vec3::new(along.length() * 0.5, 0.035, 0.035),
+                0.01,
+                Quat::from_rotation_arc(Vec3::X, along.normalize()),
+                wood,
+                0.0,
+            );
+        }
+    }
+}
+
+/// The stone, timber, plaster and slate of the Lighthouse, its
+/// walkway and its platform, and apart from them the glass of its
+/// windows and its lantern, which burn while the Hand works.
+pub(super) fn build(pal: &Palette, spiral: &Spiral) -> (Mesh, Mesh) {
     let (mut m, mut glass) = (Meshing::new(), Meshing::new());
     let mut rng = Rng::seeded("the Lighthouse");
     let (stone, shade) = (pal.limestone, pal.limestone_shade);
-    let (white, red, iron) = (pal.whitewash, pal.terracotta, pal.ink);
+    let dark = pal.timber_dark;
+    let base_top = spiral.base_top();
+    let (first, second, head) = spiral.levels();
 
-    // The plinth, sunk so that no slope shows under it, its top
-    // running in under the shaft.
+    // The plinth, out of the water, darker where the sea wets it, its
+    // top running in under the tower.
     m.lathe(
         Vec3::ZERO,
-        &[(FOOTING, -0.6), (FOOTING, PLINTH - 0.05)],
-        24,
+        &[(PLINTH + 0.3, -PLINTH_DEPTH), (PLINTH, -0.9)],
+        28,
+        |_, s| pal.rock_dark.lerp(shade, (s % 3) as f32 * 0.15),
+    );
+    m.lathe(
+        Vec3::ZERO,
+        &[(PLINTH, -0.9), (PLINTH, -0.06), (PLINTH - 0.06, 0.0)],
+        28,
         |_, s| shade.lerp(stone, (s % 3) as f32 * 0.2),
     );
     m.lathe(
         Vec3::ZERO,
-        &[
-            (FOOTING, PLINTH - 0.05),
-            (FOOTING - 0.05, PLINTH),
-            (FOOT - 0.2, PLINTH),
-        ],
-        24,
+        &[(PLINTH - 0.06, 0.0), (BASE - 0.4, 0.0)],
+        28,
         |_, _| stone,
     );
-    // The shaft in courses of whitewash, each a hair from the next,
-    // closed at its top under the gallery.
-    let courses = 14;
-    for k in 0..courses {
+
+    // The base: eight faces of rough stone in courses, each stone its
+    // own shade, a few standing proud, up to a corbelled ledge.
+    let course = 0.5;
+    let courses = (base_top / course).ceil() as usize;
+    let rock = pal.rock.lerp(stone, 0.45);
+    for c in 0..courses {
         let (y0, y1) = (
-            PLINTH + (SHAFT_TOP - PLINTH) * k as f32 / courses as f32,
-            PLINTH
-                + (SHAFT_TOP - PLINTH) * (k + 1) as f32
-                    / courses as f32,
+            c as f32 * course,
+            ((c + 1) as f32 * course).min(base_top),
         );
-        let tint = white * (0.96 + 0.04 * (k % 2) as f32);
-        m.lathe(
-            Vec3::ZERO,
-            &[(shaft(y0), y0), (shaft(y1), y1)],
-            24,
-            |_, _| tint,
-        );
+        let shades =
+            (0..8).map(|_| rng.range(0.82, 1.08)).collect::<Vec<_>>();
+        band(&mut m, (BASE, BASE), (y0, y1), |k| rock * shades[k]);
     }
-    // A course of stone at its foot.
-    m.lathe(
-        Vec3::ZERO,
-        &[
-            (FOOT + 0.06, PLINTH),
-            (FOOT + 0.06, PLINTH + 0.3),
-            (shaft(PLINTH + 0.3), PLINTH + 0.36),
-        ],
-        24,
-        |_, _| shade,
-    );
-    // The cornice, flaring out under the gallery, and the gallery's
-    // floor, closed over the top.
-    let (floor, deck) = GALLERY;
-    m.lathe(
-        Vec3::ZERO,
-        &[
-            (shaft(SHAFT_TOP) - 0.02, SHAFT_TOP - 0.1),
-            (TOP + 0.25, SHAFT_TOP + 0.12),
-            (TOP + 0.55, floor - 0.1),
-            (GALLERY_RADIUS - 0.1, floor),
-        ],
-        24,
-        |_, _| stone,
-    );
-    m.lathe(
-        Vec3::ZERO,
-        &[
-            (GALLERY_RADIUS - 0.12, floor),
-            (GALLERY_RADIUS, floor),
-            (GALLERY_RADIUS, deck),
-            (0.0, deck),
-        ],
-        24,
-        |r, _| if r == 0 { shade } else { stone },
-    );
-    // Corbels under its edge, one under each stanchion.
-    let posts = 16;
-    let around = |k: usize, r: f32, y: f32| {
-        let a = (k as f32 + 0.5) / posts as f32 * TAU;
-        Vec3::new(a.cos() * r, y, a.sin() * r)
-    };
-    for k in 0..posts {
-        let a = (k as f32 + 0.5) / posts as f32 * TAU;
-        let at = around(k, GALLERY_RADIUS - 0.35, floor - 0.2);
+    for _ in 0..28 {
+        let k = (rng.f() * 8.0) as usize % 8;
+        let (a, b) = (corner(k, BASE), corner(k + 1, BASE));
+        let along = rng.range(0.15, 0.85);
+        let at = a.lerp(b, along);
+        let out = ((a + b) * 0.5).normalize();
+        let y = rng.range(0.4, base_top - 0.4);
         m.rbox(
-            at,
-            Vec3::new(0.3, 0.18, 0.08),
+            Vec3::new(at.x + out.x * 0.04, y, at.y + out.y * 0.04),
+            Vec3::new(
+                rng.range(0.16, 0.28),
+                rng.range(0.1, 0.17),
+                0.08,
+            ),
             0.03,
-            Quat::from_rotation_y(-a),
-            shade,
-            0.1,
-        );
-    }
-    // The rail: stanchions and two rails, all of iron.
-    for k in 0..posts {
-        m.tube(
-            around(k, RAIL, deck),
-            around(k, RAIL, deck + 0.85),
-            0.028,
-            0.024,
-            6,
-            iron,
-            true,
-        );
-    }
-    for y in [deck + 0.45, deck + 0.85] {
-        m.torus(Vec3::Y * y, Vec3::Y, RAIL, 0.03, 48, iron);
-    }
-
-    // The lantern room's low wall, closed over its top under the
-    // glass, with a ring of vents.
-    let (wall, sill) = PEDESTAL;
-    m.lathe(
-        Vec3::ZERO,
-        &[
-            (wall, deck - 0.02),
-            (wall, sill - 0.06),
-            (wall + 0.07, sill - 0.02),
-        ],
-        SIDES * 2,
-        |_, _| red,
-    );
-    m.lathe(
-        Vec3::ZERO,
-        &[
-            (wall + 0.07, sill - 0.02),
-            (wall + 0.07, sill),
-            (0.0, sill),
-        ],
-        SIDES * 2,
-        |_, _| red * 0.85,
-    );
-    for k in 0..SIDES {
-        let a = (k as f32 + 0.5) / SIDES as f32 * TAU;
-        let out = Vec3::new(a.cos(), 0.0, a.sin());
-        m.tube(
-            out * (wall - 0.04) + Vec3::Y * (deck + 0.38),
-            out * (wall + 0.04) + Vec3::Y * (deck + 0.38),
-            0.07,
-            0.07,
-            8,
-            pal.brass,
-            true,
-        );
-    }
-    // The glass, and the iron bars between its panes: one up each
-    // corner and a band round its middle.
-    let (pane, head) = GLASS;
-    glass.lathe(
-        Vec3::ZERO,
-        &[(pane, sill - 0.01), (pane, head)],
-        SIDES,
-        |_, _| Vec3::ONE,
-    );
-    let corner = pane + 0.02;
-    for k in 0..SIDES {
-        let a = k as f32 / SIDES as f32 * TAU;
-        let at = Vec3::new(a.cos() * corner, 0.0, a.sin() * corner);
-        m.tube(
-            at + Vec3::Y * (sill - 0.02),
-            at + Vec3::Y * (head + 0.02),
-            0.035,
-            0.035,
-            5,
-            iron,
-            true,
-        );
-    }
-    m.torus(
-        Vec3::Y * (sill + head) * 0.5,
-        Vec3::Y,
-        corner,
-        0.025,
-        SIDES * 4,
-        iron,
-    );
-    // The roof: a rim out over the glass, and a red dome, closed at
-    // its crown under the ventilator.
-    let mut roof = vec![
-        (pane - 0.1, head - 0.04),
-        (pane + 0.26, head),
-        (pane + 0.26, head + 0.12),
-    ];
-    let dome = 0.92;
-    for k in 1..=8 {
-        let a = k as f32 / 8.0 * FRAC_PI_2;
-        roof.push((
-            (pane + 0.18) * a.cos(),
-            head + 0.12 + dome * a.sin(),
-        ));
-    }
-    m.lathe(Vec3::ZERO, &roof, SIDES * 2, |r, _| {
-        if r < 2 { iron } else { red }
-    });
-    // The ventilator ball, and the rod with the vane over it.
-    let crown = head + 0.12 + dome;
-    m.tube(
-        Vec3::Y * (crown - 0.05),
-        Vec3::Y * (crown + 0.12),
-        0.09,
-        0.07,
-        8,
-        iron,
-        true,
-    );
-    m.blob(
-        Vec3::Y * (crown + 0.3),
-        Vec3::splat(0.22),
-        4,
-        0.0,
-        0.0,
-        |_| pal.brass,
-    );
-    m.tube(
-        Vec3::Y * (crown + 0.45),
-        Vec3::Y * HEIGHT,
-        0.03,
-        0.015,
-        5,
-        iron,
-        true,
-    );
-    let vane = HEIGHT - 0.45;
-    m.slab(
-        [
-            Vec3::new(0.0, vane, -0.45),
-            Vec3::new(0.0, vane, 0.35),
-            Vec3::new(0.0, vane + 0.2, 0.45),
-            Vec3::new(0.0, vane + 0.2, -0.3),
-        ],
-        Vec3::X,
-        0.02,
-        iron,
-    );
-
-    // Small windows up the shaft, where its stair climbs round it,
-    // each in a stone surround.
-    for (k, y) in [3.4f32, 5.9, 8.3].into_iter().enumerate() {
-        let turn = Quat::from_rotation_y(PI * 0.75 + k as f32 * 1.9);
-        let out = shaft(y);
-        m.rbox(
-            turn * Vec3::new(0.0, y, out - 0.02),
-            Vec3::new(0.22, 0.36, 0.1),
-            0.03,
-            turn,
-            shade,
+            Quat::from_rotation_y(
+                -(k as f32 + 1.0) / 8.0 * TAU + FRAC_PI_2,
+            ),
+            rock * rng.range(0.78, 1.0),
             0.0,
         );
+    }
+    band(
+        &mut m,
+        (BASE, BASE + 0.18),
+        (base_top - 0.05, base_top + 0.2),
+        |_| shade,
+    );
+    band(
+        &mut m,
+        (BASE + 0.18, BASE + 0.18),
+        (base_top + 0.2, base_top + 0.32),
+        |_| shade,
+    );
+    lid(&mut m, BASE + 0.18, base_top + 0.32, true, shade);
+
+    // The door at the foot, beside where the walkway sets off, under
+    // a stone lintel.
+    let turn = Quat::from_rotation_y(0.75);
+    let face = BASE * (PI / 8.0).cos();
+    m.rbox(
+        turn * Vec3::new(0.0, 0.95, face),
+        Vec3::new(0.42, 0.95, 0.06),
+        0.03,
+        turn,
+        dark * 1.2,
+        0.2,
+    );
+    m.rbox(
+        turn * Vec3::new(0.0, 2.0, face + 0.03),
+        Vec3::new(0.6, 0.12, 0.08),
+        0.03,
+        turn,
+        shade,
+        0.0,
+    );
+
+    ramp(&mut m, pal, spiral);
+    platform(&mut m, &mut glass, &mut rng, pal, spiral);
+
+    // The timber stage: plaster between posts at the corners, a rail
+    // at its sill and braces across, with a window on every other
+    // face.
+    let low = base_top + 0.32;
+    let top = first - DECK;
+    band(&mut m, (STAGE, STAGE), (low, top), |k| {
+        pal.plaster * (0.97 + 0.03 * (k % 2) as f32)
+    });
+    let apothem = STAGE * (PI / 8.0).cos();
+    for k in 0..8 {
+        let (a, b) =
+            (corner(k, STAGE + 0.02), corner(k + 1, STAGE + 0.02));
+        let c = Vec3::new(a.x, 0.0, a.y);
+        let d = Vec3::new(b.x, 0.0, b.y);
+        let mid = (a + b) * 0.5;
+        let out = Vec3::new(mid.x, 0.0, mid.y).normalize();
+        timber(
+            &mut m,
+            pal,
+            c + Vec3::Y * low,
+            c + Vec3::Y * top,
+            out,
+        );
+        let sill = low + (top - low) * 0.4;
+        for y in [low + 0.05, sill, top - 0.05] {
+            timber(
+                &mut m,
+                pal,
+                c + Vec3::Y * y,
+                d + Vec3::Y * y,
+                out,
+            );
+        }
+        if k % 2 == 0 {
+            let turn = Quat::from_rotation_arc(Vec3::Z, out);
+            let at = out * (apothem + 0.03) + Vec3::Y * (sill + 0.75);
+            m.rbox(
+                at,
+                Vec3::new(0.24, 0.36, 0.04),
+                0.015,
+                turn,
+                dark,
+                0.0,
+            );
+            glass.rbox(
+                at + out * 0.03,
+                Vec3::new(0.17, 0.29, 0.02),
+                0.01,
+                turn,
+                Vec3::ONE,
+                0.0,
+            );
+        } else {
+            timber(
+                &mut m,
+                pal,
+                c + Vec3::Y * sill,
+                d + Vec3::Y * (top - 0.05),
+                out,
+            );
+            timber(
+                &mut m,
+                pal,
+                d + Vec3::Y * sill,
+                c + Vec3::Y * (top - 0.05),
+                out,
+            );
+        }
+    }
+
+    // The first gallery, the watch room of boards over it, and the
+    // second gallery.
+    gallery(&mut m, pal, STAGE + 0.75, first, apothem);
+    let watch = 1.3;
+    band(
+        &mut m,
+        (watch, watch),
+        (first - 0.02, second - DECK),
+        |k| dark * (1.0 + 0.12 * (k % 2) as f32),
+    );
+    for k in [1, 5] {
+        let (a, b) = (corner(k, watch), corner(k + 1, watch));
+        let mid = (a + b) * 0.5;
+        let out = Vec3::new(mid.x, 0.0, mid.y).normalize();
+        let turn = Quat::from_rotation_arc(Vec3::Z, out);
+        let at = out * (watch * (PI / 8.0).cos() + 0.02)
+            + Vec3::Y * (first + WATCH_HEIGHT * 0.5);
         glass.rbox(
-            turn * Vec3::new(0.0, y, out + 0.06),
-            Vec3::new(0.13, 0.26, 0.03),
-            0.03,
+            at,
+            Vec3::new(0.16, 0.24, 0.02),
+            0.01,
             turn,
             Vec3::ONE,
             0.0,
         );
     }
+    gallery(
+        &mut m,
+        pal,
+        watch + 0.55,
+        second,
+        watch * (PI / 8.0).cos(),
+    );
 
-    cottage(&mut m, &mut glass, &mut rng, pal);
+    // The lantern: glass on every face between timber posts, and a
+    // sill and a head of timber.
+    let lantern = 1.05;
+    band(
+        &mut glass,
+        (lantern - 0.04, lantern - 0.04),
+        (second, head),
+        |_| Vec3::ONE,
+    );
+    lid(&mut glass, lantern - 0.04, second + 0.01, true, Vec3::ONE);
+    for k in 0..8 {
+        let c = corner(k, lantern);
+        m.rbox(
+            Vec3::new(c.x, (second + head) * 0.5, c.y),
+            Vec3::new(0.06, (head - second) * 0.5, 0.06),
+            0.015,
+            Quat::from_rotation_y(-(k as f32 + 0.5) / 8.0 * TAU),
+            dark,
+            0.0,
+        );
+    }
+    band(
+        &mut m,
+        (lantern + 0.06, lantern + 0.06),
+        (head, head + 0.14),
+        |_| dark,
+    );
+
+    // The roof: eight steep faces of slate out past the lantern,
+    // their undersides of boards, and a spike with a pennant at its
+    // peak.
+    let (eave, peak) = (lantern + 0.6, head + 0.14 + ROOF_HEIGHT);
+    for k in 0..8 {
+        let (a, b) = (corner(k, eave), corner(k + 1, eave));
+        let foot = head + 0.05;
+        let p = Vec3::new(a.x, foot, a.y);
+        let q = Vec3::new(b.x, foot, b.y);
+        let tip = Vec3::Y * peak;
+        let mid = (a + b) * 0.5;
+        let out = Vec3::new(mid.x, ROOF_HEIGHT * 0.3, mid.y);
+        m.face(
+            [p, q, tip, tip],
+            out,
+            pal.slate_roof * (0.92 + 0.08 * (k % 2) as f32),
+        );
+        m.face(
+            [
+                p - Vec3::Y * 0.05,
+                q - Vec3::Y * 0.05,
+                Vec3::Y * (head + 0.14),
+                Vec3::Y * (head + 0.14),
+            ],
+            -out,
+            dark,
+        );
+        // A ridge of darker slate up each hip.
+        m.tube(p, tip, 0.05, 0.03, 5, pal.slate_roof * 0.7, false);
+    }
+    let tip = height(spiral);
+    m.tube(
+        Vec3::Y * (peak - 0.1),
+        Vec3::Y * tip,
+        0.04,
+        0.015,
+        5,
+        pal.ink,
+        true,
+    );
+    m.blob(
+        Vec3::Y * (peak + 0.12),
+        Vec3::splat(0.09),
+        3,
+        0.0,
+        0.0,
+        |_| pal.brass,
+    );
+    m.slab(
+        [
+            Vec3::new(0.0, tip - 0.42, 0.0),
+            Vec3::new(0.0, tip - 0.42, 0.55),
+            Vec3::new(0.0, tip - 0.2, 0.45),
+            Vec3::new(0.0, tip - 0.18, 0.0),
+        ],
+        Vec3::X,
+        0.015,
+        pal.terracotta,
+    );
     (m.build(), glass.build())
 }
 
-/// The keeper's cottage against the tower's landward side, its gable
-/// and door toward +Z.
-fn cottage(
+/// The walkway winding up about the tower: a deck of planks from the
+/// tower's face out to its edge, closed above, below and along the
+/// edge, held on timber braces from the stone, with a timber rail
+/// along its edge.
+fn ramp(m: &mut Meshing, pal: &Palette, spiral: &Spiral) {
+    let (wood, dark) = (pal.timber, pal.timber_dark);
+    let steps = (spiral.turn / (TAU / 48.0)).ceil() as usize;
+    let at = |k: usize, r: f32, dy: f32| {
+        spiral.at(k as f32 / steps as f32, r) + Vec3::Y * dy
+    };
+    for k in 0..steps {
+        let tint = wood * (0.9 + 0.1 * ((k * 5) % 3) as f32 / 2.0);
+        let mid = (at(k, RAMP_MIDDLE, 0.0)
+            + at(k + 1, RAMP_MIDDLE, 0.0))
+            * 0.5;
+        let out = Vec3::new(mid.x, 0.0, mid.z).normalize_or_zero();
+        // The top, the underside and the edge.
+        m.face(
+            [
+                at(k, RAMP_INNER, 0.0),
+                at(k, RAMP_OUTER, 0.0),
+                at(k + 1, RAMP_OUTER, 0.0),
+                at(k + 1, RAMP_INNER, 0.0),
+            ],
+            Vec3::Y,
+            tint,
+        );
+        m.face(
+            [
+                at(k, RAMP_INNER, -RAMP_THICK),
+                at(k, RAMP_OUTER, -RAMP_THICK),
+                at(k + 1, RAMP_OUTER, -RAMP_THICK),
+                at(k + 1, RAMP_INNER, -RAMP_THICK),
+            ],
+            Vec3::NEG_Y,
+            dark,
+        );
+        m.face(
+            [
+                at(k, RAMP_OUTER, 0.0),
+                at(k, RAMP_OUTER, -RAMP_THICK),
+                at(k + 1, RAMP_OUTER, -RAMP_THICK),
+                at(k + 1, RAMP_OUTER, 0.0),
+            ],
+            out,
+            dark,
+        );
+        // A brace under every third piece. The rail along the edge
+        // stands open at each end, where one steps on from the
+        // plinth and off onto the platform.
+        let railed = (2..steps - 2).contains(&k);
+        if k % 3 == 0 {
+            let from = at(k, BASE - 0.1, -RAMP_THICK - 0.9);
+            let to = at(k, RAMP_OUTER - 0.2, -RAMP_THICK);
+            let along = to - from;
+            m.rbox(
+                (from + to) * 0.5,
+                Vec3::new(0.06, along.length() * 0.5, 0.06),
+                0.015,
+                Quat::from_rotation_arc(Vec3::Y, along.normalize()),
+                dark,
+                0.0,
+            );
+            if railed {
+                let post = at(k, RAMP_OUTER - 0.08, 0.0);
+                m.rbox(
+                    post + Vec3::Y * 0.45,
+                    Vec3::new(0.05, 0.45, 0.05),
+                    0.015,
+                    Quat::IDENTITY,
+                    dark,
+                    0.0,
+                );
+            }
+        }
+        if railed {
+            m.tube(
+                at(k, RAMP_OUTER - 0.08, 0.88),
+                at(k + 1, RAMP_OUTER - 0.08, 0.88),
+                0.04,
+                0.04,
+                5,
+                wood,
+                false,
+            );
+        }
+    }
+    // The ends of the deck, closed.
+    for (k, toward) in [(0, -1.0f32), (steps, 1.0)] {
+        let a = spiral.angle(k as f32 / steps as f32);
+        let along = Vec3::new(-a.sin(), 0.0, a.cos()) * toward;
+        m.face(
+            [
+                at(k, RAMP_INNER, 0.0),
+                at(k, RAMP_OUTER, 0.0),
+                at(k, RAMP_OUTER, -RAMP_THICK),
+                at(k, RAMP_INNER, -RAMP_THICK),
+            ],
+            along,
+            dark,
+        );
+    }
+}
+
+/// A solid ring sector about the tower's middle: between the radii
+/// `r`, the angles `a` and the heights `y`, closed on every side.
+fn sector(
+    m: &mut Meshing,
+    r: (f32, f32),
+    a: (f32, f32),
+    y: (f32, f32),
+    (top, side): (Vec3, Vec3),
+) {
+    let steps = ((a.1 - a.0) / (TAU / 64.0)).ceil() as usize;
+    let at = |k: usize, r: f32, y: f32| {
+        let a = a.0 + (a.1 - a.0) * k as f32 / steps as f32;
+        Vec3::new(a.cos() * r, y, a.sin() * r)
+    };
+    for k in 0..steps {
+        let tint = top * (0.9 + 0.1 * ((k * 5) % 3) as f32 / 2.0);
+        m.face(
+            [
+                at(k, r.0, y.1),
+                at(k, r.1, y.1),
+                at(k + 1, r.1, y.1),
+                at(k + 1, r.0, y.1),
+            ],
+            Vec3::Y,
+            tint,
+        );
+        m.face(
+            [
+                at(k, r.0, y.0),
+                at(k, r.1, y.0),
+                at(k + 1, r.1, y.0),
+                at(k + 1, r.0, y.0),
+            ],
+            Vec3::NEG_Y,
+            side,
+        );
+        for (radius, toward) in [(r.0, -1.0f32), (r.1, 1.0)] {
+            let middle =
+                (at(k, radius, 0.0) + at(k + 1, radius, 0.0)) * 0.5;
+            m.face(
+                [
+                    at(k, radius, y.0),
+                    at(k, radius, y.1),
+                    at(k + 1, radius, y.1),
+                    at(k + 1, radius, y.0),
+                ],
+                middle * toward,
+                side,
+            );
+        }
+    }
+    for (k, toward) in [(0, -1.0f32), (steps, 1.0)] {
+        let angle = a.0 + (a.1 - a.0) * k as f32 / steps as f32;
+        let along =
+            Vec3::new(-angle.sin(), 0.0, angle.cos()) * toward;
+        m.face(
+            [
+                at(k, r.0, y.0),
+                at(k, r.1, y.0),
+                at(k, r.1, y.1),
+                at(k, r.0, y.1),
+            ],
+            along,
+            side,
+        );
+    }
+}
+
+/// The platform at the top of the walkway: a broad half ring of
+/// planks about the tower's landward side, level with the terrace, on
+/// stone run back into the cliff, with a timber rail where it stands
+/// over the walkway below and at each end over the cove, the keeper's
+/// house on it against the tower, and a lamp, barrels and crates.
+fn platform(
     m: &mut Meshing,
     glass: &mut Meshing,
     rng: &mut Rng,
     pal: &Palette,
+    spiral: &Spiral,
 ) {
-    let style = TownStyle {
-        roof: pal.terracotta,
-        drift: pal.tile_drift,
-        banner: pal.terracotta,
+    let (wood, dark) = (pal.timber, pal.timber_dark);
+    let top = spiral.rise - 0.01;
+    let landward = 1.5 * PI;
+    let (from, to) =
+        (landward - PLATFORM_SPREAD, landward + PLATFORM_SPREAD);
+    let inner = RAMP_OUTER - 0.05;
+    sector(
+        m,
+        (inner, PLATFORM),
+        (from, to),
+        (top - 0.3, top),
+        (wood, dark),
+    );
+    // Under it, where it meets the rock, it stands on stone run down
+    // into the cliff.
+    sector(
+        m,
+        (Cove::HEAD + 0.2, PLATFORM),
+        (from, to),
+        (top - 3.0, top - 0.3),
+        (pal.limestone_shade, pal.limestone_shade),
+    );
+    // Braces under its inner edge, down to the stone base.
+    for k in 0..7 {
+        let a = from + (to - from) * (k as f32 + 0.5) / 7.0;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let (p, q) = (
+            out * (BASE - 0.1) + Vec3::Y * (top - 1.3),
+            out * (inner + 0.4) + Vec3::Y * (top - 0.3),
+        );
+        let along = q - p;
+        m.rbox(
+            (p + q) * 0.5,
+            Vec3::new(0.07, along.length() * 0.5, 0.07),
+            0.015,
+            Quat::from_rotation_arc(Vec3::Y, along.normalize()),
+            dark,
+            0.0,
+        );
+    }
+    // The rail: along its inner edge past the walkway's end, where
+    // the walkway's last turn lies a storey below, and along each
+    // end.
+    let rail = |p: Vec3, q: Vec3, m: &mut Meshing| {
+        for y in [0.45, 0.88] {
+            let (a, b) =
+                (p + Vec3::Y * (top + y), q + Vec3::Y * (top + y));
+            let along = b - a;
+            m.rbox(
+                (a + b) * 0.5,
+                Vec3::new(along.length() * 0.5, 0.035, 0.035),
+                0.01,
+                Quat::from_rotation_arc(Vec3::X, along.normalize()),
+                wood,
+                0.0,
+            );
+        }
+        m.rbox(
+            p + Vec3::Y * (top + 0.45),
+            Vec3::new(0.06, 0.45, 0.06),
+            0.015,
+            Quat::IDENTITY,
+            dark,
+            0.0,
+        );
     };
-    let (hx, hz) = (COTTAGE.x, COTTAGE.y);
-    let z0 = COTTAGE_AT;
-    let base = 0.3;
-    let top = base + COTTAGE_WALL;
-    // A stone base and whitewashed walls, run back into the tower.
+    let round =
+        |a: f32, r: f32| Vec3::new(a.cos() * r, 0.0, a.sin() * r);
+    let posts = 8;
+    for k in 0..posts {
+        let share = |k: usize| k as f32 / posts as f32;
+        let a = |k: usize| {
+            landward + 0.2 + (to - landward - 0.2) * share(k)
+        };
+        rail(
+            round(a(k), inner + 0.1),
+            round(a(k + 1), inner + 0.1),
+            m,
+        );
+    }
+    for a in [from + 0.04, to - 0.04] {
+        let spans = 4;
+        for k in 0..spans {
+            let r = |k: usize| {
+                inner
+                    + 0.1
+                    + (PLATFORM - inner - 0.3) * k as f32
+                        / spans as f32
+            };
+            rail(round(a, r(k)), round(a, r(k + 1)), m);
+        }
+    }
+
+    // The keeper's house on it, to one side, its back to the tower
+    // and its door toward the terrace: a stone ground storey, a
+    // timber upper storey jutting over it, and a steep roof of slate.
+    let side = landward + 0.85;
+    let middle = round(side, 5.0) + Vec3::Y * top;
+    let turn = Quat::from_rotation_y(-side + FRAC_PI_2);
+    let place = |p: Vec3| middle + turn * p;
+    let (hx, hz) = (1.25, 1.0);
+    let (ground, upper, eaves) = (1.6, 1.3, 0.25);
     m.rbox(
-        Vec3::new(0.0, base * 0.5 - 0.3, z0),
-        Vec3::new(hx + 0.06, base * 0.5 + 0.3, hz + 0.06),
+        place(Vec3::new(0.0, ground * 0.5, 0.0)),
+        Vec3::new(hx, ground * 0.5, hz),
         0.04,
-        Quat::IDENTITY,
-        pal.limestone_shade,
-        0.3,
+        turn,
+        pal.rock.lerp(pal.limestone, 0.5),
+        0.2,
     );
+    let jut = 0.12;
     m.rbox(
-        Vec3::new(0.0, (base + top) * 0.5, z0),
-        Vec3::new(hx, (top - base) * 0.5, hz),
-        0.04,
-        Quat::IDENTITY,
-        pal.whitewash,
-        0.14,
+        place(Vec3::new(0.0, ground + 0.04, 0.0)),
+        Vec3::new(hx + jut + 0.03, 0.06, hz + jut + 0.03),
+        0.02,
+        turn,
+        dark,
+        0.0,
     );
-    // Its roof, the ridge running out from the tower, with a gable at
-    // the front and a chimney at the back.
-    let eave = 0.22;
-    let (ex, front, back) = (hx + eave, z0 + hz + eave, z0 - hz);
-    let rise = 1.05 * ex;
-    let y = top - 0.06;
-    for side in [-1.0f32, 1.0] {
+    let (ux, uz) = (hx + jut, hz + jut);
+    let wall_top = ground + 0.1 + upper;
+    m.rbox(
+        place(Vec3::new(0.0, (ground + 0.1 + wall_top) * 0.5, 0.0)),
+        Vec3::new(ux, upper * 0.5, uz),
+        0.03,
+        turn,
+        pal.plaster,
+        0.05,
+    );
+    for (sx, sz) in
+        [(-1.0f32, 1.0f32), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+    {
+        let c = Vec3::new(sx * ux, 0.0, sz * uz);
+        timber(
+            m,
+            pal,
+            place(c + Vec3::Y * (ground + 0.1)),
+            place(c + Vec3::Y * wall_top),
+            turn * Vec3::new(sx, 0.0, sz).normalize(),
+        );
+    }
+    let front = turn * Vec3::Z;
+    for (x0, x1) in [(-ux, 0.0), (0.0, ux)] {
+        timber(
+            m,
+            pal,
+            place(Vec3::new(x0, ground + 0.15, uz)),
+            place(Vec3::new(x1, wall_top - 0.05, uz)),
+            front,
+        );
+    }
+    let style = TownStyle {
+        roof: pal.slate_roof,
+        drift: pal.slate_roof * 0.8,
+        banner: pal.slate_roof,
+    };
+    let rise = 1.4 * (ux + eaves);
+    let y = wall_top - 0.05;
+    for s in [-1.0f32, 1.0] {
         house::tiles(
             m,
             rng,
             [
                 [
-                    Vec3::new(side * ex, y, back),
-                    Vec3::new(side * ex, y, front),
+                    place(Vec3::new(
+                        s * (ux + eaves),
+                        y,
+                        -uz - eaves,
+                    )),
+                    place(Vec3::new(s * (ux + eaves), y, uz + eaves)),
                 ],
                 [
-                    Vec3::new(0.0, y + rise, back),
-                    Vec3::new(0.0, y + rise, front),
+                    place(Vec3::new(0.0, y + rise, -uz - eaves)),
+                    place(Vec3::new(0.0, y + rise, uz + eaves)),
                 ],
             ],
             &style,
             pal,
-            (6, 7),
+            (6, 6),
+        );
+    }
+    for s in [-1.0f32, 1.0] {
+        let z = s * (uz - 0.02);
+        let apex = place(Vec3::new(0.0, y + rise - 0.06, z));
+        m.face(
+            [
+                place(Vec3::new(-ux, wall_top - 0.04, z)),
+                place(Vec3::new(ux, wall_top - 0.04, z)),
+                apex,
+                apex,
+            ],
+            turn * Vec3::Z * s,
+            pal.plaster,
         );
     }
     m.rbox(
-        Vec3::new(0.0, y + rise + 0.04, (front + back) * 0.5),
-        Vec3::new(0.1, 0.07, (front - back) * 0.5 + 0.05),
-        0.03,
-        Quat::IDENTITY,
-        style.roof * 0.8,
-        0.0,
-    );
-    let gable = z0 + hz - 0.02;
-    let apex = Vec3::new(0.0, y + rise - 0.06, gable);
-    m.face(
-        [
-            Vec3::new(-hx, top - 0.04, gable),
-            Vec3::new(hx, top - 0.04, gable),
-            apex,
-            apex,
-        ],
-        Vec3::Z,
-        pal.whitewash,
-    );
-    timber(
-        m,
-        pal,
-        Vec3::new(-hx, top, gable),
-        Vec3::new(hx, top, gable),
-        Vec3::Z,
-    );
-    let stack = Vec3::new(hx * 0.5, top, back + 0.35);
-    let reach = rise * 0.6 + 0.6;
-    m.rbox(
-        stack + Vec3::Y * reach * 0.5,
-        Vec3::new(0.17, reach * 0.5, 0.17),
-        0.03,
-        Quat::IDENTITY,
-        pal.limestone_shade,
-        0.0,
-    );
-    // The door in the gable, in a stone frame, and a step before it.
-    let door = Vec3::new(0.0, base, z0 + hz);
-    m.rbox(
-        door + Vec3::new(0.0, 0.52, 0.0),
-        Vec3::new(0.28, 0.54, 0.04),
+        place(Vec3::new(0.0, 0.55, hz + 0.02)),
+        Vec3::new(0.3, 0.55, 0.04),
         0.02,
-        Quat::IDENTITY,
-        pal.livery[4],
-        0.25,
+        turn,
+        dark * 1.2,
+        0.2,
     );
-    for side in [-1.0f32, 1.0] {
-        m.rbox(
-            door + Vec3::new(side * 0.36, 0.54, 0.02),
-            Vec3::new(0.08, 0.58, 0.06),
-            0.03,
-            Quat::IDENTITY,
-            pal.limestone,
-            0.15,
-        );
-    }
-    m.rbox(
-        door + Vec3::new(0.0, 1.15, 0.02),
-        Vec3::new(0.48, 0.08, 0.07),
-        0.03,
-        Quat::IDENTITY,
-        pal.limestone,
-        0.0,
-    );
-    m.rbox(
-        door + Vec3::new(0.0, -0.1, 0.3),
-        Vec3::new(0.45, 0.12, 0.22),
-        0.03,
-        Quat::IDENTITY,
-        pal.limestone_shade,
-        0.3,
-    );
-    // A window each side.
-    for side in [-1.0f32, 1.0] {
+    for x in [-0.75f32, 0.75] {
         house::window(
             m,
             glass,
             pal,
-            Vec3::new(side * (hx + 0.005), base + 0.9, z0 + 0.2),
-            Quat::from_rotation_y(side * FRAC_PI_2),
-            pal.livery[4],
+            place(Vec3::new(
+                x,
+                ground + 0.1 + upper * 0.5,
+                uz + 0.01,
+            )),
+            turn,
+            pal.livery[1],
             rng,
         );
     }
+
+    // A lamp on a post, and barrels and crates about the deck.
+    let lamp = round(landward - 0.85, PLATFORM - 0.8) + Vec3::Y * top;
+    m.tube(lamp, lamp + Vec3::Y * 1.9, 0.05, 0.04, 6, dark, true);
+    m.tube(
+        lamp + Vec3::Y * 1.85,
+        lamp + Vec3::new(0.0, 1.85, 0.0)
+            + round(landward - 0.85, -0.35),
+        0.03,
+        0.03,
+        5,
+        dark,
+        true,
+    );
+    let hang = lamp + Vec3::Y * 1.62 + round(landward - 0.85, -0.35);
+    m.rbox(
+        hang + Vec3::Y * 0.17,
+        Vec3::new(0.11, 0.03, 0.11),
+        0.01,
+        Quat::IDENTITY,
+        pal.ink,
+        0.0,
+    );
+    glass.rbox(
+        hang,
+        Vec3::new(0.08, 0.14, 0.08),
+        0.02,
+        Quat::IDENTITY,
+        Vec3::ONE,
+        0.0,
+    );
+    for (a, r) in [(landward - 0.55, 5.6), (landward - 0.62, 6.1)] {
+        let at = round(a, r) + Vec3::Y * top;
+        m.lathe(
+            at,
+            &[
+                (0.0, 0.0),
+                (0.22, 0.0),
+                (0.27, 0.3),
+                (0.22, 0.6),
+                (0.0, 0.6),
+            ],
+            10,
+            |r, _| if r % 2 == 0 { dark } else { wood },
+        );
+    }
+    let crate_at =
+        round(landward + 0.35, 6.3) + Vec3::Y * (top + 0.25);
+    m.rbox(
+        crate_at,
+        Vec3::splat(0.25),
+        0.02,
+        Quat::from_rotation_y(0.4),
+        wood * 0.85,
+        0.1,
+    );
 }
 
 /// The lamp's two beams, opposite each other, from the lamp's middle

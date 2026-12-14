@@ -338,7 +338,9 @@ impl LandData {
             );
         }
         let terrace = &self.terrace;
-        lerp(h, terrace.y, terrace.share(p, 0.0))
+        let h = lerp(h, terrace.y, terrace.share(p, 0.0));
+        let cove = &self.cove;
+        lerp(h, h.min(cove.bed), cove.share(p))
     }
 
     pub fn normal(&self, p: Vec2) -> Vec3 {

@@ -123,6 +123,8 @@ fn talking_to_an_agent_sends_the_mascot_beside_it_by_wickstep() {
         cast.at(mascot).xz().distance(cast.waystone().xz()) < 0.1
     );
 
+    // However near the agent stands, it is too far to walk.
+    cast.app.world_mut().resource_mut::<ChiefSettings>().afoot = 1.0;
     cast.talk_to(Some(cast.agent));
     cast.run(2.0 / 60.0);
     assert!(matches!(cast.mascot().phase, Phase::Out { .. }));

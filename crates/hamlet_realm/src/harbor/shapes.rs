@@ -1,18 +1,19 @@
-//! The harbor as meshes: a plank pier, the stone stair up from it to
-//! the Lighthouse, and a decked sailing boat. A pier and a boat have
-//! +Z as the way they point out to sea, and rest on the water at
-//! `y = 0`.
+//! The harbor as meshes: a plank pier and a decked sailing boat. A
+//! pier and a boat have +Z as the way they point out to sea, and rest
+//! on the water at `y = 0`; the pier's origin is the Lighthouse's
+//! middle.
 
 use bevy::prelude::*;
 
-use crate::generator::land::Land;
 use crate::meshes::{Meshing, smoothstep};
 use crate::palette::Palette;
+use crate::terrace::PLINTH;
 
-/// How far a pier reaches inland of the coast and out to sea, and
-/// its width.
-pub(super) const INLAND: f32 = 3.0;
-pub(super) const SEAWARD: f32 = 18.0;
+/// Where the pier sets off from the Lighthouse's plinth and how far
+/// out to sea it reaches, from the Lighthouse's middle, and its
+/// width.
+pub(super) const START: f32 = PLINTH - 0.3;
+pub(super) const SEAWARD: f32 = START + 18.0;
 const WIDTH: f32 = 2.4;
 
 /// How high the deck lies over the water.
@@ -22,6 +23,10 @@ pub(super) const DECK: f32 = 0.75;
 /// and the way it lies off the pier's side.
 const LENGTH: f32 = 8.6;
 const BEAM: f32 = 1.35;
+
+/// Half the boat's length and half its beam at the waterline, over
+/// which it feels the waves.
+pub(super) const HULL: (f32, f32) = (LENGTH * 0.42, BEAM * 0.9);
 pub(super) const ALONGSIDE: f32 = WIDTH * 0.5 + BEAM + 0.25;
 
 /// Where the boat lies on a pier, along it.
@@ -36,16 +41,10 @@ const BULWARK_THICK: f32 = 0.08;
 /// behind its middle point at `z = 0`.
 const STERN: f32 = 0.42;
 
-/// The half width of the stair, how far each step falls below the
-/// last, and the least depth of a tread.
-pub(super) const STAIR_HALF: f32 = 0.85;
-const STEP_RISE: f32 = 0.24;
-const MIN_TREAD: f32 = 0.24;
-
 /// The planks and posts of a pier.
 pub(super) fn pier(pal: &Palette) -> Meshing {
     let mut m = Meshing::new();
-    let (inland, seaward) = (-INLAND, SEAWARD);
+    let (inland, seaward) = (START, SEAWARD);
     let half = WIDTH * 0.5;
     // Planks across, with a hair of gap between them.
     let count = ((seaward - inland) / 0.56) as usize;
@@ -111,97 +110,6 @@ pub(super) fn pier(pal: &Palette) -> Meshing {
         0.0,
     );
     m
-}
-
-/// The stone stair from `top` down the ground toward `foot`, in the
-/// world's frame, to the height `deck`: a flight of steps each
-/// [`STEP_RISE`] below the last, laid where the ground has fallen
-/// that far, so that its treads are long where the ground is gentle
-/// and short down a cliff. Where the ground falls faster than a step
-/// a tread, the stair stands out of it on stone, and past the water's
-/// edge it runs on down to the deck.
-pub(super) fn stair(
-    land: &Land,
-    pal: &Palette,
-    (top, foot): (Vec2, Vec2),
-    deck: f32,
-) -> Meshing {
-    let mut m = Meshing::new();
-    let Some(along) = (foot - top).try_normalize() else {
-        return m;
-    };
-    let aside = Vec2::new(along.y, -along.x);
-    let ground = |s: f32, x: f32| {
-        land.height(top + along * s + aside * x).max(deck)
-    };
-    let turn = Quat::from_rotation_y(along.x.atan2(along.y));
-    let mut piece = |(from, to): (f32, f32),
-                     x: f32,
-                     half: f32,
-                     high: f32,
-                     colour: Vec3| {
-        let low = ground(from, x).min(ground(to, x)) - 0.6;
-        let middle = top + along * (from + to) * 0.5 + aside * x;
-        m.rbox(
-            Vec3::new(middle.x, (high + low) * 0.5, middle.y),
-            Vec3::new(half, (high - low) * 0.5, (to - from) * 0.5),
-            0.03,
-            turn,
-            colour,
-            0.3,
-        );
-    };
-    for (k, (from, to, level)) in
-        treads(land, (top, foot), deck).into_iter().enumerate()
-    {
-        let shade = 0.92 + 0.08 * (k % 3) as f32 / 2.0;
-        piece(
-            (from, to),
-            0.0,
-            STAIR_HALF,
-            level,
-            pal.limestone * shade,
-        );
-        // A low kerb of darker stone along each side.
-        for side in [-1.0, 1.0] {
-            let x = side * STAIR_HALF;
-            piece(
-                (from, to),
-                x,
-                0.16,
-                level + 0.18,
-                pal.limestone_shade,
-            );
-        }
-    }
-    m
-}
-
-/// The treads of the stair from `top` toward `foot` down to `deck`:
-/// for each, how far along the way it begins and ends, and the
-/// height of its top.
-pub(super) fn treads(
-    land: &Land,
-    (top, foot): (Vec2, Vec2),
-    deck: f32,
-) -> Vec<(f32, f32, f32)> {
-    const SAMPLE: f32 = 0.05;
-    let way = foot - top;
-    let run = way.length();
-    let along = way.normalize_or_zero();
-    let ground = |s: f32| land.height(top + along * s).max(deck);
-    let mut out = Vec::new();
-    let (mut level, mut from, mut s) = (ground(0.0), 0.0, 0.0);
-    while level > deck + 0.01 && from < run && out.len() < 120 {
-        let next = (level - STEP_RISE).max(deck);
-        while s < run && ground(s) > next {
-            s += SAMPLE;
-        }
-        let to = s.min(run).max(from + MIN_TREAD);
-        out.push((from, to, level + 0.06));
-        (from, level) = (to, next);
-    }
-    out
 }
 
 /// The hull's measures at `t`, 0 at the stern and 1 at the bow: its

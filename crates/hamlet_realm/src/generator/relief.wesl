@@ -24,6 +24,9 @@ struct Relief {
     counts: vec4<u32>,
     terrace: vec4<f32>,
     edge: vec4<f32>,
+    cove: vec4<f32>,
+    cove_size: vec4<f32>,
+    cove_inlet: vec4<f32>,
     // Sites, then the island's shores, as x and z; then held ground as x, z,
     // radius and the height it is held at.
     points: array<vec4<f32>>,
@@ -44,6 +47,8 @@ const FAR: f32 = 1e30;
 const HOLD_EASE: f32 = 7.0;
 // `OPEN` in `terrain.rs`.
 const OPEN: f32 = 40.0;
+// `Cove::WANDER_SCALE` in `land.rs`.
+const COVE_WANDER_SCALE: f32 = 0.35;
 // The farthest from the shore its distance tells, in metres. `SHORE_REACH`
 // in `hamlet_vfx`'s `water.rs`.
 const SHORE_REACH: f32 = 40.0;
@@ -224,6 +229,17 @@ fn terrace_share(p: vec2<f32>) -> f32 {
     return smooth_step(edge + relief.edge.x, edge, distance(p, relief.terrace.xy));
 }
 
+// `Cove::share` in `land.rs`.
+fn cove_share(p: vec2<f32>) -> f32 {
+    let off = p - relief.cove.xy;
+    let along = clamp(dot(off, relief.cove.zw), 0.0, relief.cove_size.z);
+    let inlet = relief.cove_inlet;
+    let half = inlet.x + (inlet.y - inlet.x) * smooth_step(inlet.z, inlet.w, along);
+    let away = min(distance(off, relief.cove.zw * along) - half, length(off) - relief.cove_size.x);
+    let back = relief.cove_size.w * (0.5 + 0.5 * perlin(p * COVE_WANDER_SCALE, seed() + 67u));
+    return smooth_step(relief.cove_size.y, 0.0, away - back);
+}
+
 // `unit(key(&[a, b, c, d]))` in `noise.rs`.
 fn unit_of(a: u32, b: u32, c: u32, d: u32) -> f32 {
     var h = scramble(0x51ed270bu ^ a);
@@ -285,7 +301,8 @@ fn height(p: vec2<f32>, f: Frame, wide: f32) -> f32 {
         let away = distance(hold.xy, p);
         h = mix(h, hold.w, smooth_step(hold.z + HOLD_EASE, hold.z, away));
     }
-    return mix(h, relief.terrace.w, terrace_share(p));
+    let raised = mix(h, relief.terrace.w, terrace_share(p));
+    return mix(raised, min(raised, relief.edge.w), cove_share(p));
 }
 
 // `afar` in `terrain.rs`.
