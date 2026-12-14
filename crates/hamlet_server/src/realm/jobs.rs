@@ -3,7 +3,8 @@
 use anyhow::Result;
 use hamlet_store::Db;
 use hamlet_store::ids::{
-    AgentId, DreamId, HamletId, JobId, MergeId, OfferId, ProfileId,
+    AgentId, ChiefId, DreamId, HamletId, JobId, MergeId, OfferId,
+    ProfileId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +73,21 @@ jobs! {
     /// Puts a skill the librarian took on the shelves, and takes it
     /// out of the worktree it was offered from.
     Shelve("shelve") { offer: OfferId },
+    /// Puts a skill the chief brought from `from` on the shelves, as
+    /// files by their paths.
+    TakeSkill("take-skill") {
+        skill: String,
+        files: Vec<(String, String)>,
+        from: String,
+        chief: ChiefId,
+    },
+    /// Moves a template's notes and skills into an agent's worktree
+    /// once it has one; the skills are by their folders.
+    MoveIn("move-in") {
+        agent: AgentId,
+        notes: String,
+        skills: Vec<(String, String)>,
+    },
     /// Ends a dream whose turn ended as `last`: commits what it left
     /// and takes the new `main` in.
     DreamEnd("dream-end") {
@@ -98,12 +114,14 @@ impl Job {
             | Self::Commit { agent }
             | Self::TakeIn { agent }
             | Self::BringHome { agent }
-            | Self::EraseAgent { agent } => agent.to_string(),
+            | Self::EraseAgent { agent }
+            | Self::MoveIn { agent, .. } => agent.to_string(),
             Self::EraseHamlet { hamlet } => hamlet.to_string(),
             Self::Merge { merge } | Self::Split { merge } => {
                 merge.to_string()
             }
             Self::Shelve { offer } => offer.to_string(),
+            Self::TakeSkill { skill, .. } => skill.clone(),
             Self::DreamEnd { dream, .. } => dream.to_string(),
         };
         format!("{}:{of}", self.kind())
@@ -115,7 +133,8 @@ impl Job {
         match self {
             Self::Worktree { agent }
             | Self::TakeIn { agent }
-            | Self::BringHome { agent } => vec![*agent],
+            | Self::BringHome { agent }
+            | Self::MoveIn { agent, .. } => vec![*agent],
             Self::Merge { merge } | Self::Split { merge } => {
                 crate::society::merges::get(db, *merge)
                     .map(|found| vec![found.kept, found.absorbed])
@@ -139,7 +158,8 @@ impl Job {
             | Self::Plant { .. }
             | Self::EraseAgent { .. }
             | Self::EraseProfile { .. }
-            | Self::EraseHamlet { .. } => Vec::new(),
+            | Self::EraseHamlet { .. }
+            | Self::TakeSkill { .. } => Vec::new(),
         }
     }
 }

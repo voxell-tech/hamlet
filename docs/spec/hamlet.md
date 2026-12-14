@@ -187,7 +187,10 @@ agent made when it is founded, who answers to the Hand: the chief names an
 existing profile of its own, one at a version, or none for a blank agent
 (H38). A hamlet answers to the chief who founded it, or, when the Hand
 founds it, to the chief whose task the Hand works on (C7). A hamlet has a
-tier, its most agents: 50, 100, 200 or 500, which a chief raises (H40).
+tier, its most agents: 50, 100, 200 or 500, which a chief raises (H40). A
+chief can also found one from a template, as the Agent Bazaar offers: its
+lead and agents come with their purposes, characters, notes and skills,
+and nothing is founded unless all of them can be.
 
 **H36.** A hamlet's ID is a UUID made when it is founded, never reused,
 even after the hamlet is erased; commands and tools name a hamlet by it. A
@@ -521,7 +524,9 @@ stay in the worktree. An agent can ask the librarian which skill does what
 it needs (`request_librarian`), also in one call without tools. Each call is
 kept and charged to the asking agent and its task. The library keeps a
 record of what was shelved, refused and taken out, and a chief can take a
-skill out (`/unshelve`).
+skill out (`/unshelve`). A chief can shelve a skill too, as brought from
+the Agent Bazaar, under a name the library does not have; the librarian
+does not judge it.
 
 ## What waits for a chief
 

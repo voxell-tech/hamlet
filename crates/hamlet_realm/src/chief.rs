@@ -36,7 +36,9 @@ pub(super) fn plugin(app: &mut App) {
                     resource_changed::<Land>
                         .or_eager(resource_changed::<ChiefSettings>)
                         .or_eager(any_match_filter::<Changed<Place>>)
-                        .or_eager(any_component_removed::<Place>),
+                        .or_eager(any_component_removed::<Place>)
+                        .or_eager(any_match_filter::<Added<Grounds>>)
+                        .or_eager(any_component_removed::<Grounds>),
                 ),
                 dress::dress,
                 wickstep::step,
@@ -47,6 +49,11 @@ pub(super) fn plugin(app: &mut App) {
                 .in_set(crate::RealmSystems::Act),
         );
 }
+
+/// On a place that is not a town and not on the terrace: the middle
+/// and the radius of the ground it keeps level and clear of trees.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Grounds(pub Vec2, pub f32);
 
 /// A chief's place, its mascot and the Wickstep that carries it.
 #[derive(Resource, Clone, PartialEq, Debug, serde::Deserialize)]

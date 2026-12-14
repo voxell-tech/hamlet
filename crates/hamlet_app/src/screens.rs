@@ -1,5 +1,6 @@
 //! The panels that draw from the client's state.
 
+pub mod bazaar;
 pub mod chat;
 pub mod hub;
 pub mod links;
@@ -15,6 +16,7 @@ use bevy::app::App;
 
 pub fn plugin(app: &mut App) {
     app.add_plugins((
+        bazaar::plugin,
         hub::plugin,
         overview::plugin,
         chat::plugin,

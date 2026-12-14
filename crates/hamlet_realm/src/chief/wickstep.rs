@@ -19,6 +19,7 @@ use super::mascot::{Doing, Pose};
 use super::place::{self, Pastime};
 use super::{Beside, ChiefSettings, Look, Place, Settled};
 use crate::Clock;
+use crate::bazaar::{self, Bazaar, Counter};
 use crate::generator::land::Land;
 use crate::generator::{
     Common, Floor, GeneratorView, House, Passage, Robot, homing,
@@ -241,6 +242,8 @@ pub(super) struct Whereabouts<'w, 's> {
         Without<Mascot>,
     >,
     libraries: Query<'w, 's, &'static GlobalTransform, With<Library>>,
+    bazaars: Query<'w, 's, &'static GlobalTransform, With<Bazaar>>,
+    counters: Query<'w, 's, &'static GlobalTransform, With<Counter>>,
     robots: Query<'w, 's, (&'static Robot, &'static GlobalTransform)>,
     houses: Query<'w, 's, (&'static House, &'static GlobalTransform)>,
     free: Query<'w, 's, (Entity, &'static Robot), Without<Passage>>,
@@ -290,6 +293,8 @@ pub(super) fn step(
         sites,
         commons,
         libraries,
+        bazaars,
+        counters,
         robots,
         houses,
         free,
@@ -344,11 +349,26 @@ pub(super) fn step(
                 let spot = middle + Vec2::from_angle(angle) * reach;
                 Some(Vec3::new(spot.x, 0.0, spot.y))
             }
-            // By the library it stands at the foot of its steps.
+            // By the library it stands at the foot of its steps, and
+            // in the bazaar where one who comes to it does.
             None => libraries
                 .get(agent)
                 .map(|at| at.transform_point(library::VISITOR))
                 .ok()
+                .or_else(|| {
+                    bazaars
+                        .get(agent)
+                        .map(|at| at.transform_point(bazaar::VISITOR))
+                        .ok()
+                })
+                .or_else(|| {
+                    counters
+                        .get(agent)
+                        .map(|at| {
+                            at.transform_point(bazaar::CUSTOMER)
+                        })
+                        .ok()
+                })
                 .or_else(|| {
                     whereabouts(agent, &agents, &robots, &houses)
                 }),

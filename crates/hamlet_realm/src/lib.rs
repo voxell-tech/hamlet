@@ -1,7 +1,9 @@
 //! The realm as the chief sees it (docs/tour.md): the generated
 //! world and what it stands on, the bridge from the client's entities
-//! to it, the chief's mascot, the pointer and the library.
+//! to it, the chief's mascot, the pointer, the library and the
+//! Agent Bazaar.
 
+pub mod bazaar;
 pub mod beacon;
 pub mod bubble;
 pub mod chief;
@@ -65,6 +67,7 @@ impl Plugin for RealmPlugin {
                 chief::plugin,
                 library::plugin,
                 terrace::plugin,
+                bazaar::plugin,
                 harbor::plugin,
                 moving::plugin,
                 lantern::plugin,

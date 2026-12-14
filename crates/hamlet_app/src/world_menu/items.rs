@@ -481,6 +481,24 @@ fn stop_hand(world: &World, hand: Entity) -> Option<AnyView> {
         .then(|| stop_item(hand, "Stopped the Hand".into()))
 }
 
+/// The menu of the bazaar or one of its stalls.
+fn for_bazaar(thing: Thing) -> Vec<AnyView> {
+    let open = match thing {
+        Thing::Stall(stall) => {
+            item(Glyph::Coins, Tone::Dim, stall.name(), move |w| {
+                crate::bazaar::show(w, stall);
+            })
+        }
+        _ => item(
+            Glyph::Coins,
+            Tone::Dim,
+            "Open the Agent Bazaar",
+            crate::bazaar::open,
+        ),
+    };
+    vec![open, focus(thing)]
+}
+
 /// The menu of `thing`, whether or not it is chosen.
 pub(super) fn items(
     world: &World,
@@ -503,6 +521,7 @@ pub(super) fn items(
             Some(hand) => Vec::from_iter(stop_hand(world, hand)),
             None => Vec::new(),
         },
+        Thing::Bazaar | Thing::Stall(_) => for_bazaar(thing),
         // Selecting it already opens its page.
         Thing::Profile(_) => Vec::new(),
     }

@@ -274,6 +274,8 @@ impl Chosen {
             Thing::Chief(_) => Chosen::Chief,
             Thing::ChiefPlace(_) => Chosen::Hearth,
             Thing::Library
+            | Thing::Bazaar
+            | Thing::Stall(_)
             | Thing::Hand
             | Thing::Hall
             | Thing::Profile(_) => {

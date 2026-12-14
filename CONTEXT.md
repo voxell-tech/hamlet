@@ -24,7 +24,7 @@ _Avoid_: assistant, root agent, admin agent
 **Profile**:
 Who an agent is: a git repository of a character, memory and skills.
 Named by id, `profile#<id>`.
-_Avoid_: scholar, persona, template, house
+_Avoid_: scholar, persona, house
 
 **Blank agent**:
 An agent of a hamlet whose profile is made for it alone, outside the
@@ -133,6 +133,32 @@ The pier out from the Lighthouse, where newcomers wait.
 **Newcomer**:
 A profile a parent made, waiting at the harbor until let in.
 _Avoid_: applicant, guest
+
+**Agent Bazaar**:
+The place on the island where a chief brings things home: models,
+skills, hamlets, and agents and tools to look at. In the world, a
+pavilion ringed by **Stall**s; in the window, a panel with a tab for
+each stall.
+_Avoid_: market, store, shop, marketplace
+
+**Stall**:
+One of the five counters of the Agent Bazaar, by what it offers:
+Models, Agents, Tools, Skills and Hamlets.
+_Avoid_: booth, shop
+
+**Stallholder**:
+The figure who keeps a **Stall** in the world. Not a robot or an agent.
+_Avoid_: vendor, seller, shopkeeper, keeper
+
+**Merchant**:
+The figure under the Agent Bazaar's pavilion, who cheers a purchase. Not
+an agent.
+_Avoid_: owner, vendor
+
+**Template**:
+A hamlet laid out ahead, with its lead and agents, that a chief founds a
+hamlet from at the Agent Bazaar. Not a **Profile**.
+_Avoid_: preset, blueprint
 
 **Hamlet**:
 A group of agents under one lead, with its own record, limits and folders.

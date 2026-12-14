@@ -21,6 +21,7 @@ use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::WindowTheme;
+use hamlet_app::bazaar::Stall;
 use hamlet_app::pictures::Pictures;
 use hamlet_app::welcome::Step;
 
@@ -41,7 +42,42 @@ struct Shot {
     scale: f32,
 }
 
-const SHOTS: [Shot; 55] = [
+/// A still of the Agent Bazaar.
+const fn bazaar(name: &'static str, scene: Scene) -> Shot {
+    Shot {
+        name,
+        scene,
+        size: UVec2::new(1440, 1000),
+        scale: 1.0,
+    }
+}
+
+const SHOTS: [Shot; 65] = [
+    bazaar("bazaar-models", Scene::Stall(Stall::Models, &[])),
+    bazaar(
+        "bazaar-model",
+        Scene::Stall(Stall::Models, &["Claude Sonnet 4.5"]),
+    ),
+    bazaar("bazaar-skills", Scene::Stall(Stall::Skills, &[])),
+    bazaar(
+        "bazaar-skill",
+        Scene::Stall(Stall::Skills, &["vercel-react-best-practices"]),
+    ),
+    bazaar("bazaar-tools", Scene::Stall(Stall::Tools, &[])),
+    bazaar(
+        "bazaar-tool",
+        Scene::Stall(Stall::Tools, &["Excalidraw Whiteboard"]),
+    ),
+    bazaar("bazaar-agents", Scene::Stall(Stall::Agents, &[])),
+    bazaar(
+        "bazaar-listing",
+        Scene::Stall(Stall::Agents, &["Research Assistant"]),
+    ),
+    bazaar("bazaar-hamlets", Scene::Stall(Stall::Hamlets, &[])),
+    bazaar(
+        "bazaar-hamlet",
+        Scene::Stall(Stall::Hamlets, &["Open Source Maintainer Kit"]),
+    ),
     Shot {
         name: "merged",
         scene: Scene::Merged,

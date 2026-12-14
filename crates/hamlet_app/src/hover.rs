@@ -149,6 +149,8 @@ impl Told<'_, '_> {
             | Thing::Chief(_)
             | Thing::ChiefPlace(_)
             | Thing::Library
+            | Thing::Bazaar
+            | Thing::Stall(_)
             | Thing::Hand
             | Thing::Hall
             | Thing::Profile(_) => None,
@@ -330,6 +332,8 @@ impl Told<'_, '_> {
                 self.of_agent(agent, ruin, thing)
             }
             Thing::Library
+            | Thing::Bazaar
+            | Thing::Stall(_)
             | Thing::Hand
             | Thing::Hall
             | Thing::Profile(_) => None,

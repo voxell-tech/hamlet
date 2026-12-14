@@ -24,6 +24,7 @@ the decisions that are hard to reverse.
 | [`robots.md`](robots.md) | How the robots move |
 | [`working-alone.md`](working-alone.md) | A robot in its yard |
 | [`chief.md`](chief.md) | The Hearth, the mascot and Wickstep |
+| [`bazaar.md`](bazaar.md) | The Agent Bazaar, in the world and as a panel |
 | [`sound.md`](sound.md) | The sounds and the music |
 | [`ui-warmth.md`](ui-warmth.md) | How the panels glow |
 | [`society.md`](society.md) | The Hand, profiles, hamlets, channels, dreams, the library |

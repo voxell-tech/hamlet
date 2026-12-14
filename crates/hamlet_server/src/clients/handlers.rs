@@ -40,6 +40,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_handler::<FromClient<protocol::ImportProject>, _>(
             import_project,
         )
+        .add_handler::<FromClient<protocol::TakeSkill>, _>(take_skill)
+        .add_handler::<FromClient<protocol::FoundFrom>, _>(found_from)
         .add_handler::<FromClient<protocol::Retry>, _>(retry)
         .add_handler::<FromClient<protocol::Stop>, _>(stop)
         .add_handler::<FromClient<protocol::Edit>, _>(edit)
@@ -163,6 +165,8 @@ fn write(
         ClientMessage::SteerNow(m) => to(commands, client, m),
         ClientMessage::Resume(m) => to(commands, client, m),
         ClientMessage::ImportProject(m) => to(commands, client, m),
+        ClientMessage::TakeSkill(m) => to(commands, client, m),
+        ClientMessage::FoundFrom(m) => to(commands, client, m),
         ClientMessage::Retry(m) => to(commands, client, m),
         ClientMessage::Stop(m) => to(commands, client, m),
         ClientMessage::Edit(m) => to(commands, client, m),
@@ -455,6 +459,38 @@ fn import_project(
          }| {
             let words = core.import_project(&project)?;
             core.answer(client, reply(&project.id, words))?;
+            Ok(())
+        },
+    )
+}
+
+fn take_skill(
+    mut received: ResMut<Messages<FromClient<protocol::TakeSkill>>>,
+    mut core: Core,
+) -> Result {
+    received.drain().try_for_each(
+        |FromClient {
+             client,
+             request: skill,
+         }| {
+            let words = core.take_skill(&skill)?;
+            core.answer(client, reply(&skill.id, words))?;
+            Ok(())
+        },
+    )
+}
+
+fn found_from(
+    mut received: ResMut<Messages<FromClient<protocol::FoundFrom>>>,
+    mut core: Core,
+) -> Result {
+    received.drain().try_for_each(
+        |FromClient {
+             client,
+             request: found,
+         }| {
+            let words = core.found_from(&found)?;
+            core.answer(client, reply(&found.id, words))?;
             Ok(())
         },
     )

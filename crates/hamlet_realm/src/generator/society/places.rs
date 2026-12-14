@@ -16,6 +16,8 @@ pub enum Ground {
     Chief,
     /// The library, which is nobody's and everyone's.
     Library,
+    /// The Agent Bazaar, where things are taken in.
+    Bazaar,
     /// The terrace, with the Lighthouse and the Hall on it.
     Terrace,
 }

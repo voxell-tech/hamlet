@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use hamlet_assets::{File, Tuning, TuningPlugin, designed, follow};
 
+use crate::bazaar::BazaarSettings;
 use crate::beacon::BeaconSettings;
 use crate::bubble::BubbleSettings;
 use crate::chief::ChiefSettings;
@@ -52,6 +53,7 @@ pub(crate) struct WorldTuning {
     pub bubbles: BubbleSettings,
     pub chief: ChiefSettings,
     pub play: PlaySettings,
+    pub bazaar: BazaarSettings,
     pub sound: SoundSettings,
     pub debug: DebugSettings,
     pub generator: GeneratorSettings,
@@ -78,6 +80,7 @@ impl Tuning for WorldTuning {
         follow(world, &was.bubbles, &self.bubbles);
         follow(world, &was.chief, &self.chief);
         follow(world, &was.play, &self.play);
+        follow(world, &was.bazaar, &self.bazaar);
         follow(world, &was.sound, &self.sound);
         follow(world, &was.debug, &self.debug);
     }
@@ -99,6 +102,7 @@ designed!(WorldTuning {
     BubbleSettings => bubbles,
     ChiefSettings => chief,
     PlaySettings => play,
+    BazaarSettings => bazaar,
     SoundSettings => sound,
     DebugSettings => debug,
     GeneratorSettings => generator,

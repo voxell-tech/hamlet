@@ -318,6 +318,15 @@ pub(crate) enum Rejection {
     SkillUnused,
     #[error("`{name}` holds more than the library takes, 4 MB.")]
     SkillTooBig { name: String },
+    #[error(
+        "`{path}` cannot be a file of the skill: give each file \
+         once, by a path inside its folder."
+    )]
+    SkillPath { path: String },
+    #[error("That request id was already used for another request.")]
+    RequestReused,
+    #[error("The template has an agent named `{name}` twice.")]
+    TemplateTwice { name: String },
     #[error("{why}")]
     WaitUnanswerable { why: String },
     #[error("The arguments of {tool} do not fit: {error}.")]

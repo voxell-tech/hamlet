@@ -4,7 +4,9 @@
 use anyhow::{Context, Result, bail};
 use hamlet_git::{Author, Change, CommitId, MAIN, Repository, Step};
 use hamlet_store::Db;
-use hamlet_store::ids::{Actor, AgentId, OfferId, ProfileId};
+use hamlet_store::ids::{
+    Actor, AgentId, ChiefId, OfferId, ProfileId,
+};
 
 use super::folder::{Folder, remove_folder};
 use super::worker::RepositoryWriteLock;
@@ -115,6 +117,17 @@ pub(crate) fn run(
             bring_home(db, layout, *agent, at)
         }
         Job::Shelve { offer } => shelve(db, layout, *offer, at),
+        Job::TakeSkill {
+            skill,
+            files,
+            from,
+            chief,
+        } => take_skill(db, layout, skill, files, from, *chief, at),
+        Job::MoveIn {
+            agent,
+            notes,
+            skills,
+        } => move_in(db, layout, *agent, notes, skills, at),
         Job::DreamEnd {
             dream,
             last,
@@ -184,6 +197,74 @@ fn shelve(
             folder.remove(&format!("{prefix}{path}"))?;
         }
     }
+    Ok(())
+}
+
+/// Shelves the skill a chief brought, once, as the library gets no
+/// second one of its name.
+fn take_skill(
+    db: &mut Db,
+    layout: &Layout,
+    skill: &str,
+    files: &[(String, String)],
+    from: &str,
+    chief: ChiefId,
+    at: i64,
+) -> Result<()> {
+    if super::library::has(layout, skill)? {
+        return Ok(());
+    }
+    let files = files
+        .iter()
+        .map(|(path, text)| (path.clone(), text.clone().into_bytes()))
+        .collect::<Vec<_>>();
+    let commit = super::library::shelve(
+        layout,
+        skill,
+        &files,
+        &format!("Took {skill} in: {from}"),
+        &Actor::Chief(chief).to_string(),
+        at,
+    )?;
+    shelf::event(
+        db,
+        at,
+        shelf::Event {
+            kind: shelf::EventKind::Shelved,
+            skill,
+            agent: None,
+            chief: Some(chief),
+            reason: Some(&format!("Brought from {from}")),
+            commit: Some(&commit.to_string()),
+        },
+    )?;
+    Ok(())
+}
+
+/// Writes a template's `notes` and `skills` into the worktree of
+/// `agent` and commits them, as a rerun writes the same again.
+fn move_in(
+    db: &mut Db,
+    layout: &Layout,
+    agent: AgentId,
+    notes: &str,
+    skills: &[(String, String)],
+    at: i64,
+) -> Result<()> {
+    let path = worktree(db, layout, agent)?.path;
+    let folder = Folder::open(&path)
+        .context("its worktree is not made yet")?;
+    if !notes.trim().is_empty() {
+        folder.write("memory/notes.md", notes.as_bytes(), false)?;
+    }
+    for (name, paper) in skills {
+        folder.write(
+            &format!("skills/{name}/SKILL.md"),
+            paper.as_bytes(),
+            false,
+        )?;
+    }
+    commit(db, layout, agent, at)?;
     Ok(())
 }
 

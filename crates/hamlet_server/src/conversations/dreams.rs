@@ -134,6 +134,7 @@ fn learners(db: &mut Db, job: &Job) -> Result<Vec<AgentId>> {
         Job::Worktree { agent }
         | Job::Commit { agent }
         | Job::TakeIn { agent }
+        | Job::MoveIn { agent, .. }
         | Job::EraseAgent { agent } => vec![*agent],
         Job::BringHome { agent } => {
             let profile = hamlet_agents::get(db, *agent)?.profile;
@@ -154,7 +155,7 @@ fn learners(db: &mut Db, job: &Job) -> Result<Vec<AgentId>> {
         Job::Shelve { offer } => {
             vec![crate::society::library::get(db, *offer)?.agent]
         }
-        Job::EraseHamlet { .. } => Vec::new(),
+        Job::EraseHamlet { .. } | Job::TakeSkill { .. } => Vec::new(),
     })
 }
 

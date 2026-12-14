@@ -112,6 +112,8 @@ messages and watch failures can answer with `fault` (see
 | `terminal` | Open, type into, resize, watch, rename or close a terminal |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
 | `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
+| `take-skill` | Put a skill in the library, brought from the Agent Bazaar; `reply` ([Agent Bazaar](#the-agent-bazaar)) |
+| `found-from` | Found a hamlet from a template, with its lead and agents; `reply` ([Agent Bazaar](#the-agent-bazaar)) |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
 
 Limits a client must respect on `say`: at most 20 images, each within
@@ -178,6 +180,45 @@ the Claude program has the login, and asks for no `reply`. It completes
 only in a browser on the server's machine. `forget` names a provider:
 the server forgets its sign-in or key and its limits, and for `claude`
 the Claude program signs out too.
+
+## The Agent Bazaar
+
+What the chief brings home from the Agent Bazaar. Both messages are
+answered by a `reply`, and both are made once for the chief's request
+`id`: the same request sent again gets the same answer and changes
+nothing more, and another request under a used `id` is rejected. They
+are not typed commands, as they carry files.
+
+`take-skill` carries `name`, `from` and `files`. `name` is the skill's
+folder in the library, letters, digits, hyphens and underscores, 1 to
+64. `from` is where it came from, at most 512 characters, and the
+library keeps it as the reason, `Brought from <from>`. `files` holds 1
+to 256 text files, each `{path, text}` by its path in that folder with
+`/` between folders; one is `SKILL.md`, whose front matter gives a name
+and a description. A name the library has or is judging, a path that
+leaves the folder, comes twice or is a folder of another file, a
+`SKILL.md` without a name and a description, and more than 4 MiB of
+text are rejected, and nothing is written. The skill is then put on the
+shelves by a job, as the chief's, and the shelf comes to every client as
+the state changes.
+
+`found-from` carries a `template`:
+
+| Schema | Shape |
+|---|---|
+| `Template` | `{name, title, purpose, lead: Settler, agents: Settler[]}`: its own name, the name the founded hamlet is shown by (1 to 40 characters), what the hamlet is for, its lead and up to 64 agents under the lead. |
+| `Settler` | `{name, purpose, character, notes, skills: SettlerSkill[]}`: an agent's name (1 to 40 characters), what it is for (the lead's is the template's), its character (at most 4000 characters), what it keeps in `memory/notes.md`, and up to 64 skills for its worktree. |
+| `SettlerSkill` | `{name, description, body}`: a skill's folder and front matter name (1 to 64 characters), and what its `SKILL.md` says after its front matter. |
+
+Everything is checked before anything is written: a name that cannot
+be an agent's, an agent named twice in the template, a skill whose
+folder is not letters, digits, hyphens and underscores or comes twice
+for one agent, a skill without a description, the chief's limit on
+hamlets, and every rejection of founding a hamlet and adding an agent.
+The hamlet and its agents, each with a blank profile of its name and
+character, are then recorded in one change. The notes and skills are
+put into each worktree by a job once the worktree exists. The new hamlet
+is the chief's, and comes to every client as the state changes.
 
 ## Server to client
 

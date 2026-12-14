@@ -8,6 +8,7 @@ pub(crate) mod access;
 pub(crate) mod addresses;
 pub(crate) mod agents;
 pub(crate) mod authority;
+pub(crate) mod bazaar;
 pub(crate) mod channels;
 pub(crate) mod chiefs;
 pub(crate) mod dreams;

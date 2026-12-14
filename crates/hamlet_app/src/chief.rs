@@ -27,6 +27,7 @@ use bevy_fynix::{
 };
 use hamlet_client::ViewFolder;
 use hamlet_client::realm::Chief as SignedIn;
+use hamlet_realm::bazaar::{Bazaar, Counter};
 use hamlet_realm::chief::{
     self, Beside, Chief, Cloak, Hat, Holds, Kept, Light, Look, Player,
 };
@@ -117,6 +118,8 @@ pub(crate) fn accompany(
     me: Option<Res<SignedIn>>,
     selected: Res<Selected>,
     libraries: Query<Entity, With<Library>>,
+    bazaars: Query<Entity, With<Bazaar>>,
+    counters: Query<(Entity, &Counter)>,
     mut chiefs: Query<(&Chief, &mut Beside)>,
 ) {
     let (Some(convo), Some(me)) = (convo.iter().next(), me) else {
@@ -128,9 +131,16 @@ pub(crate) fn accompany(
     if !convo.is_changed() && !selected.is_changed() && !arrived {
         return;
     }
-    // To the library when that is what was chosen.
+    // To the library, the bazaar or one of its stalls when that is
+    // what was chosen.
     let with = match selected.0 {
         Some(Thing::Library) => libraries.iter().next(),
+        Some(Thing::Bazaar) => bazaars.iter().next(),
+        Some(Thing::Stall(stall)) => counters
+            .iter()
+            .find(|(_, counter)| counter.stall == stall)
+            .map(|(counter, _)| counter)
+            .or_else(|| bazaars.iter().next()),
         chosen => company(chosen, convo.agent),
     };
     for (chief, mut beside) in &mut chiefs {

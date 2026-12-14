@@ -9,6 +9,7 @@ use crate::Version;
 pub mod discovery;
 pub mod transcript;
 
+mod bazaar;
 mod chat;
 mod documents;
 mod files;
@@ -26,6 +27,7 @@ mod waits;
 mod web;
 mod web_ide;
 
+pub use bazaar::*;
 pub use chat::*;
 pub use documents::*;
 pub use files::*;
@@ -109,6 +111,8 @@ impl ClientMessage {
                 | Terminal::Close { id, .. }
                 | Terminal::Rename { id, .. },
             )
+            | Self::TakeSkill(TakeSkill { id, .. })
+            | Self::FoundFrom(FoundFrom { id, .. })
             | Self::WebIde(WebIde { id, .. }) => Some(id),
         }
     }
@@ -198,6 +202,10 @@ pub enum ClientMessage {
     Mcp(Mcp),
     #[serde(rename = "web-ide")]
     WebIde(WebIde),
+    #[serde(rename = "take-skill")]
+    TakeSkill(TakeSkill),
+    #[serde(rename = "found-from")]
+    FoundFrom(FoundFrom),
     #[serde(rename = "web-window")]
     WebWindow(WebWindow),
     #[serde(rename = "web")]

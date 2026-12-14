@@ -29,7 +29,7 @@ use hamlet_client::realm::{
 
 pub use self::camera::{
     Centre, Following, Glide, Leash, Orbit, Stance, Steer,
-    bring_into_view, focus_on, glide_to,
+    bring_into_view, focus_on, frame_round, glide_to,
 };
 pub use self::reach::Reach;
 use self::reach::aim;
@@ -126,6 +126,10 @@ pub enum Thing {
     ChiefPlace(Entity),
     /// The library every agent shares.
     Library,
+    /// The Agent Bazaar, where things are taken in.
+    Bazaar,
+    /// One stall of the Agent Bazaar.
+    Stall(crate::bazaar::Stall),
     /// The Lighthouse, where the Hand works.
     Hand,
     /// The Hall, where the profiles live.
@@ -199,6 +203,8 @@ impl Thing {
                 format!("{}'s Hearth", named(chief))
             }
             Thing::Library => "The Library".into(),
+            Thing::Bazaar => "The Agent Bazaar".into(),
+            Thing::Stall(stall) => stall.name().into(),
             Thing::Hand => "The Lighthouse".into(),
             Thing::Hall => "The Hall".into(),
             Thing::Profile(profile) => lodged(profile, names),

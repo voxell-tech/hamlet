@@ -3,6 +3,7 @@
 mod dock;
 mod sample;
 mod sheets;
+mod stalls;
 
 use bevy::app::{
     App, Plugin, PostStartup, PostUpdate, Startup, Update,
@@ -19,6 +20,7 @@ use bevy::window::WindowTheme;
 use bevy_fynix::dock::DockPlugin;
 use bevy_fynix::{AnyView, Bevy, FynixPlugin};
 use hamlet_app::appearance::{Appearance, Zoom};
+use hamlet_app::bazaar::Stall;
 use hamlet_app::{Roll, asking, chrome, menu, select, welcome};
 use hamlet_assets::Tuning;
 use hamlet_desktop::color_scheme::ColorScheme;
@@ -46,6 +48,9 @@ impl Plugin for GalleryPlugin {
             DockPlugin::<HamletTheme>::default(),
         ));
         theme::show(app.world_mut(), HamletTheme::designed());
+        if matches!(self.0, Scene::Stall(..)) {
+            app.add_plugins(stalls::plugin);
+        }
         if let Some((theme, shade)) = chosen() {
             // As the computer says, which the Appearance page
             // follows.
@@ -237,6 +242,9 @@ pub enum Scene {
     Sight,
     /// The Settings panel at its Appearance page.
     Appearance(WindowTheme),
+    /// The Agent Bazaar at a stall's tab, with the buttons of these
+    /// words pressed one after another.
+    Stall(Stall, &'static [&'static str]),
     /// Every icon, at each size it is drawn for.
     Icons,
     /// The panels with the HAMLET menu open.

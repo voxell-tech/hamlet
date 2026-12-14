@@ -66,7 +66,8 @@ pub use self::remember::Remembered;
 pub use self::roll::Roll;
 pub use self::root::layout;
 pub use self::screens::{
-    chat, hub, links, overview, pictures, settings, terminal, wait,
+    bazaar, chat, hub, links, overview, pictures, settings, terminal,
+    wait,
 };
 pub use self::window::window_plugin;
 

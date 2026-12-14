@@ -9,7 +9,8 @@ use hamlet_vfx::leaves::Leaves;
 use super::dress::lit;
 use super::mascot::Rig;
 use super::{
-    Chief, ChiefSettings, Look, Mascot, Place, Settled, place,
+    Chief, ChiefSettings, Grounds, Look, Mascot, Place, Settled,
+    place,
 };
 use crate::generator::land::Land;
 use crate::generator::society::{Claim, Ground, Society};
@@ -38,12 +39,13 @@ fn vacate(
     }
 }
 
-/// Keeps the ground of every chief's place below the terrace level
-/// and clear of trees, as a town's site is. The terrace keeps its
-/// own.
+/// Keeps the ground of every chief's place, and of every other place
+/// that holds its own, below the terrace level and clear of trees,
+/// as a town's site is. The terrace keeps its own.
 pub(super) fn hold_ground(
     set: Res<ChiefSettings>,
     places: Query<&Place>,
+    grounds: Query<&Grounds>,
     mut land: ResMut<Land>,
 ) {
     let terrace = *land.terrace();
@@ -53,6 +55,9 @@ pub(super) fn hold_ground(
             place.held.distance(terrace.at) > terrace.radius
         })
         .map(|place| (place.held, set.grounds))
+        .chain(
+            grounds.iter().map(|&Grounds(at, radius)| (at, radius)),
+        )
         .collect::<Vec<_>>();
     rounds.sort_by(|a, b| {
         a.0.x.total_cmp(&b.0.x).then(a.0.y.total_cmp(&b.0.y))

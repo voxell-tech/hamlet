@@ -60,7 +60,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera |
+| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the Agent Bazaar, the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -173,6 +173,9 @@ Search the module names above first. The ones that are not obvious:
 | Change | Owner |
 |---|---|
 | What the chat field lists after `@`, `/`, `$` and `#` | `hamlet_protocol/src/signs.rs`; `hamlet_app/src/screens/chat/suggestions.rs` |
+| The Agent Bazaar's panel, its stalls and fetches | `hamlet_app/src/screens/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
+| The Agent Bazaar in the world | `hamlet_realm/src/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
+| Bringing a skill or a template home | `hamlet_protocol/src/client/bazaar.rs`, `hamlet_server/src/society/bazaar.rs`; [`protocol.md`](protocol.md#the-agent-bazaar) |
 | An address's form | `hamlet_protocol/src/address.rs` |
 | Who may do what | `hamlet_server/src/society/authority.rs` |
 | The database's tables | `hamlet_store/src/schema.sql`, then `cargo test -p hamlet_store` |

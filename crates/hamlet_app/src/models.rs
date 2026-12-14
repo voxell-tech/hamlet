@@ -74,6 +74,13 @@ pub struct Shelf {
     removing: Option<String>,
 }
 
+impl Shelf {
+    /// Whether a request for the models is waiting on the server.
+    pub fn is_asking(&self) -> bool {
+        self.asking
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Asked {
     Models,
@@ -236,7 +243,7 @@ fn follow(world: &mut World) {
     }
 }
 
-fn read_models(world: &mut World, refresh: bool) {
+pub(crate) fn read_models(world: &mut World, refresh: bool) {
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Read(protocol::Read::Models {
             id,

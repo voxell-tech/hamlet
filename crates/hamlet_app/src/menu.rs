@@ -341,6 +341,32 @@ fn items(
                     crate::world_menu::ask_found,
                 ));
             }
+            items.extend([
+                item(
+                    Glyph::Coins,
+                    "Open the Agent Bazaar",
+                    None,
+                    crate::bazaar::open,
+                ),
+                item(
+                    Glyph::Chip,
+                    "Browse the Models",
+                    None,
+                    crate::bazaar::browse_models,
+                ),
+                item(
+                    Glyph::Hamlet,
+                    "Browse the Hamlets",
+                    None,
+                    crate::bazaar::browse_hamlets,
+                ),
+                item(
+                    Glyph::Aim,
+                    "Go to the Bazaar",
+                    None,
+                    hamlet_realm::bazaar::go_to,
+                ),
+            ]);
             items.push(
                 with_cx(|cx| {
                     hairline(cx.theme().palette.hairline)

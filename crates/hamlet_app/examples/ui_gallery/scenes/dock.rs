@@ -82,7 +82,8 @@ pub(super) fn seed_dock(world: &mut World) {
     hamlet_app::register_numbered(world);
 }
 
-/// Opens the Settings tab beside the Hub in the scenes of Settings.
+/// Opens the Settings tab, or the Agent Bazaar's in its scenes,
+/// beside the Hub.
 /// After the first update, as the desk lays its own dock out over the
 /// seeded one then.
 pub(super) fn open_settings(
@@ -101,6 +102,7 @@ pub(super) fn open_settings(
                 | Scene::Mcp
                 | Scene::Sight
                 | Scene::Appearance(_)
+                | Scene::Stall(..)
         )
     {
         return;
@@ -108,7 +110,11 @@ pub(super) fn open_settings(
     *opened = true;
     let mut tree = world.resource_mut::<DockTree>();
     if let Some(side) = tree.find_leaf_with_window("hub") {
-        tree.add_tab(side, "settings");
+        let tab = match scene {
+            Scene::Stall(..) => "bazaar",
+            _ => "settings",
+        };
+        tree.add_tab(side, tab);
     }
 }
 

@@ -2,6 +2,7 @@
 //! and the changes after it, the conversations each watches, and the
 //! replies owed to them.
 
+mod bazaar;
 pub(crate) mod check;
 pub(crate) mod commands;
 pub(crate) mod connection;
