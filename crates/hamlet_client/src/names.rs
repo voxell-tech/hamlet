@@ -6,12 +6,15 @@
 
 use std::collections::HashMap;
 
-use bevy_app::App;
+use bevy_app::{App, PreUpdate};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use bevy_ecs::system::{SystemParam, SystemState};
 use hamlet_protocol::address::Address;
 
-use crate::realm::{Kind, Lead, Profile, Shown, hamlet_of};
+use crate::realm::{
+    HamletId, Kind, Lead, LivesIn, Profile, Shown, profile_address,
+};
 
 /// The agents and profiles the window has seen go, by address, with
 /// the names they had, so a line about one still names it.
@@ -20,8 +23,10 @@ struct Remembered(HashMap<String, String>);
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Remembered>()
+        .init_resource::<Names>()
         .add_observer(remember::<Shown>)
-        .add_observer(remember::<Profile>);
+        .add_observer(remember::<Profile>)
+        .add_systems(PreUpdate, keep.run_if(moved));
 }
 
 /// Keeps the name of an agent or a profile as it goes.
@@ -30,75 +35,136 @@ fn remember<C: Component + Named>(
     named: Query<(&Name, &C)>,
     mut remembered: ResMut<Remembered>,
 ) {
-    if let Ok((address, shown)) = named.get(gone.entity) {
-        remembered
-            .0
-            .insert(address.as_str().to_string(), shown.shown());
+    if let Ok((name, component)) = named.get(gone.entity) {
+        let (address, shown) = component.called(name);
+        remembered.0.insert(address, shown);
     }
 }
 
-/// What a component of an agent or a profile is shown by.
+/// A component of an agent or a profile, with its `Name`, says its
+/// address and what it is shown by.
 trait Named {
-    fn shown(&self) -> String;
+    fn called(&self, name: &Name) -> (String, String);
 }
 
 impl Named for Shown {
-    fn shown(&self) -> String {
-        self.0.clone()
+    /// An agent's `Name` is its address.
+    fn called(&self, name: &Name) -> (String, String) {
+        (name.as_str().to_string(), self.0.clone())
     }
 }
 
 impl Named for Profile {
-    fn shown(&self) -> String {
-        self.0.name.clone()
+    /// A profile's `Name` is its name.
+    fn called(&self, name: &Name) -> (String, String) {
+        (profile_address(self.0.id), name.as_str().to_string())
     }
 }
 
-/// The names the addresses of a realm are shown as.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Names {
-    shown: HashMap<String, String>,
+/// Whether a name or an address may have changed.
+fn moved(
+    changed: Query<
+        (),
+        Or<(
+            Changed<Shown>,
+            Changed<Name>,
+            Changed<Profile>,
+            Added<Lead>,
+        )>,
+    >,
+    remembered: Res<Remembered>,
+) -> bool {
+    !changed.is_empty() || remembered.is_changed()
 }
 
-impl Names {
-    /// The names of the agents, leads and profiles the window knows,
-    /// as it knows them now. An agent that is gone is not here, so
-    /// its address stays as written.
-    pub fn of(world: &mut World) -> Self {
-        let mut found = world
-            .resource::<Remembered>()
+/// Keeps the [`Names`] resource to the realm.
+fn keep(directory: Directory, mut names: ResMut<Names>) {
+    *names = directory.names();
+}
+
+/// Everything that is named by an address.
+#[derive(SystemParam)]
+struct Directory<'w, 's> {
+    remembered: Res<'w, Remembered>,
+    agents: Query<
+        'w,
+        's,
+        (
+            &'static Name,
+            &'static Shown,
+            Has<Lead>,
+            Option<&'static LivesIn>,
+        ),
+        With<Kind>,
+    >,
+    hamlets: Query<'w, 's, &'static HamletId>,
+    profiles: Query<'w, 's, (&'static Name, &'static Profile)>,
+}
+
+impl Directory<'_, '_> {
+    fn names(&self) -> Names {
+        let mut found = self
+            .remembered
             .0
             .iter()
             .map(|(address, name)| (address.clone(), name.clone()))
             .collect::<Vec<_>>();
-        let mut agents =
-            world.query::<(Entity, &Name, &Shown, &Kind)>();
-        let agents = agents
-            .iter(world)
-            .map(|(agent, name, shown, _)| {
-                (agent, name.as_str().to_string(), shown.0.clone())
-            })
-            .collect::<Vec<_>>();
-        for (agent, address, shown) in agents {
-            if world.get::<Lead>(agent).is_some()
-                && let Some(hamlet) = hamlet_of(world, agent)
-            {
-                found.push((format!("lead@{hamlet}"), shown.clone()));
+        let mut aliases = Vec::new();
+        for (address, shown, lead, lives) in &self.agents {
+            found.push((
+                address.as_str().to_string(),
+                shown.0.clone(),
+            ));
+            let hamlet = lives.and_then(|lives| {
+                self.hamlets.get(lives.0).ok().map(|id| &id.0)
+            });
+            if let (true, Some(hamlet)) = (lead, hamlet) {
+                aliases.push((
+                    format!("lead@{hamlet}"),
+                    address.as_str().to_string(),
+                ));
             }
-            found.push((address, shown));
         }
-        let mut profiles = world.query::<(&Name, &Profile)>();
-        found.extend(profiles.iter(world).map(|(name, profile)| {
-            (name.as_str().to_string(), profile.0.name.clone())
-        }));
-        Self::from_pairs(found)
+        found.extend(
+            self.profiles
+                .iter()
+                .map(|(name, profile)| profile.called(name)),
+        );
+        Names::from_pairs(found, aliases)
+    }
+}
+
+/// The names the addresses of a realm are shown as.
+#[derive(Resource, Debug, Default, PartialEq, Eq)]
+pub struct Names {
+    shown: HashMap<String, Called>,
+}
+
+/// What an address is shown as.
+#[derive(Debug, PartialEq, Eq)]
+struct Called {
+    /// The name, with its address after it where two share it.
+    shown: String,
+    name: String,
+}
+
+impl Names {
+    /// The names of the agents, leads and profiles the window knows,
+    /// as it knows them now, read from the world itself.
+    pub fn of(world: &mut World) -> Self {
+        SystemState::<Directory>::new(world)
+            .get(world)
+            .map(|directory| directory.names())
+            .unwrap_or_default()
     }
 
-    /// The names of `pairs` of address and name. A name two share is
-    /// shown with its address after it, to tell them apart; a name
-    /// that is its address is left out.
+    /// The names of `pairs` of address and name, and of the
+    /// `aliases` (alias, address) that are other addresses of the
+    /// same. A name two share is shown with its address after it, to
+    /// tell them apart; a name that is its address is left out.
     pub fn from_pairs(
         pairs: impl IntoIterator<Item = (String, String)>,
+        aliases: impl IntoIterator<Item = (String, String)>,
     ) -> Self {
         let pairs = pairs
             .into_iter()
@@ -114,25 +180,49 @@ impl Names {
                     })
             })
             .collect::<HashMap<_, _>>();
-        let mut count = HashMap::<&str, usize>::new();
-        for name in pairs.values() {
-            *count.entry(name).or_default() += 1;
+        // An agent and a profile of one name are told apart already.
+        let profile = |address: &str| address.starts_with("profile#");
+        let mut count = HashMap::<(bool, &str), usize>::new();
+        for (address, name) in &pairs {
+            *count.entry((profile(address), name)).or_default() += 1;
         }
-        let shown = pairs
+        let mut shown = pairs
             .iter()
             .map(|(address, name)| {
-                let shown = match count[name.as_str()] {
-                    1 => name.clone(),
-                    _ => format!("{name} ({address})"),
-                };
-                (address.clone(), shown)
+                let shown =
+                    match count[&(profile(address), name.as_str())] {
+                        1 => name.clone(),
+                        _ => format!("{name} ({address})"),
+                    };
+                (
+                    address.clone(),
+                    Called {
+                        shown,
+                        name: name.clone(),
+                    },
+                )
             })
-            .collect();
+            .collect::<HashMap<_, _>>();
+        for (alias, address) in aliases {
+            if let Some(found) = shown.get(&address) {
+                let found = Called {
+                    shown: found.shown.clone(),
+                    name: found.name.clone(),
+                };
+                shown.insert(alias, found);
+            }
+        }
         Self { shown }
     }
 
+    /// What `address` is shown as, if it is known.
+    pub fn name(&self, address: &str) -> Option<&str> {
+        self.shown.get(address).map(|found| found.shown.as_str())
+    }
+
     /// `text` with each address of a known agent, worker, lead or
-    /// profile written as its name.
+    /// profile written as its name. The name an address is written
+    /// with, as in `agent#3 (Mira)`, is not said twice.
     pub fn say(&self, text: &str) -> String {
         if self.shown.is_empty() {
             return text.to_string();
@@ -143,20 +233,32 @@ impl Names {
             let (before, found) = rest.split_at(at);
             said.push_str(before);
             let length = address_length(found);
-            match self.shown.get(&found[..length]) {
-                Some(name) => said.push_str(name),
-                None => said.push_str(&found[..length]),
-            }
             rest = &found[length..];
-            // The text before the next one has no address, and a
-            // letter before one makes it a part of a longer word.
-            if length == 0 {
-                break;
+            match self.shown.get(&found[..length]) {
+                Some(known) => {
+                    said.push_str(&known.shown);
+                    if let Some(after) = rest
+                        .strip_prefix(" (")
+                        .and_then(|r| r.strip_prefix(&known.name))
+                        .and_then(|r| r.strip_prefix(')'))
+                    {
+                        rest = after;
+                    }
+                }
+                None => said.push_str(&found[..length]),
             }
         }
         said.push_str(rest);
         said
     }
+}
+
+/// `text` with the addresses in it said as names, as far as the
+/// window knows them.
+pub fn say(world: &World, text: &str) -> String {
+    world
+        .get_resource::<Names>()
+        .map_or_else(|| text.to_string(), |names| names.say(text))
 }
 
 const STARTS: [&str; 4] = ["agent#", "worker#", "profile#", "lead@"];
@@ -215,9 +317,14 @@ fn address_length(text: &str) -> usize {
 mod tests {
     use super::*;
 
+    fn names_of(pairs: &[(&str, &str)]) -> Names {
+        names(pairs)
+    }
+
     fn names(pairs: &[(&str, &str)]) -> Names {
         Names::from_pairs(
             pairs.iter().map(|(a, n)| (a.to_string(), n.to_string())),
+            [],
         )
     }
 
@@ -261,14 +368,34 @@ mod tests {
 
     #[test]
     fn leads_and_profiles_are_named_too() {
-        let names = names(&[
-            ("lead@abc-1", "Sol"),
-            ("profile#4", "Scout"),
-            ("hand", "Tower"),
-        ]);
+        let names = Names::from_pairs(
+            [
+                ("agent#2".to_string(), "Sol".to_string()),
+                ("profile#4".to_string(), "Scout".to_string()),
+                ("hand".to_string(), "Tower".to_string()),
+            ],
+            [("lead@abc-1".to_string(), "agent#2".to_string())],
+        );
         assert_eq!(
             names.say("lead@abc-1 asks profile#4, not hand."),
             "Sol asks Scout, not hand."
+        );
+        // A lead under two addresses is one agent, not two of a name.
+        assert_eq!(names.say("agent#2"), "Sol");
+    }
+
+    #[test]
+    fn a_name_written_after_its_address_is_said_once() {
+        let names = names(&[("agent#3", "Mira"), ("agent#4", "Ada")]);
+        assert_eq!(
+            names.say("copied agent#3 (Mira) and agent#4 (Mira)."),
+            "copied Mira and Ada (Mira)."
+        );
+        let twins =
+            names_of(&[("agent#1", "Mira"), ("agent#2", "Mira")]);
+        assert_eq!(
+            twins.say("agent#1 (Mira) went"),
+            "Mira (agent#1) went"
         );
     }
 }

@@ -336,3 +336,29 @@ fn an_agent_that_is_gone_is_still_named_by_the_lines_about_it() {
         "Mira was erased."
     );
 }
+
+#[test]
+fn the_names_of_the_realm_follow_it_and_a_lead_is_one_agent() {
+    use hamlet_client::names::say;
+    let mut app = app();
+    receive(app.world_mut(), protocol::ServerMessage::State(state()));
+    app.update();
+    // The lead of `home` is also `agent#2`, and one name is one
+    // agent.
+    assert_eq!(
+        say(app.world(), "lead@home asks agent#2 and profile#2"),
+        "ada asks ada and ada"
+    );
+    let mut renamed = agent(2, "home", true);
+    renamed.name = Some("Sol".into());
+    change(
+        app.world_mut(),
+        1,
+        vec![protocol::Update::Agent { agent: renamed }],
+    );
+    app.update();
+    assert_eq!(
+        say(app.world(), "agent#2 (Sol) and lead@home"),
+        "Sol and Sol"
+    );
+}

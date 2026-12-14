@@ -191,8 +191,8 @@ fn file_name(path: &str) -> String {
         .to_string()
 }
 
-/// The agent `to` names, and `to` with its name, as `agent#4
-/// (Mira)`. A call still running has no `agent` yet, so its address
+/// The agent `to` names, and the name it is shown by, else `to`. A
+/// call still running has no `agent` yet, so its address
 /// finds it.
 fn whom(
     world: &World,
@@ -207,8 +207,8 @@ fn whom(
         .map(|agent| shown_of(world, agent))
         .filter(|shown| !shown.is_empty() && shown != to);
     let words = match shown {
-        Some(shown) => format!("{to} ({shown})"),
-        None => to.to_string(),
+        Some(shown) => shown,
+        None => hamlet_client::names::say(world, to),
     };
     (found, words)
 }

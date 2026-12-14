@@ -732,10 +732,10 @@ mod tests {
 
     #[test]
     fn notices_and_calls_name_the_agents_they_quote() {
-        let names = Names::from_pairs([(
-            "agent#59".to_string(),
-            "Mira".to_string(),
-        )]);
+        let names = Names::from_pairs(
+            [("agent#59".to_string(), "Mira".to_string())],
+            [],
+        );
         let item = |kind: &str, text: &str, tool: Option<_>| {
             let mut item = serde_json::json!({
                 "id": "i", "at": 0, "kind": kind, "text": text,
