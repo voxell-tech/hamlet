@@ -114,7 +114,8 @@ ring about the terrace's foot (`chief::place::stand`). The Lighthouse
 stands on its plinth at the head of the cove (`LandData::cove`), and the
 pier runs out along the inlet from the plinth (`Harbor::of`). A timber
 walkway winds up about the tower from the plinth to a platform a step over
-the terrace (`terrace::Spiral`). Newcomers wait on the pier, and one let in
+the terrace (`terrace::Spiral`). The Hand's robot stands on the top
+gallery, at work while the Hand is. Newcomers wait on the pier, and one let in
 walks up the walkway, off the platform and into the Hall
 (`terrace::to_hall`). The profile whose page the following
 Hub shows (`terrace::Staged`) comes out of the Hall as a hologram and stands

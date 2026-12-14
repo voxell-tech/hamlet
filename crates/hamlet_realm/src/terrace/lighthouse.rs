@@ -148,6 +148,13 @@ pub(super) fn lamp(spiral: &Spiral) -> f32 {
     (second + head) * 0.5
 }
 
+/// Where the Hand's robot stands: on the second gallery, outside the
+/// lantern on its seaward face.
+pub(super) fn lookout(spiral: &Spiral) -> Vec3 {
+    let (_, second, _) = spiral.levels();
+    Vec3::new(0.0, second, 1.45)
+}
+
 /// The height of the tower over its plinth to the top of its finial.
 pub(super) fn height(spiral: &Spiral) -> f32 {
     spiral.levels().2 + ROOF_HEIGHT + 0.8

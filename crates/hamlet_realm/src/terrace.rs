@@ -14,13 +14,14 @@ mod tests;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
-use hamlet_client::realm::{Busy, HandId, Identity, Left};
+use hamlet_client::realm::{Busy, Faulted, HandId, Identity, Left};
 
 pub(crate) use self::lighthouse::{LANDING, PLINTH, Spiral};
 pub use self::stage::Staged;
 use crate::generator::land::Land;
 use crate::generator::society::{Claim, Ground, Society};
 use crate::harbor::{Harbor, overland};
+use crate::keeper::{self, Keeper, KeeperState, Kit, Who};
 use crate::library::Raising;
 use crate::palette::Palette;
 use crate::pick::{
@@ -41,6 +42,7 @@ pub(crate) fn plugin(app: &mut App) {
                 stage::light,
                 stage::leave,
                 shine,
+                tend,
             )
                 .chain()
                 .after(Raising)
@@ -92,6 +94,10 @@ pub struct Lighthouse;
 /// The Hall, where the profiles live.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Hall;
+
+/// The Hand's robot, on the Lighthouse's gallery.
+#[derive(Component)]
+struct HandRobot;
 
 /// The light in the Lighthouse's lantern room, which burns while the
 /// Hand works.
@@ -153,8 +159,10 @@ fn raise(
     pal: Res<Palette>,
     stock: Res<Stock>,
     glass: Res<Glass>,
+    kit: Option<Res<Kit>>,
     mut society: ResMut<Society>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     raised: Query<(), With<Lighthouse>>,
 ) {
     if !raised.is_empty() {
@@ -219,6 +227,18 @@ fn raise(
         NotShadowCaster,
         ChildOf(tower),
     ));
+    // The Hand's robot on the gallery, looking out to sea.
+    if let Some(kit) = kit {
+        let robot = keeper::spawn_agent(
+            &mut commands,
+            &kit,
+            &mut materials,
+            Who::hand(),
+            Transform::from_translation(lighthouse::lookout(&spiral)),
+            None,
+        );
+        commands.entity(robot).insert((HandRobot, ChildOf(tower)));
+    }
     let (wide, tall) =
         (lighthouse::REACH, lighthouse::height(&spiral) + 1.0);
     let boxed = commands
@@ -327,6 +347,30 @@ const WINDOWS: (f32, f32) = (1.2, 16.0);
 
 /// The beams' opacity at their brightest, and their turns a second.
 const BEAMS: (f32, f32) = (0.22, 0.12);
+
+/// Sets the Hand's robot to what the Hand is at.
+fn tend(
+    hand: Option<Res<HandId>>,
+    agents: Query<
+        (&Identity, Has<Busy>, Has<Faulted>),
+        Without<Left>,
+    >,
+    mut robots: Query<&mut Keeper, With<HandRobot>>,
+) {
+    let Some(hand) = hand else {
+        return;
+    };
+    let state = match agents.iter().find(|(id, ..)| id.0 == hand.0) {
+        Some((_, _, true)) => KeeperState::Fault,
+        Some((_, true, _)) => KeeperState::Working,
+        _ => KeeperState::Rest,
+    };
+    for mut robot in &mut robots {
+        if robot.state != state {
+            robot.state = state;
+        }
+    }
+}
 
 /// Burns the lamp and turns its beams while the Hand works, and
 /// lights the Hall's windows after dark.
