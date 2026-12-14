@@ -44,7 +44,7 @@ const PARENT: &str =
      under you has learned. Add an agent when a kind of work will \
      come back and deserves its own memory, after checking the \
      agents below for one that fits. To add one, look first in \
-     `read_realm` for a profile of the city that does the work, and \
+     `read_realm` for a profile in the Hall that does the work, and \
      add it; add a blank agent or create a profile only when none \
      does. Before you do work yourself, check the agents under you: \
      when one owns the area, send the work to it with `request`, \
