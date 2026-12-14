@@ -1,8 +1,8 @@
 # The island, the terrace, and moving hamlets
 
 The world is one island in open sea, its middle at the origin. The hamlets
-stand on it. By its coast a walled **terrace** rises a storey over the
-plains, holding the Lighthouse, where the Hand works, the Hall, where the
+stand on it. By its coast a **terrace** rises a storey over the plains,
+holding the Lighthouse, where the Hand works, the Hall, where the
 profiles live, the stage before the Hall, the Library and the first Hearth.
 The code is `hamlet_realm/src/generator/`, `hamlet_realm/src/terrace/` and
 `hamlet_realm/src/harbor.rs`. The generator's type for what it draws a
@@ -21,15 +21,15 @@ The terrace lies `[land] terrace_out` from the middle, toward the sea on the
 first of twelve bearings from the seed that no river runs near
 (`LandData::lay_terrace`). A town keeps off it and off the side of the
 island toward it (`LandData::by_terrace`), so the island never grows past
-the terrace and it stays on the coast. Its ramp goes down on the side of
-the pier.
+the terrace and it stays on the coast.
 
 ## The ground and the trees
 
 The land is a function: `LandData::height(p)` gives the height at any point
 from the seed and from what stands on the island. No part of it is stored.
-The terrace is raised last (`Terrace::share`), steep at its wall and gentle
-down its ramp, and `relief.wesl` raises it the same way.
+The terrace is raised last (`Terrace::share`): level on its top, whose edge
+wanders a little about its radius, and falling over `[land] terrace_slope`
+to the ground about it. `relief.wesl` raises it the same way.
 The ground and the sea are drawn in patches (`hamlet_vfx::patch`), chosen
 each frame.
 
@@ -106,9 +106,11 @@ about the new hamlet; nothing that stood moves.
 Where each thing stands on the terrace is fixed in its frame
 (`terrace.rs`), and none of it moves. A second chief's Hearth stands on a
 ring about the terrace's foot (`chief::place::stand`). The pier stands
-where the coast lies out from the terrace beside its ramp (`Harbor::of`).
-Newcomers wait on it, and one let in walks round the wall, up the ramp and
-into the Hall (`terrace::to_hall`). The profile whose page the following
+where the coast lies straight out from the Lighthouse (`Harbor::of`), and a
+stone stair runs down to it from the Lighthouse's footing, a step wherever
+the ground has fallen a step's height (`harbor::shapes::treads`). Newcomers
+wait on the pier, and one let in walks up the stair, round the Lighthouse
+and into the Hall (`terrace::to_hall`). The profile whose page the following
 Hub shows (`terrace::Staged`) comes out of the Hall as a hologram and stands
 on the stage.
 

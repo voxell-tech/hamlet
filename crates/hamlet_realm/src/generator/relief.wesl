@@ -23,7 +23,7 @@ struct Relief {
     wilds: vec4<f32>,
     counts: vec4<u32>,
     terrace: vec4<f32>,
-    ramp: vec4<f32>,
+    edge: vec4<f32>,
     // Sites, then the island's shores, as x and z; then held ground as x, z,
     // radius and the height it is held at.
     points: array<vec4<f32>>,
@@ -48,9 +48,6 @@ const OPEN: f32 = 40.0;
 // in `hamlet_vfx`'s `water.rs`.
 const SHORE_REACH: f32 = 40.0;
 
-// `Terrace::RAMP_HALF` and `Terrace::FACE` in `land.rs`.
-const RAMP_HALF: f32 = 2.6;
-const FACE: f32 = 0.9;
 
 // `Frame` in `land.rs`: a point's place, and how far inside the coast it
 // lies.
@@ -222,17 +219,9 @@ fn frame_of(p: vec2<f32>) -> Frame {
 
 // `Terrace::share` in `land.rs`.
 fn terrace_share(p: vec2<f32>) -> f32 {
-    let off = p - relief.terrace.xy;
-    let away = length(off);
-    let along = dot(off, relief.ramp.xy);
-    let aside = abs(off.x * relief.ramp.y - off.y * relief.ramp.x);
-    var on_ramp = 0.0;
-    if along > 0.0 {
-        on_ramp = smooth_step(RAMP_HALF + 0.8, RAMP_HALF, aside);
-    }
-    let run = mix(FACE, relief.ramp.z, on_ramp);
-    let radius = relief.terrace.z;
-    return smooth_step(radius + run, radius, away);
+    let wander = relief.edge.y * perlin(p * relief.edge.z, seed() + 66u);
+    let edge = relief.terrace.z + wander;
+    return smooth_step(edge + relief.edge.x, edge, distance(p, relief.terrace.xy));
 }
 
 // `unit(key(&[a, b, c, d]))` in `noise.rs`.

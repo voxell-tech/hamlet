@@ -1,7 +1,7 @@
 //! The terrace's own buildings: the Lighthouse on its seaward edge,
 //! where the Hand works, and the Hall, where the profiles live, with
-//! the stage before it and the wall about it all. The library and the
-//! Hearth stand beside them, and newcomers wait on the pier below.
+//! the stage before it. The library and the Hearth stand beside them,
+//! and newcomers wait on the pier below the Lighthouse.
 
 mod hall;
 mod lighthouse;
@@ -9,7 +9,6 @@ mod newcomers;
 mod stage;
 #[cfg(test)]
 mod tests;
-mod wall;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -19,7 +18,7 @@ use hamlet_client::realm::{Busy, HandId, Identity, Left};
 pub use self::stage::Staged;
 use crate::generator::land::Land;
 use crate::generator::society::{Claim, Ground, Society};
-use crate::harbor::overland;
+use crate::harbor::{Harbor, overland};
 use crate::library::Raising;
 use crate::palette::Palette;
 use crate::pick::{
@@ -49,13 +48,17 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Where each thing stands on the terrace, in its frame, whose +Z
 /// is the way out to sea: the Hall at the back, the stage before
-/// it, the Lighthouse on the seaward edge away from the ramp, and
-/// the library and the first Hearth to either side.
-const HALL: Vec2 = Vec2::new(0.0, -13.0);
-const STAGE: Vec2 = Vec2::new(0.0, 3.0);
-const LIGHTHOUSE: Vec2 = Vec2::new(-12.0, 19.5);
-pub(crate) const LIBRARY: Vec2 = Vec2::new(-19.0, -2.0);
-pub(crate) const HEARTH: Vec2 = Vec2::new(17.0, 9.0);
+/// it, the Lighthouse on the seaward edge over the pier, and the
+/// library and the first Hearth to either side.
+const HALL: Vec2 = Vec2::new(0.0, -10.0);
+const STAGE: Vec2 = Vec2::new(0.0, -1.5);
+const LIGHTHOUSE: Vec2 = Vec2::new(-5.0, 16.5);
+pub(crate) const LIBRARY: Vec2 = Vec2::new(-12.0, -3.0);
+pub(crate) const HEARTH: Vec2 = Vec2::new(11.5, 2.0);
+
+/// The way past the stage, on its side toward the Lighthouse, that
+/// one walking from the pier to the Hall takes.
+const PAST_STAGE: Vec2 = Vec2::new(-5.0, -1.5);
 
 /// The place before the Hall's door.
 pub(crate) fn door(land: &Land) -> Vec2 {
@@ -67,23 +70,39 @@ fn stage_at(land: &Land) -> Vec2 {
     land.terrace().place(STAGE)
 }
 
-/// The way on foot from `from`, a place on the ground below the
-/// terrace on the ramp's side, round the wall, up the ramp and to
-/// the Hall's door.
-pub(crate) fn to_hall(land: &Land, from: Vec2) -> Vec<Vec3> {
+/// The middle of the Lighthouse.
+pub(crate) fn lighthouse_at(land: &Land) -> Vec2 {
+    land.terrace().place(LIGHTHOUSE)
+}
+
+/// The top of the stair from the pier: on the Lighthouse's footing,
+/// on its side toward the sea.
+pub(crate) fn stair_top(land: &Land) -> Vec2 {
+    let at = lighthouse_at(land);
+    let out = (at - land.terrace().at).normalize_or(Vec2::Y);
+    at + out * (lighthouse::FOOTING + 0.3)
+}
+
+/// The way on foot from the pier, where the stair comes down to it,
+/// up the stair to the Lighthouse, round it and its cottage, and past
+/// the stage to the Hall's door.
+pub(crate) fn to_hall(land: &Land, harbor: &Harbor) -> Vec<Vec3> {
     let terrace = land.terrace();
-    let ramp = land.set.land.terrace_ramp;
-    // Clear of the wall, between the sea and the ramp.
+    let at = lighthouse_at(land);
+    let out = (at - terrace.at).normalize_or(Vec2::Y);
     let round =
-        (terrace.seaward + terrace.ramp).normalize_or(terrace.ramp);
+        Vec2::new(-out.y, out.x) * (lighthouse::FOOTING + 1.2);
+    let landing = harbor.landing();
+    let deck = land.set.land.water_y + Harbor::DECK;
+    let mut way = vec![Vec3::new(landing.x, deck, landing.y)];
+    way.extend(harbor.stair_way(land));
     let stops = [
-        from,
-        terrace.at + round * (terrace.radius + 6.0),
-        terrace.ramp_foot(ramp + 1.0),
-        terrace.at + terrace.ramp * (terrace.radius - 1.5),
+        stair_top(land),
+        at + round,
+        at + round - out * (lighthouse::FOOTING + 2.5),
+        terrace.place(PAST_STAGE),
         door(land),
     ];
-    let mut way = Vec::new();
     for pair in stops.windows(2) {
         let leg = overland(land, pair[0], pair[1]);
         let skip = usize::from(!way.is_empty());
@@ -151,8 +170,8 @@ fn glass(
     });
 }
 
-/// Builds the terrace's wall, the Lighthouse, the Hall and the stage
-/// once the land is laid, and claims the terrace's ground.
+/// Builds the Lighthouse, the Hall and the stage once the land is
+/// laid, and claims the terrace's ground.
 fn raise(
     mut commands: Commands,
     land: Res<Land>,
@@ -170,18 +189,13 @@ fn raise(
     society.claims.push(Claim {
         place: Ground::Terrace,
         at: terrace.at,
-        radius: terrace.radius + land.set.land.terrace_ramp,
+        radius: terrace.radius + terrace.slope,
     });
     let on_top = |local: Vec2| {
         let at = terrace.place(local);
         Vec3::new(at.x, terrace.y, at.y)
     };
     let facing = |way: Vec2| Quat::from_rotation_y(terrace.turn(way));
-    commands.spawn((
-        Mesh3d(meshes.add(wall::build(&land, &pal))),
-        MeshMaterial3d(stock.matte.clone()),
-        Transform::from_xyz(terrace.at.x, 0.0, terrace.at.y),
-    ));
 
     // The Lighthouse, its door toward the terrace's middle.
     let (walls, glazing) = lighthouse::build(&pal);
@@ -289,7 +303,7 @@ fn raise(
     pick::watch(&mut commands, boxed);
 
     // The stage.
-    let (dais, ring) = wall::stage(&pal);
+    let (dais, ring) = stage::dais(&pal);
     commands.spawn((
         Mesh3d(meshes.add(dais)),
         MeshMaterial3d(stock.matte.clone()),

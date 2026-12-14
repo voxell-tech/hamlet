@@ -1,6 +1,6 @@
-//! The library in the world: a stone house under a dome, on the
-//! terrace beside the Hall. It stands for the skills every agent
-//! shares.
+//! The library in the world: a buttressed hall of stone with a stair
+//! turret, on the terrace beside the Hall. It stands for the skills
+//! every agent shares.
 
 mod build;
 mod librarian;
@@ -38,11 +38,11 @@ pub(crate) fn plugin(app: &mut App) {
 pub(crate) struct Raising;
 
 /// The radius of the ground the library stands on.
-pub(crate) const GROUNDS: f32 = 9.5;
+pub(crate) const GROUNDS: f32 = 5.0;
 
 /// Reach of the library from its middle and its height, for the box
 /// it is picked by, the ring about it and the name over it.
-const SIZE: (f32, f32) = (7.2, 9.2);
+const SIZE: (f32, f32) = (3.9, 7.1);
 
 /// The library.
 #[derive(Component, Clone, Copy, Debug)]
@@ -111,15 +111,15 @@ fn raise(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(0.0, 10.2, 1.0),
+        Transform::from_xyz(0.0, build::RIDGE + 1.2, 0.0),
         ChildOf(library),
     ));
-    // A lamp at each post and one under the porch, lit after dark.
+    // The lanterns by the door, lit after dark.
     let warm = pal.glass_lit;
+    let front = build::HALF.y + 0.2;
     for (at, lumens) in [
-        (Vec3::new(3.5, 2.3, 6.3), LAMP),
-        (Vec3::new(-3.5, 2.3, 6.3), LAMP),
-        (Vec3::new(0.0, 3.6, 4.4), LAMP * 1.6),
+        (Vec3::new(0.85, 1.85, front), LAMP),
+        (Vec3::new(-0.85, 1.85, front), LAMP),
     ] {
         commands.spawn((
             NightLight(lumens),
@@ -137,11 +137,16 @@ fn raise(
     let (wide, tall) = SIZE;
     let boxed = commands
         .spawn((
-            // The porch and the steps reach out before the hall.
+            // The steps reach out before the door, and the turret
+            // stands out behind.
             hit_box(
                 Thing::Library,
-                Vec3::new(11.0, tall, 12.0),
-                Vec3::new(0.0, tall * 0.5, 1.2),
+                Vec3::new(
+                    build::HALF.x * 2.0 + 1.6,
+                    tall,
+                    build::HALF.y * 2.0 + 2.0,
+                ),
+                Vec3::new(0.0, tall * 0.5, 0.2),
                 &mut meshes,
             ),
             ChildOf(library),
@@ -312,4 +317,4 @@ fn shine(
 
 /// The spot of one who comes to the library, from its middle: at the
 /// foot of the steps, to the side the librarian is not on.
-pub(crate) const VISITOR: Vec3 = Vec3::new(-1.7, 0.0, 7.3);
+pub(crate) const VISITOR: Vec3 = Vec3::new(-1.0, 0.0, 4.0);

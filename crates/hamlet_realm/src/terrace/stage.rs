@@ -7,14 +7,53 @@ use bevy::prelude::*;
 use hamlet_client::realm::Profile;
 use hamlet_protocol::client::{Arrival, ProfileId};
 
-use super::wall::{STAGE, STAGE_TOP};
 use super::{door, stage_at};
 use crate::Clock;
 use crate::generator::land::Land;
 use crate::harbor::overland;
 use crate::keeper::{self, Kit, Motion, Trip, Who};
+use crate::meshes::Meshing;
 use crate::palette::Palette;
 use crate::pick::{self, Named, PickSettings, Thing, hit_box};
+
+/// The radius of the stage and the height of its top.
+const STAGE: f32 = 2.6;
+const STAGE_TOP: f32 = 0.35;
+
+/// The stage as meshes: a low round of stone, and apart from it the
+/// ring of light set in its top.
+pub(super) fn dais(pal: &Palette) -> (Mesh, Mesh) {
+    let mut meshing = Meshing::new();
+    meshing.lathe(
+        Vec3::ZERO,
+        &[
+            (STAGE, -0.4),
+            (STAGE, STAGE_TOP - 0.06),
+            (STAGE - 0.08, STAGE_TOP),
+            (0.0, STAGE_TOP),
+        ],
+        32,
+        |r, _| {
+            if r < 2 {
+                pal.limestone_shade
+            } else {
+                pal.limestone
+            }
+        },
+    );
+    let mut ring = Meshing::new();
+    ring.lathe(
+        Vec3::ZERO,
+        &[
+            (STAGE - 0.25, STAGE_TOP - 0.02),
+            (STAGE - 0.33, STAGE_TOP + 0.03),
+            (STAGE - 0.41, STAGE_TOP - 0.02),
+        ],
+        32,
+        |_, _| Vec3::ONE,
+    );
+    (meshing.build(), ring.build())
+}
 
 /// The profile chosen on the Hall tab, whose hologram stands on the
 /// stage; none while no profile is chosen there.

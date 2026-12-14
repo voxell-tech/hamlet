@@ -40,7 +40,7 @@ use hamlet_vfx::ground::{GroundMaterial, LEVELS, PagesUniform};
 use hamlet_vfx::patch;
 use hamlet_vfx::water::WaterMaterial;
 
-use super::land::Land;
+use super::land::{Land, Terrace};
 use super::{DetailSettings, Kit};
 use crate::WorldCamera;
 
@@ -103,8 +103,9 @@ struct ReliefInput {
     counts: UVec4,
     /// The terrace's middle, radius and height.
     terrace: Vec4,
-    /// The way down the terrace's ramp, and its length.
-    ramp: Vec4,
+    /// The width of the terrace's slope, how far its edge wanders
+    /// and the scale it wanders at.
+    edge: Vec4,
     #[shader(size(runtime))]
     points: Vec<Vec4>,
 }
@@ -137,8 +138,12 @@ impl ReliefInput {
         );
         let t = land.terrace();
         let terrace = Vec4::new(t.at.x, t.at.y, t.radius, t.y);
-        let ramp =
-            Vec4::new(t.ramp.x, t.ramp.y, set.terrace_ramp, 0.0);
+        let edge = Vec4::new(
+            t.slope,
+            Terrace::WANDER,
+            Terrace::WANDER_SCALE,
+            0.0,
+        );
         let points = [sites, shores, holds].concat();
         Self {
             plains: Vec4::new(
@@ -199,7 +204,7 @@ impl ReliefInput {
             wilds: Vec4::new(set.wilds, set.heath, 0.0, 0.0),
             counts,
             terrace,
-            ramp,
+            edge,
             points,
         }
     }

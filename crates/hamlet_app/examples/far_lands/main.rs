@@ -30,7 +30,9 @@ use hamlet_realm::pick::{Centre, Glide, Orbit, Reach};
 use hamlet_realm::sky::{CameraSettings, SkySettings};
 use hamlet_realm::sound::SoundSettings;
 use hamlet_realm::terrace::Staged;
-use hamlet_realm::{Clock, Hour, RealmPlugin, Stage, WorldCamera};
+use hamlet_realm::{
+    Clock, Hour, RealmPlugin, Stage, WorldCamera, chief,
+};
 
 use self::offscreen::Target;
 
@@ -97,6 +99,8 @@ enum Spot {
     Mid,
     /// The middle of the pier.
     Pier,
+    /// The boat moored at the pier.
+    Boat,
     /// The site of a town, and so far to its side.
     Town(u32, Vec2),
     /// The nearest ground to a point that the carried or moved town
@@ -155,28 +159,56 @@ fn stills() -> Vec<Step> {
         Profiles(vec![(2, false), (1, false), (0, false), (0, true)]),
         Newcomers(3),
         Hand(true),
-        look(Terrace(Vec2::ZERO), 170.0),
+        look(Terrace(Vec2::ZERO), 110.0),
         Shot("02-the-terrace"),
         Look {
-            at: Terrace(Vec2::new(-12.0, 19.5)),
-            dist: 90.0,
-            yaw: 0.4,
-            pitch: 16.0,
+            at: Terrace(Vec2::new(-5.0, 18.0)),
+            dist: 70.0,
+            yaw: 2.6,
+            pitch: 14.0,
+        },
+        Shot("02a-from-the-sea"),
+        Look {
+            at: Terrace(Vec2::new(-5.0, 16.5)),
+            dist: 58.0,
+            yaw: 0.9,
+            pitch: 7.0,
         },
         Shot("02b-the-lighthouse"),
         Look {
-            at: Terrace(Vec2::new(0.0, -10.0)),
+            at: Terrace(Vec2::new(-5.0, 16.5)),
             dist: 70.0,
-            yaw: 0.3,
-            pitch: 20.0,
+            yaw: -1.9,
+            pitch: 2.0,
+        },
+        Shot("02b2-the-tower"),
+        Look {
+            at: Terrace(Vec2::new(0.0, -9.0)),
+            dist: 26.0,
+            yaw: 0.35,
+            pitch: 18.0,
         },
         Shot("02c-the-hall"),
+        Look {
+            at: Terrace(Vec2::new(-12.0, -3.0)),
+            dist: 20.0,
+            yaw: 0.9,
+            pitch: 18.0,
+        },
+        Shot("02i-the-library"),
+        Look {
+            at: Terrace(Vec2::new(11.5, 2.0)),
+            dist: 30.0,
+            yaw: -0.5,
+            pitch: 30.0,
+        },
+        Shot("02j-the-hearth"),
         Stage(Some(0)),
         Look {
-            at: Terrace(Vec2::new(0.0, 3.0)),
-            dist: 30.0,
+            at: Terrace(Vec2::new(0.0, -2.5)),
+            dist: 14.0,
             yaw: 0.2,
-            pitch: 42.0,
+            pitch: 30.0,
         },
         Settle,
         Run(12.0),
@@ -184,18 +216,25 @@ fn stills() -> Vec<Step> {
         Hold,
         Look {
             at: Pier,
-            dist: 60.0,
-            yaw: 0.6,
-            pitch: 24.0,
+            dist: 45.0,
+            yaw: 0.9,
+            pitch: 22.0,
         },
         Shot("02e-the-pier"),
+        Look {
+            at: Boat,
+            dist: 16.0,
+            yaw: 1.2,
+            pitch: 20.0,
+        },
+        Shot("02k-the-boat"),
         Settle,
         LetIn,
         Run(7.0),
         Snap("02g-walking-to-the-hall"),
         Hold,
         Night(true),
-        look(Terrace(Vec2::ZERO), 150.0),
+        look(Terrace(Vec2::new(-2.0, 4.0)), 95.0),
         Shot("02d-the-terrace-at-night"),
         Night(false),
         look(home, 78.0),
@@ -344,6 +383,8 @@ fn main() {
         RealmPlugin,
     ));
     Target::insert(&mut app, SIZE, 1.0);
+    // A chief, so that the Hearth stands on the terrace.
+    chief::arrive(app.world_mut(), "chief", chief::Look::default());
     // A held hour: with the clock running the sky would follow the
     // wall clock.
     let noon = app.world().resource::<SkySettings>().held(false);
@@ -405,6 +446,7 @@ fn place(
         Spot::Island(at) => at,
         Spot::Mid => land.terrace().at * 0.5,
         Spot::Pier => Harbor::of(land).spot(8.0, 0.0),
+        Spot::Boat => Harbor::of(land).spot(13.1, 2.8),
         Spot::Town(town, off) => society
             .town(TownId(town))
             .map_or(off, |town| land.sites[town.site].at + off),

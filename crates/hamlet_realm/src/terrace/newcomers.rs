@@ -1,6 +1,6 @@
 //! The profiles that are not let into the Hall yet, each a small
 //! figure standing on the pier until it is let in, when it walks up
-//! the ramp and into the Hall.
+//! the stair to the Lighthouse and on into the Hall.
 
 use bevy::prelude::*;
 use hamlet_client::realm::Profile;
@@ -64,10 +64,10 @@ pub(super) fn wait(
             commands.entity(entity).despawn();
             continue;
         }
-        // From where it stands to the foot of the pier, then up to
-        // the Hall.
+        // From where it stands along the pier to the stair, then up
+        // to the Hall.
         let mut way = vec![at.translation];
-        way.extend(to_hall(&land, harbor.shore()));
+        way.extend(to_hall(&land, &harbor));
         commands.entity(entity).remove::<Newcomer>().insert((
             Homebound,
             Trip::journey(way, clock.t, &motion),

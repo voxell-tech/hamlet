@@ -118,7 +118,7 @@ The one island, where the hamlets stand.
 _Avoid_: mainland, city island
 
 **Terrace**:
-The walled rise by the harbor that holds the **Lighthouse**, the **Hall**,
+The rise by the harbor that holds the **Lighthouse**, the **Hall**,
 the Library and the **Hearth**.
 
 **Lighthouse**:

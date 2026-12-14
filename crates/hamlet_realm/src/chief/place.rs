@@ -27,7 +27,7 @@ pub fn stand(land: &Land, taken: &[Vec2]) -> Option<Vec2> {
     if free(first) {
         return Some(first);
     }
-    let ring = terrace.radius + land.set.land.terrace_ramp + 8.0;
+    let ring = terrace.radius + terrace.slope + 8.0;
     let back = (-terrace.seaward).to_angle();
     (0..12)
         .map(|i| {

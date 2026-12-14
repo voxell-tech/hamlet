@@ -15,8 +15,8 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::GeneratorSettings;
-use super::noise::{key, signed, unit};
-use crate::meshes::{lerp, smoothstep};
+use super::noise::{key, perlin, signed, unit};
+use crate::meshes::smoothstep;
 use crate::palette::Palette;
 
 /// The shape of the land.
@@ -33,11 +33,11 @@ pub struct LandSettings {
     pub site_rings: i32,
     /// The terrace: how far its middle lies from the island's
     /// middle, its radius, how far its top stands over the plains,
-    /// and the length of the ramp up to it.
+    /// and the width of the slope down from its top.
     pub terrace_out: f32,
     pub terrace_radius: f32,
     pub terrace_rise: f32,
-    pub terrace_ramp: f32,
+    pub terrace_slope: f32,
     /// Side of one tile of ground at its finest.
     pub chunk: f32,
     /// Width of a cell of the finest grid the ground is drawn in, up
@@ -107,28 +107,30 @@ pub struct LandSettings {
 /// A cell of the grid the land lays its sites and corridors on.
 type Cell = (i32, i32);
 
-/// The walled rise by the harbor that the Lighthouse, the Hall, the
-/// library and the Hearths stand on: a level round over the plains,
-/// with a ramp down on one side.
+/// The rise by the sea that the Lighthouse, the Hall, the library and
+/// the first Hearth stand on: a level top over the plains whose edge
+/// wanders a little, with a grassy slope down from it all round.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Terrace {
     pub at: Vec2,
     pub radius: f32,
     /// The height of its top.
     pub y: f32,
+    /// The width of the slope from its top's edge down to the ground
+    /// about it.
+    pub slope: f32,
     /// The way from the island's middle out to it and on to sea.
     pub seaward: Vec2,
-    /// The way down its ramp, from its middle.
-    pub ramp: Vec2,
+    /// The seed its edge wanders by.
+    seed: u32,
 }
 
 impl Terrace {
-    /// Half the width of the ramp.
-    pub const RAMP_HALF: f32 = 2.6;
+    /// The most its edge wanders in or out of its radius.
+    pub const WANDER: f32 = 2.5;
 
-    /// Width of the wall's face, over which its top falls to the
-    /// ground about it.
-    pub const FACE: f32 = 0.9;
+    /// The scale of the edge's wandering, in waves a metre.
+    pub const WANDER_SCALE: f32 = 0.09;
 
     /// `local`, measured in the terrace's frame, whose +Z is
     /// seaward and +X to its right, as a place on the land.
@@ -144,26 +146,17 @@ impl Terrace {
         way.x.atan2(way.y)
     }
 
-    /// The foot of the ramp: where it meets the ground below.
-    pub fn ramp_foot(&self, ramp: f32) -> Vec2 {
-        self.at + self.ramp * (self.radius + ramp)
-    }
-
     /// How much of the terrace's height stands at `p`: all of it on
-    /// its top, falling over the wall's face, and gently down the
-    /// ramp `ramp` long.
-    pub fn share(&self, p: Vec2, ramp: f32) -> f32 {
-        let off = p - self.at;
-        let away = off.length();
-        let along = off.dot(self.ramp);
-        let aside = off.perp_dot(self.ramp).abs();
-        let on_ramp = if along > 0.0 {
-            smoothstep(Self::RAMP_HALF + 0.8, Self::RAMP_HALF, aside)
-        } else {
-            0.0
-        };
-        let run = lerp(Self::FACE, ramp, on_ramp);
-        smoothstep(self.radius + run, self.radius, away)
+    /// its top, falling away down its slope, `margin` wider.
+    pub fn share(&self, p: Vec2, margin: f32) -> f32 {
+        let wander = Self::WANDER
+            * perlin(p * Self::WANDER_SCALE, self.seed + 66);
+        let edge = self.radius + wander;
+        smoothstep(
+            edge + self.slope + margin,
+            edge,
+            p.distance(self.at),
+        )
     }
 }
 
@@ -384,8 +377,8 @@ struct Hold {
 /// its own lie.
 const HOLD_EASE: f32 = 7.0;
 
-/// Open ground a town keeps between its edge and the terrace's wall
-/// or the foot of its ramp.
+/// Open ground a town keeps between its edge and the foot of the
+/// terrace's slope.
 const TERRACE_CLEAR: f32 = 6.0;
 
 /// Distance a road between towns keeps from a hold's edge.
@@ -414,8 +407,9 @@ impl LandData {
                 at: Vec2::ZERO,
                 radius: 0.0,
                 y: 0.0,
+                slope: 0.0,
                 seaward: Vec2::Y,
-                ramp: Vec2::X,
+                seed,
             },
             river_dir: Vec2::new(a.cos(), a.sin()),
             near: HashMap::default(),
@@ -729,20 +723,17 @@ impl LandData {
     fn lay_terrace(&self) -> Terrace {
         let set = &self.set.land;
         let first = unit(key(&[self.seed, 16])) * TAU;
-        let clear = set.terrace_radius + set.terrace_ramp + 20.0;
+        let clear = set.terrace_radius + set.terrace_slope + 20.0;
         let terrace = |k: u32| {
             let seaward =
                 Vec2::from_angle(first + k as f32 * TAU / 12.0);
-            // The ramp runs down on the right, toward the pier.
-            let ramp = Vec2::from_angle(-110f32.to_radians())
-                .rotate(seaward);
-            let at = seaward * set.terrace_out;
             Terrace {
-                at,
+                at: seaward * set.terrace_out,
                 radius: set.terrace_radius,
                 y: set.plain_y + set.terrace_rise,
+                slope: set.terrace_slope,
                 seaward,
-                ramp,
+                seed: self.seed,
             }
         };
         (0..12)
@@ -756,9 +747,8 @@ impl LandData {
     pub fn by_terrace(&self, at: Vec2) -> bool {
         let terrace = &self.terrace;
         let room = self.set.town.radius + TERRACE_CLEAR;
-        let foot = terrace.ramp_foot(self.set.land.terrace_ramp);
-        at.distance(terrace.at) < terrace.radius + room
-            || at.distance(foot) < room
+        let foot = terrace.radius + Terrace::WANDER + terrace.slope;
+        at.distance(terrace.at) < foot + room
             || at.dot(terrace.seaward)
                 > (terrace.at.length() + terrace.radius) * 0.4
     }
@@ -801,8 +791,7 @@ impl LandData {
     /// `margin` of either.
     pub fn is_held(&self, p: Vec2, margin: f32) -> bool {
         let terrace = &self.terrace;
-        terrace.share(p, self.set.land.terrace_ramp + margin) > 0.0
-            || terrace.at.distance(p) < terrace.radius + margin
+        terrace.share(p, margin) > 0.0
             || self
                 .holds
                 .iter()
