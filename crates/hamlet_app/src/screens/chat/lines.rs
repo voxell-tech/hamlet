@@ -33,6 +33,7 @@ use hamlet_client::messages::Response;
 use hamlet_client::realm::Kind;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::hand::FileDrop;
+use hamlet_ui::markdown::WholeWords;
 use hamlet_ui::styles::{
     Fills, Looks, Tipped, command, lettered, note, quiet_text_button,
     small_rules,
@@ -1301,9 +1302,13 @@ fn chat_row(hub: Entity, slot: RowSlot) -> AnyView {
     .boxed()
 }
 
-/// Lets a word wider than the conversation break inside itself.
+/// Lets a word wider than the conversation break inside itself, but
+/// not one in the cell of a table, whose column is as wide as its
+/// longest word: broken, its minimum is one letter and the column is
+/// squeezed to it.
 pub fn break_long_words(
     scrolls: Query<(), With<ChatScroll>>,
+    whole: Query<(), With<WholeWords>>,
     parents: Query<&ChildOf>,
     mut texts: Query<(Entity, &mut TextLayout), Changed<TextLayout>>,
 ) {
@@ -1312,8 +1317,37 @@ pub fn break_long_words(
             && parents
                 .iter_ancestors(text)
                 .any(|above| scrolls.contains(above))
+            && !parents
+                .iter_ancestors(text)
+                .any(|above| whole.contains(above))
         {
             layout.linebreak = LineBreak::WordOrCharacter;
         }
+    }
+}
+
+#[cfg(test)]
+mod word_tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    #[test]
+    fn a_long_word_breaks_in_the_chat_but_not_in_a_table_cell() {
+        let mut world = World::new();
+        let scroll =
+            world.spawn(ChatScroll(Entity::PLACEHOLDER)).id();
+        let text = |world: &mut World, parent: Entity| {
+            world.spawn((TextLayout::default(), ChildOf(parent))).id()
+        };
+        let plain = text(&mut world, scroll);
+        let cell = world.spawn((WholeWords, ChildOf(scroll))).id();
+        let held = text(&mut world, cell);
+        world.run_system_once(break_long_words).unwrap();
+        let breaks = |world: &World, node| {
+            world.get::<TextLayout>(node).unwrap().linebreak
+        };
+        assert_eq!(breaks(&world, plain), LineBreak::WordOrCharacter);
+        assert_eq!(breaks(&world, held), LineBreak::WordBoundary);
     }
 }

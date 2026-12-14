@@ -32,7 +32,8 @@ use super::chips::seed;
 use super::parse::{parse, plain};
 use super::{
     AgentLinks, Align, Anchor, Area, Block, IsAddress, Kind, Marker,
-    PathLinks, PictureView, Row, Span, Style, Target, is_address_in,
+    PathLinks, PictureView, Row, Span, Style, Target, WholeWords,
+    is_address_in,
 };
 use crate::kinds::inset;
 use crate::styles::{Fills, bare, small_rules};
@@ -506,8 +507,12 @@ fn code_view(cx: &Cx, lang: &str, text: &str) -> impl View {
 }
 
 /// Columns at least as wide as their widest word or chip, sharing the
-/// rest in proportion to `widths`, so the table never outgrows the
-/// chat.
+/// rest in proportion to `widths`. A word is never broken, so the
+/// minimum of a column is its longest word, which a short column such
+/// as a number or a status keeps; the long columns wrap first. Only
+/// when the minimums together are wider than the room does the table
+/// run on past it, clipped by what it is in, rather than break a
+/// word.
 fn shared(widths: &[usize]) -> Vec<RepeatedGridTrack> {
     widths
         .iter()
@@ -577,6 +582,7 @@ fn table_view(
                     .min_width(px(0.0))
                     .align(side)
                     .fill(fill(palette))
+                    .tagged(WholeWords)
                     .boxed(),
             );
         }
@@ -973,6 +979,7 @@ fn drawn(
 
 #[cfg(test)]
 mod tests {
+    use bevy::math::Vec2;
     use bevy::text::TextLayoutInfo;
     use bevy::ui::{ComputedNode, UiGlobalTransform};
     use bevy_fynix::{FynixPlugin, mount};
@@ -1081,5 +1088,114 @@ mod tests {
             world.get::<ComputedNode>(cells[at]).unwrap().size().x
         };
         assert!(width(0) < width(1), "{} and {}", width(0), width(1));
+    }
+
+    /// The width of each cell of the first two rows of the table made
+    /// of `text`, set in a room `room` wide, and the height of its
+    /// words: grid cells of a row are all as high as the highest.
+    fn two_rows(text: &str, room: f32) -> Vec<Vec<Vec2>> {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default());
+        theme::show(app.world_mut(), HamletTheme::designed());
+        let table = mount::<HamletTheme>(
+            app.world_mut(),
+            fixed(text, Tone::Body),
+        );
+        let place = app
+            .world_mut()
+            .spawn(Node {
+                width: px(room),
+                ..Node::default()
+            })
+            .id();
+        app.world_mut().entity_mut(table).insert(ChildOf(place));
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let grid = world
+            .query::<(Entity, &Node)>()
+            .iter(world)
+            .find(|(_, node)| node.display == Display::Grid)
+            .map(|(grid, _)| grid)
+            .unwrap();
+        let columns = world
+            .get::<Node>(grid)
+            .unwrap()
+            .grid_template_columns
+            .len();
+        let cells = world.get::<Children>(grid).unwrap().to_vec();
+        for &cell in &cells {
+            assert!(
+                world.get::<WholeWords>(cell).is_some(),
+                "a cell that may break words"
+            );
+        }
+        cells
+            .chunks(columns)
+            .take(2)
+            .map(|row| {
+                row.iter()
+                    .map(|&cell| {
+                        let below = world
+                            .query::<&Children>()
+                            .query(world)
+                            .iter_descendants_depth_first(cell)
+                            .collect::<Vec<_>>();
+                        // The words: the first text laid out.
+                        let words = below
+                            .into_iter()
+                            .find(|&node| {
+                                world
+                                    .get::<TextLayoutInfo>(node)
+                                    .is_some()
+                            })
+                            .unwrap();
+                        let size = |node: Entity| {
+                            world
+                                .get::<ComputedNode>(node)
+                                .unwrap()
+                                .size()
+                        };
+                        Vec2::new(size(cell).x, size(words).y)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Two short columns, a number and a status, and two long ones.
+    const TRACKER: &str =
+        "| PR | What | CI | Blocker |\n|---|---|---|---|\n| #26098 \
+         | KML overlays on the 2D map tracked as a Panel Action | \
+         Failing | Needs a human approval; nobody has reviewed it, \
+         and nobody has asked |";
+
+    #[test]
+    fn the_short_columns_of_a_table_keep_their_widest_word_in_a_narrow_room()
+     {
+        for room in [260.0, 320.0, 400.0, 700.0] {
+            let rows = two_rows(TRACKER, room);
+            let (head, body) = (&rows[0], &rows[1]);
+            // The number and the status stay on one line, as the
+            // short words of the header do: a cell of one line is as
+            // high as another of one.
+            let line = head[0].y;
+            assert!(
+                (body[0].y - line).abs() < 1.5,
+                "the number breaks in {room}: {} high of {line}",
+                body[0].y
+            );
+            assert!(
+                (body[2].y - line).abs() < 1.5,
+                "the status breaks in {room}: {} high of {line}",
+                body[2].y
+            );
+            // The long ones wrap instead.
+            assert!(body[1].y > line + 5.0, "{:?}", body[1]);
+            assert!(body[3].y > line + 5.0, "{:?}", body[3]);
+            // And the short columns are narrower than the long ones.
+            assert!(body[0].x < body[1].x && body[2].x < body[3].x);
+        }
     }
 }
