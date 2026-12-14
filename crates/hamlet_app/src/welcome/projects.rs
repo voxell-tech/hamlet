@@ -55,7 +55,6 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (
                 offer,
-                pick_suggested,
                 toast_failures.run_if(resource_changed::<Imports>),
             ),
         );
@@ -65,14 +64,13 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Resource, Default)]
 pub struct Projects {
     pub open: bool,
-    /// The conversations picked, by their key.
+    /// The conversations picked, by their key. None to begin with:
+    /// the chief ticks what to bring in.
     picked: BTreeSet<String>,
     /// The projects whose conversations are listed, by their key.
     unfolded: BTreeSet<String>,
     /// Every project is listed.
     all: bool,
-    /// The suggested ones were picked for the projects found.
-    seeded: bool,
 }
 
 /// Whom the dialog an export is chosen in answers.
@@ -155,23 +153,6 @@ fn offer(
     }
 }
 
-/// Picks the suggested projects' newest conversations once found.
-fn pick_suggested(
-    imports: Res<Imports>,
-    mut projects: ResMut<Projects>,
-) {
-    if !projects.open || projects.seeded || imports.looking {
-        return;
-    }
-    projects.seeded = true;
-    projects.picked = imports
-        .projects
-        .iter()
-        .filter(|project| project.is_suggested())
-        .flat_map(|project| project.picked().iter().map(key))
-        .collect();
-}
-
 fn choose(world: &mut World) {
     let asker = world.resource::<Asker>().0;
     world.trigger(Choose {
@@ -190,7 +171,6 @@ fn chosen(
         return;
     }
     if let Some(file) = chosen.paths.first() {
-        projects.seeded = false;
         projects.all = true;
         commands.trigger(FindProjects {
             file: Some(file.clone()),
