@@ -20,13 +20,15 @@ use serde_json::Value;
 
 use self::args::{
     AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
-    FoundHamlet, MakeProfile, MergeAgents, ProposeFolder, ReadRecord,
-    RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
-    SetLead, SetModel, SetPermissions, SetPurpose, SetTools,
+    FoundHamlet, MakeProfile, MergeAgents, ProposeFolder,
+    ReadHistory, ReadRecord, RenameAgent, ReparentAgent,
+    RequestMcpServer, SetAllowance, SetLead, SetModel,
+    SetPermissions, SetPurpose, SetTools,
 };
 use super::looks::Look;
 use super::{Call, held, rejected, said};
 use crate::conversations::dreams::Notify;
+use crate::conversations::items;
 use crate::core::Core;
 use crate::knowledge::{promotion, versions};
 use crate::realm::change::{Change, Done, checked, done, reject};
@@ -586,6 +588,15 @@ impl Core<'_, '_> {
                 let db = self.realm.store().connection();
                 Ok(Ok(crate::conversations::prompt::realm_state(
                     db, &layout, agent,
+                )?))
+            }
+            Called::ReadHistory(ReadHistory { query, before }) => {
+                let db = self.realm.store().connection();
+                Ok(Ok(items::history(
+                    db,
+                    call.conversation.id,
+                    query.as_deref(),
+                    before,
                 )?))
             }
             Called::RequestMcpServer(args) => {

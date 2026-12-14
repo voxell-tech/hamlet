@@ -18,7 +18,7 @@ pub fn state() -> protocol::State {
         "profiles": [profile(2, "ada", &[2])],
         "waits": [], "grants": [], "providers": [],
         "settings": {
-            "model": "faux::faux-1", "reflectEvery": 0, "allowNet": false, "effort": null,
+            "model": "faux::faux-1", "contextCap": 200000, "agentModel": "", "workerModel": "", "allowNet": false, "effort": null,
             "endpoints": [], "unset": false, "newcomers": "chief",
             "character": "A profile new to this realm.",
             "link": {"state": "untested", "models": null, "words": null},

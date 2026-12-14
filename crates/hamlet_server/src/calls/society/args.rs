@@ -74,7 +74,8 @@ pub(crate) struct StartWorker {
     /// Your built-in tools it may use; all of them when left out.
     #[serde(default)]
     pub tools: Vec<String>,
-    /// Its model, as `provider::id`; yours when left out.
+    /// Its model, as `provider::id`; the realm's worker model when
+    /// left out, else yours.
     #[serde(default)]
     pub model: String,
     /// How hard its model thinks; yours when left out.
@@ -150,6 +151,21 @@ pub(crate) struct ReadBudget {}
 /// leads if you are a lead or the Hand.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadRealm {}
+
+/// Read your own conversation's earlier messages, those a summary
+/// replaced too, oldest first: those holding `query`, else those
+/// before `before`, else those the latest summary replaced.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadHistory {
+    /// Words to find, in any case. A long entry they match shows the
+    /// part around them, so searching finds what a cut entry left
+    /// out.
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Read the messages numbered below this one.
+    #[serde(default)]
+    pub before: Option<i64>,
+}
 
 /// Object to the chief's instruction you are working on, with your
 /// reason. The chief rules: go on, or withdraw it.
@@ -775,17 +791,26 @@ pub(crate) struct ReadPapers {
 /// approves it first.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditSettings {
-    /// The realm's model, as `provider::id`.
+    /// The realm's model, as `provider::id`, which the Hand and new
+    /// leads run.
     #[serde(default)]
     pub model: Option<String>,
+    /// The model new agents under a parent run; empty for `model`.
+    #[serde(default)]
+    pub agent_model: Option<String>,
+    /// The model workers run unless given one; empty for their
+    /// starter's.
+    #[serde(default)]
+    pub worker_model: Option<String>,
     #[serde(default)]
     #[schemars(extend("enum" = [
         "off", "minimal", "low", "medium", "high", "xhigh", "max", "none"
     ]))]
     pub effort: Option<String>,
-    /// Turns of a chat before its agent reflects; 0 never.
+    /// The tokens a conversation holds before it is compacted, at
+    /// most; 0 for the model's window alone.
     #[serde(default)]
-    pub reflect_every: Option<u64>,
+    pub context_cap: Option<u64>,
     /// Who lets a newcomer into the Hall.
     #[serde(default)]
     #[schemars(extend("enum" = ["open", "chief", "hand"]))]
@@ -872,6 +897,7 @@ called!(
     RequestMcpServer,
     ReadBudget,
     ReadRealm,
+    ReadHistory,
     Object,
     ProposeFolder,
     CreateProfile,

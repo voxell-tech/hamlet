@@ -88,13 +88,7 @@ fn save(world: &mut World) {
             id,
             set: protocol::EditSettingsSet {
                 workspace: Some(workspace),
-                model: None,
-                endpoints: None,
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: None,
-                allow_net: None,
+                ..protocol::EditSettingsSet::default()
             },
         })
     });

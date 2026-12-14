@@ -35,7 +35,7 @@ async fn reads_and_edits() {
     limits["budget"]["cost"] = 3.into();
     assert_eq!(c.ask(json!({"type":"edit","doc":"limits","hamlet":docs,"whole":limits})).await["kind"], "notice");
     assert_eq!(c.ask(json!({"type":"edit","doc":"limits","hamlet":docs,"set":{"section":"budget","key":"cost","value":-1}})).await["kind"], "error");
-    assert_eq!(c.ask(json!({"type":"edit","doc":"settings","set":{"reflectEvery":0,"allowNet":true}})).await["kind"], "notice");
+    assert_eq!(c.ask(json!({"type":"edit","doc":"settings","set":{"contextCap":150000,"allowNet":true}})).await["kind"], "notice");
     assert_eq!(c.ask(json!({"type":"edit","doc":"charter","text":"Serve the chief with care."})).await["kind"], "notice");
     assert_eq!(
         c.ask(json!({"type":"read","what":"charter"})).await
@@ -56,7 +56,6 @@ async fn login_key() {
     let mut home = Home::new();
     let server = home
         .serve_providers(&[
-            ("HAMLET_REFLECT_EVERY", "0"),
             ("HAMLET_MODEL", "local::org/large"),
             ("HAMLET_BASE_URL", &endpoint.url),
         ])
@@ -111,7 +110,6 @@ async fn budget_stop() {
     let mut home = Home::new();
     let server = home
         .serve_providers(&[
-            ("HAMLET_REFLECT_EVERY", "0"),
             ("HAMLET_MODEL", "local::org/large"),
             ("HAMLET_BASE_URL", &endpoint.url),
         ])

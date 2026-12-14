@@ -272,7 +272,7 @@ started it, which ends when the task is answered.
 - Any agent but a worker starts one (`start_worker`), or a chief does
   (`/worker`). The starter says what it is to do and which of its own
   built-in tools it may use, and may give it another model or effort; it
-  runs the starter's otherwise.
+  runs the realm's worker model otherwise, else the starter's (H29).
 - It has one conversation, with the task as its first input. Its last
   answer goes back to its starter: as the tool's answer when the starter
   waits, else as a response. A chief's worker answers in its own
@@ -334,10 +334,20 @@ it comes back, it asks again.
 
 **H29.** An agent runs the model chosen for it, by a chief or, for an agent
 of a hamlet, by a parent, else its hamlet's own model, else the realm's
-default. Every model of every configured provider may be chosen. A parent
-may not change a chief's choice. The choice for an agent of a hamlet is kept
-in the record with its reason. A worker runs its starter's model unless it
-was given one.
+default for its office. The realm has three: the Hand and leads run the
+realm's model, agents under a parent its agent model (the realm's model
+when unset), and workers its worker model. An agent of a hamlet keeps its
+office's default as it is made, and keeps it when it moves up or down, so a
+lead made a parent's agent, or the reverse, runs what it ran; its hamlet's
+own model, when set, comes before that kept default. Choosing none for an
+agent keeps its office's default as it is then. A worker runs the model it was given, else the realm's worker
+model, else its starter's. Every model of every configured provider may be
+chosen. A parent may not change a chief's choice. The choice for an agent
+of a hamlet is kept in the record with its reason.
+
+First-run setup asks for all three. Wherever a model is chosen, the newest
+of each family shows first, and the rest of those the chief can reach on
+asking.
 
 **H29a.** How hard an agent's model thinks (off, minimal, low, medium, high,
 xhigh or max) is the agent's own effort when set, else its starter's for a
@@ -577,7 +587,7 @@ only the tools in its own row:
 
 | Who | Tools |
 |---|---|
-| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11) |
+| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
 | Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
 | A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
 | A lead, when other hamlets live | `agree_channel` |

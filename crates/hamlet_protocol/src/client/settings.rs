@@ -10,21 +10,31 @@ use crate::client::RequestId;
 )]
 #[serde(deny_unknown_fields)]
 pub struct SettingsView {
+    /// The model a new agent under a parent runs; empty for `model`.
+    #[serde(rename = "agentModel")]
+    pub agent_model: String,
     #[serde(rename = "allowNet")]
     pub allow_net: bool,
     /// The character a profile made blank starts from.
     pub character: String,
+    /// The tokens a conversation holds before it is compacted, at
+    /// most; 0 for the model's window alone (C28).
+    #[serde(rename = "contextCap")]
+    pub context_cap: i64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub effort: Option<crate::Effort>,
     pub endpoints: Vec<SettingsViewEndpoints>,
     pub link: Link,
     /// The MCP servers the realm lists (C36).
     pub mcp: crate::client::McpView,
+    /// The realm's model, which the Hand and new leads run.
     pub model: String,
     pub newcomers: Newcomers,
-    #[serde(rename = "reflectEvery")]
-    pub reflect_every: i64,
     pub unset: bool,
+    /// The model a worker runs unless it is given one; empty for its
+    /// starter's.
+    #[serde(rename = "workerModel")]
+    pub worker_model: String,
     pub workspace: SettingsViewWorkspace,
 }
 

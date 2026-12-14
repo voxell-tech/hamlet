@@ -125,13 +125,7 @@ async fn the_settings_can_allow_the_network_to_every_agent() {
                 id,
                 set: EditSettingsSet {
                     allow_net: Some(true),
-                    character: None,
-                    effort: None,
-                    newcomers: None,
-                    endpoints: None,
-                    model: None,
-                    reflect_every: None,
-                    workspace: None,
+                    ..EditSettingsSet::default()
                 },
             })
         })
@@ -171,7 +165,7 @@ async fn a_manual_hamlet_asks_before_it_edits_or_runs_in_its_folder()
                 words("Done."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;

@@ -24,6 +24,10 @@ pub(crate) enum Mark {
         /// The files the line carried, at their places in `text`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<AttachedFile>,
+        /// Whether the chief put off compaction for this line's
+        /// turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        defer_compaction: bool,
     },
     /// A failed or stopped turn carried on.
     #[serde(rename = "hamlet.retry")]
@@ -178,6 +182,17 @@ impl Mark {
             Self::ErrorResponse(_) => ItemMessage::ErrorResponse,
             _ => return None,
         })
+    }
+
+    /// Whether a chief put off compaction for its turn (C28).
+    pub fn defers_compaction(&self) -> bool {
+        matches!(
+            self,
+            Self::Chief {
+                defer_compaction: true,
+                ..
+            }
+        )
     }
 
     /// Whether its turn is one a chief asked for.

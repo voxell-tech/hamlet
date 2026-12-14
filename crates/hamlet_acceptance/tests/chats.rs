@@ -125,28 +125,46 @@ async fn stop_ends_a_running_turn() {
 }
 
 #[tokio::test]
-async fn the_hand_reflects_every_few_answered_turns() {
-    let mut s = Session::start_with(
-        Faux::new().responses([
-            words("A."),
-            words("B."),
-            words("Remembered."),
-            words("C."),
-        ]),
-        &[("HAMLET_REFLECT_EVERY", "2")],
-    )
+async fn the_hand_reflects_when_its_context_reaches_the_cap() {
+    let mut s = Session::start(Faux::new().responses([
+        words("A."),
+        words("Remembered."),
+        words("B."),
+    ]))
     .await;
+    let reply = s
+        .chief
+        .request(|id| {
+            ClientMessage::Edit(Edit::Settings {
+                id,
+                set: EditSettingsSet {
+                    context_cap: Some(1),
+                    ..EditSettingsSet::default()
+                },
+            })
+        })
+        .await;
+    assert_eq!(reply.kind, ReplyKind::Notice, "{}", reply.text);
     let hand = s.hand();
     let now = chat(hand);
     s.chief.open(&now).await;
-    s.chief.tell(hand, "one").await;
+    // The chief keeps this turn whole, so only the reflection
+    // follows.
+    s.chief
+        .send(ClientMessage::Say(Say {
+            defer_compaction: true,
+            files: Vec::new(),
+            id: RequestId::new(),
+            images: Vec::new(),
+            queue: false,
+            to: hand,
+            text: "one".into(),
+        }))
+        .await;
     s.chief.shows(&now, "A.").await;
-    s.chief.tell(hand, "two").await;
     s.chief.shows(&now, "Remembered.").await;
     assert!(s.chief.texts(&now).contains(&"reflection".into()));
-    // The count starts again after a reflection.
-    s.chief.tell(hand, "three").await;
-    s.chief.shows(&now, "C.").await;
+    // One reflection answers the turns since the last.
     s.chief.settle(Duration::from_millis(300)).await;
     let reflections = s
         .chief

@@ -70,6 +70,7 @@ fn hello_carries_the_version_and_token() {
 fn chief_requests_carry_addresses_ids_and_choices() {
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: Vec::new(),
@@ -81,6 +82,19 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: true,
+            files: Vec::new(),
+            id: id(),
+            images: Vec::new(),
+            queue: false,
+            to: agent(),
+            text: "Go on".into(),
+        }),
+        json!({"type": "say", "deferCompaction": true, "id": ID, "to": 2, "text": "Go on"}),
+    );
+    client(
+        ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: Vec::new(),
@@ -92,6 +106,7 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: vec![
@@ -109,6 +124,7 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: vec![AttachedFile {
                 at: Some(4),
                 id: IMAGE.parse().unwrap(),
@@ -282,33 +298,22 @@ fn edits_choose_the_document_and_keep_limits_set_and_whole_distinct()
             id: id(),
             set: EditSettingsSet {
                 model: Some("faux/test".into()),
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: Some(10),
+                agent_model: Some("faux/small".into()),
+                context_cap: Some(150_000),
                 allow_net: Some(false),
                 endpoints: Some(vec![Endpoint {
                     name: "local".into(),
                     base_url: "http://localhost:8080".into(),
                 }]),
-                workspace: None,
+                ..EditSettingsSet::default()
             },
         }),
-        json!({"type": "edit", "id": ID, "doc": "settings", "set": {"model": "faux/test", "reflectEvery": 10, "allowNet": false, "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080"}]}}),
+        json!({"type": "edit", "id": ID, "doc": "settings", "set": {"model": "faux/test", "agentModel": "faux/small", "contextCap": 150000, "allowNet": false, "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080"}]}}),
     );
     client(
         ClientMessage::Edit(Edit::Settings {
             id: id(),
-            set: EditSettingsSet {
-                model: None,
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: None,
-                allow_net: None,
-                endpoints: None,
-                workspace: None,
-            },
+            set: EditSettingsSet::default(),
         }),
         json!({"type": "edit", "id": ID, "doc": "settings", "set": {}}),
     );
@@ -543,7 +548,8 @@ fn grants_wire() -> Value {
 
 fn settings_wire() -> Value {
     json!({
-        "model": "faux/test", "reflectEvery": 10, "allowNet": false, "effort": "low",
+        "model": "faux/test", "agentModel": "", "workerModel": "faux/small",
+        "contextCap": 200000, "allowNet": false, "effort": "low",
         "newcomers": "hand", "character": "Curious.",
         "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080", "key": false}],
         "unset": false, "link": {"state": "connected", "models": 1, "words": "Connected"},

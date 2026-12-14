@@ -62,7 +62,7 @@ async fn an_mcp_tool_runs_on_its_server_once_allowed_and_gives_its_result_withou
                 words("Called."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     // The tools are offered once the server lists them.

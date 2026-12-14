@@ -11,7 +11,7 @@ use hamlet_ui::styles::{bare, close, description, group, section};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{View, built};
 
-use super::{Shelf, edit, model_name};
+use super::{Defaults, Shelf, edit, model_name, newest};
 use crate::roll::{agents_moved, either, hamlets_moved, moved};
 
 pub(super) fn home_default(world: &World) -> String {
@@ -21,15 +21,40 @@ pub(super) fn home_default(world: &World) -> String {
         .unwrap_or_default()
 }
 
+/// The realm's default, the newest generation of the catalogue, and
+/// `now`.
+pub(super) fn home_defaults(world: &World) -> Defaults {
+    let settings = world.get_resource::<Settings>().map(|s| &s.0);
+    Defaults {
+        lead: settings.map(|s| s.model.clone()).unwrap_or_default(),
+        agent: settings
+            .map(|s| s.agent_model.clone())
+            .unwrap_or_default(),
+        worker: settings
+            .map(|s| s.worker_model.clone())
+            .unwrap_or_default(),
+    }
+}
+
 fn offered(
+    world: &World,
     models: &[protocol::Listed],
     default: &str,
     now: &str,
 ) -> Vec<String> {
+    let all = models
+        .iter()
+        .map(|model| model.name.clone())
+        .collect::<Vec<_>>();
+    let newest = newest(world, &all, &[now.to_string()]);
+    // The newest of each family first, then the rest, which a
+    // dropdown can only show by listing them.
+    let (first, rest): (Vec<_>, Vec<_>) = models
+        .iter()
+        .map(|model| model.name.as_str())
+        .partition(|name| newest.contains(*name));
     let mut names = vec![default.to_string()];
-    for name in
-        models.iter().map(|model| model.name.as_str()).chain([now])
-    {
+    for name in first.into_iter().chain([now]).chain(rest) {
         if !names.iter().any(|known| known == name) {
             names.push(name.to_string());
         }
@@ -47,7 +72,12 @@ fn chooser(
         let names = world
             .get_resource::<Shelf>()
             .map(|shelf| {
-                offered(&shelf.models, &home_default(world), &now)
+                offered(
+                    world,
+                    &shelf.models,
+                    &home_default(world),
+                    &now,
+                )
             })
             .unwrap_or_default();
         (names, now)

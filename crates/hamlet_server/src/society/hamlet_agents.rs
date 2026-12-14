@@ -20,6 +20,7 @@ use super::rejection::Rejection;
 use super::{hall, hamlets, tree};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::jobs::{self, Job};
+use crate::realm::settings;
 use crate::tools::mcp;
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
@@ -41,6 +42,17 @@ pub(crate) struct HamletAgent {
     pub access: Access,
     pub merged_into: Option<AgentId>,
     pub ending_dream: bool,
+}
+
+impl HamletAgent {
+    /// The model chosen for it by a chief or a parent, not the
+    /// default of its office it keeps.
+    pub fn chosen_model(&self) -> Option<&str> {
+        match self.model_by {
+            Some(Actor::Realm) => None,
+            _ => self.model.as_deref(),
+        }
+    }
 }
 
 /// Whether an ended agent dreams once more.
@@ -146,6 +158,7 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
         Some(parent) => get(cx.db, parent)?.access.handed_down(),
         None => Access::Supervised,
     };
+    let model = office_default(cx, spec.parent.is_none())?;
     diesel::insert_into(hamlet_agent::table)
         .values((
             hamlet_agent::agent.eq(agent),
@@ -155,6 +168,9 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
             hamlet_agent::purpose.eq(spec.purpose.trim()),
             hamlet_agent::pin.eq(&pin),
             hamlet_agent::access.eq(access),
+            hamlet_agent::model.eq(&model),
+            hamlet_agent::model_by
+                .eq(model.as_ref().map(|_| Actor::Realm)),
         ))
         .execute(cx.db)?;
     jobs::add(cx, &Job::Worktree { agent })?;
@@ -575,8 +591,21 @@ pub(crate) fn set_lead(
     Ok(Ok(()))
 }
 
-/// Chooses the model of the living agent `id`, or its hamlet's when
-/// `None` (H29).
+/// The realm's model for an agent of a hamlet made a lead or not, as
+/// the agent keeps it beneath its hamlet's own model (H29); none
+/// while the realm names none.
+fn office_default(
+    cx: &mut Change<'_>,
+    lead: bool,
+) -> Result<Option<String>> {
+    Ok(Some(
+        settings::stored(cx.db)?.new_agent_model(lead).to_owned(),
+    )
+    .filter(|model| !model.is_empty()))
+}
+
+/// Chooses the model of the living agent `id`, or with `None` lets it
+/// run its hamlet's, else the realm's for its office now (H29).
 pub(crate) fn set_model(
     cx: &mut Change<'_>,
     id: AgentId,
@@ -592,10 +621,18 @@ pub(crate) fn set_model(
             name: super::addresses::name_of(cx.db, id)?
         });
     }
+    let (kept, by) = match model {
+        Some(model) => (Some(model.to_owned()), Some(cx.actor)),
+        None => {
+            let kept = office_default(cx, agent.parent.is_none())?;
+            let by = kept.as_ref().map(|_| Actor::Realm);
+            (kept, by)
+        }
+    };
     diesel::update(hamlet_agent::table.find(id))
         .set((
-            hamlet_agent::model.eq(model),
-            hamlet_agent::model_by.eq(model.map(|_| cx.actor)),
+            hamlet_agent::model.eq(kept),
+            hamlet_agent::model_by.eq(by),
             hamlet_agent::model_reason.eq(model.map(|_| reason)),
         ))
         .execute(cx.db)?;

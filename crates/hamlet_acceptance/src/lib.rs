@@ -29,15 +29,10 @@ pub struct Session {
 /// [`Step::filled_from`]: hamlet_testing::Step::filled_from
 pub const NAMES: &str = "names.json";
 
-/// The environment every scenario's server gets unless it says
-/// otherwise: no reflection between turns.
-pub const QUIET: &[(&str, &str)] = &[("HAMLET_REFLECT_EVERY", "0")];
-
 impl Session {
-    /// A fresh home served with `faux` and [`QUIET`], and the
-    /// chief's connection.
+    /// A fresh home served with `faux`, and the chief's connection.
     pub async fn start(faux: Faux) -> Self {
-        Self::start_with(faux, QUIET).await
+        Self::start_with(faux, &[]).await
     }
 
     /// A fresh home served with `faux` and `env`.
@@ -69,7 +64,6 @@ impl Session {
     pub async fn with_endpoint(endpoint: &openai::Endpoint) -> Self {
         let mut home = Home::new();
         let env = [
-            ("HAMLET_REFLECT_EVERY", "0"),
             ("HAMLET_MODEL", "local::org/large"),
             ("HAMLET_BASE_URL", endpoint.url.as_str()),
         ];

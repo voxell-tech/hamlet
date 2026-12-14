@@ -19,10 +19,12 @@ use hamlet_client::messages::{Reconnected, Response};
 use hamlet_client::outbox::Outbox;
 use hamlet_client::realm::{Seen, Settings};
 use hamlet_protocol::client as protocol;
+use hamlet_ui::widgets::tabs;
 
 pub use self::pages::view;
 pub use self::providers::{Browser, search};
 use crate::PanelSystems;
+use crate::models::Role;
 
 /// What the local-model search says when nothing answered.
 pub const NOTHING_LOCAL: &str = "Nothing answered yet. Install \
@@ -34,6 +36,8 @@ const LOCAL: (&str, &str) = ("local", "http://localhost:11434/v1");
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Welcome>()
+        .init_resource::<Role>()
+        .add_systems(Update, tabs::mark::<Role>)
         .init_resource::<Committing>()
         .init_resource::<Browser>()
         .init_resource::<providers::Login>()
@@ -110,8 +114,11 @@ pub struct Welcome {
     endpoint: (String, String),
     connection: Option<String>,
     narrow: String,
-    /// The model picked in the list, to be tried on Continue.
-    chosen: Option<String>,
+    /// The model picked in the list for each role, the lead's to be
+    /// tried on Continue.
+    chosen: BTreeMap<Role, String>,
+    /// Whether the models list shows the older generations too.
+    older: bool,
     manual: bool,
     trying: bool,
     requests: BTreeMap<protocol::RequestId, Asked>,
@@ -189,7 +196,7 @@ fn keep_endpoint(world: &mut World, name: String, url: String) {
             id,
             set: protocol::EditSettingsSet {
                 endpoints: Some(endpoints),
-                ..unchanged()
+                ..protocol::EditSettingsSet::default()
             },
         })
     });
@@ -199,20 +206,6 @@ fn keep_endpoint(world: &mut World, name: String, url: String) {
     welcome.trying = true;
     welcome.asking = true;
     welcome.problem = None;
-}
-
-/// A settings edit that changes nothing, for one field to be set.
-fn unchanged() -> protocol::EditSettingsSet {
-    protocol::EditSettingsSet {
-        model: None,
-        allow_net: None,
-        character: None,
-        effort: None,
-        newcomers: None,
-        reflect_every: None,
-        endpoints: None,
-        workspace: None,
-    }
 }
 
 /// The name of the endpoint typed on the manual step, as it is typed.
@@ -258,6 +251,7 @@ pub fn add(world: &mut World) {
 fn close(world: &mut World) {
     providers::cancel(world);
     *world.resource_mut::<Welcome>() = Welcome::default();
+    *world.resource_mut::<Role>() = Role::default();
 }
 
 fn go(world: &mut World, step: Step) {
@@ -267,8 +261,10 @@ fn go(world: &mut World, step: Step) {
     welcome.asking = false;
     welcome.problem = None;
     welcome.narrow.clear();
-    welcome.chosen = None;
+    welcome.chosen.clear();
+    welcome.older = false;
     welcome.requests.clear();
+    *world.resource_mut::<Role>() = Role::default();
 }
 
 fn read_models(world: &mut World, refresh: bool) {
@@ -348,14 +344,17 @@ fn look(world: &mut World) {
     read_models(world, true);
 }
 
-/// Makes `model` the realm's, to be tried once it is kept.
-fn pick(world: &mut World, model: &str) {
+/// Makes the models picked the realm's, its agents' and its workers',
+/// the first to be tried once they are kept.
+fn pick(world: &mut World, [lead, agent, worker]: [String; 3]) {
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Edit(protocol::Edit::Settings {
             id,
             set: protocol::EditSettingsSet {
-                model: Some(model.into()),
-                ..unchanged()
+                model: Some(lead),
+                agent_model: Some(agent),
+                worker_model: Some(worker),
+                ..protocol::EditSettingsSet::default()
             },
         })
     });

@@ -426,6 +426,7 @@ impl TerminalChat {
         let files = std::mem::take(&mut self.files);
         self.client
             .send(ClientMessage::Say(Say {
+                defer_compaction: false,
                 files,
                 id,
                 images,

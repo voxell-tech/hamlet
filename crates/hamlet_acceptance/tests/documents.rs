@@ -18,19 +18,6 @@ fn memory(description: &str, body: &str) -> String {
     format!("---\ndescription: {description}\n---\n{body}\n")
 }
 
-fn settings() -> EditSettingsSet {
-    EditSettingsSet {
-        allow_net: None,
-        character: None,
-        effort: None,
-        endpoints: None,
-        model: None,
-        newcomers: None,
-        reflect_every: None,
-        workspace: None,
-    }
-}
-
 #[tokio::test]
 async fn edits_the_charter_character_and_memory_and_the_prompt_follows()
  {
@@ -254,9 +241,9 @@ async fn edits_settings_and_rejects_bad_ones() {
     let reply = edit(&mut s.chief, |id| Edit::Settings {
         id,
         set: EditSettingsSet {
-            reflect_every: Some(0),
+            context_cap: Some(120_000),
             allow_net: Some(true),
-            ..settings()
+            ..EditSettingsSet::default()
         },
     })
     .await;
@@ -264,16 +251,28 @@ async fn edits_settings_and_rejects_bad_ones() {
     s.chief
         .until("net allowed", |c| c.realm().settings.allow_net)
         .await;
-    let reply = edit(&mut s.chief, |id| Edit::Settings {
-        id,
-        set: EditSettingsSet {
-            reflect_every: Some(-1),
-            ..settings()
-        },
-    })
-    .await;
-    assert_eq!(reply.kind, ReplyKind::Error, "{}", reply.text);
-    assert_eq!(reply.text, "Reflect after zero or more turns.");
+    // The client schema refuses a negative cap before the server's
+    // own check.
+    let answer = s
+        .chief
+        .ask(|id| {
+            ClientMessage::Edit(Edit::Settings {
+                id,
+                set: EditSettingsSet {
+                    context_cap: Some(-1),
+                    ..EditSettingsSet::default()
+                },
+            })
+        })
+        .await;
+    let ServerMessage::Fault(fault) = answer else {
+        panic!("a negative cap got {answer:?}, not a fault");
+    };
+    assert_eq!(
+        fault.text,
+        "This `edit` message does not fit the protocol: \
+         `set.contextCap` is not valid."
+    );
     for (address, words) in [
         (
             "http://u:p@host/v1",
@@ -293,7 +292,7 @@ async fn edits_settings_and_rejects_bad_ones() {
                     name: "private".into(),
                     base_url: address.into(),
                 }]),
-                ..settings()
+                ..EditSettingsSet::default()
             },
         })
         .await;

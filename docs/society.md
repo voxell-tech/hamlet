@@ -114,7 +114,9 @@ its worktrees until `/erase-hamlet`.
 ## Memory, reflection and dreams
 
 An agent keeps what it learned in its worktree's `memory/` and `skills/`, on
-its branch. Dreams move it to its profile's `main`; one dream runs at a time.
+its branch. It reflects before its conversation is compacted, not after a
+count of turns (C5, `conversations/compaction.rs`). Dreams move it to its
+profile's `main`; one dream runs at a time.
 A dream asked for (`/dream`, the Hand's `dream`, the window's menus) runs
 whatever the settings say. Asked dreams wait in `asked_dream`, ahead of an
 agent's last dream, ahead of scheduled ones (`conversations/dreams.rs`,
