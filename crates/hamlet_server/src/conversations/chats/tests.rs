@@ -294,6 +294,188 @@ fn send_now_is_refused_for_a_line_a_stop_holds() {
     assert!(!kept.steer);
 }
 
+/// Everything `conversation` owes its runtime, as (kind, request).
+fn owes(
+    realm: &mut Realm,
+    conversation: ConversationId,
+) -> Vec<(InputKind, String)> {
+    inputs::owed(realm.db(), conversation, Resend::Nothing, |_| false)
+        .unwrap()
+        .into_iter()
+        .filter(|input| input.kind != InputKind::Notice)
+        .map(|input| (input.kind, input.request))
+        .collect()
+}
+
+fn compact_of(realm: &mut Realm, agent: AgentId) -> bool {
+    let env = env();
+    realm.chief(|cx| Ok(Ok(compact(cx, &env, agent)?))).unwrap()
+}
+
+/// The request of the one compaction `conversation` waits to give.
+fn compaction(
+    realm: &mut Realm,
+    conversation: ConversationId,
+) -> String {
+    inputs::queued(realm.db(), conversation)
+        .unwrap()
+        .into_iter()
+        .find(|input| input.kind == InputKind::Compaction)
+        .unwrap()
+        .request
+}
+
+#[test]
+fn a_compaction_asked_during_a_turn_waits_for_its_end_and_runs_before_the_next_line()
+ {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    assert!(compact_of(&mut realm, lead));
+    // Waiting, it is shown first among the queued items, and no
+    // runtime is sent it meanwhile.
+    let request = compaction(&mut realm, conversation);
+    assert!(owes(&mut realm, conversation).is_empty());
+    // A line queued after it waits behind it.
+    let (env, chief) = (env(), realm.chief);
+    let later = realm
+        .chief(|cx| {
+            Ok(Ok(say_with(
+                cx,
+                &env,
+                lead,
+                chief,
+                "r2",
+                &Line::words("Later."),
+                true,
+            )?))
+        })
+        .unwrap();
+    let shown = inputs::queued(realm.db(), conversation).unwrap();
+    assert_eq!(shown[0].request, request);
+    assert_eq!(shown[1].request, later.request);
+    // Once the turn ends the compaction is given alone, then the
+    // line.
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        owes(&mut realm, conversation),
+        [(InputKind::Compaction, request.clone())]
+    );
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &request,
+        "s2",
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        owes(&mut realm, conversation),
+        [(InputKind::Chief, later.request)]
+    );
+}
+
+#[test]
+fn a_compaction_asked_with_no_turn_running_is_given_at_once() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let said = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &said);
+    inputs::settled(
+        realm.db(),
+        said.conversation,
+        &said.request,
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(!compact_of(&mut realm, lead));
+    let request = compaction(&mut realm, said.conversation);
+    assert_eq!(
+        owes(&mut realm, said.conversation),
+        [(InputKind::Compaction, request)]
+    );
+}
+
+#[test]
+fn a_compaction_runs_after_a_stop_once_the_turn_ended() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
+    assert!(compact_of(&mut realm, lead));
+    let request = compaction(&mut realm, conversation);
+    // The turn is still ending: it waits.
+    assert!(owes(&mut realm, conversation).is_empty());
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Unanswered,
+        Some("stopped"),
+        None,
+    )
+    .unwrap();
+    // The hold keeps queued lines back, not a compaction.
+    assert_eq!(
+        owes(&mut realm, conversation),
+        [(InputKind::Compaction, request)]
+    );
+}
+
+#[test]
+fn a_queued_compaction_can_be_taken_back() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    compact_of(&mut realm, lead);
+    let request = compaction(&mut realm, conversation);
+    let chief = realm.chief;
+    let item = format!("{}{}", super::super::QUEUED, request);
+    realm.chief(|cx| withdraw(cx, lead, chief, &item)).unwrap();
+    assert!(
+        inputs::queued(realm.db(), conversation).unwrap().is_empty()
+    );
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(owes(&mut realm, conversation).is_empty());
+    // It is not a line a chief can send into the turn.
+    assert!(steer_now_of_item(&mut realm, lead, &item).is_err());
+}
+
+fn steer_now_of_item(
+    realm: &mut Realm,
+    agent: AgentId,
+    item: &str,
+) -> Result<(), Rejection> {
+    let chief = realm.chief;
+    realm.chief(|cx| steer_now(cx, agent, chief, item))
+}
+
 #[test]
 fn a_failed_request_comes_back_without_a_turn() {
     let mut realm = Realm::new();

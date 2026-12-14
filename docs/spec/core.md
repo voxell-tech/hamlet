@@ -214,13 +214,18 @@ sender, never as a chief's words (C30).
 **C23.** A conversation answers one input at a time. Inputs that arrive
 meanwhile wait, shown last in run order: a chief's lines and retries first,
 then agents' messages as they came. A chief can take back a waiting line of
-their own. A notice, a merge's input (H5), an error response (H31) and a
-compaction are not turns and are given at once.
+their own. A notice, a merge's input (H5) and an error response (H31) are not
+turns and are given at once. A compaction a chief asks for (C24) is not a turn
+either, but is never given in the middle of one: it waits in the queue, shown
+first, until the running turn ends, then runs before the next line; a chief can
+take it back as a line of their own, but cannot send it into the turn.
 
 **C24.** An agent's conversation goes on across tasks, and compaction keeps
 it within the model's window (C28). A chief can have it compacted now
-(`/compact`); the summary keeps who said what and what each still waits
-for. Only a rewind gives the agent another conversation, a fork (C27).
+(`/compact`), at once when no turn runs and else once the current work is
+done, and a stop does not hold it (C25); the summary keeps who said what and
+what each still waits for. C28's compaction, which the window filling asks
+for, is given mid-turn all the same. Only a rewind gives the agent another conversation, a fork (C27).
 
 **C25.** A chief can stop an agent's running turn, and the agent stays
 stopped: what waits stays queued and shown, and no turn starts until the

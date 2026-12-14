@@ -98,7 +98,7 @@ messages and watch failures can answer with `fault` (see
 | `answer` | Answer a wait |
 | `stop`, `resume` | Hold or release an agent's work, or all |
 | `rewind` | Take back a chief input and what followed |
-| `compact` | Compact an agent's conversation now |
+| `compact` | Compact an agent's conversation, at once, or once its running turn ends |
 | `withdraw` | Take back the chief's own queued line |
 | `import-project` | Bring in another program's project from uploaded `Imported` files |
 | `retry` | Ask an agent to carry on |
@@ -240,8 +240,11 @@ request fails.
 
 A conversation runs one turn at a time: a chief's lines and retries
 first, then agents' messages as they came. Notices, a merge's input, an
-error response and compactions are not turns and go at once. Waiting
-inputs are the transcript's last items, with `queued`, in run order.
+error response are not turns and go at once. Waiting inputs are the
+transcript's last items, with `queued`, in run order. A compaction the
+chief asked for during a turn waits among them, first, as a `notice`
+item that reads "Compact" with `queued` and no `steering`; `withdraw`
+takes it back, `steer-now` refuses it, and it runs once the turn ends.
 A `say` sent while the agent's turn runs steers that turn: the line
 reaches the model after the call the turn is making, and shows as
 waiting (`queued`, with `steering`) only until the runtime places it.

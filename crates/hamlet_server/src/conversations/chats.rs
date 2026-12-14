@@ -333,13 +333,15 @@ pub(crate) fn remodel(
     Ok(done)
 }
 
-/// Asks `agent`'s conversation to summarize its earlier part now.
+/// Asks `agent`'s conversation to summarize its earlier part once its
+/// turn ends, or now when none runs (C23). Returns whether it waits.
 pub(crate) fn compact(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
     agent: AgentId,
-) -> Result<()> {
+) -> Result<bool> {
     let conversation = current(cx, env, agent)?;
+    let waits = inputs::is_running(cx.db, conversation)?;
     let mark = Mark::Compaction { at: cx.at };
     keep_mark(
         cx,
@@ -349,7 +351,7 @@ pub(crate) fn compact(
         mark,
     )?;
     cx.touched.agents.insert(agent);
-    Ok(())
+    Ok(waits)
 }
 
 /// Gives `kept`'s conversation a digest of the conversation of
@@ -503,10 +505,14 @@ pub(crate) fn withdraw(
     else {
         reject!(Rejection::NotQueued);
     };
-    let Mark::Chief { chief: by, .. } = input.mark()? else {
-        reject!(Rejection::NotQueued);
-    };
-    if input.state != State::Kept || by != name {
+    // A compaction is no chief's own line, so any chief may take it
+    // back.
+    match input.mark()? {
+        Mark::Chief { chief: by, .. } if by == name => {}
+        Mark::Compaction { .. } => {}
+        _ => reject!(Rejection::NotQueued),
+    }
+    if input.state != State::Kept {
         reject!(Rejection::NotQueued);
     }
     inputs::withdraw(cx, conversation, request)?;
@@ -656,7 +662,10 @@ pub(crate) fn stop(
         && (stopped > 0 || inputs::is_busy(cx.db, chat)?)
     {
         conversations::hold(cx, chat)?;
-        let waiting = inputs::queued(cx.db, chat)?.len() as u64;
+        let waiting = inputs::queued(cx.db, chat)?
+            .iter()
+            .filter(|input| input.is_turn())
+            .count() as u64;
         let by = by(cx)?;
         event(cx, agent, ItemEvent::Stopped { by, waiting })?;
     }
