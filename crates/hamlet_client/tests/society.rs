@@ -278,3 +278,61 @@ fn the_hand_profiles_and_workers_are_agents_and_profiles_of_their_own()
     receive(world, protocol::ServerMessage::State(state));
     assert!(world.get_entity(ada).is_err());
 }
+
+#[test]
+fn a_wait_names_the_agents_it_quotes_by_name() {
+    use hamlet_client::waits::Waiting;
+    use hamlet_testing::realm::wait;
+    let mut app = app();
+    let world = app.world_mut();
+    let mut state = state();
+    let mut mira = agent(59, "home", false);
+    mira.name = Some("Mira".into());
+    state.agents.push(mira);
+    receive(world, protocol::ServerMessage::State(state));
+    let mut asked = wait("w1");
+    asked.subject = "to erase agent#59 for good".into();
+    asked.about = r#"erase_agent {"agent":"agent#59"}"#.into();
+    asked.detail = serde_json::from_value(serde_json::json!({
+        "kind": "approval", "danger": "reserved",
+        "says": "wants to erase agent#59 for good",
+        "always": null
+    }))
+    .unwrap();
+    change(world, 1, vec![protocol::Update::Wait { wait: asked }]);
+    let waiting = world
+        .query::<&Waiting>()
+        .iter(world)
+        .next()
+        .unwrap()
+        .clone();
+    assert_eq!(waiting.subject, "to erase Mira for good");
+    assert!(
+        waiting.line(80).ends_with("wants to erase Mira for good")
+    );
+    // The call itself is shown as it was made.
+    assert_eq!(waiting.about, r#"erase_agent {"agent":"agent#59"}"#);
+}
+
+#[test]
+fn an_agent_that_is_gone_is_still_named_by_the_lines_about_it() {
+    use hamlet_client::names::Names;
+    let mut app = app();
+    let world = app.world_mut();
+    let mut state = state();
+    let mut mira = agent(59, "home", false);
+    mira.name = Some("Mira".into());
+    state.agents.push(mira);
+    receive(world, protocol::ServerMessage::State(state));
+    change(
+        world,
+        1,
+        vec![protocol::Update::AgentGone {
+            id: protocol::AgentId(59),
+        }],
+    );
+    assert_eq!(
+        Names::of(world).say("agent#59 was erased."),
+        "Mira was erased."
+    );
+}
