@@ -232,6 +232,9 @@ diesel::table! {
         removed_by -> Nullable<Text>,
         removed_reason -> Nullable<Text>,
         erased -> Bool,
+        skin -> Nullable<Text>,
+        mesh -> Nullable<Text>,
+        emote -> Nullable<Text>,
     }
 }
 
@@ -253,6 +256,9 @@ diesel::table! {
         access -> Text,
         merged_into -> Nullable<BigInt>,
         ending_dream -> Bool,
+        skin -> Nullable<Text>,
+        mesh -> Nullable<Text>,
+        emote -> Nullable<Text>,
     }
 }
 

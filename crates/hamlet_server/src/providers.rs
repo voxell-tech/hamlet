@@ -36,6 +36,7 @@ use crate::society::rejection::Rejection;
 
 mod limits;
 mod listing;
+mod vault;
 
 use self::limits::Told;
 use self::listing::Listing;
@@ -639,6 +640,9 @@ impl Core<'_, '_> {
             Login::Forget { id, forget } => {
                 self.login_forget(client, id, forget)?;
             }
+            Login::Unseal { id, unseal } => {
+                self.login_unseal(client, id, unseal)?;
+            }
         }
         self.send_providers()
     }
@@ -1175,7 +1179,7 @@ impl Core<'_, '_> {
                 }
                 let label = match &*p.id {
                     "chatgpt" => "Continue with ChatGPT".into(),
-                    "openrouter" => "Sign in with OpenRouter".into(),
+                    "openrouter" => "Connect OpenRouter".into(),
                     "claude" => "Sign in to Claude".into(),
                     _ => p.name.clone(),
                 };

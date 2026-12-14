@@ -3,6 +3,7 @@
 //! listings, with a page of its own for one of them, out of the
 //! [`parts`] Hamlet's own panels are made of.
 
+mod account;
 mod covers;
 mod desk;
 mod hamlets;
@@ -12,6 +13,7 @@ mod parts;
 mod shelf;
 mod skills;
 mod trade;
+mod wardrobe;
 mod wares;
 mod words;
 
@@ -27,6 +29,7 @@ use hamlet_ui::{AnyView, Cx};
 use self::desk::Desk;
 pub(crate) use self::shelf::Shown;
 use crate::bazaar::listings::{Agents, Hamlets, Tools, Wares};
+use crate::bazaar::market::assets::Asset;
 use crate::bazaar::market::lot::Kind;
 use crate::bazaar::models::Ware;
 use crate::bazaar::samples::agents::Candidate;
@@ -45,13 +48,14 @@ pub(crate) fn plugin(app: &mut App) {
         shelf::typing::<Wares<Agents>>,
         shelf::typing::<Wares<Tools>>,
         shelf::typing::<Wares<Hamlets>>,
+        shelf::typing::<Asset>,
     ))
     .init_resource::<Desk>()
     .add_systems(Update, tabs::mark::<StallShown>);
 }
 
 /// The tabs of the stalls, a line each: what the agents use, then
-/// who works.
+/// who works and what they wear.
 const TABS: [&[(StallShown, Glyph, &str)]; 2] = [
     &[
         (StallShown(Stall::Models), Glyph::Chip, "Models"),
@@ -61,6 +65,7 @@ const TABS: [&[(StallShown, Glyph, &str)]; 2] = [
     &[
         (StallShown(Stall::Agents), Glyph::Robot, "Agents"),
         (StallShown(Stall::Hamlets), Glyph::Hamlet, "Hamlets"),
+        (StallShown(Stall::Outfits), Glyph::Eye, "Outfits"),
     ],
 ];
 
@@ -119,6 +124,7 @@ fn wares(stall: Stall) -> AnyView {
         Stall::Tools => trade::stall::<Tools, Contraption>(),
         Stall::Skills => shelf::stall::<Scroll>(),
         Stall::Hamlets => trade::stall::<Hamlets, Template>(),
+        Stall::Outfits => wardrobe::stall(),
     }
     .boxed()
 }

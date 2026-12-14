@@ -308,9 +308,27 @@ pub(crate) struct User {
 pub(crate) struct Me {
     pub user: User,
     pub is_admin: bool,
-    /// They accepted the seller terms.
+    /// They accepted the seller terms, of some version.
     pub has_terms: bool,
+    /// The version of the seller terms they accepted.
+    pub terms: Option<String>,
     pub payouts: Payouts,
+}
+
+impl Me {
+    /// They accepted the seller terms of `version`, the one in
+    /// force.
+    pub fn agreed_to(&self, version: &str) -> bool {
+        self.terms.as_deref() == Some(version)
+    }
+}
+
+/// The seller terms in force: what a seller agrees to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Terms {
+    pub version: String,
+    /// In Markdown.
+    pub text: String,
 }
 
 /// How a seller is paid, through Stripe.
@@ -633,18 +651,31 @@ impl From<api::AuthUser> for User {
     }
 }
 
+impl From<api::Payouts> for Payouts {
+    fn from(payouts: api::Payouts) -> Self {
+        Payouts {
+            connected: payouts.connected,
+            charges_enabled: payouts.charges_enabled,
+            payouts_enabled: payouts.payouts_enabled,
+        }
+    }
+}
+
 impl From<api::Profile> for Me {
     fn from(profile: api::Profile) -> Self {
+        let terms = profile
+            .seller_terms
+            .as_ref()
+            .and_then(|terms| terms.get("version"))
+            .and_then(|version| version.as_str())
+            .map(str::to_owned);
         Me {
             is_admin: profile.role == "admin",
             has_terms: profile
                 .seller_terms
                 .is_some_and(|terms| !terms.is_null()),
-            payouts: Payouts {
-                connected: profile.payouts.connected,
-                charges_enabled: profile.payouts.charges_enabled,
-                payouts_enabled: profile.payouts.payouts_enabled,
-            },
+            terms,
+            payouts: profile.payouts.into(),
             user: User {
                 id: profile.id,
                 email: profile.email,

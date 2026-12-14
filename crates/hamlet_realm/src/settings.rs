@@ -9,6 +9,7 @@ use crate::beacon::BeaconSettings;
 use crate::bubble::BubbleSettings;
 use crate::chief::ChiefSettings;
 use crate::debug::DebugSettings;
+use crate::generator::attire::AttireSettings;
 use crate::generator::house::HouseSettings;
 use crate::generator::land::LandSettings;
 use crate::generator::layout::TownSettings;
@@ -27,6 +28,7 @@ use crate::sky::{
     VolumetricFogSettings,
 };
 use crate::sound::SoundSettings;
+use crate::viewer::ViewerSettings;
 
 /// Keeps the settings in step with `assets/world.toml`. Add it before
 /// the plugins that own them.
@@ -54,6 +56,8 @@ pub(crate) struct WorldTuning {
     pub chief: ChiefSettings,
     pub play: PlaySettings,
     pub bazaar: BazaarSettings,
+    pub viewer: ViewerSettings,
+    pub attire: AttireSettings,
     pub sound: SoundSettings,
     pub debug: DebugSettings,
     pub generator: GeneratorSettings,
@@ -81,6 +85,8 @@ impl Tuning for WorldTuning {
         follow(world, &was.chief, &self.chief);
         follow(world, &was.play, &self.play);
         follow(world, &was.bazaar, &self.bazaar);
+        follow(world, &was.viewer, &self.viewer);
+        follow(world, &was.attire, &self.attire);
         follow(world, &was.sound, &self.sound);
         follow(world, &was.debug, &self.debug);
     }
@@ -103,6 +109,8 @@ designed!(WorldTuning {
     ChiefSettings => chief,
     PlaySettings => play,
     BazaarSettings => bazaar,
+    ViewerSettings => viewer,
+    AttireSettings => attire,
     SoundSettings => sound,
     DebugSettings => debug,
     GeneratorSettings => generator,

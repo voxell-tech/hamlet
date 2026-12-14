@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{
     AgentId, Bought, Diff, DiffOf, Endpoint, History, ImageBytes,
-    ImageId, ImageInput, ImageSize, Listed, PackableTool,
-    PackagePart, Packing, Price, ProfileId, RequestId, Skill,
+    ImageId, ImageInput, ImageSize, Listed, OutfitSet, PackableTool,
+    PackagePart, Packing, Price, ProfileId, RequestId, Skill, Wearer,
 };
 
 #[derive(
@@ -45,6 +45,13 @@ pub enum Edit {
         id: RequestId,
         model: String,
         set: EditCatalogueSet,
+    },
+    /// What an agent of a hamlet or a hamlet wears.
+    #[serde(rename = "outfit")]
+    Outfit {
+        id: RequestId,
+        set: OutfitSet,
+        wearer: Wearer,
     },
 }
 
@@ -234,6 +241,17 @@ pub enum Read {
     /// A package for sale, answered in [`PackagePart`]s.
     #[serde(rename = "package")]
     Package { id: RequestId, of: Packing },
+    /// The home's OpenRouter key sealed with a Hamlet account's data
+    /// key, as [`crate::vault::DataKey::seal`] seals it, to be kept
+    /// by the bazaar's server.
+    #[serde(rename = "sealed")]
+    Sealed {
+        /// The data key, as [`crate::vault::DataKey::to_base64`]
+        /// writes it.
+        #[serde(rename = "dataKey")]
+        data_key: String,
+        id: RequestId,
+    },
 }
 
 #[derive(
@@ -279,6 +297,13 @@ pub enum ReadResult {
     },
     Package {
         package: PackagePart,
+        to: RequestId,
+    },
+    /// The home's OpenRouter key sealed, or `null` when the home has
+    /// none.
+    Sealed {
+        #[serde(deserialize_with = "Option::deserialize")]
+        sealed: Option<String>,
         to: RequestId,
     },
 }

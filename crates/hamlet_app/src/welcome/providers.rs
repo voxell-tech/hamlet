@@ -26,7 +26,7 @@ use hamlet_protocol::client as protocol;
 use hamlet_ui::AnyView;
 use hamlet_ui::styles::{
     Fills, ICON, Looks, Refused, bare, close, good_action, group,
-    lettered, marked, note, parts, small_rules, text_input,
+    lettered, marked, note, parts, section, small_rules, text_input,
 };
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::ellipsis::one_line;
@@ -49,6 +49,68 @@ impl Default for Browser {
             hamlet_desktop::open::browse(url);
         })
     }
+}
+
+/// The spend limit in dollars OpenRouter is asked to put on the key
+/// it makes for the hamlet.
+#[derive(Resource, Clone, PartialEq, Debug)]
+pub(crate) struct SpendLimit(pub String);
+
+impl Default for SpendLimit {
+    fn default() -> Self {
+        Self("10".into())
+    }
+}
+
+/// The dollars of a spend limit typed, if it is one.
+fn dollars(typed: &str) -> Option<f64> {
+    let typed = typed.trim().trim_start_matches('$').trim();
+    typed
+        .parse::<f64>()
+        .ok()
+        .filter(|dollars| dollars.is_finite() && *dollars > 0.0)
+}
+
+/// OpenRouter's page that makes a key, `url`, asked to fill in the
+/// spend limit chosen.
+fn limited(url: &str, limit: &str) -> String {
+    let (Ok(mut parsed), Some(dollars)) =
+        (reqwest::Url::parse(url), dollars(limit))
+    else {
+        return url.to_string();
+    };
+    if parsed.host_str() != Some("openrouter.ai")
+        || parsed.path() != "/auth"
+    {
+        return url.to_string();
+    }
+    parsed
+        .query_pairs_mut()
+        .append_pair("limit", &dollars.to_string());
+    parsed.to_string()
+}
+
+/// Starts connecting OpenRouter with the spend limit typed, or says
+/// why it will not do.
+pub(super) fn connect(world: &mut World) {
+    if dollars(&world.resource::<SpendLimit>().0).is_none() {
+        let mut welcome = world.resource_mut::<Welcome>();
+        welcome.problem =
+            Some("Type a spend limit in dollars, such as 10.".into());
+        return;
+    }
+    let known = world.resource::<Providers>().0.iter().any(|known| {
+        known.id == OPENROUTER
+            && known
+                .methods
+                .contains(&protocol::LoginMethod::Subscription)
+    });
+    if !known {
+        world.resource_mut::<Welcome>().problem =
+            Some("This home cannot connect OpenRouter.".into());
+        return;
+    }
+    start(world, OPENROUTER, false);
 }
 
 #[derive(Resource, Default)]
@@ -141,8 +203,12 @@ pub(super) fn reconnected(world: &mut World) {
     }
 }
 
+/// The provider whose key a Hamlet account keeps, and the one that
+/// asks a spend limit first.
+const OPENROUTER: &str = "openrouter";
+
 /// The providers signed in to with a plan, offered first.
-const PLANS: [&str; 3] = ["chatgpt", "claude", "openrouter"];
+const PLANS: [&str; 3] = ["chatgpt", "claude", OPENROUTER];
 
 /// The key providers offered after this computer.
 const POPULAR: [&str; 4] =
@@ -307,7 +373,11 @@ pub(super) fn proceed(world: &mut World, id: &str) {
         .methods
         .contains(&protocol::LoginMethod::Subscription)
     {
-        start(world, id, false);
+        if id == OPENROUTER {
+            go(world, Step::Limit);
+        } else {
+            start(world, id, false);
+        }
     } else {
         ask_key(world, &provider);
     }
@@ -442,6 +512,14 @@ pub(super) fn receive(
     };
     match step {
         protocol::LoginStep::Url { url, instructions } => {
+            let url =
+                match world.resource::<Login>().provider.as_deref() {
+                    Some(OPENROUTER) => limited(
+                        &url,
+                        &world.resource::<SpendLimit>().0,
+                    ),
+                    _ => url,
+                };
             if !world.resource::<Login>().urls.contains(&url) {
                 if is_browsable(&url) {
                     let browse = world.resource::<Browser>().0;
@@ -806,6 +884,35 @@ fn address(url: &str) -> AnyView {
     row(parts).gap(8.0).align(AlignItems::Center).boxed()
 }
 
+/// The page that asks the most the key OpenRouter makes may spend,
+/// before OpenRouter opens.
+pub(super) fn limit_page() -> AnyView {
+    let typed = |world: &mut World, text: String| {
+        world.resource_mut::<SpendLimit>().0 = text;
+    };
+    let field = text_field(Binding::new(
+        resource::<SpendLimit, _>(|limit| limit.0.clone()),
+        typed,
+    ))
+    .rules(text_input);
+    card(
+        2,
+        parts((
+            said(
+                "OpenRouter makes a key for your hamlet, and you \
+                 pay OpenRouter for what it uses. Choose the most \
+                 the key may spend.",
+            ),
+            close((section("Spend limit, in dollars"), field)),
+            news("Opening OpenRouter..."),
+        )),
+        vec![
+            to_providers("Back"),
+            good_action(Glyph::Signal, "Connect OpenRouter", commit),
+        ],
+    )
+}
+
 pub(super) fn sign_in_page() -> AnyView {
     let steps = keyed(
         resource::<Login, _>(|login| {
@@ -856,4 +963,23 @@ pub(super) fn sign_in_page() -> AnyView {
         parts((steps, prompt(), news("Waiting for sign-in..."))),
         vec![to_providers("Cancel Sign-In"), instead],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{dollars, limited};
+
+    #[test]
+    fn a_spend_limit_is_asked_of_openrouters_key_page_alone() {
+        let page = "https://openrouter.ai/auth?code_challenge=c";
+        assert_eq!(limited(page, "$10"), format!("{page}&limit=10"));
+        assert_eq!(limited(page, "2.5"), format!("{page}&limit=2.5"));
+        assert_eq!(limited(page, "none"), page);
+        let other = "https://login.example/auth?x=1";
+        assert_eq!(limited(other, "10"), other);
+        assert_eq!(
+            (dollars("0"), dollars("-1"), dollars("")),
+            (None, None, None)
+        );
+    }
 }

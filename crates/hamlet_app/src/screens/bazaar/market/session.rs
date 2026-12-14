@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use bevy::ecs::world::World;
 use bevy::log::warn;
 use hamlet_client::ViewFolder;
+use hamlet_protocol::vault::DataKey;
 use serde::{Deserialize, Serialize};
 
 use crate::bazaar::market::lot::User;
@@ -28,6 +29,10 @@ pub(crate) struct Session {
     /// says, and while it cannot be reached.
     #[serde(default)]
     pub user: Option<Kept>,
+    /// The key that opens the account's vault, in base64, kept so
+    /// that the vault opens without the password again.
+    #[serde(default)]
+    pub data_key: Option<String>,
 }
 
 /// An account as the file keeps it.
@@ -79,6 +84,9 @@ pub(super) fn restore(world: &mut World) {
     let token = token_for(&session, &market.server);
     if token.is_some() && market.token.is_none() {
         market.token = token;
+        market.data_key = session
+            .data_key
+            .and_then(|key| DataKey::from_base64(&key).ok());
         if let Some(user) = session.user {
             market.account = Account::In(user.into());
         }
@@ -97,6 +105,9 @@ pub(crate) fn keep(world: &mut World, token: Option<&str>) {
         server: market.server.clone(),
         token: token.unwrap_or_default().to_string(),
         user: token.and(market.user()).map(Kept::from),
+        data_key: token
+            .and(market.data_key.as_ref())
+            .map(DataKey::to_base64),
     };
     if let Err(why) = write(&path, &session) {
         warn!("the bazaar's sign-in could not be kept: {why}");
@@ -155,6 +166,7 @@ mod tests {
                 username: None,
                 email_verified: true,
             }),
+            data_key: Some(DataKey::new().to_base64()),
         };
         write(&path, &kept).unwrap();
         let read = read(&path).unwrap();

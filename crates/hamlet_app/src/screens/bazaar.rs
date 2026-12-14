@@ -1,10 +1,10 @@
-//! The Agent Bazaar's panel: five stalls, each a tab, where the chief
+//! The Agent Bazaar's panel: six stalls, each a tab, where the chief
 //! adds models from OpenRouter and the endpoints to the catalogue,
-//! takes skills from skills.sh into the library, and buys and sells
-//! agents, tools and hamlets at the bazaar's server; where that
-//! cannot be reached, those stalls show samples, and hamlets are
-//! founded from their templates. A stall clicked in the world opens
-//! it here.
+//! takes skills from skills.sh into the library, buys and sells
+//! agents, tools and hamlets at the bazaar's server, and buys the
+//! outfits agents and hamlets wear there; where that cannot be
+//! reached, those stalls show samples, and hamlets are founded from
+//! their templates. A stall clicked in the world opens it here.
 
 mod covers;
 mod fetch;
@@ -16,16 +16,19 @@ mod samples;
 mod shelf;
 mod skills;
 mod view;
+mod wardrobe;
 
 #[cfg(test)]
 mod tests;
 
 use bevy::app::{App, PreUpdate};
+use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_exists_and_changed;
 use bevy::ecs::world::World;
 use bevy_fynix::dock::DockWindowKind;
+use hamlet_client::realm::{HamletId, Identity};
 pub use hamlet_realm::bazaar::Stall;
 use hamlet_realm::bazaar::Traded;
 use hamlet_realm::pick::{Selected, Thing};
@@ -33,6 +36,7 @@ use hamlet_ui::styles::ICON;
 use hamlet_ui::widgets::icons::Glyph;
 
 use self::listings::{Agents, Hamlets, Tools, Wares};
+use self::market::assets::Asset;
 use self::models::Ware;
 use self::samples::agents::Candidate;
 use self::samples::hamlets::Template;
@@ -62,6 +66,7 @@ pub fn plugin(app: &mut App) {
         hamlets::plugin,
         market::plugin,
         covers::plugin,
+        wardrobe::plugin,
         view::plugin,
     ))
     .add_systems(
@@ -113,6 +118,35 @@ pub(crate) fn browse_models(world: &mut World) {
     show(world, Stall::Models);
 }
 
+/// Opens the Outfits stall at what the agent `agent`, an entity of
+/// the client, wears.
+pub(crate) fn fit_agent(world: &mut World, agent: Entity) {
+    if let Some(id) = world.get::<Identity>(agent).map(|id| id.0) {
+        wardrobe::fit(world, wardrobe::Who::Agent(id));
+    }
+}
+
+/// Opens the Outfits stall at what the houses of the hamlet
+/// `hamlet`, an entity of the client, wear.
+pub(crate) fn fit_hamlet(world: &mut World, hamlet: Entity) {
+    let id = world.get::<HamletId>(hamlet).map(|id| id.0.clone());
+    if let Some(id) = id {
+        wardrobe::fit(world, wardrobe::Who::Hamlet(id));
+    }
+}
+
+/// What `outfit` wears, in words, by the titles of what the chief
+/// owns.
+pub(crate) fn outfit_words(
+    world: &World,
+    outfit: &hamlet_protocol::client::Outfit,
+) -> String {
+    match world.get_resource::<wardrobe::Wardrobe>() {
+        Some(wardrobe) => wardrobe.describe(outfit),
+        None => wardrobe::Wardrobe::default().describe(outfit),
+    }
+}
+
 /// Opens the bazaar at its hamlet templates.
 pub(crate) fn browse_hamlets(world: &mut World) {
     show(world, Stall::Hamlets);
@@ -161,6 +195,10 @@ pub(crate) fn stocked(world: &mut World, stall: Stall) {
             reopen::<Template>(world);
             reopen::<Wares<Hamlets>>(world);
         }
+        Stall::Outfits => {
+            wardrobe::stocked(world);
+            reopen::<Asset>(world);
+        }
     }
 }
 
@@ -202,7 +240,9 @@ pub fn yours(world: &mut World) {
     view::yours(world);
 }
 
+pub(crate) use self::market::vault;
 pub use self::market::{Dealt, Staged, StagedLot, stage};
+pub use self::wardrobe::stage as stage_outfits;
 
 /// Cheers a purchase in the world's bazaar.
 pub(crate) fn traded(world: &mut World) {

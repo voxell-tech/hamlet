@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{
-    Limits, Period, Permission, ProviderView, RealmLimits,
+    Limits, Outfit, Period, Permission, ProviderView, RealmLimits,
     SettingsView, TerminalView, Wait,
 };
 
@@ -251,6 +251,10 @@ pub struct Agent {
     /// profile's name and a worker by its address.
     #[serde(deserialize_with = "Option::deserialize")]
     pub name: Option<String>,
+    /// What an agent of a hamlet wears, left out when it wears
+    /// nothing.
+    #[serde(default, skip_serializing_if = "Outfit::is_bare")]
+    pub outfit: Outfit,
     /// The model chosen for it; none while it follows its hamlet's,
     /// or the realm's default.
     #[serde(rename = "ownModel")]
@@ -519,6 +523,9 @@ pub struct Hamlet {
     pub lead: AgentId,
     pub limits: Limits,
     pub name: String,
+    /// What its houses wear, left out when they wear nothing.
+    #[serde(default, skip_serializing_if = "Outfit::is_bare")]
+    pub outfit: Outfit,
     pub channels: Vec<Channel>,
     /// Whether a living agent of it waits for a chief before it
     /// edits a folder or runs a command.

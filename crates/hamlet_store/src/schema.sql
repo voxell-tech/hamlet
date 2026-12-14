@@ -80,6 +80,11 @@ CREATE TABLE hamlet (
     removed_by TEXT,
     removed_reason TEXT,
     erased INTEGER NOT NULL DEFAULT 0 CHECK (erased IN (0, 1)),
+    -- What its houses wear, each an asset of the bazaar as
+    -- <id>@<version>.
+    skin TEXT CHECK (skin IS NULL OR length(skin) <= 160),
+    mesh TEXT CHECK (mesh IS NULL OR length(mesh) <= 160),
+    emote TEXT CHECK (emote IS NULL OR length(emote) <= 160),
     CHECK (erased = 0 OR removed_at IS NOT NULL)
 ) STRICT, WITHOUT ROWID;
 
@@ -160,6 +165,10 @@ CREATE TABLE hamlet_agent (
     merged_into INTEGER REFERENCES hamlet_agent(agent),
     -- Whether it was ended with one more dream.
     ending_dream INTEGER NOT NULL DEFAULT 0 CHECK (ending_dream IN (0, 1)),
+    -- What it wears, each an asset of the bazaar as <id>@<version>.
+    skin TEXT CHECK (skin IS NULL OR length(skin) <= 160),
+    mesh TEXT CHECK (mesh IS NULL OR length(mesh) <= 160),
+    emote TEXT CHECK (emote IS NULL OR length(emote) <= 160),
     CHECK (parent IS NULL OR parent <> agent)
 ) STRICT;
 CREATE INDEX hamlet_agent_profile ON hamlet_agent(profile);

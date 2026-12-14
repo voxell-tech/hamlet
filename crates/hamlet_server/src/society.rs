@@ -20,6 +20,7 @@ pub(crate) mod library;
 pub(crate) mod limits;
 pub(crate) mod merges;
 pub(crate) mod names;
+pub(crate) mod outfits;
 pub(crate) mod oversight;
 pub(crate) mod record;
 pub(crate) mod rejection;

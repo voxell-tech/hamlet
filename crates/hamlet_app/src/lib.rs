@@ -41,6 +41,7 @@ pub mod toasts;
 mod trail;
 mod tuning;
 mod updates;
+pub mod viewer;
 pub mod welcome;
 mod window;
 mod words;
@@ -138,6 +139,7 @@ impl Plugin for UiPlugin {
                 tuning::plugin,
                 cursor::plugin,
                 sounds::plugin,
+                viewer::plugin,
             ),
         ))
         // The world has spawned its camera by now.

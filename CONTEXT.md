@@ -136,19 +136,23 @@ _Avoid_: applicant, guest
 
 **Agent Bazaar**:
 The place on the island where a chief brings things home: models,
-skills, hamlets, and agents and tools to look at. In the world, a
-pavilion ringed by **Stall**s; in the window, a panel with a tab for
+skills, hamlets, outfits, and agents and tools to look at. In the world,
+a pavilion ringed by **Stall**s; in the window, a panel with a tab for
 each stall.
 _Avoid_: market, store, shop, marketplace
 
 **Stall**:
-One of the five counters of the Agent Bazaar, by what it offers:
-Models, Agents, Tools, Skills and Hamlets.
+One of the six counters of the Agent Bazaar, by what it offers: Models,
+Agents, Tools, Skills, Hamlets and Outfits.
 _Avoid_: booth, shop
 
 **Stallholder**:
 The figure who keeps a **Stall** in the world. Not a robot or an agent.
 _Avoid_: vendor, seller, shopkeeper, keeper
+
+**Costumier**:
+The **Stallholder** of the Outfits stall, Madame Perpetua.
+_Avoid_: tailor, dresser
 
 **Merchant**:
 The figure under the Agent Bazaar's pavilion, who cheers a purchase. Not
@@ -198,6 +202,46 @@ _Avoid_: unconfined, root, yolo
 **Leftover**:
 A process an agent's command started that outlives the command.
 _Avoid_: orphan, survivor, lingering process, background job, daemon
+
+### Outfits and accounts
+
+**Outfit**:
+What a **Wearer** has on: at most one **Skin**, one **Mesh** and one
+**Emote**, each an official asset of the Agent Bazaar's server, named by
+its id and version (`agent-skin-sakura@1.0.0`). Bought at the Outfits
+stall, put on by a chief.
+_Avoid_: look, costume, cosmetics
+
+**Wearer**:
+An agent of a hamlet, or a hamlet, that has an outfit on. Not the Hand, a
+worker or a profile.
+
+**Skin**:
+The colours of an **Outfit**, put over a wearer's own, and for an agent
+how its paint takes the light. Not a **Theme**.
+_Avoid_: theme, appearance
+
+**Mesh**:
+The shape of an **Outfit**, which stands in for a wearer's own. Not what
+an agent runs.
+_Avoid_: model
+
+**Emote**:
+The motion of an **Outfit**: what an agent's robot does now and then, or
+what moves about a hamlet's houses.
+_Avoid_: animation, gesture
+
+**Hamlet account**:
+A chief's email, password and username at the Agent Bazaar's server,
+kept by the window rather than the realm. Needed to buy and sell, and
+keeps the realm's OpenRouter key, locked with the password, for the
+chief's other computers. The username is not an **Address**.
+_Avoid_: bazaar login, user
+
+**Vault**:
+What a **Hamlet account** keeps that its server cannot open: a data key
+locked with the password, and the OpenRouter key locked with that.
+_Avoid_: keychain, wallet
 
 ### Running agents
 
@@ -303,15 +347,15 @@ _Avoid_: workspace, layout
 
 **Appearance**:
 A theme, and light, dark or the color scheme. Kept with the window.
-_Avoid_: look, skin
+_Avoid_: look
 
 **Color scheme**:
 Whether the computer is set light or dark.
 _Avoid_: system appearance
 
 **Theme**:
-A family of colours for the panels, a file under `assets/themes/`.
-_Avoid_: skin
+A family of colours for the panels, a file under `assets/themes/`. Not
+a **Skin**.
 
 **Variant**:
 A theme's light or dark palette.

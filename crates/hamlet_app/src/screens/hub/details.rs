@@ -14,7 +14,7 @@ use bevy_fynix::{
 };
 use hamlet_client::realm::{
     Account, Actions, Allowance, Bylaws, Channel, Kind, LivesIn,
-    ToolsOff, channels_of, name_of, shown_of,
+    ToolsOff, Wearing, channels_of, name_of, shown_of,
 };
 use hamlet_protocol::client as protocol;
 use hamlet_realm::orders;
@@ -375,6 +375,43 @@ fn powers(
     parts
 }
 
+/// What an agent of a hamlet wears, and the way to change it; nothing
+/// for the Hand and workers, which wear no outfit.
+fn outfit_section(agent: Entity) -> impl View {
+    keyed(
+        derived(move |world: &World| {
+            let of_hamlet =
+                world.get::<Kind>(agent).is_some_and(|kind| {
+                    kind.0 == protocol::AgentKind::Hamlet
+                });
+            of_hamlet.then(|| {
+                let outfit = world
+                    .get::<Wearing>(agent)
+                    .map(|worn| worn.0.clone())
+                    .unwrap_or_default();
+                crate::bazaar::outfit_words(world, &outfit)
+            })
+        })
+        .when(every_frame()),
+        move |words| match words {
+            Some(words) => section(
+                Glyph::Eye,
+                "Outfit",
+                Some(action(
+                    Glyph::Into,
+                    "Change outfit",
+                    move |world| {
+                        crate::bazaar::fit_agent(world, agent);
+                    },
+                )),
+                note(words.clone()),
+            ),
+            None => column(()).boxed(),
+        },
+    )
+    .within(bare())
+}
+
 /// A part of a page under a hairline: its name, `end` and `body`.
 pub(super) fn section(
     which: Glyph,
@@ -468,6 +505,7 @@ pub(super) fn sheet(hub: Entity, agent: Entity) -> impl View {
         ),
         memory::skills_section(hub),
         prompt(hub),
+        outfit_section(agent),
         facts_sections(agent, powers),
     ))
     .gap(0.0)

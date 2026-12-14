@@ -116,6 +116,21 @@ pub(crate) enum Rejection {
     NoOne { address: String },
     #[error("`{name}` is not an agent of a hamlet")]
     NotHamletAgent { name: String },
+    #[error(
+        "`{asset}` is not an official asset's id and version, such \
+         as `agent-skin-sakura@1.0.0`"
+    )]
+    BadAsset { asset: String },
+    #[error("`{asset}` is not a {part} for {wearer}")]
+    Misfit {
+        asset: String,
+        part: String,
+        wearer: String,
+    },
+    #[error(
+        "`{name}` wears no outfit: only an agent of a hamlet does"
+    )]
+    NotWearer { name: String },
     #[error("`{address}` is not an address")]
     BadAddress { address: String },
     #[error("a channel needs two different agents")]
@@ -260,6 +275,10 @@ pub(crate) enum Rejection {
     SignInNotWaiting,
     #[error("No sign-in of yours is open.")]
     NoSignIn,
+    #[error(
+        "The OpenRouter key does not open with this account's key."
+    )]
+    SealedKeyRefused,
     #[error(
         "`{name}` names no endpoint. A model is named \
          `endpoint::model`."

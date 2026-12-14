@@ -144,6 +144,34 @@ impl Meshing {
         self.positions.len()
     }
 
+    /// Adds the triangles of `other`.
+    pub fn append(&mut self, other: Meshing) {
+        let base = self.positions.len();
+        let added = other.positions.len();
+        if !self.grown.is_empty() || !other.grown.is_empty() {
+            self.grown.resize(base, [0.0; 2]);
+            let mut grown = other.grown;
+            grown.resize(added, [0.0; 2]);
+            self.grown.extend(grown);
+        }
+        self.positions.extend(other.positions);
+        self.normals.extend(other.normals);
+        self.colors.extend(other.colors);
+        self.uvs.extend(other.uvs);
+        self.indices.extend(
+            other.indices.into_iter().map(|i| i + base as u32),
+        );
+    }
+
+    /// Multiplies every vertex colour by `by`.
+    pub fn tint(&mut self, by: Vec3) {
+        for c in &mut self.colors {
+            for (c, by) in c.iter_mut().zip(by.to_array()) {
+                *c *= by;
+            }
+        }
+    }
+
     /// Turns the normals of the vertices from `from` on by `share`
     /// toward pointing out from `centre`, so that many lumps take the
     /// light as one round mass.

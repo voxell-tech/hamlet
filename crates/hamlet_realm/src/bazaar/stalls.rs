@@ -22,6 +22,9 @@ pub enum Stall {
     Skills,
     /// Whole hamlets, with a lead, agents and memory, ready to use.
     Hamlets,
+    /// The official outfits for agents and hamlets to wear: skins,
+    /// emotes and meshes.
+    Outfits,
 }
 
 /// The stallholder of a stall, as the chief meets them.
@@ -36,12 +39,13 @@ pub struct Holder {
 }
 
 impl Stall {
-    pub const ALL: [Stall; 5] = [
+    pub const ALL: [Stall; 6] = [
         Stall::Models,
         Stall::Agents,
         Stall::Tools,
         Stall::Skills,
         Stall::Hamlets,
+        Stall::Outfits,
     ];
 
     pub fn name(self) -> &'static str {
@@ -51,6 +55,7 @@ impl Stall {
             Stall::Tools => "Tools",
             Stall::Skills => "Skills",
             Stall::Hamlets => "Hamlets",
+            Stall::Outfits => "Outfits",
         }
     }
 
@@ -79,6 +84,10 @@ impl Stall {
             Stall::Hamlets => {
                 "Complete hamlets with a lead, agents and memory, \
                  ready to use."
+            }
+            Stall::Outfits => {
+                "Skins, emotes and meshes for your agents and \
+                 hamlets, from the Hamlet team."
             }
         }
     }
@@ -144,6 +153,18 @@ impl Stall {
                      roads and every word its agents wrote.",
                     "Sign here, and it rises on your land before \
                      the ink is dry.",
+                ],
+            },
+            Stall::Outfits => Holder {
+                name: "Madame Perpetua",
+                title: "sells outfits",
+                greetings: [
+                    "Skins, emotes and whole new frames, chief! \
+                     Every one cut by the Hamlet team.",
+                    "Turn it on the turntable before you buy. An \
+                     outfit should please from every side.",
+                    "Bought once, worn by whichever agent or hamlet \
+                     you like. Change it on their page.",
                 ],
             },
         }

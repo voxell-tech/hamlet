@@ -1,4 +1,4 @@
-//! The bazaar as meshes: a paved round, a pavilion, five stalls in a
+//! The bazaar as meshes: a paved round, a pavilion, six stalls in a
 //! ring facing a promenade, and a gate, hung with lanterns, bunting
 //! and fairy lights.
 
@@ -53,7 +53,7 @@ const RING: f32 = 6.9;
 /// The room between two bulbs of a string of fairy lights.
 const BULB_SPACING: f32 = 0.3;
 
-/// Where `stall` stands and the way it turns: on the ring, a fifth
+/// Where `stall` stands and the way it turns: on the ring, a sixth
 /// of the way round from the next, its back to the pavilion and its
 /// front to the promenade. The gate is between the first and the
 /// last.
@@ -83,12 +83,14 @@ pub(super) struct Pennon {
 }
 
 /// A part that turns on its own: its mesh about an axle along its
-/// Z, the axle's place and the way it lies, and its turns a second.
+/// Z, the axle's place and the way it lies, its turns a second and
+/// the turn it starts at.
 pub(super) struct Cog {
     pub mesh: Mesh,
     pub at: Vec3,
     pub lies: Quat,
     pub rate: f32,
+    pub phase: f32,
 }
 
 /// The meshes of the bazaar, and the spots of what is drawn apart.
@@ -550,8 +552,8 @@ mod tests {
         assert!(SIZE.0 < GROUNDS);
         // Five in the pavilion, one to each stall and one at each
         // gate post.
-        assert_eq!(built.lamps.len(), 12);
+        assert_eq!(built.lamps.len(), 13);
         // On the pole, a stall's mast each and on each gate post.
-        assert_eq!(built.flags.len(), 8);
+        assert_eq!(built.flags.len(), 9);
     }
 }

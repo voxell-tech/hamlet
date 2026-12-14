@@ -80,6 +80,8 @@ pub(crate) enum DecisionKind {
     Unchannel,
     ChannelAgreed,
     ChannelRefused,
+    /// What an agent or a hamlet wears changed.
+    Dressed,
 }
 hamlet_store::named_text!(DecisionKind);
 
@@ -262,6 +264,7 @@ impl DecisionKind {
             Self::Pinned => "pinned",
             Self::AgentNamed | Self::ProfileNamed => "renamed",
             Self::Purpose => "changed the purpose of",
+            Self::Dressed => "changed the outfit of",
             Self::MadeProfile => "made a profile of the Hall of",
             _ => "changed",
         }

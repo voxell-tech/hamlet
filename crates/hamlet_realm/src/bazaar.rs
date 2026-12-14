@@ -1,5 +1,5 @@
 //! The Agent Bazaar in the world: a striped pavilion and a ring of
-//! five stalls on ground of their own near the terrace, in no
+//! six stalls on ground of their own near the terrace, in no
 //! hamlet.
 
 mod build;

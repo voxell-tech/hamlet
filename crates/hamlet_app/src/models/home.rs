@@ -219,11 +219,34 @@ pub fn endpoints() -> impl View {
         description("Credentials stay on the server."),
         super::problem(),
         sources,
-        row((good_action(
-            Glyph::Plus,
-            "Add Provider",
-            crate::welcome::add,
-        ),)),
+        row((
+            good_action(
+                Glyph::Plus,
+                "Add Provider",
+                crate::welcome::add,
+            ),
+            keyed(
+                resource::<Providers, _>(|providers| {
+                    providers.0.iter().any(|provider| {
+                        provider.id == "openrouter"
+                            && !provider.configured
+                    })
+                }),
+                |offered| {
+                    if !*offered {
+                        return views::frame().boxed();
+                    }
+                    action(
+                        Glyph::Plus,
+                        "Connect OpenRouter",
+                        crate::welcome::connect_openrouter,
+                    )
+                    .boxed()
+                },
+            )
+            .within(bare()),
+        ))
+        .gap(8.0),
         crate::root::connection_test(),
     ))
 }

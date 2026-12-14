@@ -113,6 +113,10 @@ pub struct Bylaws(pub protocol::Limits);
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Treasury(pub protocol::Report);
 
+/// What an agent of a hamlet, or a hamlet's houses, wear.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wearing(pub protocol::Outfit);
+
 /// An agent's protocol id, which every message names it by.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[component(
@@ -419,6 +423,7 @@ pub fn register(world: &mut World) {
     world.register_component::<Access>();
     world.register_component::<Bylaws>();
     world.register_component::<Treasury>();
+    world.register_component::<Wearing>();
     world.register_component::<Identity>();
     world.register_component::<Kind>();
     world.register_component::<HamletAgent>();
@@ -735,6 +740,7 @@ fn upsert_hamlet(
     );
     put(&mut entity_mut, Bylaws(value.limits));
     put(&mut entity_mut, Treasury(value.budget));
+    put(&mut entity_mut, Wearing(value.outfit));
     put(
         &mut entity_mut,
         Spot(value.at.map(|at| (at.x as f32, at.z as f32))),
@@ -844,6 +850,7 @@ fn upsert_agent(
     optional(&mut agent, value.effort.map(OwnEffort));
     flag(&mut agent, value.fast, Fast);
     put(&mut agent, Purpose(value.purpose));
+    put(&mut agent, Wearing(value.outfit));
     put(&mut agent, HouseSkills(value.skills));
     put(&mut agent, ToolsOff(value.tools_off));
     put(

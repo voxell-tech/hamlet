@@ -42,6 +42,9 @@ pub(crate) struct HamletAgent {
     pub access: Access,
     pub merged_into: Option<AgentId>,
     pub ending_dream: bool,
+    pub skin: Option<String>,
+    pub mesh: Option<String>,
+    pub emote: Option<String>,
 }
 
 impl HamletAgent {

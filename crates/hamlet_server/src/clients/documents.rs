@@ -16,11 +16,11 @@ use crate::core::Core;
 use crate::knowledge::papers::papers;
 use crate::knowledge::{CHARACTER, memory_path};
 use crate::realm::change::{Done, checked, done, reject};
-use crate::society::authority;
 use crate::society::hall::{self, CHARACTER_MOST};
 use crate::society::limits::{self, Limit, Limits, RealmLimits};
 use crate::society::rejection::Rejection;
 use crate::society::spend::micros;
+use crate::society::{authority, outfits};
 
 impl Core<'_, '_> {
     pub(crate) fn edit(
@@ -91,7 +91,35 @@ impl Core<'_, '_> {
                 self.publish();
                 Ok(answer)
             }
+            Edit::Outfit { wearer, set, .. } => {
+                self.edit_outfit(&wearer, &set)
+            }
         }
+    }
+
+    /// Puts on or takes off what `set` names for `wearer`, as the
+    /// chief.
+    fn edit_outfit(
+        &mut self,
+        wearer: &protocol::Wearer,
+        set: &protocol::OutfitSet,
+    ) -> Done<String> {
+        let by = Actor::Chief(self.realm.chief());
+        let done = match wearer {
+            protocol::Wearer::Agent { agent } => {
+                let agent = AgentId(i64::try_from(agent.0)?);
+                self.attempt(by, |cx, _| {
+                    outfits::wear_agent(cx, agent, set)
+                })?
+            }
+            protocol::Wearer::Hamlet { hamlet } => {
+                let hamlet = HamletId(hamlet.clone());
+                self.attempt(by, |cx, _| {
+                    outfits::wear_hamlet(cx, &hamlet, set)
+                })?
+            }
+        };
+        Ok(done.map(|()| "Saved.".into()))
     }
 
     /// Commits `text` as the character of `profile`.
@@ -294,6 +322,9 @@ impl Core<'_, '_> {
                 return self.read_diff(client, id, profile, of);
             }
             Read::Models { id, .. } => self.catalogue_read(&id)?,
+            Read::Sealed { id, data_key } => {
+                self.read_sealed(&id, &data_key)
+            }
             Read::Bought { id } => {
                 return self.read_bought(client, &id);
             }
@@ -330,7 +361,8 @@ fn edit_id(edit: &Edit) -> &RequestId {
             EditLimits::Set { id, .. } | EditLimits::Whole { id, .. },
         )
         | Edit::Settings { id, .. }
-        | Edit::Catalogue { id, .. } => id,
+        | Edit::Catalogue { id, .. }
+        | Edit::Outfit { id, .. } => id,
     }
 }
 

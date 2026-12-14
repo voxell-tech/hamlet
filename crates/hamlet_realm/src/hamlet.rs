@@ -9,10 +9,15 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod view;
+mod wearer;
+mod wearing;
 
+use bevy::gltf::Gltf;
 use bevy::prelude::*;
+use hamlet_client::realm::Wearing;
 
 use crate::chief::Settling;
+use crate::dress::{Dressing, Outfits};
 use crate::generator::land::Land;
 use crate::generator::society::{AgentId, Pair, Society, TownId};
 use crate::sky::CameraSettings;
@@ -52,6 +57,26 @@ pub(crate) fn plugin(app: &mut App) {
                 view::aim,
             )
                 .chain()
+                .in_set(RealmSystems::Bridge),
+        )
+        .add_systems(
+            Update,
+            (
+                // Only a world that dresses its people has outfits.
+                wearing::gather
+                    .run_if(resource_exists::<Outfits>)
+                    .run_if(
+                        any_match_filter::<Changed<Wearing>>
+                            .or_eager(
+                                any_component_removed::<Wearing>,
+                            ),
+                    ),
+                wearer::tag_robots,
+                wearing::wear
+                    .run_if(resource_exists::<Dressing>)
+                    .run_if(resource_exists::<Assets<Gltf>>)
+                    .after(housing::house),
+            )
                 .in_set(RealmSystems::Bridge),
         );
 }

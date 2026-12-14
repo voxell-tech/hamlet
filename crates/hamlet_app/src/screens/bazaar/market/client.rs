@@ -10,10 +10,12 @@ use hamlet_bazaar_client as api;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 use crate::bazaar::market::lot::{
-    Checkout, Detail, Draft, Lot, Me, Owned, Page, Purchase, Release,
-    Selling, Signed, Sold,
+    Checkout, Detail, Draft, Lot, Me, Owned, Page, Payouts, Purchase,
+    Release, Selling, Signed, Sold, Terms, User,
 };
 
 /// The server's address where `HAMLET_BAZAAR_URL` does not say.
@@ -82,12 +84,13 @@ impl Refusal {
         }
     }
 
-    /// In words for the chief.
+    /// In words for the chief: what the server said, or, for a code
+    /// that is the chief's to act on, what to do about it.
     pub fn words(&self) -> String {
-        self.message.clone()
+        explain(&self.code, &self.message)
     }
 
-    fn unreached(why: impl std::fmt::Display) -> Self {
+    pub fn unreached(why: impl std::fmt::Display) -> Self {
         Refusal::new(
             None,
             "unreachable",
@@ -95,7 +98,7 @@ impl Refusal {
         )
     }
 
-    fn internal(message: String) -> Self {
+    pub fn internal(message: String) -> Self {
         Refusal::new(None, "internal", message)
     }
 
@@ -215,7 +218,7 @@ fn lost(why: anyhow::Error) -> Refusal {
 }
 
 /// The refusal a failed answer of `status` with `body` comes to.
-fn fault(status: u16, body: &[u8]) -> Refusal {
+pub(crate) fn fault(status: u16, body: &[u8]) -> Refusal {
     #[derive(Deserialize)]
     struct Nested {
         error: Plain,
@@ -271,6 +274,122 @@ async fn bytes(request: RequestBuilder) -> Result<Vec<u8>, Refusal> {
     } else {
         Err(fault(status, &body))
     }
+}
+
+/// What a hand-made call answered.
+pub(crate) struct Heard {
+    /// The session token signed, from the `set-auth-token` header.
+    pub signed: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// `request` sent, and what a successful answer to it was.
+pub(crate) async fn exchange(
+    request: RequestBuilder,
+) -> Result<Heard, Refusal> {
+    let answer = request
+        .send()
+        .await
+        .map_err(|why| Refusal::unreached(why.without_url()))?;
+    let status = answer.status().as_u16();
+    let signed = answer
+        .headers()
+        .get("set-auth-token")
+        .and_then(|signed| signed.to_str().ok())
+        .filter(|signed| !signed.is_empty())
+        .map(str::to_owned);
+    let body = answer
+        .bytes()
+        .await
+        .map_err(|why| Refusal::unreached(why.without_url()))?;
+    if (200..300).contains(&status) {
+        Ok(Heard {
+            signed,
+            body: body.to_vec(),
+        })
+    } else {
+        Err(fault(status, &body))
+    }
+}
+
+/// `body` posted to `segments` of the server, as `token` where there
+/// is one.
+async fn post(
+    token: Option<&str>,
+    segments: &[&str],
+    body: &Value,
+) -> Result<Heard, Refusal> {
+    let url = route(&server(), segments)?;
+    exchange(bearing(http()?.post(url).json(body), token)).await
+}
+
+/// The JSON in `body`, as the `T` the server answers.
+fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, Refusal> {
+    serde_json::from_slice(body).map_err(|why| {
+        Refusal::internal(format!(
+            "The bazaar's answer could not be read: {why}."
+        ))
+    })
+}
+
+/// What a refusal of the server says to the chief: its own words,
+/// but where its code is one the chief can act on, what to do.
+fn explain(code: &str, message: &str) -> String {
+    let words = match code {
+        "INVALID_EMAIL_OR_PASSWORD" => {
+            "The email or the password is wrong."
+        }
+        "INVALID_PASSWORD" => "The password is wrong.",
+        "EMAIL_NOT_VERIFIED" => "Your email is not verified yet.",
+        "USER_ALREADY_EXISTS"
+        | "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" => {
+            "There is an account with that email already."
+        }
+        "USERNAME_IS_ALREADY_TAKEN" => {
+            "That username is taken. Choose another."
+        }
+        "INVALID_USERNAME" | "USERNAME_TOO_SHORT"
+        | "USERNAME_TOO_LONG" => {
+            "Use 3 to 24 lowercase letters, digits, - or _."
+        }
+        "PASSWORD_TOO_SHORT" => {
+            "Make the password at least 10 characters."
+        }
+        "INVALID_OTP" => "That code is not the one sent. Check it.",
+        "OTP_EXPIRED" => "That code has run out. Ask for a new one.",
+        "TOO_MANY_ATTEMPTS" => {
+            "Too many wrong codes. Ask for a new one."
+        }
+        "payouts_required" => {
+            "This needs payouts that can take payments, and they are \
+             not set up. A seller sets them up from the seller's \
+             desk."
+        }
+        "email_unverified" => {
+            "Verify your email before you submit a listing. Sign out \
+             and sign in again to be sent a code."
+        }
+        "account_too_new" => {
+            return format!(
+                "Your account is too new to submit a listing. \
+                 {message}"
+            );
+        }
+        "too_many_submissions" => {
+            return format!(
+                "You have submitted as many listings as the bazaar \
+                 takes in a day. {message}"
+            );
+        }
+        "too_many_pending" => {
+            return format!(
+                "Too many of your submissions are waiting for their \
+                 checks. {message}"
+            );
+        }
+        _ => return message.to_string(),
+    };
+    words.to_string()
 }
 
 /// `base` followed by `segments`, each escaped as one.
@@ -457,6 +576,162 @@ pub(crate) async fn sign_out(token: &str) -> Result<(), Refusal> {
     value(caller(Some(token))?.sign_out(api::SignOutRequest {}).await)
         .await
         .map(drop)
+}
+
+// The account routes below are written by hand: the generated client
+// has only the sign-in ones. They follow openapi.json.
+
+/// Makes an account, which has no session until the 6-digit code
+/// sent to `email` is given to [`verify`].
+pub(crate) async fn sign_up(
+    email: &str,
+    password: &str,
+    username: &str,
+) -> Result<User, Refusal> {
+    #[derive(Deserialize)]
+    struct Made {
+        user: api::AuthUser,
+    }
+    let body = json!({
+        "email": email,
+        "password": password,
+        "name": username,
+        "username": username,
+    });
+    let path = ["api", "auth", "sign-up", "email"];
+    let heard = post(None, &path, &body).await?;
+    Ok(read::<Made>(&heard.body)?.user.into())
+}
+
+/// Verifies `email` with the `code` sent to it, which signs in.
+pub(crate) async fn verify(
+    email: &str,
+    code: &str,
+) -> Result<Signed, Refusal> {
+    #[derive(Deserialize)]
+    struct Verified {
+        token: String,
+        user: api::AuthUser,
+    }
+    let body = json!({ "email": email, "otp": code });
+    let path = ["api", "auth", "email-otp", "verify-email"];
+    let heard = post(None, &path, &body).await?;
+    let verified = read::<Verified>(&heard.body)?;
+    Ok(Signed {
+        token: heard.signed.unwrap_or(verified.token),
+        user: verified.user.into(),
+    })
+}
+
+/// Sends a new code to verify `email` with.
+pub(crate) async fn resend(email: &str) -> Result<(), Refusal> {
+    let body =
+        json!({ "email": email, "type": "email-verification" });
+    let path = ["api", "auth", "email-otp", "send-verification-otp"];
+    post(None, &path, &body).await.map(drop)
+}
+
+/// Sends a code to `email`, if it has an account, to choose a new
+/// password with. The answer is the same where it has none.
+pub(crate) async fn forgot(email: &str) -> Result<(), Refusal> {
+    let body = json!({ "email": email });
+    let path = ["api", "auth", "email-otp", "request-password-reset"];
+    post(None, &path, &body).await.map(drop)
+}
+
+/// Chooses `password` for the account of `email`, with the `code`
+/// sent to it. Every session of the account ends.
+pub(crate) async fn reset(
+    email: &str,
+    code: &str,
+    password: &str,
+) -> Result<(), Refusal> {
+    let body =
+        json!({ "email": email, "otp": code, "password": password });
+    let path = ["api", "auth", "email-otp", "reset-password"];
+    post(None, &path, &body).await.map(drop)
+}
+
+/// Changes the username of the one signed in.
+pub(crate) async fn rename(
+    token: &str,
+    username: &str,
+) -> Result<(), Refusal> {
+    let body = json!({ "username": username });
+    let path = ["api", "auth", "update-user"];
+    post(Some(token), &path, &body).await.map(drop)
+}
+
+/// Changes the password of the one signed in; gives the new token
+/// where the server made one.
+pub(crate) async fn change_password(
+    token: &str,
+    current: &str,
+    fresh: &str,
+) -> Result<Option<String>, Refusal> {
+    #[derive(Deserialize)]
+    struct Changed {
+        token: Option<String>,
+    }
+    let body =
+        json!({ "currentPassword": current, "newPassword": fresh });
+    let path = ["api", "auth", "change-password"];
+    let heard = post(Some(token), &path, &body).await?;
+    let changed = read::<Changed>(&heard.body)?;
+    Ok(heard.signed.or(changed.token))
+}
+
+/// The seller terms now in force.
+pub(crate) async fn seller_terms() -> Result<Terms, Refusal> {
+    #[derive(Deserialize)]
+    struct Wire {
+        version: String,
+        text: String,
+    }
+    let url = route(&server(), &["v1", "seller-terms"])?;
+    let heard = exchange(http()?.get(url)).await?;
+    let wire = read::<Wire>(&heard.body)?;
+    Ok(Terms {
+        version: wire.version,
+        text: wire.text,
+    })
+}
+
+/// Agrees, as the one signed in, to the seller terms of `version`,
+/// which must be the one in force.
+pub(crate) async fn agree(
+    token: &str,
+    version: &str,
+) -> Result<(), Refusal> {
+    let body = json!({ "version": version });
+    let path = ["v1", "me", "seller-terms"];
+    post(Some(token), &path, &body).await.map(drop)
+}
+
+/// Where Stripe stands with paying the one signed in, asked of
+/// Stripe each time.
+pub(crate) async fn payouts_state(
+    token: &str,
+) -> Result<Payouts, Refusal> {
+    let url = route(&server(), &["v1", "me", "payouts"])?;
+    let request = bearing(http()?.get(url), Some(token));
+    let heard = exchange(request).await?;
+    Ok(read::<api::Payouts>(&heard.body)?.into())
+}
+
+/// A page on Stripe, as an address, where the one signed in sets up
+/// how they are paid.
+pub(crate) async fn payouts_link(
+    token: &str,
+) -> Result<String, Refusal> {
+    #[derive(Deserialize)]
+    struct Link {
+        url: String,
+    }
+    let url = route(&server(), &["v1", "me", "payouts"])?;
+    let request = bearing(http()?.post(url), Some(token));
+    let heard = exchange(request).await?;
+    Ok(read::<Link>(&heard.body)?.url)
 }
 
 /// The one signed in.
@@ -753,6 +1028,46 @@ mod tests {
         let lost = fault(502, b"<html>");
         assert_eq!(lost.code, "internal");
         assert!(lost.passing());
+    }
+
+    #[test]
+    fn the_codes_the_chief_can_act_on_are_said_in_words() {
+        let said = |status, code: &str, message: &str| {
+            Refusal::new(Some(status), code, message.into()).words()
+        };
+        assert!(
+            said(403, "email_unverified", "Verify.")
+                .contains("Verify your email")
+        );
+        // The bazaar's own words say from when, and are kept.
+        let young = said(
+            403,
+            "account_too_new",
+            "Yours can from 2026-12-20T00:00:00.000Z.",
+        );
+        assert!(young.starts_with("Your account is too new"));
+        assert!(young.ends_with("2026-12-20T00:00:00.000Z."));
+        assert!(
+            said(429, "too_many_submissions", "Again from 9.")
+                .contains("in a day. Again from 9.")
+        );
+        assert!(
+            said(429, "too_many_pending", "Wait.")
+                .starts_with("Too many of your submissions")
+        );
+        assert!(
+            said(403, "payouts_required", "No.").contains("payouts")
+        );
+        assert_eq!(
+            said(400, "USERNAME_IS_ALREADY_TAKEN", "x"),
+            "That username is taken. Choose another."
+        );
+        assert_eq!(
+            said(400, "INVALID_OTP", "x"),
+            "That code is not the one sent. Check it."
+        );
+        // A code not known is the bazaar's own words.
+        assert_eq!(said(409, "version_locked", "Locked."), "Locked.");
     }
 
     #[test]

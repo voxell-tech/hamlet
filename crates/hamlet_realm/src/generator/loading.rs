@@ -14,7 +14,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use hamlet_vfx::leaves::LeafMaterial;
 
-pub(super) use self::builds::finish_loading;
+pub(super) use self::builds::{finish_loading, fit_out};
 pub(super) use self::lanes::{Lanes, clear_lanes};
 use self::layer::Layer;
 use self::shelf::{Grown, Shelf};

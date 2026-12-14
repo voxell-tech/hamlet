@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::client::RequestId;
+use crate::client::{RequestId, Unseal};
 
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
@@ -368,6 +368,12 @@ pub enum Login {
     Forget {
         forget: String,
         id: RequestId,
+    },
+    /// Keeps a Hamlet account's OpenRouter key, sealed, as the home's
+    /// OpenRouter credential.
+    Unseal {
+        id: RequestId,
+        unseal: Unseal,
     },
 }
 

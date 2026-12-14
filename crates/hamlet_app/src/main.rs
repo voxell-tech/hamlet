@@ -81,6 +81,8 @@ fn main() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let scheme = rt.block_on(ColorScheme::ask());
     let mut app = App::new();
+    // Before the asset plugin, which reads every source.
+    hamlet_realm::dress::register_source(&mut app);
     app.insert_resource(Tokio(rt.handle().clone()))
         .insert_resource(scheme)
         .insert_resource(ViewFolder(view))

@@ -35,8 +35,8 @@ use super::parts::{
     Line, crumb, mark as accent, nothing, outcome, page_head,
     problem, section, sections, setting, wide,
 };
-use super::trade;
 use super::wares::{open_lot, price as price_of};
+use super::{account, trade};
 use crate::bazaar::covers::{
     MOST_BYTES, MOST_SIDE, Pick, Picked, pick,
 };
@@ -454,15 +454,14 @@ pub(crate) fn offer(
     let price_cents = cents(&form.price, least)?;
     if publish && let Some(me) = me {
         if !me.has_terms {
-            return Err("Accept the seller terms on the bazaar's \
-                        website before you put anything up for \
-                        sale."
+            return Err("Agree to the seller terms before you put \
+                        anything up for sale: choose Read the \
+                        seller terms, under Seller."
                 .into());
         }
         if price_cents > 0 && !me.payouts.can_charge() {
-            return Err("To sell for a price, finish setting up \
-                        payouts on the bazaar's website, or make \
-                        it free."
+            return Err("To sell for a price, set up payouts \
+                        first, under Seller, or make it free."
                 .into());
         }
     }
@@ -503,6 +502,11 @@ fn send(world: &mut World, publish: bool) {
         .rules
         .as_ref()
         .map_or(LEAST_CENTS, |rules| rules.min_price_cents);
+    if publish && me.as_ref().is_some_and(|me| !me.has_terms) {
+        // The seller terms come first, as publishing needs them.
+        world.resource_mut::<Desk>().form.problem = None;
+        return market::read_terms(world);
+    }
     let form = world.resource::<Desk>().form.clone();
     let choices = choices_now(world, form.kind);
     let cover = match &world.resource::<Pick>().state {
@@ -681,6 +685,11 @@ fn form(back: &'static str) -> AnyView {
             ),
             part_of(Glyph::Picture, "Cover", vec![cover()]),
             part_of(Glyph::Coins, "Price", vec![price()]),
+            part_of(
+                Glyph::Profile,
+                "Seller",
+                vec![account::seller()],
+            ),
         ];
         if editing {
             parts.push(part_of(
@@ -1049,8 +1058,8 @@ fn payout_words(
     if can == Some(false) {
         parts.push(
             note(
-                "To be paid, finish setting up payouts on the \
-                 bazaar's website, or make it free.",
+                "To be paid, set up payouts under Seller below, or \
+                 make it free.",
             )
             .boxed(),
         );
@@ -1435,6 +1444,25 @@ mod tests {
                 kind: "Flour mill".into(),
                 notes: true
             })
+        );
+    }
+
+    #[test]
+    fn putting_up_for_sale_opens_the_seller_terms_first() {
+        let mut world = World::new();
+        let mut market = Market::new(market::client::server());
+        market.token = Some("hms_1".into());
+        market.me = Some(Me {
+            has_terms: false,
+            ..Me::default()
+        });
+        world.insert_resource(market);
+        world.init_resource::<Desk>();
+        world.init_resource::<market::Entry>();
+        send(&mut world, true);
+        assert_eq!(
+            world.resource::<market::Entry>().sheet,
+            Some(market::Sheet::Terms)
         );
     }
 

@@ -2,6 +2,7 @@
 //! (docs/islands.md): land from a seed, a town per lead, a
 //! house and a robot per agent, a road per pair.
 
+pub mod attire;
 mod building;
 mod common;
 mod debug;
@@ -40,6 +41,7 @@ use hamlet_vfx::{
     Density, Now, NowOffset, Tints, VfxPlugin, VfxSystems,
 };
 
+use self::attire::Attires;
 pub use self::ground::DetailSettings;
 use self::house::HouseSettings;
 use self::kit::{
@@ -108,6 +110,7 @@ pub fn plugin(app: &mut App) {
         sounds::plugin,
         relief::plugin,
         grass::plugin,
+        attire::plugin,
     ))
     // An effect a house is given plays the frame it is given.
     .configure_sets(
@@ -154,7 +157,8 @@ pub fn plugin(app: &mut App) {
             sync.run_if(
                 reshaped
                     .or_eager(resource_changed::<Land>)
-                    .or_eager(resource_changed::<GeneratorOptions>),
+                    .or_eager(resource_changed::<GeneratorOptions>)
+                    .or_eager(resource_changed::<Attires>),
             ),
             tell_states.run_if(resource_changed::<Society>),
             repaint.run_if(
@@ -414,9 +418,11 @@ mod tests {
             &mut panes,
             Affine3A::IDENTITY,
             &land,
+            &land.pal,
             AgentId(1),
             &style,
             false,
+            None,
             None,
         );
         println!(

@@ -4,6 +4,7 @@
 //! reached, the stalls show the samples.
 
 mod account;
+pub(crate) mod assets;
 pub(crate) mod client;
 pub(crate) mod deal;
 pub(crate) mod lot;
@@ -11,6 +12,7 @@ pub(crate) mod sell;
 mod session;
 #[cfg(test)]
 mod tests;
+pub(crate) mod vault;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -25,13 +27,16 @@ use hamlet_client::Tokio;
 use hamlet_client::messages::Response;
 use hamlet_client::outbox::Outbox;
 use hamlet_protocol::client as protocol;
+use hamlet_protocol::vault::DataKey;
 use tokio::sync::mpsc::{
     UnboundedReceiver, UnboundedSender, unbounded_channel,
 };
 
 pub(crate) use self::account::{
-    Account, Entry, ask_account, browse, cancel, enter, sign_in,
-    sign_out,
+    Account, Entry, Sheet, Slot, agree, ask_account, browse, cancel,
+    change_password, check_payouts, choose_username, enter, forgot,
+    go, open_account, payout_words, read_terms, resend, reset,
+    set_up_payouts, sign_in, sign_out, sign_up, verify,
 };
 use self::client::Refusal;
 pub(crate) use self::deal::{Deal, buy, install, update};
@@ -39,7 +44,7 @@ use self::deal::{Dealing, Order};
 use self::lot::{
     AgentMeta, Detail, HamletMeta, Kind, Lot, Maker, Me, Meta, Owned,
     Page, Payouts, Release, Selling as Rules, Shown, Sold, Stage,
-    Status, ToolMeta, ToolsMeta, User,
+    Status, Terms, ToolMeta, ToolsMeta, User,
 };
 pub(crate) use self::sell::{
     Housed, Offer, Selling, ask_tools, sell, shelve,
@@ -60,6 +65,7 @@ pub(crate) fn plugin(app: &mut App) {
         account::plugin,
         deal::plugin,
         sell::plugin,
+        vault::plugin,
     ))
     .init_resource::<Calls>()
     .insert_resource(Market::new(client::server()))
@@ -78,8 +84,17 @@ pub(crate) struct Market {
     pub server: String,
     pub token: Option<String>,
     pub account: Account,
-    /// The one signed in, and what they may do.
+    /// The one signed in, and what they may do. Its `has_terms` is
+    /// whether they agreed to the seller terms in force, as far as
+    /// those are known.
     pub me: Option<Me>,
+    /// The seller terms in force, once the bazaar said.
+    pub terms: Option<Terms>,
+    /// Setting up payouts waits for the seller terms to be agreed.
+    pub paying: bool,
+    /// The key that opens the account's vault, while it is open,
+    /// kept for the next run beside the token.
+    pub(crate) data_key: Option<DataKey>,
     /// What the bazaar lets be sold, once it said.
     pub rules: Option<Rules>,
     /// How asking for the shelves went.
@@ -127,6 +142,9 @@ impl Market {
             token: None,
             account: Account::Out,
             me: None,
+            terms: None,
+            paying: false,
+            data_key: None,
             rules: None,
             reach: Reach::Unasked,
             lots: Vec::new(),
@@ -177,6 +195,14 @@ impl Market {
         self.mine.iter().find(|sold| sold.listing.id == id)
     }
 
+    /// Makes `has_terms` of the one signed in say whether they agreed
+    /// to the seller terms in force, once both are known.
+    pub(crate) fn settle_terms(&mut self) {
+        if let (Some(me), Some(terms)) = (&mut self.me, &self.terms) {
+            me.has_terms = me.agreed_to(&terms.version);
+        }
+    }
+
     pub fn is_owned(&self, id: &str) -> bool {
         self.library.iter().any(|owned| owned.listing.id == id)
             || self.details.get(id).is_some_and(|detail| detail.owned)
@@ -208,6 +234,7 @@ pub(crate) enum Answer {
     Account(account::Answer),
     Deal(deal::Answer),
     Sell(sell::Answer),
+    Vault(vault::Answer),
 }
 
 /// The answers on their way back to the frame.
@@ -276,6 +303,7 @@ pub(crate) fn answered(world: &mut World, answer: Answer) {
         Answer::Account(answer) => account::answered(world, answer),
         Answer::Deal(answer) => deal::answered(world, answer),
         Answer::Sell(answer) => sell::answered(world, answer),
+        Answer::Vault(answer) => vault::answered(world, answer),
     }
 }
 
@@ -436,6 +464,7 @@ fn answered_by_realm(response: On<Response>, mut commands: Commands) {
         }
         deal::heard(world, &response);
         sell::heard(world, &response);
+        vault::heard(world, &response);
     });
 }
 
@@ -620,6 +649,13 @@ impl StagedLot {
     }
 }
 
+/// The seller terms a still shows: made up, not the bazaar's.
+const STILL_TERMS: &str =
+    "## Seller terms\n\nYou agree that:\n\n- what you sell is yours \
+     to sell, and does what its listing says;\n- a sale is final, \
+     and you are paid your share through Stripe;\n- the bazaar may \
+     check, and take down, what it finds unsafe.\n";
+
 /// The address of the cover of the listing `id` on the server.
 fn cover_of(id: &str) -> String {
     format!("/v1/listings/{id}/cover?v=1")
@@ -646,6 +682,9 @@ pub struct Staged {
     /// The bazaar could not be reached, for this reason, and the
     /// stalls show the samples.
     pub unreached: Option<String>,
+    /// The one signed in has agreed to no seller terms and set up no
+    /// payouts.
+    pub new_seller: bool,
 }
 
 /// Puts the bazaar's server in the state `staged` gives.
@@ -724,12 +763,17 @@ pub fn stage(world: &mut World, staged: Staged) {
         market.me = user.as_ref().map(|user| Me {
             user: user.clone(),
             is_admin: false,
-            has_terms: true,
+            has_terms: !staged.new_seller,
+            terms: (!staged.new_seller).then(|| "1".into()),
             payouts: Payouts {
-                connected: true,
-                charges_enabled: true,
-                payouts_enabled: true,
+                connected: !staged.new_seller,
+                charges_enabled: !staged.new_seller,
+                payouts_enabled: !staged.new_seller,
             },
+        });
+        market.terms = Some(Terms {
+            version: "1".into(),
+            text: STILL_TERMS.into(),
         });
         market.account = match user {
             Some(user) => Account::In(user),

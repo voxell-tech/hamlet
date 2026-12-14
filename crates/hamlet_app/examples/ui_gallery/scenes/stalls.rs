@@ -13,7 +13,8 @@ use bevy::ecs::world::World;
 use bevy::ui::widget::Text;
 use bevy::ui_widgets::{Activate, Button};
 use hamlet_app::bazaar::{
-    Dealt, Offered, Staged, StagedLot, StallShown, offer, stage,
+    Dealt, Offered, Staged, StagedLot, Stall, StallShown, offer,
+    stage, stage_outfits,
 };
 use hamlet_client::realm::{Providers, Skills};
 use hamlet_protocol::client as protocol;
@@ -56,6 +57,15 @@ fn at_the_stall(world: &mut World) {
     offer(world, offered());
     if let Some(trade) = trade {
         stage(world, market(trade));
+    }
+    // After the market, so that the chief signed in is the one that
+    // owns them.
+    if stall == Stall::Outfits {
+        stage_outfits(
+            world,
+            &outfits(),
+            &["agent-emote-wave".into()],
+        );
     }
 }
 
@@ -117,6 +127,35 @@ fn offered() -> Offered {
     }
 }
 
+/// What the bazaar's server lists of the outfits in the scenes.
+fn outfits() -> serde_json::Value {
+    let asset = |id: &str,
+                 target: &str,
+                 category: &str,
+                 title: &str,
+                 summary: &str,
+                 cents: u32| {
+        json!({"id": id, "target": target, "category": category,
+            "title": title, "summary": summary, "priceCents": cents,
+            "currency": "usd", "version": "1.0.0", "owned": false,
+            "updatedAt": "2026-10-01T00:00:00Z"})
+    };
+    json!({"items": [
+        asset("agent-skin-sakura", "agent", "skin", "Sakura",
+            "Soft pinks over its own paint.", 99),
+        asset("agent-emote-wave", "agent", "emote", "Wave",
+            "A wave to whoever walks by.", 0),
+        asset("agent-mesh-lantern", "agent", "mesh", "Lantern",
+            "A round lantern body.", 299),
+        asset("hamlet-skin-harvest", "hamlet", "skin", "Harvest",
+            "Warm ochre plaster and terracotta roofs.", 199),
+        asset("hamlet-emote-smoke", "hamlet", "emote", "Smoke",
+            "Chimney smoke over every house.", 0),
+        asset("hamlet-mesh-well", "hamlet", "mesh", "Well",
+            "A well for each house.", 500),
+    ]})
+}
+
 /// Presses, one after another, the buttons whose words the scene
 /// names.
 fn press(
@@ -158,7 +197,10 @@ fn press(
 fn market(trade: Trade) -> Staged {
     let signed_in = matches!(
         trade,
-        Trade::SignedIn | Trade::Paying | Trade::Installing
+        Trade::SignedIn
+            | Trade::NewSeller
+            | Trade::Paying
+            | Trade::Installing
     );
     let listing = |id: &str,
                    kind: protocol::PackageKind,
@@ -316,5 +358,6 @@ fn market(trade: Trade) -> Staged {
              refused."
                 .into()
         }),
+        new_seller: trade == Trade::NewSeller,
     }
 }

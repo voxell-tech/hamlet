@@ -1,45 +1,38 @@
-//! Trading at the stalls that sell what chiefs made: signing in to
-//! the bazaar with an email and a password, the bazaar's shelves or,
+//! Trading at the stalls that sell what chiefs made: the sheets of
+//! the account at the bazaar, the bazaar's shelves or,
 //! where it cannot be reached, the samples, and the way a listing is
 //! bought, installed or brought up to date on its page.
 
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, percent};
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
-    FrameProps, column, dropdown, label, row, scroll, text_field,
-};
-use bevy_fynix::{
-    Binding, ScopedExt, ViewExt, derived, keyed, resource,
-};
+use bevy_fynix::views::{FrameProps, column, dropdown, row, scroll};
+use bevy_fynix::{Binding, ViewExt, derived, keyed, resource};
 use hamlet_ui::AnyView;
 use hamlet_ui::styles::{
-    Fills, ICON, action, bare, buttons, command, filling,
-    good_action, note, text_input,
+    Fills, ICON, action, bare, buttons, filling, note,
 };
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::icons::Glyph;
 
-use super::desk;
 use super::parts::{
-    self, crumb, mark as accent, nothing, outcome, problem, setting,
-    wide, worded,
+    self, crumb, mark as accent, nothing, outcome, problem, wide,
+    worded,
 };
 use super::shelf::{self, Shown};
 use super::wares::price;
+use super::{account as pages, desk};
 use crate::bazaar::listings::{SELLERS_SHARE, Sells, Wares};
 use crate::bazaar::market::deal::{Dealing, Places, targets};
 use crate::bazaar::market::lot::{Kind, price_words, semver};
 use crate::bazaar::market::{
-    self, Account, Deal, Entry, Market, Reach, ask_shelves, buy,
-    cancel, enter, install, sign_in, sign_out, update,
+    self, Account, Deal, Entry, Market, Reach, Sheet, ask_shelves,
+    buy, cancel, enter, install, sign_out, update,
 };
 use crate::roll::{either, hamlets_moved, moved};
-use crate::secret::secret_field;
 
 /// The stall of `K`: the desk's page, or the bazaar's shelf when it
-/// was reached, or else the samples `S`; or the page the chief signs
-/// in from while they do.
+/// was reached, or else the samples `S`; or a sheet of the account
+/// while one is open.
 pub(super) fn stall<K: Sells, S: Shown>() -> AnyView
 where
     Wares<K>: Shown,
@@ -59,80 +52,32 @@ where
     signing(K::BACK, move || desk::or(K::BACK, shelf))
 }
 
-/// The page the chief signs in from while they do, else what `rest`
-/// makes. `back` names the stall on the way back to it, which stops
-/// signing in.
+/// The sheet of the account open, if one is, else what `rest` makes.
+/// `back` names the stall on the way back to it, which shuts the
+/// sheet.
 pub(super) fn signing(
     back: &'static str,
     rest: impl Fn() -> AnyView + Send + Sync + 'static,
 ) -> AnyView {
-    let signing = derived(|world: &World| {
-        matches!(
-            world.resource::<Market>().account,
-            Account::Entering(_) | Account::Asking
-        )
-    })
-    .when(moved::<Market>());
-    keyed(signing, move |signing| match signing {
-        true => signing_in(back),
-        false => rest(),
+    let sheet = resource::<Entry, _>(|entry| entry.sheet);
+    keyed(sheet, move |sheet| match sheet {
+        Some(sheet) => signing_in(back, *sheet),
+        None => rest(),
     })
     .within(filling())
     .boxed()
 }
 
-/// The page the chief signs in from, as Welcome shows its sign-in:
-/// what to do, the email and the password to write, and how it goes.
-fn signing_in(back: &'static str) -> AnyView {
-    let email = text_field(Binding::new(
-        resource::<Entry, _>(|entry| entry.email.clone()),
-        |world: &mut World, email: String| {
-            world.resource_mut::<Entry>().email = email;
-        },
-    ))
-    .rules(text_input);
-    let password = secret_field(
-        resource::<Entry, _>(|entry| entry.password.clone()),
-        |world: &mut World, password: String| {
-            world.resource_mut::<Entry>().password = password;
-        },
-    );
-    let state = keyed(
-        resource::<Market, _>(|market| market.account.clone()),
-        |account| match account {
-            Account::Asking => said("Signing in..."),
-            Account::Entering(Some(why)) => problem(why.clone()),
-            _ => nothing(),
-        },
-    )
-    .within(bare());
-    let body = vec![
-        said(
-            "Sign in with the email and the password of your \
-             account at the bazaar.",
-        ),
-        setting("Email", email.boxed(), None),
-        setting("Password", password.boxed(), None),
-        buttons(vec![
-            good_action(Glyph::Signpost, "Sign in", sign_in),
-            command("Cancel", cancel).boxed(),
-        ])
-        .boxed(),
-        state.boxed(),
-        note("An account is made on the bazaar's website.").boxed(),
-    ];
+/// A sheet of the chief's account, under the way back to the stall
+/// `back`.
+fn signing_in(back: &'static str, sheet: Sheet) -> AnyView {
     column((
-        crumb(back, cancel, "Sign in".into()),
-        scroll((column(body).gap(16.0),)).fills_height(),
+        crumb(back, cancel, sheet.title().into()),
+        scroll((pages::sheet(sheet),)).fills_height(),
     ))
     .gap(14.0)
     .fills_height()
     .boxed()
-}
-
-/// Words of a page that stand back, as Welcome says them.
-fn said(words: impl Into<String>) -> AnyView {
-    label(words.into()).size(13.0).tone(Tone::Dim).boxed()
 }
 
 /// Under the head of the samples: that they are made up.
@@ -220,7 +165,15 @@ pub(super) fn account(what_for: &'static str) -> AnyView {
     keyed(now, move |(account, said)| {
         let (button, beside) = match account {
             Account::In(user) => (
-                action(Glyph::Power, "Sign out", sign_out),
+                buttons(vec![
+                    action(
+                        Glyph::Profile,
+                        "Account",
+                        market::open_account,
+                    ),
+                    action(Glyph::Power, "Sign out", sign_out),
+                ])
+                .boxed(),
                 note(format!(
                     "Signed in to the bazaar as {}.",
                     user.username
@@ -230,7 +183,7 @@ pub(super) fn account(what_for: &'static str) -> AnyView {
                 ))
                 .boxed(),
             ),
-            _ => (
+            Account::Out => (
                 action(Glyph::Signpost, "Sign in", enter),
                 note(format!("With an email, {what_for}")).boxed(),
             ),

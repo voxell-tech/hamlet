@@ -9,12 +9,16 @@
 //! agents and profiles are named by. [`signs`] are what a word of a
 //! chief's line starts with to name an agent, a command, a skill or a
 //! file.
+//!
+//! [`vault`] is the form both the window and the server seal a Hamlet
+//! account's OpenRouter key in.
 
 pub mod address;
 pub mod client;
 pub mod runtime;
 pub mod screen;
 pub mod signs;
+pub mod vault;
 mod version;
 
 pub use version::{BadVersion, Version};

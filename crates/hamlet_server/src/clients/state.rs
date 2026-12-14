@@ -295,6 +295,10 @@ fn agent_view(
         }
         KindRow::Worker(worker) => worker.model.clone(),
     };
+    let outfit = match &row {
+        KindRow::Hamlet(agent) => agent.outfit(),
+        _ => protocol::Outfit::default(),
+    };
     let (pin, name, allowance, tools_off) = match row {
         KindRow::Hamlet(agent) => (
             agent.pin,
@@ -348,6 +352,7 @@ fn agent_view(
         lead,
         model,
         name,
+        outfit,
         own_model,
         parent: parent.map(wire_agent),
         pin,
@@ -468,6 +473,7 @@ fn hamlet_view(
         limits: hamlet_limits(&own),
         lead: wire_agent(place.lead),
         name: place.name.clone(),
+        outfit: place.outfit(),
         channels: channels_shown,
         supervised: hamlet_agents::any_supervised(db, &place.id)?,
         tier: u64::try_from(place.tier).unwrap_or_default(),

@@ -850,6 +850,7 @@ fn manual() -> AnyView {
 pub fn view() -> impl View {
     built(|cx| {
         cx.world.init_resource::<providers::Login>();
+        cx.world.init_resource::<providers::SpendLimit>();
         cx.world.init_resource::<super::Browser>();
         cx.world.init_resource::<super::Committing>();
         cx.build(screen())
@@ -889,6 +890,7 @@ fn screen() -> AnyView {
             } else {
                 match step {
                     Step::Provider => provider_page(),
+                    Step::Limit => providers::limit_page(),
                     Step::Key => providers::key_page(),
                     Step::SignIn => providers::sign_in_page(),
                     Step::Local => local(),

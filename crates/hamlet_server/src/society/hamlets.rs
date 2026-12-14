@@ -43,6 +43,9 @@ pub(crate) struct Hamlet {
     pub removed_by: Option<Actor>,
     pub removed_reason: Option<String>,
     pub erased: bool,
+    pub skin: Option<String>,
+    pub mesh: Option<String>,
+    pub emote: Option<String>,
 }
 
 impl Hamlet {

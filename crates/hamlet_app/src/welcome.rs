@@ -41,6 +41,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Committing>()
         .init_resource::<Browser>()
         .init_resource::<providers::Login>()
+        .init_resource::<providers::SpendLimit>()
         .add_observer(answered)
         .add_observer(|_: On<Reconnected>, mut commands: Commands| {
             commands.queue(providers::reconnected);
@@ -77,6 +78,8 @@ pub enum Step {
     /// The providers to choose from.
     #[default]
     Provider,
+    /// The most the key OpenRouter makes may spend.
+    Limit,
     Key,
     SignIn,
     Local,
@@ -154,10 +157,10 @@ impl Committing {
 /// Sends what the page committed.
 fn run_committed(world: &mut World) {
     world.resource_mut::<Committing>().0 = false;
-    if world.resource::<Welcome>().step == Step::Manual {
-        add_endpoint(world);
-    } else {
-        providers::reply(world);
+    match world.resource::<Welcome>().step {
+        Step::Manual => add_endpoint(world),
+        Step::Limit => providers::connect(world),
+        _ => providers::reply(world),
     }
 }
 
@@ -246,6 +249,12 @@ pub fn type_key(world: &mut World, provider: &str, key: &str) {
 pub fn add(world: &mut World) {
     again(world);
     world.resource_mut::<Welcome>().adding = true;
+}
+
+/// Setup open at connecting OpenRouter, keeping the current model.
+pub fn connect_openrouter(world: &mut World) {
+    add(world);
+    world.resource_mut::<Welcome>().step = Step::Limit;
 }
 
 fn close(world: &mut World) {
@@ -723,6 +732,36 @@ mod server_tests {
                 "http://127.0.0.1:1455/login",
                 "http://[::1]:1455/login"
             ]
+        );
+    }
+
+    #[test]
+    fn openrouter_asks_a_spend_limit_before_its_page_opens() {
+        let mut app = welcome_app();
+        app.init_resource::<Opened>().insert_resource(Browser(
+            |world, url| {
+                world.resource_mut::<Opened>().0.push(url.into());
+            },
+        ));
+        connect(&mut app, true);
+        providers(&mut app);
+        mount::<HamletTheme>(app.world_mut(), view());
+        press_and_update(&mut app, "OpenRouter");
+        press_and_update(&mut app, "Sign in with OpenRouter");
+        press_and_update(&mut app, "Connect OpenRouter");
+        app.update();
+        let start = sent(&mut app).remove(0);
+        assert_eq!(
+            start["start"],
+            serde_json::json!({"provider":"openrouter", "method":"subscription"})
+        );
+        incoming(
+            &mut app,
+            serde_json::json!({"type":"login", "to":start["id"], "login":"key-login", "step":{"url":"https://openrouter.ai/auth?callback_url=http%3A%2F%2F127.0.0.1%3A1%2Fcb"}}),
+        );
+        assert_eq!(
+            app.world().resource::<Opened>().0,
+            ["https://openrouter.ai/auth?callback_url=http%3A%2F%2F127.0.0.1%3A1%2Fcb&limit=10"]
         );
     }
 

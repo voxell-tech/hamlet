@@ -8,6 +8,7 @@ pub mod beacon;
 pub mod bubble;
 pub mod chief;
 pub mod debug;
+pub mod dress;
 pub mod generator;
 pub mod hamlet;
 pub mod hand;
@@ -29,6 +30,8 @@ pub mod sound;
 pub mod stage;
 pub mod stock;
 pub mod terrace;
+pub mod viewer;
+pub mod wardrobe;
 
 mod label;
 #[cfg(test)]
@@ -68,6 +71,7 @@ impl Plugin for RealmPlugin {
                 library::plugin,
                 terrace::plugin,
                 bazaar::plugin,
+                viewer::plugin,
                 harbor::plugin,
                 moving::plugin,
                 lantern::plugin,

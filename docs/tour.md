@@ -54,14 +54,14 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_bazaar_client` | The typed HTTP client to the bazaar's server, generated from its OpenAPI specification |
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
-| `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
+| `hamlet_protocol` | Both protocols' types, `client` and `runtime`; the `vault` of a Hamlet account's keys; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
 | `hamlet_desktop` | File and link openers, editor files, dialogs, clipboard, wake locks and window icon |
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the Agent Bazaar, the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera |
+| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the Agent Bazaar, the harbor, hamlets, houses, roads, robots, what agents and hamlets wear, the Hand, chief, sound and camera |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -150,7 +150,7 @@ and serves the realm again.
 | `tools/` | What agents' tools do: built-in, custom, MCP servers' and the society's catalogue |
 | `web_ide.rs` | One OpenVSCode Server per hamlet for the Files panel, on its folders, started by `web-ide` under the sandbox, in the colours of the window that asked last |
 | `terminals/` | Shells on pseudo-terminals and each agent's commands terminal |
-| `providers/` | The model catalogue, provider requests and sign-ins, and what each provider last told of its plan's limits (`limits.rs`) |
+| `providers/` | The model catalogue, provider requests and sign-ins, what each provider last told of its plan's limits (`limits.rs`), and a Hamlet account's OpenRouter key sealed and opened (`vault.rs`) |
 
 ## The pi harness
 
@@ -175,9 +175,12 @@ Search the module names above first. The ones that are not obvious:
 |---|---|
 | What the chat field lists after `@`, `/`, `$` and `#` | `hamlet_protocol/src/signs.rs`; `hamlet_app/src/screens/chat/suggestions.rs` |
 | The Agent Bazaar's panel, its stalls and fetches | `hamlet_app/src/screens/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
-| The Agent Bazaar in the world | `hamlet_realm/src/bazaar.rs`, `bazaar/`; [`bazaar.md`](bazaar.md) |
+| The Agent Bazaar in the world, and the viewer | `hamlet_realm/src/bazaar.rs`, `bazaar/`, `viewer.rs`; the viewer in a panel: `hamlet_app/src/viewer.rs`; [`bazaar.md`](bazaar.md) |
 | Bringing a skill or a template home | `hamlet_protocol/src/client/bazaar.rs`, `hamlet_server/src/society/bazaar.rs`; [`protocol.md`](protocol.md#the-agent-bazaar) |
 | The bazaar's server and package settlement | `hamlet_app/src/screens/bazaar/market/client.rs`, `market/lot.rs`; `hamlet_protocol/src/client/bazaar.rs`; [`bazaar.md`](bazaar.md#the-bazaars-server), [`protocol.md`](protocol.md#settling-packages-from-the-bazaar-server) |
+| A Hamlet account: its sheets, seller terms and payouts | `hamlet_app/src/screens/bazaar/market/account.rs`, `session.rs`, `view/account.rs`; [`bazaar.md`](bazaar.md#a-hamlet-account) |
+| The OpenRouter key of an account | `hamlet_protocol/src/vault.rs`, `client/vault.rs`; `hamlet_server/src/providers/vault.rs`; `hamlet_app/src/screens/bazaar/market/vault.rs`; [`protocol.md`](protocol.md#the-openrouter-key-of-an-account) |
+| What agents and hamlets wear | Kept: `hamlet_server/src/society/outfits.rs`, `hamlet_protocol/src/client/outfit.rs`; worn: `hamlet_realm/src/dress.rs`, `wardrobe.rs`, `generator/attire.rs`, `keeper/wear.rs`; sold and fitted: `hamlet_app/src/screens/bazaar/wardrobe.rs`, `view/wardrobe.rs`; [`outfits.md`](outfits.md) |
 | Unpacking and installing packages | `hamlet_server/src/knowledge/unpack.rs`; [`realm.md`](realm.md) jobs `unpack` and `install-tools` |
 | An address's form | `hamlet_protocol/src/address.rs` |
 | Who may do what | `hamlet_server/src/society/authority.rs` |

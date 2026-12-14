@@ -1,15 +1,17 @@
 # The Agent Bazaar
 
 A pavilion in the world and a panel in the window where the chief brings
-things home: models for the catalogue, skills for the library and whole
-hamlets. Agents and tools are listed too, as samples.
+things home: models for the catalogue, skills for the library, whole
+hamlets, and the outfits agents and hamlets wear
+([`outfits.md`](outfits.md)). Agents and tools are listed too, as
+samples.
 
 ## In the world
 
-The Agent Bazaar is a striped pavilion and a ring of stalls on ground of
-its own near the terrace, in no hamlet. `bazaar/site.rs` finds dry level
-ground clear of every hamlet and every other place. Each stall has a
-stallholder, the pavilion a merchant, and shoppers stroll between them.
+The Agent Bazaar is a striped pavilion and a ring of six stalls on ground
+of its own near the terrace, in no hamlet. `bazaar/site.rs` finds dry
+level ground clear of every hamlet and every other place. Each stall has
+a stallholder, the pavilion a merchant, and shoppers stroll between them.
 Lanterns, fairy lights and the glows over the avenue come on at dusk,
 and a purchase is cheered: the merchant waves, embers rise and the
 lights flare (`bazaar::Traded`). Small things are drawn and move only
@@ -19,8 +21,9 @@ The code is `hamlet_realm/src/bazaar.rs` and `bazaar/`: `pitch.rs`
 stands it, `build/` makes its meshes, `stallholders.rs`, `merchant.rs`
 and `shoppers.rs` its people, `lights.rs` and `bustle.rs` what glows and
 moves. `stalls.rs` holds the stalls: `bazaar::Stall` names each (Models,
-Agents, Tools, Skills, Hamlets), and `Holder` says who keeps it. Its
-colours are the `awnings`, `fairy` and
+Agents, Tools, Skills, Hamlets, Outfits), and `Holder` says who keeps it;
+the Outfits stall's is the costumier, Madame Perpetua, in
+`build/stall/costumier.rs`. Its colours are the `awnings`, `fairy` and
 `stalls` of `assets/palette.toml`, and its lights and people are tuned
 under `[bazaar]` in `assets/world.toml`.
 
@@ -48,6 +51,7 @@ shelves and pages are made of, out of the panels' own styles.
 | Skills | skills.sh's most installed skills, and what a search finds | `skills.sh/api/...` | `take-skill` with its files |
 | Hamlets | Hamlet templates | `bazaar/samples/hamlets.rs` | `found-from` with its lead and agents |
 | Agents, Tools | What others made | `bazaar/samples/` | Nothing: the listings are samples |
+| Outfits | The official skins, meshes and emotes agents and hamlets wear | The bazaar's server's catalogue of assets | Bought there; worn with an `outfit` edit, its file downloaded for the realm; see [`outfits.md`](outfits.md) |
 
 OpenRouter's models run through the chief's sign-in with OpenRouter, or
 an endpoint at its address. With neither, a model waits for one to be
@@ -74,12 +78,75 @@ re-reads it on each call, so it can be changed without restarting.
 
 The app signs in by email and password, `POST /api/auth/sign-in/email`, and
 keeps the token it returns, or reads from the `set-auth-token` header, in a
-token file `bazaar-token` beside the realm's credentials. The app sends the
-token only to the server it came from and signs out with `POST /api/auth/sign-out`.
+token file `bazaar-token` in the window's view folder, readable by its owner
+alone, with the server it came from, who it signs in and the vault's data
+key (`market/session.rs`). The app sends the token only to the server it
+came from, shows itself signed in from the file before the server answers,
+and signs out with `POST /api/auth/sign-out`. A token the server turns down
+signs out.
 
-A session ends when the chief closes the app. Email verification, password reset,
-account rename, payouts and seller terms are not in this branch; sign-up is
-only once per address.
+## A Hamlet account
+
+A Hamlet account is made, used and kept in the app, never in a browser
+(`market/account.rs`, its sheets in `view/account.rs`). A sheet opens in
+place of the stall's page; the stall's foot has Sign in, or Account and
+Sign out beside who is signed in.
+
+| Sheet | What it does | Route |
+|---|---|---|
+| Sign in | Takes the email and password. An email not yet verified turns to the code sheet, as the server sends a new code | `POST /api/auth/sign-in/email` |
+| Make an account | Takes an email, a username (3 to 24 lowercase letters, digits, `-` or `_`) and a password of at least 10 characters, typed twice, then turns to the code sheet | `POST /api/auth/sign-up/email` |
+| Verify your email | Takes the 6-digit code sent to the email, which runs out in 5 minutes; Send a new code asks for another. A verified account is signed in | `POST /api/auth/email-otp/verify-email`, `/send-verification-otp` |
+| Forgot your password, Choose a new password | Sends a code to the email, then takes it with a new password. Choosing it ends the account's sign-ins elsewhere | `POST /api/auth/email-otp/request-password-reset`, `/reset-password` |
+| Your account | Who is signed in, with Change username, Change password and Sign out, and the Seller part below | `GET /v1/me` |
+| Choose a username | Asked after signing in to an account that has none; Change username opens it again | `POST /api/auth/update-user` |
+| Change your password | Takes the password now and a new one; the server's new token is kept, and the vault's data key is locked again with the new password | `POST /api/auth/change-password` |
+| Seller terms | The terms in force, to read and agree to | `GET /v1/seller-terms`, `POST /v1/me/seller-terms` |
+
+A server that is not answering, as while it restarts, is asked again every
+5 seconds for 2 minutes. A code the server did not take is said on the
+sheet in words. These calls are written by hand over the same HTTP client
+as the generated one, shaped by `openapi.json`
+(`market/client.rs`, `Refusal::words` for the server's codes).
+
+### Seller
+
+A seller needs the seller terms agreed to and payouts set up on Stripe.
+The desk form of a listing has a Seller part, and Your account the same:
+Read the seller terms opens the sheet, and I agree sends the version read;
+a version that changed while it was read is read again. Set up payouts
+opens Stripe's page (`POST /v1/me/payouts`) once the terms are agreed
+to, and Check payouts again asks Stripe whether the chief can be paid
+(`GET /v1/me/payouts`). A listing with no price needs no payouts; a price
+is at least $0.99. Putting a listing up for sale shows the seller terms
+first where they are not agreed to.
+
+### The OpenRouter key on every computer
+
+An account's vault keeps the realm's OpenRouter key where the bazaar's
+server cannot read it (`market/vault.rs`, `hamlet_protocol::vault`).
+
+- At sign-in the window makes the password key (Argon2id) from the typed
+  password and the vault's salt, and opens the data key with it
+  (`GET /v1/me/vault`), or makes a vault of a new salt and data key
+  (`PUT /v1/me/vault`) where there is none, or none that opens, as after a
+  password reset. The data key is kept in `bazaar-token`; the password is
+  not. Every value of the vault is `v1:` and base64.
+- The window never sees the OpenRouter key. It hands the realm the data
+  key: the realm seals its key for the vault (a `sealed` read), or opens
+  the vault's into its credentials (an `unseal` login); see
+  [`protocol.md`](protocol.md#the-openrouter-key-of-an-account).
+- Sharing waits for the realm's providers. A vault's key goes to a realm
+  without one, and a realm's to a vault without one
+  (`PUT /v1/me/vault/openrouter`). A key connected later is sealed and
+  kept as it comes.
+- Removing OpenRouter's key in Settings forgets it in the realm
+  (`forget` login) and in the vault (`DELETE /v1/me/vault/openrouter`).
+  Signing out keeps the realm's key and forgets the data key.
+- Connect OpenRouter first asks a spend limit, $10 unless changed, which
+  OpenRouter's page is asked to fill in (`limit=<dollars>`).
+
+## Buying and selling
 
 The app can buy, sell, and install packages from the server. Buying a listing
 opens a Stripe checkout on the server, then polls the purchase state every 5 seconds
@@ -88,8 +155,12 @@ up to 30 minutes, downloads the package once sold, and settles it into the realm
 publishes them to list them, and unlists them. Installing runs the settled package
 through the jobs `unpack` (for agents and hamlets) and `install-tools` (for tools).
 
+The Outfits stall buys, owns and downloads official assets by the same
+steps; see [`outfits.md`](outfits.md#buying-and-wearing-them).
+
 The client code is `hamlet_app/src/screens/bazaar/market/client.rs` and
-`market/lot.rs`, the domain types the UI uses. The request builder is in
+`market/lot.rs`, the domain types the UI uses; `market/assets.rs` calls the
+assets' routes and `market/vault.rs` the vault's. The request builder is in
 `crates/hamlet_bazaar_client`, generated from `crates/hamlet_bazaar_client/openapi.json`,
 recorded from the server's commit in `openapi.commit`. Regenerate it with
 `./crates/hamlet_bazaar_client/regenerate.sh`, and the client's facade checks

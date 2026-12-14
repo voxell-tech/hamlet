@@ -2,7 +2,8 @@
 
 The robots' motions, how one eases into the next and how robots differ. The
 code is `hamlet_realm/src/keeper/`. Everything is procedural: no models,
-textures or animation files.
+textures or animation files, apart from what a robot wears
+([below](#wearing-an-outfit)).
 
 See it with `cargo run --example style_test`, then press N to step through the
 sets.
@@ -42,6 +43,16 @@ uses the same meshes and materials from one `Kit`, so they batch.
 Paint is matte and never cyan, orange, red or candle: colour that means
 something stays in the light. The lead (`Who::lead()`) is the one robot with
 the brass dome hat and a cream mantle.
+
+## Wearing an outfit
+
+A robot with a `Wears` wears a skin, a mesh and a clip (`wear.rs`,
+[`outfits.md`](outfits.md)). A skin swaps the materials of its parts for
+ones shared by every robot in that skin; a mesh swaps the meshes of the
+parts it names and keeps their joints; a clip adds turns and shifts to the
+pose of eight parts before it is drawn. The robot of an agent of a hamlet
+carries a `Wearer`, its agent's id, and wears what the agent wears; the
+Hand and workers wear nothing.
 
 ## Using it
 

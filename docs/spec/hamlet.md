@@ -454,6 +454,15 @@ renamed: a profile with `/name-profile`, a hamlet with `/name-hamlet`. In
 the window, a double click on the name at the top of its page in the Hub
 renames it.
 
+**H47.** A chief can dress an agent of a hamlet, or a hamlet, in the
+official assets it owns at the Agent Bazaar's server: a skin, a mesh and
+an emote, at most one of each, put on and taken off one at a time. The
+Hand and workers wear none, and no agent changes an outfit. The realm
+checks only that each asset's id fits its part and its wearer; the
+window offers what the chief owns. What each wears is kept in the realm
+with its hamlet, so every window of that chief shows it, and each change
+is a decision of the hamlet.
+
 **H16.** An agent that does nothing costs nothing.
 
 ## Memory and dreams

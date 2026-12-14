@@ -521,6 +521,12 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
                 hamlet_realm::orders::carry(world, hamlet);
             }));
         }
+        // What its houses wear, at the Agent Bazaar.
+        actions.push(action(
+            Glyph::Eye,
+            "Change outfit",
+            move |world| crate::bazaar::fit_hamlet(world, hamlet),
+        ));
         // Its menu, as a right click on it opens.
         if *adds || *close {
             actions.push(more_button(

@@ -68,7 +68,24 @@ const fn market(
     }
 }
 
-const SHOTS: [Shot; 79] = [
+/// The stills of the Outfits stall, the chief signed in.
+const OUTFIT_SHOTS: [Shot; 3] = [
+    market("outfits", Stall::Outfits, Trade::SignedIn, &[]),
+    market(
+        "outfits-asset",
+        Stall::Outfits,
+        Trade::SignedIn,
+        &["Sakura"],
+    ),
+    market(
+        "outfits-fitting",
+        Stall::Outfits,
+        Trade::SignedIn,
+        &["Fitting"],
+    ),
+];
+
+const SHOTS: [Shot; 84] = [
     bazaar("bazaar-models", Scene::Stall(Stall::Models, &[])),
     bazaar(
         "bazaar-model",
@@ -154,6 +171,36 @@ const SHOTS: [Shot; 79] = [
         Stall::Agents,
         Trade::SignedOut,
         &["Sign in"],
+    ),
+    market(
+        "market-sign-up",
+        Stall::Agents,
+        Trade::SignedOut,
+        &["Sign in", "Make an account"],
+    ),
+    market(
+        "market-forgot",
+        Stall::Agents,
+        Trade::SignedOut,
+        &["Sign in", "Forgot your password?"],
+    ),
+    market(
+        "market-account",
+        Stall::Agents,
+        Trade::SignedIn,
+        &["Account"],
+    ),
+    market(
+        "market-desk-new-seller",
+        Stall::Agents,
+        Trade::NewSeller,
+        &["Sell an agent"],
+    ),
+    market(
+        "market-seller-terms",
+        Stall::Agents,
+        Trade::NewSeller,
+        &["Account", "Read the seller terms"],
     ),
     market(
         "market-desk",
@@ -523,7 +570,7 @@ fn main() {
     let Some(scene) = word("--scene") else {
         // A scene to a process: each starts from nothing.
         let me = std::env::current_exe().expect("this program");
-        for shot in &SHOTS {
+        for shot in SHOTS.iter().chain(&OUTFIT_SHOTS) {
             let status = Command::new(&me)
                 .args(["--scene", shot.name, "--out"])
                 .arg(&out)
@@ -535,6 +582,7 @@ fn main() {
     };
     let shot = SHOTS
         .iter()
+        .chain(&OUTFIT_SHOTS)
         .find(|shot| shot.name == scene)
         .expect("a scene named in SHOTS");
     if std::env::args().any(|arg| arg == "--live") {

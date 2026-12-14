@@ -7,7 +7,8 @@ The contract is the Rust types in
 [`hamlet_protocol::client`](../crates/hamlet_protocol/src/client.rs), one
 module per area (`state`, `chat`, `waits`, `images`, `files`,
 `documents`, `imports`, `limits`, `settings`, `terminals`,
-`transcript`); the names below are their type names. Their doc comments
+`transcript`, `outfit`, `vault`); the names below are their type names.
+Their doc comments
 and generated schema say what each field means. The handshake's `v` is
 `VERSION`, in semver; a server takes a client whose version is
 compatible with its own by semver's caret. Objects reject extra fields.
@@ -102,10 +103,10 @@ messages and watch failures can answer with `fault` (see
 | `withdraw` | Take back the chief's own queued line |
 | `import-project` | Bring in another program's project from uploaded `Imported` files |
 | `retry` | Ask an agent to carry on |
-| `edit` | Edit a chief-owned document or setting |
+| `edit` | Edit a chief-owned document or setting, or what an agent of a hamlet or a hamlet wears |
 | `open` | Watch a conversation and fetch a page; `transcript` or `fault` |
 | `close` | End a watch; no `id`; no answer |
-| `login` | Start, answer or cancel a connection-owned sign-in, or remove a provider |
+| `login` | Start, answer or cancel a connection-owned sign-in, remove a provider, or keep an account's OpenRouter key |
 | `check` | Check a model, the connection or the providers' limits |
 | `read` | Fetch one document or list; `read` or failure `reply` |
 | `move-worktrees` | Copy worktrees to the workspace chosen in Settings |
@@ -156,10 +157,12 @@ before questions or answers are stored or sent.
 ### Edit, read and login forms
 
 `edit` is discriminated by `doc` (`charter`, `character`, `memory`,
-`limits`, `settings`, `catalogue`), `read` by `what` (`prompt`,
-`models`, `image`, `papers`, `charter`, `history`, `diff`) and `login`
-by its one field (`start`, `reply`, `cancel`, `forget`); their types are
-in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
+`limits`, `settings`, `catalogue`, `outfit`), `read` by `what` (`prompt`,
+`models`, `image`, `papers`, `charter`, `history`, `diff`, `sealed`) and
+`login` by its one field (`start`, `reply`, `cancel`, `forget`,
+`unseal`); their types are
+in `documents`, `history`, `limits`, `settings`, `outfit`, `vault` and
+`chat`. A rejected
 `edit` changes nothing and replies with an error. `charter` with `null`
 restores the built-in one; an empty memory `text` removes the file. The
 settings' `model`, `agentModel` and `workerModel` are the models the Hand
@@ -181,6 +184,70 @@ the Claude program has the login, and asks for no `reply`. It completes
 only in a browser on the server's machine. `forget` names a provider:
 the server forgets its sign-in or key and its limits, and for `claude`
 the Claude program signs out too.
+
+`unseal` carries `{dataKey, sealed}`: an OpenRouter key sealed in a Hamlet
+account's vault ([The OpenRouter key of an
+account](#the-openrouter-key-of-an-account)). The server opens it with
+the data key, keeps the key as the realm's OpenRouter credential, as an
+OpenRouter sign-in does, and replies `OpenRouter is connected.`; a key
+that does not open with the data key, or opens to nothing, is rejected.
+`sealed` is a `read` with `dataKey`, answered by `sealed: string | null`,
+the realm's OpenRouter key sealed with that data key, or `null` where the
+realm has none; a data key that is not one is rejected.
+
+## Outfits
+
+What an agent of a hamlet, and a hamlet, wears: official assets of the
+Agent Bazaar's server, each named by its id and version, `id@version`,
+such as `agent-skin-sakura@1.0.0`, at most 160 characters. The id says who
+wears it and as what: `<agent|hamlet>-<skin|mesh|emote>-<name>`, in
+lowercase letters, digits and hyphens, the version in letters, digits,
+`.`, `+` and `-`. A `skin` colours the robot or the houses, a `mesh`
+replaces their shape and an `emote` is a motion they make
+([`outfits.md`](outfits.md)).
+
+An `edit` with `doc: "outfit"` changes the parts its `set` names:
+
+```json
+{"type":"edit","id":"<uuid>","doc":"outfit",
+ "wearer":{"agent":2},
+ "set":{"skin":"agent-skin-sakura@1.0.0","emote":null}}
+```
+
+`wearer` is `{agent: AgentId}` of an agent of a hamlet, or `{hamlet:
+string}` of a hamlet. Each part of `set` has three states: an asset puts
+it on, `null` takes it off, and a part left out stays as it is. Wearing
+what is already worn changes nothing and is not recorded; a change is a
+decision of the hamlet, "changed the outfit of". The reply is the usual
+`reply`, `Saved.` or a rejection.
+
+A string that is not an asset's id and version, or is too long, is
+rejected (`BadAsset`), as is an id of another part or another wearer
+(`Misfit`), and so is an agent that is the Hand or a worker, which wear
+nothing (`NotWearer`). Also rejected: an agent that is not there or has
+left, a hamlet that is removed, and a chief who has no say over the
+hamlet. The server cannot see
+what the chief owns at the bazaar's server; the window offers only what is
+owned, and fetches each worn asset's file from there. Agents have no tool
+to change an outfit.
+
+What is worn is kept with the hamlet or the agent in the realm's database
+and comes in the state as `outfit: {skin?, mesh?, emote?}` on `Agent` and
+on `Hamlet`, left out when nothing is worn. `society/outfits.rs` owns it.
+
+## The OpenRouter key of an account
+
+A Hamlet account keeps its OpenRouter key at the bazaar's server, sealed
+with a data key only the window holds (`hamlet_protocol::vault`: a
+`DataKey` seals and opens, a `PasswordKey` made of the account's password
+locks the data key). The realm owns provider keys, so the window never sees
+the key itself: it hands the realm the data key, which seals the realm's
+key for upload (a `sealed` read) or opens one downloaded (an `unseal`
+login). Sealed values are `v1:` and base64. The realm keeps the data key
+only for that request, and removes it, like every credential, from what it
+shows and logs. A `forget` login of `openrouter` forgets the realm's key;
+the window forgets the account's copy at the bazaar's server on its own
+([`bazaar.md`](bazaar.md#the-openrouter-key-on-every-computer)).
 
 ## The Agent Bazaar
 

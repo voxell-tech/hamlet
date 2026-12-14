@@ -332,6 +332,28 @@ fn edits_choose_the_document_and_keep_limits_set_and_whole_distinct()
         }),
         json!({"type": "edit", "id": ID, "doc": "catalogue", "model": "faux/test", "set": {"images": {"perLine": 4}, "note": "Local"}}),
     );
+    client(
+        ClientMessage::Edit(Edit::Outfit {
+            id: id(),
+            wearer: Wearer::Agent { agent: AgentId(2) },
+            set: OutfitSet {
+                skin: Some(Some("agent-skin-sakura@1.0.0".into())),
+                emote: Some(None),
+                mesh: None,
+            },
+        }),
+        json!({"type": "edit", "id": ID, "doc": "outfit", "wearer": {"agent": 2}, "set": {"skin": "agent-skin-sakura@1.0.0", "emote": null}}),
+    );
+    client(
+        ClientMessage::Edit(Edit::Outfit {
+            id: id(),
+            wearer: Wearer::Hamlet {
+                hamlet: "home".into(),
+            },
+            set: OutfitSet::default(),
+        }),
+        json!({"type": "edit", "id": ID, "doc": "outfit", "wearer": {"hamlet": "home"}, "set": {}}),
+    );
 }
 
 #[test]
@@ -388,6 +410,23 @@ fn logins_start_answer_and_cancel_without_repeating_the_type_tag() {
             cancel: "login-1".into(),
         }),
         json!({"type": "login", "id": ID, "cancel": "login-1"}),
+    );
+    client(
+        ClientMessage::Login(Login::Forget {
+            id: id(),
+            forget: "openrouter".into(),
+        }),
+        json!({"type": "login", "id": ID, "forget": "openrouter"}),
+    );
+    client(
+        ClientMessage::Login(Login::Unseal {
+            id: id(),
+            unseal: Unseal {
+                data_key: "a2V5".into(),
+                sealed: "v1:c2VhbGVk".into(),
+            },
+        }),
+        json!({"type": "login", "id": ID, "unseal": {"dataKey": "a2V5", "sealed": "v1:c2VhbGVk"}}),
     );
 }
 
@@ -906,6 +945,26 @@ fn the_bazaar_settles_and_packs_packages() {
             json!({"type": "read", "to": ID, "package": {"data": "aGk=", "offset": 0, "size": 2}})
         ),
         ServerMessage::Read(ReadResult::Package { .. })
+    ));
+    client(
+        ClientMessage::Read(Read::Sealed {
+            data_key: "a2V5".into(),
+            id: id(),
+        }),
+        json!({"type": "read", "what": "sealed", "id": ID, "dataKey": "a2V5"}),
+    );
+    assert!(matches!(
+        server(json!({"type": "read", "to": ID, "sealed": null})),
+        ServerMessage::Read(ReadResult::Sealed { sealed: None, .. })
+    ));
+    assert!(matches!(
+        server(
+            json!({"type": "read", "to": ID, "sealed": "v1:c2VhbGVk"})
+        ),
+        ServerMessage::Read(ReadResult::Sealed {
+            sealed: Some(_),
+            ..
+        })
     ));
 }
 

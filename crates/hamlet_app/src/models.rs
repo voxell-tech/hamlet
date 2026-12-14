@@ -274,6 +274,9 @@ fn edit(
 /// Signs out of `provider`, or removes its key, on the server; the
 /// catalogue is read again once it answers.
 fn forget(world: &mut World, provider: String) {
+    if provider == "openrouter" {
+        crate::bazaar::vault::drop_key(world);
+    }
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Login(protocol::Login::Forget {
             forget: provider,

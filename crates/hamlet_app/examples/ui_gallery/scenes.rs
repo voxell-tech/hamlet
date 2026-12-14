@@ -284,6 +284,8 @@ pub enum Scene {
 pub enum Trade {
     SignedOut,
     SignedIn,
+    /// Signed in, with no seller terms agreed to and no payouts.
+    NewSeller,
     /// A listing waits to be paid for on Stripe's page.
     Paying,
     /// A listing bought is set up in the realm.

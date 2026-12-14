@@ -19,10 +19,12 @@ mod images;
 mod imports;
 mod limits;
 mod mcp;
+mod outfit;
 mod request_id;
 mod settings;
 mod state;
 mod terminals;
+mod vault;
 mod waits;
 mod web;
 mod web_ide;
@@ -36,10 +38,12 @@ pub use images::*;
 pub use imports::*;
 pub use limits::*;
 pub use mcp::*;
+pub use outfit::*;
 pub use request_id::*;
 pub use settings::*;
 pub use state::*;
 pub use terminals::*;
+pub use vault::*;
 pub use waits::*;
 pub use web::*;
 pub use web_ide::*;
@@ -81,14 +85,16 @@ impl ClientMessage {
                     | EditLimits::Whole { id, .. },
                 )
                 | Edit::Settings { id, .. }
-                | Edit::Catalogue { id, .. },
+                | Edit::Catalogue { id, .. }
+                | Edit::Outfit { id, .. },
             )
             | Self::Open(Open { id, .. })
             | Self::Login(
                 Login::Start { id, .. }
                 | Login::Reply { id, .. }
                 | Login::Cancel { id, .. }
-                | Login::Forget { id, .. },
+                | Login::Forget { id, .. }
+                | Login::Unseal { id, .. },
             )
             | Self::Check(
                 Check::Model { id, .. }
@@ -105,7 +111,8 @@ impl ClientMessage {
                 | Read::Diff { id, .. }
                 | Read::Bought { id }
                 | Read::Tools { id }
-                | Read::Package { id, .. },
+                | Read::Package { id, .. }
+                | Read::Sealed { id, .. },
             )
             | Self::MoveWorktrees(MoveWorktrees { id })
             | Self::Terminal(
@@ -142,7 +149,8 @@ impl ServerMessage {
                 | ReadResult::Diff { to, .. }
                 | ReadResult::Bought { to, .. }
                 | ReadResult::Tools { to, .. }
-                | ReadResult::Package { to, .. },
+                | ReadResult::Package { to, .. }
+                | ReadResult::Sealed { to, .. },
             ) => Some(to),
             Self::State(_)
             | Self::Change(_)
