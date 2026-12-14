@@ -191,7 +191,8 @@ pub(crate) struct CreateProfile {
 /// Add an agent of a profile to your hamlet under you, or under an
 /// agent of your tree. Leave out `profile` to add a blank agent
 /// instead, which starts from the realm's character and the library's
-/// skills and is not a profile of the city.
+/// skills and is not a profile of the city; do so only when no
+/// profile in `read_realm` does the work.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct AddAgent {
     /// The profile's address, `profile#<id>`, with `@<version>` to

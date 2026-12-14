@@ -1,10 +1,13 @@
 //! Who an agent is and where (C11, H17).
 
 use anyhow::Result;
+use hamlet_git::{MAIN, Repository};
 use hamlet_store::Db;
-use hamlet_store::ids::{Actor, AgentId};
+use hamlet_store::ids::{Actor, AgentId, ProfileId};
 
 use crate::conversations::{Conversation, Kind, tasks};
+use crate::knowledge::CHARACTER;
+use crate::realm::layout::Layout;
 use crate::society::agents::{self, AgentKind};
 use crate::society::channels::{self, Way};
 use crate::society::{
@@ -40,25 +43,27 @@ const PARENT: &str =
      `make_profile` makes a profile of the city of what an agent \
      under you has learned. Add an agent when a kind of work will \
      come back and deserves its own memory, after checking the \
-     agents below for one that fits. Before you do work yourself, \
-     check the agents under you: when one owns the area, send the \
-     work to it with `request`, even small work. Do work yourself, \
-     or with `start_worker`, only when no agent under you owns the \
-     area. `open_channel` lets two agents under you send each other \
-     messages directly; `end_agent` ends one nobody needs, which \
-     dreams first to bring what it learned home to its profile, and \
-     `merge_agents` makes one agent of two whose work overlaps: the \
-     kept agent takes what the other learned, its channels and its \
-     agents. `set_model`, `set_tools` and `set_allowance` shape an \
-     agent under you, and `rename_agent` names it in the world. \
-     Split a task only into pieces that do not depend on each \
-     other, and give a change whose parts depend on each other \
-     whole to one agent. Give workers the reading, searching and \
-     checking. A brief says the goal, the files the receiver alone \
-     may change, how to check the result (a command when there is \
-     one), and what to answer, with the paths and command output \
-     that show it. Never let two agents change the same files at \
-     once.";
+     agents below for one that fits. To add one, look first in \
+     `read_realm` for a profile of the city that does the work, and \
+     add it; add a blank agent or create a profile only when none \
+     does. Before you do work yourself, check the agents under you: \
+     when one owns the area, send the work to it with `request`, \
+     even small work. Do work yourself, or with `start_worker`, \
+     only when no agent under you owns the area. `open_channel` \
+     lets two agents under you send each other messages directly; \
+     `end_agent` ends one nobody needs, which dreams first to bring \
+     what it learned home to its profile, and `merge_agents` makes \
+     one agent of two whose work overlaps: the kept agent takes \
+     what the other learned, its channels and its agents. \
+     `set_model`, `set_tools` and `set_allowance` shape an agent \
+     under you, and `rename_agent` names it in the world. Split a \
+     task only into pieces that do not depend on each other, and \
+     give a change whose parts depend on each other whole to one \
+     agent. Give workers the reading, searching and checking. A \
+     brief says the goal, the files the receiver alone may change, \
+     how to check the result (a command when there is one), and \
+     what to answer, with the paths and command output that show \
+     it. Never let two agents change the same files at once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =
@@ -78,6 +83,8 @@ const MOST_TOLD: usize = 12;
 
 /// The most profiles `read_realm` lists.
 const MOST_PROFILES: usize = 60;
+/// Characters of a profile's summary `read_realm` shows.
+const SUMMARY_MOST: usize = 160;
 
 /// The place of `conversation`'s agent.
 pub(super) fn place(
@@ -301,6 +308,7 @@ pub(super) fn realm(
 /// The profiles of the city that `id` may add agents of.
 pub(super) fn profiles(
     db: &mut Db,
+    layout: &Layout,
     id: AgentId,
 ) -> Result<Option<String>> {
     let found = agents::get(db, id)?;
@@ -335,7 +343,13 @@ pub(super) fn profiles(
             None => true,
         };
         if may {
-            lines.push(format!("- {}", profile.label()));
+            let line = match summary(layout, profile.id)? {
+                Some(summary) => {
+                    format!("- {}: {summary}", profile.label())
+                }
+                None => format!("- {}", profile.label()),
+            };
+            lines.push(line);
         }
     }
     if lines.is_empty() && harbor.is_empty() {
@@ -344,8 +358,9 @@ pub(super) fn profiles(
     let mut text = "# The city's profiles".to_owned();
     if !lines.is_empty() {
         text.push_str(&format!(
-            "\nWhat `add_agent` takes as `profile`; a name is a \
-             label that may repeat, the address is the profile:\n{}",
+            "\nWhat `add_agent` takes as `profile`, each with the \
+             first line of its character; a name is a label that \
+             may repeat, the address is the profile:\n{}",
             capped(lines)
         ));
     }
@@ -358,6 +373,39 @@ pub(super) fn profiles(
         ));
     }
     Ok(Some(text))
+}
+
+/// The first line of prose in `profile`'s character on `main`, so a
+/// parent can tell what the profile does before adding a blank agent.
+fn summary(
+    layout: &Layout,
+    profile: ProfileId,
+) -> Result<Option<String>> {
+    // A profile whose repository is not planted yet has no character.
+    let Ok(repository) =
+        Repository::open(&layout.repository(profile))
+    else {
+        return Ok(None);
+    };
+    let Some(tip) = repository.tip(MAIN)? else {
+        return Ok(None);
+    };
+    let Some(bytes) = repository.read(tip, CHARACTER)? else {
+        return Ok(None);
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let Some(line) = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+    else {
+        return Ok(None);
+    };
+    if line.chars().count() <= SUMMARY_MOST {
+        return Ok(Some(line.to_owned()));
+    }
+    let kept = line.chars().take(SUMMARY_MOST).collect::<String>();
+    Ok(Some(format!("{}…", kept.trim_end())))
 }
 
 /// `lines`, at most [`MOST_PROFILES`] of them, and how many more.
