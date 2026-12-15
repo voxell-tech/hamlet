@@ -3,6 +3,7 @@
 //!
 //! Every still: `cargo run --example chief_sheet`
 //! Into a folder: `cargo run --example chief_sheet -- --out <dir>`
+//! The bazaar's alone: `cargo run --example chief_sheet -- --bazaar`
 
 #[path = "../common/offscreen.rs"]
 mod offscreen;
@@ -17,6 +18,7 @@ use hamlet_client::realm::{
     Consulted, HamletAgent, HamletId, Identity, Kind, Lead, Lived,
     LivesIn, Treasury,
 };
+use hamlet_realm::bazaar::Bazaar;
 use hamlet_realm::chief::mascot::Doing;
 use hamlet_realm::chief::{
     self, Beside, ChiefSettings, Cloak, Hat, Holds, Kept, Light,
@@ -30,6 +32,7 @@ use hamlet_realm::sky::{CameraSettings, SkySettings};
 use hamlet_realm::{
     Clock, Hour, RealmPlugin, RealmSystems, Stage, WorldCamera,
 };
+use hamlet_vfx::wind::Breeze;
 
 use self::offscreen::Target;
 
@@ -47,6 +50,7 @@ enum On {
     Agent,
     Library,
     Librarian,
+    Bazaar,
 }
 
 /// One thing the sheet does.
@@ -213,10 +217,33 @@ fn script() -> Vec<Do> {
         Wait(40),
         Shot("33-called-on-by-night"),
         Night(false),
+    ]);
+    steps.extend(bazaar());
+    steps
+}
+
+/// The bazaar by day, from behind, and by night.
+fn bazaar() -> Vec<Do> {
+    use Do::*;
+    vec![
+        Night(false),
+        See(On::Bazaar, 56.0, 0.5, -0.1),
+        Wait(60),
+        Shot("34-the-bazaar"),
+        See(On::Bazaar, 40.0, -0.35, -0.3),
+        Wait(30),
+        Shot("35-the-bazaar-near"),
+        See(On::Bazaar, 40.0, std::f32::consts::PI, -0.3),
+        Wait(30),
+        Shot("36-the-bazaar-from-behind"),
+        See(On::Bazaar, 48.0, 0.5, -0.15),
+        Night(true),
+        Wait(60),
+        Shot("37-the-bazaar-by-night"),
+        Night(false),
         // The last file is given time to be written.
         Wait(40),
-    ]);
-    steps
+    ]
 }
 
 #[derive(Resource)]
@@ -253,7 +280,11 @@ fn main() {
     Target::insert(&mut app, SIZE, 1.0);
     app.insert_resource(Sheet {
         out,
-        steps: script(),
+        steps: if std::env::args().any(|word| word == "--bazaar") {
+            bazaar()
+        } else {
+            script()
+        },
         at: 0,
         wait: 0,
         settled: 0,
@@ -329,6 +360,8 @@ fn offscreen(
     commands
         .entity(*camera)
         .insert((target.drawn(), IsDefaultUiCamera));
+    // Still air, so that no gust streaks a still.
+    commands.remove_resource::<Breeze>();
 }
 
 /// Plays the sheet: one step after another, once the world stands.
@@ -437,6 +470,7 @@ fn aim(
     places: Query<&Transform, With<Place>>,
     mascots: Query<&Transform, With<Mascot>>,
     libraries: Query<&Transform, With<Library>>,
+    bazaars: Query<&Transform, With<Bazaar>>,
     librarians: Query<&GlobalTransform, With<Librarian>>,
     agents: Query<&Housed>,
     robots: Query<(&Robot, &Transform)>,
@@ -453,10 +487,12 @@ fn aim(
         return;
     };
     let library = libraries.iter().next();
-    let front = match (on, library) {
-        (On::Library | On::Librarian, Some(library)) => {
+    let bazaar = bazaars.iter().next();
+    let front = match (on, library, bazaar) {
+        (On::Library | On::Librarian, Some(library), _) => {
             library.rotation * Vec3::Z
         }
+        (On::Bazaar, _, Some(bazaar)) => bazaar.rotation * Vec3::Z,
         _ => place.rotation * Vec3::Z,
     };
     let at = match on {
@@ -464,6 +500,7 @@ fn aim(
         On::Librarian => {
             librarians.iter().next().map(GlobalTransform::translation)
         }
+        On::Bazaar => bazaar.map(|at| at.translation),
         On::Hearth => Some(place.translation),
         On::Mascot => {
             mascots.get(settled.mascot).ok().map(|at| at.translation)

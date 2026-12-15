@@ -70,7 +70,7 @@ pub(crate) const CUSTOMER: Vec3 = Vec3::new(-0.35, 0.0, 2.3);
 
 /// The reach of a stall from its middle and its height, for the box
 /// it is picked by, and how far its box stands out before it.
-const STALL: (f32, f32, f32) = (2.3, 3.6, 0.25);
+const STALL: (f32, f32, f32) = (2.3, 3.0, 0.25);
 
 /// The bazaar's lights, its people and what moves about it.
 #[derive(Resource, Clone, PartialEq, Debug, serde::Deserialize)]

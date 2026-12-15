@@ -175,6 +175,7 @@ common = [6.0, 3.6]
 ring_lift = 0.12
 ring_slack = 2.5
 signs_far = 210.0
+stall_signs_far = 24.0
 
 [tags]
 paper = "#1b1510"

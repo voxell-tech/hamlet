@@ -73,7 +73,7 @@ fn signs(
     lens: Lens,
     pick: Res<PickSettings>,
     new: Query<(Entity, &Thing), (With<Named>, Without<Signed>)>,
-    named: Query<(&Footprint, &GlobalTransform), With<Named>>,
+    named: Query<(&Thing, &Footprint, &GlobalTransform), With<Named>>,
     mut signs: Query<(
         &Sign,
         &mut Node,
@@ -133,21 +133,25 @@ fn signs(
         let found = named
             .get(sign.0)
             .ok()
-            .map(|(room, was)| {
-                (room, was, eye.distance(top(was, room)))
+            .map(|(thing, room, was)| {
+                let reach = match thing {
+                    Thing::Stall(_) => pick.stall_signs_far,
+                    _ => pick.signs_far,
+                };
+                (room, was, eye.distance(top(was, room)), reach)
             })
-            .filter(|(.., far)| *far < pick.signs_far)
-            .and_then(|(room, was, far)| {
+            .filter(|(.., far, reach)| far < reach)
+            .and_then(|(room, was, far, reach)| {
                 let place = lens.stands(sign.0, was);
                 camera
                     .world_to_panel(&view, top(&place, room))
-                    .map(|point| (point, far))
+                    .map(|point| (point, far, reach))
             });
-        let Some((point, far)) = found else {
+        let Some((point, far, reach)) = found else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let depth = label::depth(far, pick.signs_far);
+        let depth = label::depth(far, reach);
         transform.scale = Vec2::splat(depth.scale);
         order.set_if_neq(depth.order);
         plate.0 = PLATE.with_alpha(PLATE.alpha() * depth.shown);

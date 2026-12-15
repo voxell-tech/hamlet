@@ -99,6 +99,9 @@ pub struct PickSettings {
     pub ring_slack: f32,
     /// Camera distance beyond which names are not shown.
     pub signs_far: f32,
+    /// The same for a stall's name, which hangs over its neighbours
+    /// and the pavilion from farther off.
+    pub stall_signs_far: f32,
 }
 
 /// A thing in the world that can be pointed at.
