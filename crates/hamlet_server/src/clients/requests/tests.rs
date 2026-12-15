@@ -5,11 +5,9 @@ use diesel::prelude::*;
 use hamlet_protocol::client::{Doing, ServerMessage, State, Update};
 use hamlet_protocol::runtime::{self, Block};
 use hamlet_store::ids::{Actor, AgentId};
-use hamlet_store::schema::{message, tool_call};
+use hamlet_store::schema::{attempt, usage};
 
 use crate::app::clock;
-use crate::conversations::messages::{self, MessageKind};
-use crate::conversations::tasks::{self, Origin};
 use crate::conversations::{self, chats, items};
 use crate::runtimes::Runtime;
 use crate::runtimes::handlers::FromRuntime;
@@ -320,46 +318,54 @@ async fn a_failure_read_into_memory_shows_its_agent_failed() {
 async fn a_line_after_a_while_sends_what_the_clock_changed() {
     let mut served = Served::new();
     let agents = society(&mut served, 1, 3);
-    let (lead, child) = (agents[0], agents[1]);
+    let lead = agents[0];
     let runtime = bind(&mut served, &agents[2..]);
     let mut core = served.core();
+    let hamlet =
+        hamlet_agents::get(core.realm.store().connection(), lead)
+            .unwrap()
+            .hamlet;
+    // What the hamlet spent today.
     core.change(Actor::Agent(lead), |cx, env| {
         let from = chats::current(cx, env, lead)?;
-        let task = tasks::mint(cx, Origin::Notice, lead, None, None)?;
-        diesel::insert_into(tool_call::table)
+        diesel::insert_into(attempt::table)
             .values((
-                tool_call::runtime.eq("pi"),
-                tool_call::key.eq("k1"),
-                tool_call::conversation.eq(from),
-                tool_call::digest.eq(Vec::<u8>::new()),
-                tool_call::tool.eq("notify"),
+                attempt::runtime.eq("pi"),
+                attempt::key.eq("a1"),
+                attempt::conversation.eq(from),
+                attempt::agent.eq(lead),
+                attempt::payer.eq(&hamlet),
+                attempt::provider.eq("faux"),
+                attempt::model.eq("faux-1"),
+                attempt::price.eq("{}"),
+                attempt::at.eq(clock::now()),
             ))
             .execute(cx.db)?;
-        messages::send(
-            cx,
-            env,
-            messages::Send {
-                kind: MessageKind::Notification,
-                runtime: "pi",
-                key: "k1",
-                sender: lead,
-                receiver: child,
-                from,
-                address: "",
-                task,
-                text: "Carry on.",
-                images: &[],
-            },
-        )?;
+        diesel::insert_into(usage::table)
+            .values((
+                usage::runtime.eq("pi"),
+                usage::key.eq("a1"),
+                usage::ordinal.eq(0),
+                usage::input.eq(10),
+                usage::output.eq(10),
+                usage::cache_read.eq(0),
+                usage::cache_write.eq(0),
+                usage::micros.eq(1_000_000),
+                usage::ms.eq(1_000),
+                usage::estimated.eq(false),
+                usage::detail.eq("{}"),
+                usage::at.eq(clock::now()),
+            ))
+            .execute(cx.db)?;
         Ok(())
     })
     .unwrap();
     served.settle();
     let shown = held(None, &served.sent());
-    // A week passes with no input: the channel grows over.
+    // Days pass with no input: the spend leaves the budget's period.
     let mut core = served.core();
-    diesel::update(message::table)
-        .set(message::at.eq(clock::now() - clock::days(8)))
+    diesel::update(usage::table)
+        .set(usage::at.eq(clock::now() - clock::days(3)))
         .execute(core.realm.store().connection())
         .unwrap();
     core.clients.composed_at =

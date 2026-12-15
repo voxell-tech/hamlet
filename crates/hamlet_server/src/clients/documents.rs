@@ -188,7 +188,6 @@ impl Core<'_, '_> {
                     reject!(Rejection::LimitsUnfit);
                 };
                 let whole = RealmLimits {
-                    channels_between: whole.channels_between,
                     budget: budget_of(&whole.budget),
                 };
                 self.attempt(by, |cx, _| {
@@ -340,14 +339,8 @@ fn budget_of(budget: &protocol::LimitsBudget) -> limits::Budget {
 fn limits_of(shown: &protocol::Limits) -> Limits {
     Limits {
         budget: budget_of(&shown.budget),
-        channel: limits::ChannelRules {
-            price: micros(shown.channel.price),
-            most: shown.channel.most,
-            grows_over_days: shown.channel.grows_over_days,
-        },
         reserved: limits::Reserved {
             add: shown.reserved.add,
-            channels: shown.reserved.channels,
             end: shown.reserved.end,
             merge: shown.reserved.merge,
         },

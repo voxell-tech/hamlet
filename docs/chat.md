@@ -94,7 +94,7 @@ name:
 
 | Sign | Lists | Picked |
 |---|---|---|
-| `@` | the other living agents the chat's agent has a channel to, the Hand first | its chip, sent as `agent#3 (Mira)` |
+| `@` | the other living agents, the Hand first | its chip, sent as `agent#3 (Mira)` |
 | `/` | `/compact`, `/retry`, `/stop`, `/reflect` and `/model`, at the start of the line | runs as its control does |
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |

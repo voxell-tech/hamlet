@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use hamlet_protocol::address::Address;
+use hamlet_protocol::address::{Address, named_parts};
 use hamlet_store::ids::HamletId;
 use serde_json::Value;
 
@@ -15,8 +15,9 @@ use crate::society::addresses;
 
 impl Core<'_, '_> {
     /// The arguments of `call`, with each agent it names as a lead
-    /// (`lead` or `lead@<hamlet id>`) given as its `agent#<id>` and
-    /// name, read from `here`. A chief approves the agent it shows,
+    /// (`lead` or `lead@<hamlet id>`) or by the names shown for it
+    /// (`<hamlet>.<agent>`) given as its `agent#<id>` and name, read
+    /// from `here`. A chief approves the agent it shows,
     /// and the call then acts on it, though the hamlet's lead changes
     /// while it waits. An address that names no agent now is
     /// rejected, before a chief is asked to approve the call.
@@ -34,10 +35,14 @@ impl Core<'_, '_> {
             else {
                 continue;
             };
-            if !matches!(
-                addresses::parse(text),
-                Ok(Address::Lead { .. })
-            ) {
+            let alias = match addresses::parse(text) {
+                Ok(address) => {
+                    matches!(address, Address::Lead { .. })
+                }
+                // Names may come to fit another agent meanwhile.
+                Err(_) => !named_parts(text).is_empty(),
+            };
+            if !alias {
                 continue;
             }
             let agent = done!(self.named(text, here));

@@ -134,6 +134,7 @@ fn learners(db: &mut Db, job: &Job) -> Result<Vec<AgentId>> {
         Job::Worktree { agent }
         | Job::Commit { agent }
         | Job::TakeIn { agent }
+        | Job::Adopt { agent, .. }
         | Job::EraseAgent { agent } => vec![*agent],
         Job::BringHome { agent } => {
             let profile = hamlet_agents::get(db, *agent)?.profile;
@@ -396,6 +397,7 @@ impl Core<'_, '_> {
                     task,
                     text: &text,
                     images: &[],
+                    steer: false,
                 },
             )?;
             Ok(())

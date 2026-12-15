@@ -273,3 +273,222 @@ fn a_hall_profiles_agent_starts_a_new_profile_and_stays_an_agent() {
         ada
     );
 }
+
+/// A profile of the Hall named `name`, planted, with `files` on its
+/// `main` besides its character.
+fn profile_with(
+    realm: &mut Realm,
+    name: &str,
+    character: &str,
+    files: &[(&str, &str)],
+) -> hamlet_store::ids::ProfileId {
+    let chief = realm.chief;
+    let id = realm
+        .chief(|cx| hall::make(cx, name, chief, character, None))
+        .unwrap();
+    realm.work();
+    let repo =
+        Repository::open(&realm.layout().repository(id)).unwrap();
+    let changes = files
+        .iter()
+        .map(|(path, text)| GitChange::Write {
+            path: (*path).into(),
+            bytes: text.as_bytes().to_vec(),
+        })
+        .collect::<Vec<_>>();
+    repo.commit(
+        MAIN,
+        &changes,
+        "gave it files",
+        Author {
+            name: "chief:1",
+            at: realm.at,
+        },
+    )
+    .unwrap();
+    id
+}
+
+/// Adds an agent of `profile` under `parent`.
+fn agent_of(
+    realm: &mut Realm,
+    parent: &hamlet_agents::NewAgent,
+    profile: hamlet_store::ids::ProfileId,
+) -> hamlet_agents::NewAgent {
+    let owner = realm.chief;
+    let added = realm
+        .chief(|cx| {
+            hamlet_agents::add(
+                cx,
+                hamlet_agents::Spec {
+                    hamlet: parent.hamlet.clone(),
+                    parent: Some(parent.agent),
+                    profile: hamlet_agents::ProfileChoice::Existing {
+                        profile,
+                        pin: None,
+                    },
+                    purpose: "look".into(),
+                    reason: String::new(),
+                    owner,
+                },
+            )
+        })
+        .unwrap();
+    realm.work();
+    added
+}
+
+fn read(path: &std::path::Path) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+
+#[test]
+fn a_blank_agent_adopted_keeps_all_it_learned_on_the_new_profile() {
+    let mut realm = Realm::new();
+    let layout = realm.layout();
+    let lead = realm.found("docs", "ada");
+    realm.work();
+    let worktree = layout.worktree(&lead.hamlet, lead.agent);
+    std::fs::create_dir_all(worktree.join("memory")).unwrap();
+    std::fs::write(worktree.join("memory/dreamt.md"), "dreamt")
+        .unwrap();
+    // A dream took it home to its own profile's main.
+    let at = realm.at;
+    run::run(
+        realm.db(),
+        &layout,
+        &Job::BringHome { agent: lead.agent },
+        at,
+    )
+    .unwrap();
+    std::fs::write(worktree.join("memory/later.md"), "later")
+        .unwrap();
+    let scribe = profile_with(
+        &mut realm,
+        "scribe",
+        "Neat.",
+        &[("memory/scribe.md", "of the scribe")],
+    );
+
+    realm
+        .chief(|cx| {
+            hamlet_agents::adopt(cx, lead.agent, scribe, "fits")
+        })
+        .unwrap();
+    let own = hall::get(realm.db(), lead.profile).unwrap();
+    assert!(
+        !own.is_living(),
+        "a blank agent's own profile is archived"
+    );
+    let placed = hamlet_agents::get(realm.db(), lead.agent).unwrap();
+    assert_eq!((placed.profile, placed.pin), (scribe, None));
+    realm.work();
+
+    let repo = Repository::open(&layout.repository(scribe)).unwrap();
+    let main = repo.tip(MAIN).unwrap().unwrap();
+    let tip = repo.tip(&branch(lead.agent)).unwrap().unwrap();
+    assert_eq!(repo.merge_base(tip, main).unwrap(), Some(main));
+    for (path, text) in [
+        ("memory/dreamt.md", "dreamt"),
+        ("memory/later.md", "later"),
+        ("memory/scribe.md", "of the scribe"),
+    ] {
+        assert_eq!(read(&worktree.join(path)).as_deref(), Some(text));
+    }
+    assert_eq!(repo.read(tip, CHARACTER).unwrap().unwrap(), b"Neat.");
+    assert!(!worktree.join(CHARACTER).exists());
+    assert_eq!(
+        hamlet_agents::get(realm.db(), lead.agent).unwrap().base,
+        Some(main.to_string())
+    );
+    // The archived profile keeps its branch, to come back with.
+    let old =
+        Repository::open(&layout.repository(lead.profile)).unwrap();
+    assert!(old.tip(&branch(lead.agent)).unwrap().is_some());
+    assert!(
+        super::dreams::has_learned(realm.db(), &layout, lead.agent)
+            .unwrap()
+    );
+
+    // Run again, it changes nothing.
+    let at = realm.at;
+    run::run(
+        realm.db(),
+        &layout,
+        &Job::Adopt {
+            agent: lead.agent,
+            from: lead.profile,
+        },
+        at,
+    )
+    .unwrap();
+    assert_eq!(repo.tip(&branch(lead.agent)).unwrap(), Some(tip));
+}
+
+#[test]
+fn an_agent_adopted_from_a_hall_profile_leaves_its_memory_behind() {
+    let mut realm = Realm::new();
+    let layout = realm.layout();
+    let lead = realm.found("docs", "ada");
+    let ada = profile_with(
+        &mut realm,
+        "ada",
+        "Careful.",
+        &[
+            ("memory/ada.md", "of ada"),
+            ("skills/ada/SKILL.md", "ada"),
+        ],
+    );
+    let scribe = profile_with(
+        &mut realm,
+        "scribe",
+        "Neat.",
+        &[
+            ("memory/scribe.md", "of the scribe"),
+            ("memory/MEMORY.md", "the scribe's index"),
+        ],
+    );
+    let added = agent_of(&mut realm, &lead, ada);
+    let worktree = layout.worktree(&lead.hamlet, added.agent);
+    assert_eq!(
+        read(&worktree.join("memory/ada.md")).as_deref(),
+        Some("of ada")
+    );
+    std::fs::write(worktree.join("memory/mine.md"), "mine").unwrap();
+    // Both changed the index: the agent's side wins.
+    std::fs::write(worktree.join("memory/MEMORY.md"), "my index")
+        .unwrap();
+
+    realm
+        .chief(|cx| hamlet_agents::adopt(cx, added.agent, scribe, ""))
+        .unwrap();
+    realm.work();
+
+    for (path, text) in [
+        ("memory/mine.md", Some("mine")),
+        ("memory/MEMORY.md", Some("my index")),
+        ("memory/scribe.md", Some("of the scribe")),
+        ("memory/ada.md", None),
+        ("skills/ada/SKILL.md", None),
+    ] {
+        assert_eq!(
+            read(&worktree.join(path)).as_deref(),
+            text,
+            "{path}"
+        );
+    }
+    let repo = Repository::open(&layout.repository(scribe)).unwrap();
+    let tip = repo.tip(&branch(added.agent)).unwrap().unwrap();
+    let message = &repo.history(&[tip], 1).unwrap()[0].message;
+    assert!(
+        message.contains("kept its own memory/MEMORY.md"),
+        "{message}"
+    );
+    // The profile it left is as it was, without its branch.
+    let old = Repository::open(&layout.repository(ada)).unwrap();
+    let main = old.tip(MAIN).unwrap().unwrap();
+    assert_eq!(old.read(main, "memory/mine.md").unwrap(), None);
+    assert!(old.read(main, "memory/ada.md").unwrap().is_some());
+    assert_eq!(old.tip(&branch(added.agent)).unwrap(), None);
+    assert!(hall::get(realm.db(), ada).unwrap().is_living());
+}

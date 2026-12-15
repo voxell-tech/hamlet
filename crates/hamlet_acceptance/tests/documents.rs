@@ -182,7 +182,7 @@ async fn edits_limits_one_key_or_whole_and_rejects_misshapen_ones() {
     assert_eq!(reply.kind, ReplyKind::Error, "{}", reply.text);
     let reply = s
         .chief
-        .limit(Some("docs"), "channel", "most", json!("many"))
+        .limit(Some("docs"), "asking", "questions", json!("many"))
         .await;
     assert_eq!(reply.kind, ReplyKind::Error, "{}", reply.text);
     let reply = s
@@ -206,7 +206,7 @@ async fn edits_limits_one_key_or_whole_and_rejects_misshapen_ones() {
     assert_eq!(reply.text, "a budget cannot be less than zero");
     let reply = s
         .chief
-        .limit(Some("docs"), "channel", "most", json!(-1))
+        .limit(Some("docs"), "asking", "questions", json!(-1))
         .await;
     assert_eq!(reply.kind, ReplyKind::Error, "{}", reply.text);
     assert!(

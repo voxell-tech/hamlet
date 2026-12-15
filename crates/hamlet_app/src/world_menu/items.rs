@@ -177,27 +177,6 @@ fn focus(thing: Thing) -> AnyView {
     })
 }
 
-/// Opens a channel from `agent`, an agent of a hamlet, while there is
-/// one it may have.
-fn channel(world: &World, agent: Entity) -> Option<AnyView> {
-    let of_hamlet = world.get::<Kind>(agent).map(|kind| kind.0)
-        == Some(protocol::AgentKind::Hamlet);
-    (of_hamlet
-        && world.get::<Left>(agent).is_none()
-        && Actions::is_allowed(world, "channel")
-        && !super::channel::choices(world, agent, "").is_empty())
-    .then(|| {
-        item(
-            Glyph::Signpost,
-            Tone::Reference,
-            "Open a Channel",
-            move |world| {
-                super::ask_channel(world, agent);
-            },
-        )
-    })
-}
-
 /// Pins `agent`'s command log to the Terminal list, or lets it go.
 fn pin_bash(world: &World, agent: Entity) -> Option<AnyView> {
     let id = world.get::<Identity>(agent)?.0;
@@ -270,7 +249,6 @@ fn for_agent(
     at: Vec2,
 ) -> Vec<AnyView> {
     let mut items = Vec::from_iter(add_under(world, agent));
-    items.extend(channel(world, agent));
     items.extend(pin_bash(world, agent));
     if world.get::<Busy>(agent).is_some() {
         let head =
@@ -298,7 +276,6 @@ fn for_agent(
         .flatten()
         .filter_map(|thing| plain_agent(world, thing))
         .find(|other| *other != agent);
-    // Its channels are opened and closed in its details.
     if let Some(them) =
         other.filter(|_| Actions::is_allowed(world, "merge"))
     {
