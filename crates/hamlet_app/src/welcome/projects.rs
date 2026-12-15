@@ -56,6 +56,7 @@ pub(super) fn plugin(app: &mut App) {
             (
                 offer,
                 toast_failures.run_if(resource_changed::<Imports>),
+                forget_gone.run_if(resource_changed::<Imports>),
             ),
         );
 }
@@ -117,6 +118,22 @@ fn key(found: &Found) -> String {
 /// The conversations of `project`, by their keys.
 fn keys(project: &Project) -> impl Iterator<Item = String> + '_ {
     project.conversations.iter().map(key)
+}
+
+/// Drops the picks of conversations a new list does not hold, so the
+/// count and Bring In never speak of what is not there.
+fn forget_gone(
+    imports: Res<Imports>,
+    mut projects: ResMut<Projects>,
+) {
+    let held = imports
+        .projects
+        .iter()
+        .flat_map(keys)
+        .collect::<std::collections::HashSet<_>>();
+    if projects.picked.iter().any(|key| !held.contains(key)) {
+        projects.picked.retain(|key| held.contains(key));
+    }
 }
 
 /// Opens the card on the projects of this machine.
