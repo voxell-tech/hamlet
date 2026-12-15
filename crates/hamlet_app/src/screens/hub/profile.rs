@@ -1053,7 +1053,10 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
                     })
                     .boxed(),
                     crumb_slash().boxed(),
-                    crate::naming::name_crumb(profile, name.clone()),
+                    crate::naming::name_crumb(profile, {
+                        let name = name.clone();
+                        move |_| name.clone()
+                    }),
                 ]),))
                 .grow(1.0)
                 .min_width(px(0.0)),
