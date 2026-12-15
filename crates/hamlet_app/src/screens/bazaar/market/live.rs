@@ -1,9 +1,10 @@
 //! The bazaar end to end against a local bazaar server, driven as the
 //! window drives it, with the home's server played by hand: two
-//! accounts, the vault, the seller terms, an agent sold, published
-//! unverified, bought, downloaded and reported, and the official
-//! assets, a free one and a paid one. Nothing is paid out: payouts
-//! and verifying a version need Stripe.
+//! accounts, the vault, the seller terms, an agent uploaded as a
+//! draft and published unverified, its files read, bought,
+//! downloaded and reported, and the official assets, a free one and
+//! a paid one. Nothing is paid out: payouts and verifying a version
+//! need Stripe.
 //!
 //! The bazaar's server is a separate service. Start it locally with
 //! its official assets published and its log written to a file, then
@@ -28,7 +29,8 @@ use hamlet_client::{Tokio, ViewFolder};
 use hamlet_protocol::client as protocol;
 use hamlet_protocol::vault::DataKey;
 
-use super::lot::{Draft, Kind, Stage};
+use super::drafts::{Then, Which};
+use super::lot::{Kind, Shown, Stage};
 use super::sell::Step;
 use super::*;
 use crate::bazaar::listings::{Agents, Hamlets, Tools, Wares};
@@ -104,39 +106,46 @@ fn the_bazaar_works_end_to_end_against_a_local_server() {
             .is_some_and(|me| me.has_terms)
     });
 
-    // Too new an account cannot sell, and is told from when it can.
+    // An agent is packed and kept as a draft. Too new an account
+    // cannot publish it, and is told from when it can.
     let title = format!("Clock {run}");
-    sell_agent(&mut seller, &title, "Tells the time.", None);
-    let Step::Failed(why) = finished_sale(&mut seller) else {
-        panic!("a new account sold");
+    sell_agent(&mut seller, &title, "Tells the time.");
+    let step = finished_sale(&mut seller);
+    let Step::Done(id, version) = step else {
+        panic!("the agent was not kept as a draft: {step:?}");
     };
-    assert!(why.contains("7 days old") && why.contains("sell from"));
-    let id = mine(&mut seller, &title).listing.id;
-
-    // Made long ago, it sends the draft kept and is on the shelves,
-    // published unverified.
-    backdate(&seller_email);
-    sell_agent(&mut seller, &title, "Tells the time.", Some(&id));
-    let done = finished_sale(&mut seller);
+    assert_eq!(version, sell::FIRST_VERSION);
+    let which = Which {
+        id: id.clone(),
+        version: version.clone(),
+    };
+    // Free, since the sandbox has no payouts to sell for a price.
+    make_free(&mut seller, &which, &title);
+    let said = publish(&mut seller, &which);
     assert!(
-        matches!(done, Step::Done(_, Status::Listed)),
-        "{done:?}"
+        said.contains("7 days old") && said.contains("sell from"),
+        "{said}"
     );
-    account::ask_mine(seller.world_mut());
-    pump(&mut seller, "the listing on the shelves", |world| {
-        world
-            .resource::<Market>()
-            .sold(&id)
-            .is_some_and(|sold| sold.listing.status == Status::Listed)
-    });
-    let sold = mine(&mut seller, &title);
+
+    // Made long ago, it publishes the draft unverified, and it is on
+    // the shelves.
+    backdate(&seller_email);
+    let said = publish(&mut seller, &which);
+    assert!(said.contains("live, unverified"), "{said}");
+    let sold = mine(&mut seller, &id);
     assert_eq!(sold.versions[0].stage, Stage::Unverified);
-    let version = sold.versions[0].version.clone();
-    assert!(sold.check.is_some_and(|check| !check.has_failed()));
+    assert!(sold.versions[0].live);
+    pump_shelves(&mut seller, &id);
+
+    // The files of the version are read, against none.
+    let token = seller.world().resource::<Market>().token().unwrap();
+    let files = runtime
+        .block_on(client::files(&token, &id, &version, None))
+        .unwrap();
+    assert!(files.iter().any(|file| file.path == "CHARACTER.md"));
 
     // Nobody can be asked to look again at a version no check
     // rejected.
-    let token = seller.world().resource::<Market>().token().unwrap();
     let refused = runtime
         .block_on(client::ask_human(&token, &id, &version))
         .unwrap_err();
@@ -237,6 +246,7 @@ fn chief(
         account::plugin,
         deal::plugin,
         sell::plugin,
+        drafts::plugin,
         vault::plugin,
         check::plugin,
     ))
@@ -414,34 +424,19 @@ fn play_home_sealing(app: &mut App) -> String {
     sealed
 }
 
-/// Puts an agent up for sale, free, packed as the home packs it,
-/// about `about`: as a new listing, or the listing `id` sent again.
-fn sell_agent(
-    app: &mut App,
-    title: &str,
-    about: &str,
-    id: Option<&str>,
-) {
+/// Packs an agent as the home packs one, about `about`, and puts it
+/// up as a new listing of `title`, its draft first version.
+fn sell_agent(app: &mut App, title: &str, about: &str) {
     let offer = Offer {
-        id: id.map(str::to_string),
-        draft: Draft {
-            kind: Kind::Agent,
-            title: title.into(),
-            description: about.into(),
-            ..Draft::default()
-        },
-        wares: id.is_none().then_some(protocol::Packing::Agent {
+        id: None,
+        kind: Kind::Agent,
+        title: title.into(),
+        wares: protocol::Packing::Agent {
             agent: protocol::AgentId(1),
             notes: false,
-        }),
-        version: "1.0.0".into(),
-        cover: None,
-        publish: true,
+        },
     };
     sell(app.world_mut(), offer);
-    if id.is_some() {
-        return;
-    }
     let request = outgoing(app, |message| match message {
         protocol::ClientMessage::Read(protocol::Read::Package {
             id,
@@ -477,6 +472,36 @@ fn sell_agent(
     );
 }
 
+/// Saves the draft `which` as free, with the title `title`.
+fn make_free(app: &mut App, which: &Which, title: &str) {
+    let details = Shown {
+        title: title.into(),
+        ..Shown::default()
+    };
+    drafts::save(
+        app.world_mut(),
+        which.clone(),
+        details,
+        None,
+        Then::Stay,
+    );
+    pump(app, "the draft saved", |world| {
+        world.resource::<drafts::Drafts>().job.is_none()
+    });
+    let said = app.world().resource::<drafts::Drafts>().said.clone();
+    assert_eq!(said, Some(("Draft saved.".into(), false)));
+}
+
+/// Publishes the draft `which` unverified, and says what came of it.
+fn publish(app: &mut App, which: &Which) -> String {
+    drafts::go_on(app.world_mut(), which.clone(), Then::Publish, 0);
+    pump(app, "the draft published", |world| {
+        world.resource::<drafts::Drafts>().job.is_none()
+    });
+    let drafts = app.world().resource::<drafts::Drafts>();
+    drafts.said.clone().unwrap().0
+}
+
 /// How the sale going on ended.
 fn finished_sale(app: &mut App) -> Step {
     pump(app, "the end of the sale", |world| {
@@ -489,23 +514,14 @@ fn finished_sale(app: &mut App) -> Step {
     app.world().resource::<Selling>().0.clone().unwrap().step
 }
 
-/// The chief's listing of `title`, as the server says now.
-fn mine(app: &mut App, title: &str) -> Sold {
+/// The chief's listing `id`, as the server says now.
+fn mine(app: &mut App, id: &str) -> Sold {
+    app.world_mut().resource_mut::<Market>().mine.clear();
     account::ask_mine(app.world_mut());
     pump(app, "the chief's listing", |world| {
-        world
-            .resource::<Market>()
-            .mine
-            .iter()
-            .any(|sold| sold.listing.title == title)
+        world.resource::<Market>().sold(id).is_some()
     });
-    app.world()
-        .resource::<Market>()
-        .mine
-        .iter()
-        .find(|sold| sold.listing.title == title)
-        .cloned()
-        .unwrap()
+    app.world().resource::<Market>().sold(id).cloned().unwrap()
 }
 
 /// Asks for the shelves until they came.

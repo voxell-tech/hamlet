@@ -10,7 +10,7 @@ use bevy::ecs::system::Res;
 use bevy::ecs::world::World;
 
 use crate::bazaar::market::client::{self, Refusal};
-use crate::bazaar::market::lot::{Check, Sold};
+use crate::bazaar::market::lot::{Check, Sold, Stage};
 use crate::bazaar::market::{self, Market, account, call};
 use crate::bazaar::shelf::now;
 
@@ -30,9 +30,9 @@ pub(super) fn plugin(app: &mut App) {
 /// What the bazaar's server answered about the checks or a report.
 #[derive(Debug)]
 pub(crate) enum Answer {
-    /// The checks of the version, after a person was asked to look
-    /// at the listing of this id.
-    Asked(String, Result<Check, Refusal>),
+    /// The checks of the version of the listing of this id, after a
+    /// person was asked to look at it.
+    Asked(String, String, Result<Check, Refusal>),
     /// What reporting the listing of this id came to.
     Reported(String, Result<(), Refusal>),
 }
@@ -56,9 +56,13 @@ pub(crate) struct Reporting {
     pub said: Option<(String, String, bool)>,
 }
 
-/// Whether the newest version of `sold` is being checked.
+/// Whether a version of `sold` is being checked.
 pub(crate) fn is_checked(sold: &Sold) -> bool {
     sold.check.as_ref().is_some_and(Check::is_running)
+        || sold
+            .versions
+            .iter()
+            .any(|one| one.stage == Stage::Checking)
 }
 
 fn checking(market: Res<Market>) -> bool {
@@ -75,28 +79,36 @@ fn watch(world: &mut World) {
     account::ask_mine(world);
 }
 
-/// Asks a person at the bazaar to look again at the newest version of
-/// the chief's listing `id`, if the checks rejected it and nobody was
+/// Asks a person at the bazaar to look again at `version` of the
+/// chief's listing `id`, if the checks rejected it and nobody was
 /// asked yet.
-pub(crate) fn ask_human(world: &mut World, id: &str) {
+pub(crate) fn ask_human(world: &mut World, id: &str, version: &str) {
     let market = world.resource::<Market>();
-    let (Some(token), Some(check)) = (
+    let (Some(token), Some(asked)) = (
         market.token(),
-        market.sold(id).and_then(|sold| sold.check.as_ref()).filter(
-            |check| {
-                check.has_failed() && check.human_review.is_none()
-            },
-        ),
+        market
+            .sold(id)
+            .and_then(|sold| {
+                sold.versions
+                    .iter()
+                    .find(|one| one.version == version)
+            })
+            .filter(|one| {
+                !one.reasons.is_empty() && !one.human_asked
+            }),
     ) else {
         return;
     };
-    let version = check.version.clone();
+    let version = asked.version.clone();
     let id = id.to_string();
     let kept = id.clone();
+    let sent = version.clone();
     call(
         world,
-        async move { client::ask_human(&token, &kept, &version).await },
-        move |came| market::Answer::Check(Answer::Asked(id, came)),
+        async move { client::ask_human(&token, &kept, &sent).await },
+        move |came| {
+            market::Answer::Check(Answer::Asked(id, version, came))
+        },
     );
 }
 
@@ -138,17 +150,30 @@ pub(crate) fn report(world: &mut World) {
 
 pub(super) fn answered(world: &mut World, answer: Answer) {
     match answer {
-        Answer::Asked(id, Ok(check)) => {
+        Answer::Asked(id, version, Ok(check)) => {
             let mut market = world.resource_mut::<Market>();
             if let Some(sold) = market
                 .mine
                 .iter_mut()
                 .find(|sold| sold.listing.id == id)
             {
-                sold.check = Some(check);
+                for one in sold
+                    .versions
+                    .iter_mut()
+                    .filter(|one| one.version == version)
+                {
+                    one.human_asked = true;
+                }
+                if sold
+                    .check
+                    .as_ref()
+                    .is_none_or(|was| was.version == check.version)
+                {
+                    sold.check = Some(check);
+                }
             }
         }
-        Answer::Asked(_, Err(why)) => {
+        Answer::Asked(_, _, Err(why)) => {
             world.resource_mut::<Market>().say(why.words(), true);
             // Asked already, or decided on: the checks say which.
             if why.status == Some(409) {

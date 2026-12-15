@@ -8,6 +8,7 @@ pub(crate) mod assets;
 pub(crate) mod check;
 pub(crate) mod client;
 pub(crate) mod deal;
+pub(crate) mod drafts;
 #[cfg(test)]
 mod live;
 pub(crate) mod lot;
@@ -16,6 +17,7 @@ mod session;
 #[cfg(test)]
 mod tests;
 pub(crate) mod vault;
+pub(crate) mod versions;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -50,7 +52,7 @@ use self::deal::{Dealing, Order};
 use self::lot::{
     AgentMeta, Check, Detail, HamletMeta, Kind, Lot, Maker, Me, Meta,
     Owned, Page, Payouts, Release, Selling as Rules, Shown, Sold,
-    Stage, Status, Terms, ToolMeta, ToolsMeta, User,
+    Stage, Status, Terms, ToolMeta, ToolsMeta, User, semver,
 };
 pub(crate) use self::sell::{
     Housed, Offer, Selling, ask_tools, sell, shelve,
@@ -71,6 +73,7 @@ pub(crate) fn plugin(app: &mut App) {
         account::plugin,
         deal::plugin,
         sell::plugin,
+        drafts::plugin,
         vault::plugin,
         check::plugin,
     ))
@@ -241,6 +244,7 @@ pub(crate) enum Answer {
     Account(account::Answer),
     Deal(deal::Answer),
     Sell(sell::Answer),
+    Drafts(drafts::Answer),
     Vault(vault::Answer),
     Check(check::Answer),
 }
@@ -311,6 +315,7 @@ pub(crate) fn answered(world: &mut World, answer: Answer) {
         Answer::Account(answer) => account::answered(world, answer),
         Answer::Deal(answer) => deal::answered(world, answer),
         Answer::Sell(answer) => sell::answered(world, answer),
+        Answer::Drafts(answer) => drafts::answered(world, answer),
         Answer::Vault(answer) => vault::answered(world, answer),
         Answer::Check(answer) => check::answered(world, answer),
     }
@@ -646,7 +651,15 @@ impl StagedLot {
                     "2026-10-20T00:00:00+00:00".into(),
                 ),
                 meta: Some(meta),
-                shown: Shown::default(),
+                shown: Shown {
+                    title: self.title.clone(),
+                    summary: self.summary.clone(),
+                    description: self.description.clone(),
+                    price_cents: self.price_cents,
+                    tags: self.tags.clone(),
+                    cover_url: Some(self.cover()),
+                },
+                live: true,
                 ..Release::default()
             }),
             owners: self.owners,
@@ -697,6 +710,27 @@ pub struct Staged {
     /// The newest version of a listing the one signed in sells, by
     /// its id, was rejected by the checks, for these reasons.
     pub rejected: Option<(String, Vec<String>)>,
+    /// What the one signed in sells, as `GET /v1/me/listings`
+    /// answers, in place of `mine`.
+    pub selling: Option<serde_json::Value>,
+    /// The terms for selling, as `GET /v1/sell/config` answers.
+    pub fees: Option<serde_json::Value>,
+    /// The files of versions, by listing and version, as
+    /// `GET /v1/listings/{id}/versions/{version}/files` answers.
+    pub files: Vec<(String, String, serde_json::Value)>,
+    /// The tags in use that hold some words, and those words, as
+    /// `GET /v1/tags` answers.
+    pub tags: Option<(String, serde_json::Value)>,
+}
+
+/// The version after `version`, as the bazaar numbers the next.
+fn after(version: &str) -> String {
+    semver(version).map_or_else(
+        || "0.0.1".to_string(),
+        |(major, minor, patch)| {
+            format!("{major}.{minor}.{}", patch + 1)
+        },
+    )
 }
 
 /// Puts the bazaar's server in the state `staged` gives.
@@ -717,28 +751,49 @@ pub fn stage(world: &mut World, staged: Staged) {
             listing,
         })
         .collect::<Vec<_>>();
-    let mine = pick(&staged.mine)
+    let mut mine = pick(&staged.mine)
         .into_iter()
         .map(|listing| {
-            let check = staged
+            let shown = listing
+                .latest
+                .as_ref()
+                .map(|latest| latest.shown.clone())
+                .unwrap_or_default();
+            let mut versions =
+                listing.latest.iter().cloned().collect::<Vec<_>>();
+            let rejected = staged
                 .rejected
                 .iter()
-                .filter(|(id, _)| *id == listing.id)
-                .map(|(_, reasons)| Check {
-                    version: listing.version().to_string(),
+                .find(|(id, _)| *id == listing.id)
+                .map(|(_, reasons)| Release {
+                    version: after(listing.version()),
                     stage: Stage::Rejected,
+                    size: 19_480,
+                    files: 4,
+                    created_at: "2026-10-24T00:00:00+00:00".into(),
+                    shown: shown.clone(),
                     reasons: reasons.clone(),
-                    human_review: None,
-                })
-                .next();
+                    ..Release::default()
+                });
+            let check = rejected.as_ref().map(|rejected| Check {
+                version: rejected.version.clone(),
+                stage: Stage::Rejected,
+                reasons: rejected.reasons.clone(),
+                human_review: None,
+            });
+            versions.splice(0..0, rejected);
             Sold {
-                shown: Shown::default(),
-                versions: listing.latest.iter().cloned().collect(),
+                shown,
+                versions,
                 check,
                 listing,
             }
         })
         .collect::<Vec<_>>();
+    if let Some(selling) = &staged.selling {
+        let body = serde_json::to_vec(selling).unwrap_or_default();
+        mine = client::mine_of(&body).unwrap_or_default();
+    }
     let user = staged.user.map(|email| User {
         id: "u_2".into(),
         email,
@@ -808,6 +863,28 @@ pub fn stage(world: &mut World, staged: Staged) {
     }
     if let Some(deal) = deal {
         world.resource_mut::<Dealing>().deal = Some(deal);
+    }
+    if let Some(fees) = &staged.fees {
+        let body = serde_json::to_vec(fees).unwrap_or_default();
+        if let Ok(rules) = client::selling_of(&body) {
+            world.resource_mut::<Market>().rules = Some(rules);
+        }
+    }
+    {
+        let mut drafts = world.resource_mut::<drafts::Drafts>();
+        for (id, version, files) in &staged.files {
+            let body = serde_json::to_vec(files).unwrap_or_default();
+            let files = client::files_of(&body).unwrap_or_default();
+            drafts.files.insert(
+                (id.clone(), version.clone()),
+                drafts::Files::Got(files),
+            );
+        }
+        if let Some((words, tags)) = staged.tags {
+            let tags =
+                serde_json::from_value(tags).unwrap_or_default();
+            drafts.tags = (words, tags);
+        }
     }
     for (id, bytes) in staged.covers {
         crate::bazaar::covers::came(world, &cover_of(&id), Ok(bytes));

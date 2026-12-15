@@ -73,6 +73,31 @@ pub(super) fn setup(world: &mut World) {
     state.agents[0].purpose =
         "Keeps the orchard's notes in order.".into();
     state.agents[0].spent.cost = "$0.10".into();
+    if matches!(scene, Scene::Market(_, trade, _) if trade.is_alone())
+    {
+        // What the seller's desk offers to sell.
+        let more = [
+            ("Lighthouse Keeper", "Watches the coast at night."),
+            ("Ferryman", "Carries agents across the river."),
+            ("Baker", "Bakes bread for the square."),
+            ("Scribe", "Writes the hamlet's records."),
+        ];
+        for (at, (name, purpose)) in more.into_iter().enumerate() {
+            let id = at as u64 + 3;
+            let mut agent =
+                hamlet_testing::realm::agent(id, "home", false);
+            agent.name = Some(name.into());
+            agent.purpose = purpose.into();
+            agent.skills =
+                (0..at + 2).map(|n| format!("skill-{n}")).collect();
+            state.agents.push(agent);
+            state.profiles.push(hamlet_testing::realm::profile(
+                id,
+                name,
+                &[id],
+            ));
+        }
+    }
     // Every provider the server offers, sorted as it sends them.
     let configured =
         ["anthropic", "faux", "google", "groq", "openai"];

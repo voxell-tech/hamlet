@@ -8,15 +8,17 @@ use std::time::Duration;
 
 use hamlet_bazaar_client as api;
 use reqwest::header::CONTENT_TYPE;
-use reqwest::{RequestBuilder, Url};
+use reqwest::{Method, RequestBuilder, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::bazaar::market::lot::{
-    Check, Checkout, Detail, Draft, Lot, Me, Owned, Page, Payouts,
-    Purchase, Release, Selling, Signed, Sold, Terms, User,
+    Check, Checkout, Detail, Kind, Lot, Me, Owned, Page, Paying,
+    Payouts, Purchase, Release, Selling, Shown, Signed, Sold, Terms,
+    User,
 };
+use crate::bazaar::market::versions::{Fee, File, TagCount};
 
 /// The server's address where `HAMLET_BAZAAR_URL` does not say.
 pub(crate) const DEFAULT_SERVER: &str = "http://localhost:8787";
@@ -325,11 +327,50 @@ async fn post(
 
 /// The JSON in `body`, as the `T` the server answers.
 fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, Refusal> {
-    serde_json::from_slice(body).map_err(|why| {
-        Refusal::internal(format!(
-            "The bazaar's answer could not be read: {why}."
-        ))
-    })
+    serde_json::from_slice(body).map_err(unread)
+}
+
+/// `value`, JSON read already, as the `T` the server answers.
+fn read_value<T: DeserializeOwned>(
+    value: Value,
+) -> Result<T, Refusal> {
+    serde_json::from_value(value).map_err(unread)
+}
+
+fn unread(why: serde_json::Error) -> Refusal {
+    Refusal::internal(format!(
+        "The bazaar's answer could not be read: {why}."
+    ))
+}
+
+/// What `method` of `segments` of the server answers, as `token`
+/// where there is one, with `body` as its JSON where there is one.
+async fn call_with(
+    method: Method,
+    token: Option<&str>,
+    segments: &[&str],
+    body: Option<&Value>,
+) -> Result<Heard, Refusal> {
+    let url = route(&server(), segments)?;
+    let mut request = http()?.request(method, url);
+    if let Some(body) = body {
+        request = request.json(body);
+    }
+    exchange(bearing(request, token)).await
+}
+
+/// `segments` of the server asked for, with `query` after them, as
+/// `token` where there is one.
+async fn get(
+    token: Option<&str>,
+    segments: &[&str],
+    query: &[(&str, &str)],
+) -> Result<Heard, Refusal> {
+    let mut url = route(&server(), segments)?;
+    if !query.is_empty() {
+        url.query_pairs_mut().extend_pairs(query);
+    }
+    exchange(bearing(http()?.get(url), token)).await
 }
 
 /// What a refusal of the server says to the chief: its own words,
@@ -393,6 +434,10 @@ fn explain(code: &str, message: &str) -> String {
             "Two of yours are being checked. Send this once one of \
              them is done."
         }
+        "version_locked" => {
+            "This version is locked. Make a new version to change it."
+        }
+        "kind_unavailable" => "Tools can't be sold yet.",
         _ => return message.to_string(),
     };
     words.to_string()
@@ -451,14 +496,14 @@ fn bearing(
     }
 }
 
-/// The details of `draft`, as the server takes them.
-fn details(draft: &Draft) -> api::UpdateDetailsRequest {
+/// The details of `shown`, as the server takes them.
+fn details(shown: &Shown) -> api::UpdateDetailsRequest {
     api::UpdateDetailsRequest {
-        title: Some(draft.title.clone()),
-        summary: Some(draft.summary.clone()),
-        description: Some(draft.description.clone()),
-        tags: Some(draft.tags.clone()),
-        price_cents: Some(i64::from(draft.price_cents)),
+        title: Some(shown.title.clone()),
+        summary: Some(shown.summary.clone()),
+        description: Some(shown.description.clone()),
+        tags: Some(shown.tags.clone()),
+        price_cents: Some(i64::from(shown.price_cents)),
     }
 }
 
@@ -764,13 +809,55 @@ pub(crate) async fn library(
 
 /// The listings of the one signed in, in every state.
 pub(crate) async fn mine(token: &str) -> Result<Vec<Sold>, Refusal> {
-    let mine = value(
-        caller(Some(token))?
-            .list_my_listings(api::ListMyListingsRequest {})
-            .await,
-    )
-    .await?;
+    let heard =
+        get(Some(token), &["v1", "me", "listings"], &[]).await?;
+    mine_of(&heard.body)
+}
+
+/// The listings of the one signed in in `body`, the JSON of the
+/// server's answer.
+pub(crate) fn mine_of(body: &[u8]) -> Result<Vec<Sold>, Refusal> {
+    let mut listings = read::<Value>(body)?;
+    tolerate(&mut listings);
+    let mine = read_value::<api::MyListings>(listings)?;
     Ok(mine.items.into_iter().map(Sold::from).collect())
+}
+
+/// What a version uploaded before the server counted its files, or
+/// kept its details, lacks in `listings`, put in: no bytes, no
+/// files, and the details the listing shows.
+fn tolerate(listings: &mut Value) {
+    let Some(items) =
+        listings.get_mut("items").and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for item in items {
+        let shown = item.get("shown").cloned().unwrap_or_else(|| {
+            json!({
+                "title": "", "summary": "", "description": "",
+                "priceCents": 0, "tags": [], "coverUrl": null,
+            })
+        });
+        let Some(versions) =
+            item.get_mut("versions").and_then(Value::as_array_mut)
+        else {
+            continue;
+        };
+        for version in versions {
+            let Some(version) = version.as_object_mut() else {
+                continue;
+            };
+            for number in ["size", "fileCount"] {
+                if version.get(number).is_none_or(Value::is_null) {
+                    version.insert(number.into(), json!(0));
+                }
+            }
+            if version.get("details").is_none_or(Value::is_null) {
+                version.insert("details".into(), shown.clone());
+            }
+        }
+    }
 }
 
 /// What the bazaar lets be sold.
@@ -782,6 +869,12 @@ pub(crate) async fn selling() -> Result<Selling, Refusal> {
     )
     .await?;
     Ok(config.into())
+}
+
+/// What the bazaar lets be sold in `body`, the JSON of the server's
+/// answer.
+pub(crate) fn selling_of(body: &[u8]) -> Result<Selling, Refusal> {
+    Ok(read::<api::SellConfig>(body)?.into())
 }
 
 /// Buys a listing: owned at once when it is free, or a page on
@@ -839,20 +932,21 @@ pub(crate) async fn picture(
     bytes(bearing(http()?.get(url), token)).await
 }
 
-/// Puts up a listing, not yet on the shelves and with no version.
-pub(crate) async fn create(
+/// Puts up a listing of `kind` and `title`, not yet on the shelves,
+/// with `package`, the bytes of its JSON as the home packed it, as
+/// its first version, a draft the bazaar numbers `0.0.1`.
+pub(crate) async fn create_with(
     token: &str,
-    draft: &Draft,
+    kind: Kind,
+    title: &str,
+    package: &[u8],
 ) -> Result<Lot, Refusal> {
     let request = api::CreateListingRequestParams {
         body: api::CreateListingRequest {
-            kind: draft.kind.into(),
-            title: draft.title.clone(),
-            summary: Some(draft.summary.clone()),
-            description: Some(draft.description.clone()),
-            tags: Some(draft.tags.clone()),
-            price_cents: Some(i64::from(draft.price_cents)),
-            package: None,
+            kind: kind.into(),
+            title: title.into(),
+            package: Some(package_of(package)?),
+            ..api::CreateListingRequest::default()
         },
     };
     let listing =
@@ -861,61 +955,50 @@ pub(crate) async fn create(
     Ok(listing.into())
 }
 
-/// Changes the words, price and tags of a listing that has no version
-/// or whose newest is a draft; any other takes them with a new
-/// version, by [`release`].
-pub(crate) async fn change(
+/// Changes the details of the draft `version` of a listing, as
+/// `shown` says; a version that is not a draft is locked.
+pub(crate) async fn change_version(
     token: &str,
     id: &str,
-    draft: &Draft,
-) -> Result<Lot, Refusal> {
-    let request = api::UpdateListingRequest {
-        path: api::UpdateListingRequestPath { id: id.into() },
-        body: details(draft),
-    };
-    let listing =
-        value(caller(Some(token))?.update_listing(request).await)
+    version: &str,
+    shown: &Shown,
+) -> Result<Release, Refusal> {
+    let body = serde_json::to_value(details(shown))
+        .map_err(|why| Refusal::bad(why.to_string()))?;
+    let path = ["v1", "listings", id, "versions", version];
+    let heard =
+        call_with(Method::PATCH, Some(token), &path, Some(&body))
             .await?;
-    Ok(listing.into())
+    Ok(read::<api::VersionWithCheck>(&heard.body)?.into())
 }
 
-/// Sets the cover of a listing's newest version, `bytes` of a picture
-/// of type `mime`.
-pub(crate) async fn cover(
+/// Throws the draft `version` of a listing away, with its package.
+pub(crate) async fn discard(
     token: &str,
     id: &str,
-    data: Vec<u8>,
-    mime: &str,
+    version: &str,
 ) -> Result<(), Refusal> {
-    if !COVERS.contains(&mime) {
-        return Err(Refusal::bad(
-            "A cover is a PNG, JPEG or WebP picture.".into(),
-        ));
-    }
-    let url = route(&server(), &["v1", "listings", id, "cover"])?;
-    let request =
-        http()?.put(url).header(CONTENT_TYPE, mime).body(data);
-    bytes(bearing(request, Some(token))).await.map(drop)
+    let path = ["v1", "listings", id, "versions", version];
+    call_with(Method::DELETE, Some(token), &path, None)
+        .await
+        .map(drop)
 }
 
 /// Uploads `package`, the bytes of its JSON as the home packed it, as
 /// a draft version of a listing: the number `version`, or the next
-/// where there is none, with the words of `draft` where there is one.
+/// where there is none.
 pub(crate) async fn release(
     token: &str,
     id: &str,
     version: Option<&str>,
-    draft: Option<&Draft>,
     package: &[u8],
 ) -> Result<Release, Refusal> {
     let request = api::CreateVersionRequestParams {
         path: api::CreateVersionRequestParamsPath { id: id.into() },
         body: api::CreateVersionRequest {
             version: version.map(str::to_owned),
-            details: draft.map(details),
-            upload: None,
-            parts: None,
             package: Some(package_of(package)?),
+            ..api::CreateVersionRequest::default()
         },
     };
     let made =
@@ -972,8 +1055,91 @@ pub(crate) async fn unlist(
     Ok(listing.into())
 }
 
-// The two routes below are written by hand, as the account routes
-// are, and follow openapi.json.
+// The routes below are written by hand, as the account routes are,
+// and follow openapi.json.
+
+/// Sets the cover of the draft `version` of a listing, `data` the
+/// bytes of a picture of type `mime`.
+pub(crate) async fn version_cover(
+    token: &str,
+    id: &str,
+    version: &str,
+    data: Vec<u8>,
+    mime: &str,
+) -> Result<(), Refusal> {
+    if !COVERS.contains(&mime) {
+        return Err(Refusal::bad(
+            "A cover is a PNG, JPEG or WebP picture.".into(),
+        ));
+    }
+    let url = route(
+        &server(),
+        &["v1", "listings", id, "versions", version, "cover"],
+    )?;
+    let request =
+        http()?.put(url).header(CONTENT_TYPE, mime).body(data);
+    bytes(bearing(request, Some(token))).await.map(drop)
+}
+
+/// Asks to pay for `version` of a listing to be checked: Stripe's
+/// page for the fee. Once it is paid the version is checked.
+pub(crate) async fn verify_version(
+    token: &str,
+    id: &str,
+    version: &str,
+) -> Result<Fee, Refusal> {
+    let path = ["v1", "listings", id, "versions", version, "verify"];
+    let heard = post(Some(token), &path, &json!({})).await?;
+    read(&heard.body)
+}
+
+/// Where the payment `id`, such as a verification's, stands.
+pub(crate) async fn payment(
+    token: &str,
+    id: &str,
+) -> Result<Paying, Refusal> {
+    #[derive(Deserialize)]
+    struct Payment {
+        status: Paying,
+    }
+    let heard =
+        get(Some(token), &["v1", "payments", id], &[]).await?;
+    Ok(read::<Payment>(&heard.body)?.status)
+}
+
+/// The files of `version` of a listing, each with how it changed
+/// from the version `against`, or the one before.
+pub(crate) async fn files(
+    token: &str,
+    id: &str,
+    version: &str,
+    against: Option<&str>,
+) -> Result<Vec<File>, Refusal> {
+    let path = ["v1", "listings", id, "versions", version, "files"];
+    let query = against
+        .map(|against| ("against", against))
+        .into_iter()
+        .collect::<Vec<_>>();
+    let heard = get(Some(token), &path, &query).await?;
+    files_of(&heard.body)
+}
+
+/// The files in `body`, the JSON of the server's answer.
+pub(crate) fn files_of(body: &[u8]) -> Result<Vec<File>, Refusal> {
+    #[derive(Deserialize)]
+    struct Files {
+        files: Vec<File>,
+    }
+    Ok(read::<Files>(body)?.files)
+}
+
+/// The tags most used by listings on the shelves that hold `words`.
+pub(crate) async fn tags(
+    words: &str,
+) -> Result<Vec<TagCount>, Refusal> {
+    let heard = get(None, &["v1", "tags"], &[("q", words)]).await?;
+    read(&heard.body)
+}
 
 /// Asks a person at the bazaar to look again at `version` of a
 /// listing, which the checks rejected: the version's checks now.
@@ -1104,8 +1270,12 @@ mod tests {
             said(400, "INVALID_OTP", "x"),
             "That code is not the one sent. Check it."
         );
+        assert!(
+            said(409, "version_locked", "Locked.")
+                .contains("Make a new version")
+        );
         // A code not known is the bazaar's own words.
-        assert_eq!(said(409, "version_locked", "Locked."), "Locked.");
+        assert_eq!(said(409, "conflict", "Taken."), "Taken.");
     }
 
     #[test]

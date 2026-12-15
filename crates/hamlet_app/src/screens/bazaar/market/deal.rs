@@ -183,7 +183,7 @@ impl Deal {
             }
             (
                 Deal::Paying { .. },
-                Event::Paid(Ok(Paying::Expired)),
+                Event::Paid(Ok(Paying::Expired | Paying::Failed)),
             ) => failed(
                 "The payment was not made. Nothing was charged.",
             ),

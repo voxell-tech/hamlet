@@ -95,7 +95,7 @@ fn flip(all: &mut Vec<Fold>, one: Fold) {
 }
 
 /// The lines of a change, tinted across the plate, selected as one.
-fn block(lines: &[Line]) -> AnyView {
+pub(crate) fn block(lines: &[Line]) -> AnyView {
     let rows = marked_rows(lines.iter().map(|line| {
         let mark = match line.mark {
             Mark::Space => DiffMark::Same,

@@ -250,6 +250,18 @@ can ask a person at the bazaar to look again at a version the checks
 rejected. Not a **Rejection**.
 _Avoid_: moderation, scan
 
+**Listing**:
+What a seller puts up at the Agent Bazaar for others to buy: an agent, a
+hamlet or tools, with a title, a price and its versions, each a numbered
+upload of the package. Not a profile's **Version**.
+_Avoid_: ad, offer, product
+
+**Draft**:
+A version of a **Listing** that is uploaded and not published. Its
+details can still change; it is published unverified, paid to be
+verified, or discarded. A listing has one at a time.
+_Avoid_: unpublished, pending
+
 ### Running agents
 
 **Harness**:

@@ -3,6 +3,7 @@
 //! in. Each is read from the answer of the generated client.
 
 use hamlet_bazaar_client as api;
+use serde::Deserialize;
 
 /// What a listing sells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -89,6 +90,18 @@ pub(crate) enum Stage {
     Checking,
     Verified,
     Rejected,
+}
+
+impl Stage {
+    pub fn words(self) -> &'static str {
+        match self {
+            Stage::Draft => "Draft",
+            Stage::Unverified => "Unverified",
+            Stage::Checking => "Being checked",
+            Stage::Verified => "Verified",
+            Stage::Rejected => "Rejected",
+        }
+    }
 }
 
 impl From<api::VersionState> for Stage {
@@ -198,6 +211,22 @@ pub(crate) struct Release {
     pub meta: Option<Meta>,
     /// Why a check said no.
     pub reasons: Vec<String>,
+    /// Buyers get it: published or verified, or being checked once
+    /// published.
+    pub live: bool,
+    /// A person at the bazaar was asked to look at it again.
+    pub human_asked: bool,
+}
+
+impl Release {
+    /// When it was uploaded, as `YYYY-MM-DD HH:MM:SS UTC`; empty
+    /// where the answer has no time.
+    pub fn uploaded(&self) -> String {
+        match self.created_at.get(..19) {
+            Some(at) => format!("{} UTC", at.replace('T', " ")),
+            None => String::new(),
+        }
+    }
 }
 
 /// What a package holds.
@@ -312,12 +341,6 @@ impl Check {
     pub fn is_running(&self) -> bool {
         self.stage == Stage::Checking
     }
-
-    /// A check said no, whether it is still rejected or was
-    /// published after.
-    pub fn has_failed(&self) -> bool {
-        self.stage == Stage::Rejected || !self.reasons.is_empty()
-    }
 }
 
 /// A seller's ask that a person look at a version the checks
@@ -389,18 +412,6 @@ pub(crate) struct Signed {
     pub user: User,
 }
 
-/// What a listing is put up with, or changed to.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Draft {
-    /// Fixed once the listing is up; a change leaves it be.
-    pub kind: Kind,
-    pub title: String,
-    pub summary: String,
-    pub description: String,
-    pub tags: Vec<String>,
-    pub price_cents: u32,
-}
-
 /// What came of asking to buy.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Checkout {
@@ -412,12 +423,14 @@ pub(crate) struct Checkout {
 }
 
 /// Where a payment stands.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum Paying {
     #[default]
     Pending,
     Paid,
     Expired,
+    Failed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -439,7 +452,24 @@ pub(crate) struct Page<T> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Selling {
     pub min_price_cents: u32,
+    /// The fee to verify a version of a listing that has had a
+    /// verified version.
+    pub update_verify_cents: u32,
     pub kinds: Vec<Offer>,
+}
+
+impl Selling {
+    /// The fee to verify a version of a listing of `kind` with
+    /// `versions`: the update fee once any of them was verified.
+    pub fn to_verify(&self, kind: Kind, versions: &[Release]) -> u32 {
+        if versions.iter().any(|one| one.stage == Stage::Verified) {
+            return self.update_verify_cents;
+        }
+        self.kinds
+            .iter()
+            .find(|offer| offer.kind == kind)
+            .map_or(0, |offer| offer.verify_cents)
+    }
 }
 
 /// A kind of listing the bazaar takes, or does not yet.
@@ -449,6 +479,8 @@ pub(crate) struct Offer {
     pub is_open: bool,
     /// The most bytes of its package.
     pub max_bytes: u64,
+    /// The fee to verify a first version of it.
+    pub verify_cents: u32,
 }
 
 fn count(number: i64) -> u32 {
@@ -496,10 +528,17 @@ impl From<api::Listing> for Lot {
 impl From<api::MyListing> for Sold {
     fn from(mut listing: api::MyListing) -> Self {
         let shown = std::mem::take(&mut listing.shown).into();
-        let versions = std::mem::take(&mut listing.versions)
+        let live = listing
+            .latest
+            .as_ref()
+            .map(|latest| latest.version.clone());
+        let mut versions = std::mem::take(&mut listing.versions)
             .into_iter()
             .map(Release::from)
-            .collect();
+            .collect::<Vec<_>>();
+        for one in &mut versions {
+            one.live = is_live(one, live.as_deref());
+        }
         let check = listing.check.take().map(Check::from);
         Sold {
             shown,
@@ -507,6 +546,20 @@ impl From<api::MyListing> for Sold {
             check,
             listing: lot_of!(listing),
         }
+    }
+}
+
+/// Whether buyers get `version`, a seller's, given the number of
+/// the newest version that is live. A version being checked is live
+/// when the newest live version is not older than it.
+fn is_live(version: &Release, newest_live: Option<&str>) -> bool {
+    match version.stage {
+        Stage::Unverified | Stage::Verified => true,
+        Stage::Checking => {
+            let at = semver(&version.version);
+            at.is_some() && newest_live.map(semver) >= Some(at)
+        }
+        Stage::Draft | Stage::Rejected => false,
     }
 }
 
@@ -553,6 +606,8 @@ impl From<api::Version> for Release {
             shown: version.details.into(),
             meta: Some((*version.meta).into()),
             reasons: Vec::new(),
+            live: version.live,
+            human_asked: false,
         }
     }
 }
@@ -572,6 +627,8 @@ impl From<api::VersionWithCheck> for Release {
             shown: version.details.into(),
             meta: Some((*version.meta).into()),
             reasons: version.check.reasons,
+            live: version.live,
+            human_asked: version.check.human_review.is_some(),
         }
     }
 }
@@ -589,6 +646,8 @@ impl From<api::SellerVersion> for Release {
             shown: version.details.into(),
             meta: None,
             reasons: version.reasons.unwrap_or_default(),
+            live: false,
+            human_asked: version.human_asked_at.is_some(),
         }
     }
 }
@@ -765,6 +824,7 @@ impl From<api::SellConfig> for Selling {
     fn from(config: api::SellConfig) -> Self {
         Selling {
             min_price_cents: count(config.min_price_cents),
+            update_verify_cents: count(config.update_verify_cents),
             kinds: config
                 .kinds
                 .into_iter()
@@ -772,6 +832,7 @@ impl From<api::SellConfig> for Selling {
                     kind: offer.kind.into(),
                     is_open: offer.available,
                     max_bytes: bytes(offer.max_bytes),
+                    verify_cents: count(offer.verify_cents),
                 })
                 .collect(),
         }
@@ -911,7 +972,9 @@ mod tests {
                 .expect("the server's own listing"),
         );
         let check = sold.check.expect("its checks");
-        assert!(check.has_failed() && !check.is_running());
+        assert!(
+            check.stage == Stage::Rejected && !check.is_running()
+        );
         assert_eq!(check.reasons.len(), 1);
         assert_eq!(
             check.human_review,

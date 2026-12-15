@@ -13,15 +13,13 @@ use bevy_fynix::{ViewExt, derived, keyed};
 use hamlet_ui::styles::{bare, note};
 use hamlet_ui::{AnyView, Cx};
 
-use super::desk::Desk;
+use super::desk::{self, Desk};
 use super::parts::nothing;
 use crate::bazaar::covers::{self, Covers, Held, Pick, Picked};
-use crate::bazaar::market::Market;
 use crate::pictures::Drawn;
 use crate::roll::{either, moved};
 
-/// The most a cover is drawn at, on its listing's page and at the
-/// desk.
+/// The most a cover is drawn at, on its listing's page.
 pub(super) const PAGE: Vec2 = Vec2::new(320.0, 180.0);
 
 /// The cover at `url` on the bazaar's server, once it came.
@@ -35,7 +33,9 @@ pub(super) fn cover(url: String) -> AnyView {
         .when(moved::<Covers>());
         cx.build(
             keyed(held, |held| match held {
-                Some(Held::Shown(drawn)) => picture(drawn.clone()),
+                Some(Held::Shown(drawn)) => {
+                    picture(drawn.clone(), PAGE)
+                }
                 Some(Held::Fetching) => {
                     note("Fetching its cover...").boxed()
                 }
@@ -46,10 +46,14 @@ pub(super) fn cover(url: String) -> AnyView {
     })
 }
 
-/// The cover chosen at the desk, else that of the listing changed
-/// there.
-pub(super) fn chosen() -> AnyView {
-    AnyView::new(|cx: &mut Cx| {
+/// The cover chosen at the desk, else that of the version chosen
+/// there, in a frame as wide and as tall as `frame`; `none` without
+/// one.
+pub(super) fn chosen(
+    frame: Vec2,
+    none: impl Fn() -> AnyView + Send + Sync + 'static,
+) -> AnyView {
+    AnyView::new(move |cx: &mut Cx| {
         if let Some(url) = now_of(cx.world) {
             covers::want(cx.world, &url);
         }
@@ -72,33 +76,32 @@ pub(super) fn chosen() -> AnyView {
             moved::<Desk>(),
         ));
         cx.build(
-            keyed(drawn, |drawn| match drawn {
-                Some(drawn) => picture(drawn.clone()),
-                None => nothing(),
+            keyed(drawn, move |drawn| match drawn {
+                Some(drawn) => picture(drawn.clone(), frame),
+                None => none(),
             })
             .within(bare()),
         )
     })
 }
 
-/// The address of the cover of the listing changed at the desk, if it
+/// The address of the cover of the version chosen at the desk, if it
 /// has one.
 pub(super) fn now_of(world: &World) -> Option<String> {
-    let id = world.resource::<Desk>().form.id.clone()?;
-    world.resource::<Market>().lot(&id)?.cover_url.clone()
+    desk::chosen(world)?.1.shown.cover_url
 }
 
-/// `drawn` in a frame as wide and as tall as [`PAGE`], as a picture
+/// `drawn` in a frame as wide and as tall as `frame`, as a picture
 /// of a reply is framed, cut to fill it.
-fn picture(drawn: Drawn) -> AnyView {
+fn picture(drawn: Drawn, frame: Vec2) -> AnyView {
     AnyView::new(move |cx: &mut Cx| {
         let within = cx.build(bare().width(percent(100.0)));
         let theme = cx.theme();
         let edge = 1.0;
-        let outer = PAGE + 2.0 * edge;
+        let outer = frame + 2.0 * edge;
         let mut image = ImageNode::new(drawn.image.clone())
             .with_mode(NodeImageMode::Stretch);
-        image.rect = Some(filled(drawn.size.as_vec2(), PAGE));
+        image.rect = Some(filled(drawn.size.as_vec2(), frame));
         cx.world.spawn((
             Node {
                 width: px(outer.x),

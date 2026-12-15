@@ -15,7 +15,7 @@ use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{Cx, View};
 
-use super::{Scene, Stand, Ui};
+use super::{Scene, Side, Stand, Ui};
 
 /// The picture of the world.
 fn world_stand() -> Ui {
@@ -53,6 +53,28 @@ pub(super) fn seed_dock(world: &mut World) {
         DockWindowKind::new("Settings", || panel(settings::screen()))
             .icon(Glyph::Sliders.image(ICON)),
     );
+    if matches!(scene, Scene::Market(_, trade, _) if trade.is_alone())
+    {
+        // The bazaar's panel alone, or beside the world.
+        let side =
+            world.get_resource::<Side>().and_then(|side| side.0);
+        let window = if side.is_some() { "world" } else { "bazaar" };
+        {
+            let mut tree = world.resource_mut::<DockTree>();
+            let centre = tree.set_root_leaf(
+                DockLeaf::new("centre", DockAreaStyle::TabBar)
+                    .with_windows(vec![window.into()]),
+            );
+            if let Some(share) = side
+                && let Some((added, _)) =
+                    tree.split(centre, Edge::Right, "bazaar".into())
+                && let Some(parent) = tree.parent_of(added)
+            {
+                tree.set_fraction(parent, share);
+            }
+        }
+        return hamlet_app::register_numbered(world);
+    }
     let mut tree = world.resource_mut::<DockTree>();
     let centre = tree.set_root_leaf(
         DockLeaf::new("centre", DockAreaStyle::TabBar)
@@ -91,7 +113,9 @@ pub(super) fn open_settings(
     mut opened: bevy::ecs::system::Local<bool>,
 ) {
     let scene = *world.resource::<Scene>();
+    let alone = matches!(scene, Scene::Market(_, trade, _) if trade.is_alone());
     if *opened
+        || alone
         || !matches!(
             scene,
             Scene::Settings

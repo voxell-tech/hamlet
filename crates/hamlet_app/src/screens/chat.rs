@@ -4,7 +4,7 @@ mod anchor;
 pub(crate) mod attach;
 pub(crate) mod bubble;
 mod card;
-mod change;
+pub(crate) mod change;
 mod compacting;
 mod edits;
 mod entry;

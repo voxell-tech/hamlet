@@ -202,6 +202,9 @@ fn market(trade: Trade) -> Staged {
             | Trade::Paying
             | Trade::Installing
             | Trade::Rejected
+            | Trade::SellingNothing
+            | Trade::Selling
+            | Trade::SellingNarrow
     );
     let listing = |id: &str,
                    kind: protocol::PackageKind,
@@ -374,5 +377,14 @@ fn market(trade: Trade) -> Staged {
                 ],
             )
         }),
+        selling: trade.is_alone().then(|| {
+            super::selling::listings(trade == Trade::SellingNothing)
+        }),
+        fees: trade.is_alone().then(super::selling::fees),
+        files: match trade.is_alone() {
+            true => super::selling::files(),
+            false => Vec::new(),
+        },
+        tags: trade.is_alone().then(super::selling::tags),
     }
 }

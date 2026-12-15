@@ -2,6 +2,7 @@
 
 mod dock;
 mod sample;
+mod selling;
 mod sheets;
 mod stalls;
 
@@ -294,7 +295,32 @@ pub enum Trade {
     Rejected,
     /// The bazaar cannot be reached, so the stalls show samples.
     Unreached,
+    /// The chief sells nothing yet, with the bazaar's panel alone.
+    SellingNothing,
+    /// The chief sells listings with a version at each state, with
+    /// the bazaar's panel alone.
+    Selling,
+    /// The same, with the bazaar's panel narrow beside the world.
+    SellingNarrow,
 }
+
+impl Trade {
+    /// The chief sells at the desk, the bazaar's panel beside the
+    /// world at most.
+    pub fn is_alone(self) -> bool {
+        matches!(
+            self,
+            Trade::SellingNothing
+                | Trade::Selling
+                | Trade::SellingNarrow
+        )
+    }
+}
+
+/// The share of the window the world takes beside the bazaar's panel
+/// in the sell scenes; the panel is alone without one.
+#[derive(Resource)]
+pub struct Side(pub Option<f32>);
 
 impl Scene {
     /// The first-run step the scene shows, if any.

@@ -1,8 +1,8 @@
 use super::account::Asking;
 use super::client::Refusal;
 use super::deal::{Act, Deal, Event, Order, Packed};
-use super::lot::{Checkout, Draft, Kind, Paying};
-use super::sell::{Offer, Part, plan};
+use super::drafts::{Drafts, Then, Which, go_on};
+use super::lot::{Checkout, Kind, Paying};
 use super::*;
 
 fn order() -> Order {
@@ -128,56 +128,111 @@ fn a_token_is_used_only_with_the_server_it_came_from() {
     assert!(!market.signed_in());
 }
 
-fn offer(id: Option<&str>, wares: bool) -> Offer {
-    Offer {
-        id: id.map(String::from),
-        draft: Draft::default(),
-        wares: wares.then(|| protocol::Packing::Tools {
-            tools: vec!["cal".into()],
-        }),
-        version: String::new(),
-        cover: Some((vec![1], "image/png".into())),
-        publish: true,
+fn rules() -> Rules {
+    let kind = |kind, verify_cents| lot::Offer {
+        kind,
+        is_open: true,
+        max_bytes: 1_000,
+        verify_cents,
+    };
+    Rules {
+        min_price_cents: 99,
+        update_verify_cents: 99,
+        kinds: vec![kind(Kind::Agent, 150), kind(Kind::Hamlet, 400)],
+    }
+}
+
+fn version(version: &str, stage: Stage) -> Release {
+    Release {
+        version: version.into(),
+        stage,
+        ..Release::default()
     }
 }
 
 #[test]
-fn a_sale_saves_then_uploads_then_covers_then_lists() {
-    assert_eq!(
-        plan(&offer(None, true), false),
-        Ok(vec![
-            Part::Save,
-            Part::Release,
-            Part::Cover,
-            Part::Publish
-        ])
-    );
-    assert!(plan(&offer(None, false), false).is_err());
+fn the_update_fee_is_asked_once_a_version_was_verified() {
+    let rules = rules();
+    let first = [
+        version("0.0.1", Stage::Draft),
+        version("0.0.2", Stage::Rejected),
+    ];
+    assert_eq!(rules.to_verify(Kind::Hamlet, &first), 400);
+    let later = [
+        version("0.0.1", Stage::Verified),
+        version("0.0.2", Stage::Draft),
+    ];
+    assert_eq!(rules.to_verify(Kind::Hamlet, &later), 99);
+    assert_eq!(rules.to_verify(Kind::Tools, &first), 0);
 }
 
 #[test]
-fn a_version_that_is_out_changes_only_with_a_new_one() {
-    assert_eq!(
-        plan(&offer(Some("l_1"), true), true),
-        Ok(vec![Part::Release, Part::Cover, Part::Publish])
-    );
-    assert!(plan(&offer(Some("l_1"), false), true).is_err());
+fn a_version_from_before_files_were_counted_still_reads() {
+    let at = "2026-12-01T10:00:00.000Z";
+    let shown = serde_json::json!({
+        "title": "Scribe", "summary": "", "description": "",
+        "priceCents": 199, "tags": [], "coverUrl": null,
+    });
+    let mine = serde_json::json!({"items": [{
+        "id": "l_1", "kind": "agent", "title": "Scribe",
+        "summary": "", "description": "", "tags": [],
+        "priceCents": 199, "currency": "usd", "status": "draft",
+        "statusReason": null, "verified": false,
+        "seller": {"id": "u1", "username": null}, "coverUrl": null,
+        "latest": null, "owners": 0, "stars": 0, "reviews": 0,
+        "createdAt": at, "updatedAt": at, "shown": shown,
+        "versions": [{"version": "0.0.1", "state": "draft",
+            "createdAt": at, "size": null, "fileCount": null,
+            "details": null, "reasons": null}],
+        "check": null,
+    }]});
+    let sold = client::mine_of(mine.to_string().as_bytes())
+        .expect("the listings of a seller with an old draft");
+    let old = &sold[0].versions[0];
+    assert_eq!((old.size, old.files), (0, 0));
+    assert_eq!(old.shown.title, "Scribe");
+}
+
+#[test]
+fn a_version_waits_for_the_seller_terms_before_it_is_sent() {
+    let mut world = World::new();
+    let mut market = Market::new(client::server());
+    market.token = Some("hms_1".into());
+    market.me = Some(Me {
+        has_terms: false,
+        ..Me::default()
+    });
+    world.insert_resource(market);
+    world.init_resource::<Drafts>();
+    world.init_resource::<Entry>();
+    let which = Which {
+        id: "l_1".into(),
+        version: "0.0.1".into(),
+    };
+    go_on(&mut world, which, Then::Publish, 0);
+    assert_eq!(world.resource::<Entry>().sheet, Some(Sheet::Terms));
+    let drafts = world.resource::<Drafts>();
+    assert!(drafts.job.is_none());
+    assert!(matches!(&drafts.said, Some((_, true))));
 }
 
 fn rejected() -> Sold {
+    let reasons =
+        vec!["Automatic check: it holds an API key.".to_string()];
     Sold {
         listing: Lot {
             id: "l_1".into(),
             ..Lot::default()
         },
         shown: Shown::default(),
-        versions: Vec::new(),
+        versions: vec![Release {
+            reasons: reasons.clone(),
+            ..version("1.0.0", Stage::Rejected)
+        }],
         check: Some(Check {
             version: "1.0.0".into(),
             stage: Stage::Rejected,
-            reasons: vec![
-                "Automatic check: it holds an API key.".into(),
-            ],
+            reasons,
             human_review: None,
         }),
     }
@@ -196,13 +251,12 @@ fn a_rejected_version_waits_for_a_person_once_one_is_asked() {
     world.resource_mut::<Market>().mine = vec![sold];
     check::answered(
         &mut world,
-        check::Answer::Asked("l_1".into(), Ok(asked)),
+        check::Answer::Asked("l_1".into(), "1.0.0".into(), Ok(asked)),
     );
-    let market = world.resource::<Market>();
-    let review = market.mine[0]
-        .check
-        .as_ref()
-        .and_then(|check| check.human_review);
+    let sold = &world.resource::<Market>().mine[0];
+    assert!(sold.versions[0].human_asked);
+    let review =
+        sold.check.as_ref().and_then(|check| check.human_review);
     assert_eq!(review, Some(lot::HumanReview { decided: false }));
 }
 

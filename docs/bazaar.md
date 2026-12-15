@@ -112,14 +112,14 @@ as the generated one, shaped by `openapi.json`
 ### Seller
 
 A seller needs the seller terms agreed to and payouts set up on Stripe.
-The desk form of a listing has a Seller part, and Your account the same:
+The Yours page of the desk has a Seller part, and Your account the same:
 Read the seller terms opens the sheet, and I agree sends the version read;
 a version that changed while it was read is read again. Set up payouts
 opens Stripe's page (`POST /v1/me/payouts`) once the terms are agreed
 to, and Check payouts again asks Stripe whether the chief can be paid
 (`GET /v1/me/payouts`). A listing with no price needs no payouts; a price
-is at least $0.99. Putting a listing up for sale shows the seller terms
-first where they are not agreed to.
+is at least $0.99. Publishing a version or paying to verify it shows the
+seller terms first where they are not agreed to.
 
 ### The OpenRouter key on every computer
 
@@ -151,8 +151,10 @@ server cannot read it (`market/vault.rs`, `hamlet_protocol::vault`).
 The app can buy, sell, and install packages from the server. Buying a listing
 opens a Stripe checkout on the server, then polls the purchase state every 5 seconds
 up to 30 minutes, downloads the package once sold, and settles it into the realm
-(`settle`). Selling packs an agent, hamlet or tools, uploads versions,
-publishes them to list them, and unlists them. Installing runs the settled package
+(`settle`). Selling packs an agent, hamlet or tools with the realm's server and
+uploads it as a version of a listing, which the seller's desk
+([below](#the-sellers-desk)) publishes, pays to verify or discards.
+Installing runs the settled package
 through the jobs `unpack` (for agents and hamlets) and `install-tools` (for tools).
 
 The Outfits stall buys, owns and downloads official assets by the same
@@ -165,40 +167,96 @@ assets' routes and `market/vault.rs` the vault's. The request builder is in
 recorded from the server's commit in `openapi.commit`. Regenerate it with
 `./crates/hamlet_bazaar_client/regenerate.sh`, and the client's facade checks
 at build time that the protocol has been run once to initialize the generated schema.
+The routes for one version (its details, cover, files, payment and the
+tags in use) are written by hand in `client.rs`, shaped by `openapi.json`.
 
 The ignored test in `market/live.rs` drives the window's market against a
 local bazaar server, end to end: two accounts, the vault, the seller terms,
-an agent sold, published unverified, bought, downloaded and reported, and a
-free and a paid official asset. Its doc comment says how to run it; without
-`HAMLET_SERVER_DIR` it says so and passes.
+an agent kept as a draft and published unverified, its files read, bought,
+downloaded and reported, and a free and a paid official asset. Its doc
+comment says how to run it; without `HAMLET_SERVER_DIR` it says so and
+passes.
+
+### The seller's desk
+
+The desk is `bazaar/view/desk.rs` and `view/desk/`, which opens in place of a
+stall's page: Yours, the Sell buttons of a stall, or Change this listing on a
+listing the chief sells. Under 560 pixels wide it stacks what it lays side by
+side.
+
+- **Yours** lists what the chief sells, a row each with its kind, price,
+  newest version and state, under New listing, then what they bought, and the
+  Seller part.
+- **New listing** offers a card each for Agent and Hamlet, with the fee to
+  verify a first version; Tools shows Coming soon until `GET /v1/sell/config`
+  says the bazaar takes it. The realm's agents or hamlets are searched by
+  name, and one a listing of the chief's sells already is greyed
+  (`view/desk/items.rs`). Continue packs it with the realm's server and makes
+  the listing with it as the draft `0.0.1` (`POST /v1/listings` with the
+  package).
+- **A listing's page** has its versions, newest first, beside the one chosen:
+  the listing's place on the shelves (Take it off the shelves, Put it back,
+  `POST /v1/listings/{id}/unlist` and `/publish`), the version's details, facts,
+  files and what can be done with it. New version packs what the listing
+  sells as it is in the realm now and uploads it as the next draft
+  (`POST /v1/listings/{id}/versions`); a listing has one draft at a time.
+
+A version is a **Draft**, **Unverified**, **Being checked**, **Verified** or
+**Rejected** (`market/lot.rs`, `Stage`). A draft's details are a form: its
+cover (`PUT .../versions/{v}/cover`), title, summary, price, description, which
+takes a new line on Shift+Enter, and tags, chosen from the tags in use
+(`GET /v1/tags`) or typed. The price is $0.99 or more, or free; a price asks
+for payouts that can take payments, with Set up payouts beside it where they
+cannot. Any other state shows its details locked. A draft is
+saved (`PATCH .../versions/{v}`) before it is published or paid for.
+
+| Button | What it does |
+|---|---|
+| Publish unverified | Puts a draft or a rejected version on the shelves at once, with no badge (`POST .../versions/{v}/publish`) |
+| Pay to verify | Opens Stripe's page for the fee in the browser (`POST .../versions/{v}/verify`), then asks after the payment every 5 seconds for up to 30 minutes (`GET /v1/payments/{id}`); once it is paid the version is checked. The fee is the kind's, or the update fee once any version of the listing was verified (`GET /v1/sell/config`) |
+| Discard draft | Throws a draft and its package away (`DELETE .../versions/{v}`) |
+| Ask a human | Asks a person at the bazaar to look at a rejected version again; see [Checks](#checks) |
+
+The files of a version are asked for against the version before it
+(`GET .../versions/{v}/files`) and shown a row each, which opens on the lines
+taken out and put in, in the way the chat shows a change
+(`view/desk/files.rs`). A version uploaded before the server counted its files
+or kept its details reads with no files and the listing's details
+(`client::mine`).
+
+The `sell-*` scenes of the gallery draw the desk with the bazaar's panel
+alone, `sell-narrow` beside the world at 420 pixels, and `--side <pixels>`
+beside it at any width, with the server's answers given by hand
+(`bazaar::stage`).
 
 ### Checks
 
-The bazaar's server runs **Checks** on a version of a listing. The version is
+The bazaar's server runs **Checks** on a version of a listing, once a seller
+pays to verify it. The version is
 `Checking` while they run, `Verified` when they pass, and `Rejected` when one
 says no, with a reason for each no, as `Agent 5 (Safety): ...`. A version
 published before its checks, which then fail, is `Unverified` again with its
-reasons kept. `GET /v1/me/listings` gives each listing of the chief's the
-checks of its newest version (`market/lot.rs`, `Check`).
+reasons kept. `GET /v1/me/listings` gives each version of a listing of the
+chief's with its state and reasons, and the listing the checks of its newest
+version (`market/lot.rs`, `Release`, `Check`).
 
-The desk form of a listing the chief sells starts with On the shelves
-(`view/desk.rs`), which says where the listing stands and what the checks of
-its newest version say:
+The page of a listing the chief sells says what the checks of a version say,
+under the version chosen (`view/desk/actions.rs`):
 
-- While they run, the version is said to be checked. Buyers keep the version
-  before it until it passes. The window asks for what the chief sells every
-  5 seconds while a version is checked, and for the shelves again once one
-  has passed (`market/check.rs`).
+- While they run, the version is said to be checked, and live without a badge
+  where buyers have it. Buyers keep the version before it until it passes. The
+  window asks for what the chief sells every 5 seconds while a version is
+  checked, and for the shelves again once one has passed
+  (`market/check.rs`).
 - A version a check said no to shows its reasons, a line each, and Ask a
   human, which asks a person at the bazaar to look at it again
   (`POST /v1/listings/{id}/versions/{version}/human-review`). It is free,
-  asked once, and not after the person decided; the form then says that the
-  person is asked, and that they decided. The server emails what they decide.
+  asked once; the page then says that a person is asked. The server emails
+  what they decide.
 
 The limits on selling are said with what to do about each (`Refusal::words`):
 a verified email, an account 7 days old, 3 versions sent a day and 2 checked
-at once. The `market-desk-rejected` scene of the gallery draws a rejected
-version.
+at once. The `sell-rejected` scene of the gallery draws a rejected version.
 
 ### Reporting a listing
 

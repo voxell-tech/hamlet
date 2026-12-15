@@ -8,6 +8,8 @@
 //! Another size, or another picture of the world, shown whole:
 //! `--size 1600x900 --world <png>`
 //! A scene in a window to use by hand: `-- --scene hub --live`
+//! The seller's desk beside the world, its panel this many pixels
+//! wide: `-- --scene sell-list --side 420`
 
 #[path = "../common/offscreen.rs"]
 mod offscreen;
@@ -26,7 +28,9 @@ use hamlet_app::pictures::Pictures;
 use hamlet_app::welcome::Step;
 
 use self::offscreen::{Target, word};
-use self::scenes::{GalleryPlugin, Scene, Stand, Strike, Trade};
+use self::scenes::{
+    GalleryPlugin, Scene, Side, Stand, Strike, Trade,
+};
 
 /// A still of the world, shown where the world is drawn.
 const WORLD: &str = concat!(
@@ -82,6 +86,59 @@ const OUTFIT_SHOTS: [Shot; 3] = [
         Stall::Outfits,
         Trade::SignedIn,
         &["Fitting"],
+    ),
+];
+
+/// A still of the seller's desk, the bazaar's panel alone in the
+/// window (or beside the world, for `Trade::SellingNarrow`), with
+/// the chief selling as `trade` says.
+const fn sell(
+    name: &'static str,
+    trade: Trade,
+    words: &'static [&'static str],
+) -> Shot {
+    Shot {
+        name,
+        scene: Scene::Market(Stall::Agents, trade, words),
+        size: UVec2::new(1280, 1100),
+        scale: 1.0,
+    }
+}
+
+/// The stills of the seller's desk, the chief signed in.
+const SELL_SHOTS: [Shot; 9] = [
+    sell("sell-empty", Trade::SellingNothing, &["Yours"]),
+    sell("sell-list", Trade::Selling, &["Yours"]),
+    sell(
+        "sell-new-agent",
+        Trade::Selling,
+        &["Yours", "New listing", "Agent", "Baker"],
+    ),
+    sell(
+        "sell-draft",
+        Trade::Selling,
+        &["Yours", "Lighthouse Keeper"],
+    ),
+    sell(
+        "sell-verified",
+        Trade::Selling,
+        &["Yours", "Lighthouse Keeper", "v0.0.3"],
+    ),
+    sell(
+        "sell-rejected",
+        Trade::Selling,
+        &["Yours", "Lighthouse Keeper", "v0.0.2"],
+    ),
+    sell(
+        "sell-unverified",
+        Trade::Selling,
+        &["Yours", "Lighthouse Keeper", "v0.0.1"],
+    ),
+    sell("sell-checking", Trade::Selling, &["Yours", "Ferryman"]),
+    sell(
+        "sell-narrow",
+        Trade::SellingNarrow,
+        &["Yours", "Lighthouse Keeper"],
     ),
 ];
 
@@ -194,7 +251,7 @@ const SHOTS: [Shot; 85] = [
         "market-desk-new-seller",
         Stall::Agents,
         Trade::NewSeller,
-        &["Sell an agent"],
+        &["Yours"],
     ),
     market(
         "market-seller-terms",
@@ -564,6 +621,10 @@ const STRIKE: u32 = 240;
 const AFTER: u32 = 7;
 const WRITE: u32 = 60;
 
+/// The width of the bazaar's panel beside the world in the
+/// `Trade::SellingNarrow` scene, unless `--side` says.
+const SIDE: f32 = 420.0;
+
 #[derive(Resource)]
 struct Output(PathBuf);
 
@@ -576,7 +637,9 @@ fn main() {
     let Some(scene) = word("--scene") else {
         // A scene to a process: each starts from nothing.
         let me = std::env::current_exe().expect("this program");
-        for shot in SHOTS.iter().chain(&OUTFIT_SHOTS) {
+        for shot in
+            SHOTS.iter().chain(&OUTFIT_SHOTS).chain(&SELL_SHOTS)
+        {
             let status = Command::new(&me)
                 .args(["--scene", shot.name, "--out"])
                 .arg(&out)
@@ -589,6 +652,7 @@ fn main() {
     let shot = SHOTS
         .iter()
         .chain(&OUTFIT_SHOTS)
+        .chain(&SELL_SHOTS)
         .find(|shot| shot.name == scene)
         .expect("a scene named in SHOTS");
     if std::env::args().any(|arg| arg == "--live") {
@@ -682,18 +746,28 @@ fn draw(shot: &Shot, path: PathBuf) {
         };
         app.insert_resource(Stand(world, part));
     }
-    app.insert_resource(Output(path))
-        .insert_resource(Strike(
-            word("--strike")
-                .and_then(|at| at.parse::<u32>().ok())
-                .unwrap_or(STRIKE),
-        ))
-        .insert_resource(TimeUpdateStrategy::ManualDuration(
-            Duration::from_secs_f64(1.0 / 60.0),
-        ))
-        .add_plugins(GalleryPlugin(shot.scene))
-        .add_systems(Startup, camera)
-        .add_systems(Update, capture);
+    let narrow = matches!(
+        shot.scene,
+        Scene::Market(_, Trade::SellingNarrow, _)
+    );
+    let side = word("--side")
+        .and_then(|side| side.parse::<f32>().ok())
+        .or(narrow.then_some(SIDE));
+    app.insert_resource(Side(
+        side.map(|side| 1.0 - side / size.x as f32),
+    ))
+    .insert_resource(Output(path))
+    .insert_resource(Strike(
+        word("--strike")
+            .and_then(|at| at.parse::<u32>().ok())
+            .unwrap_or(STRIKE),
+    ))
+    .insert_resource(TimeUpdateStrategy::ManualDuration(
+        Duration::from_secs_f64(1.0 / 60.0),
+    ))
+    .add_plugins(GalleryPlugin(shot.scene))
+    .add_systems(Startup, camera)
+    .add_systems(Update, capture);
     app.run();
 }
 
