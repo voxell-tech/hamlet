@@ -285,8 +285,9 @@ fn hold_of(
     Ok(Hold { held, first })
 }
 
-/// What `conversation` is owed, in order: its kept writes and
-/// compactions, and at most one turn.
+/// What `conversation` is owed, in order: its kept writes, a
+/// compaction once no turn runs or is on its way, and at most one
+/// turn, which waits for a compaction kept before it (C23).
 pub(crate) fn owed(
     db: &mut Db,
     conversation: ConversationId,
@@ -311,13 +312,30 @@ pub(crate) fn owed(
         .collect::<Vec<_>>();
     let mut owed = rows
         .iter()
-        .filter(|row| row.state == State::Kept && !row.is_turn())
+        .filter(|row| {
+            row.state == State::Kept
+                && !row.is_turn()
+                && row.kind != InputKind::Compaction
+        })
         .cloned()
+        .collect::<Vec<_>>();
+    let compactions = rows
+        .iter()
+        .filter(|row| {
+            row.state == State::Kept
+                && row.kind == InputKind::Compaction
+        })
         .collect::<Vec<_>>();
     let waiting = rows
         .iter()
         .filter(|row| row.state == State::Kept && row.is_turn())
         .collect::<Vec<_>>();
+    // A compaction the chief asked for is given between turns, never
+    // in the middle of one; a stop does not hold it (C23).
+    let on_way = waiting.iter().find(|row| sent(&row.request));
+    if open.is_empty() && on_way.is_none() {
+        owed.extend(compactions.iter().map(|row| (*row).clone()));
+    }
     if !open.is_empty() {
         if resend == Resend::Unended {
             owed.extend(open);
@@ -333,11 +351,10 @@ pub(crate) fn owed(
                     .cloned(),
             );
         }
-    } else if let Some(on_way) =
-        waiting.iter().find(|row| sent(&row.request))
-    {
+    } else if let Some(on_way) = on_way {
         owed.push((*on_way).clone());
     } else if !hold.held
+        && compactions.is_empty()
         && let Some(next) =
             in_turn_order(waiting, hold.first.as_deref()).first()
     {
@@ -355,6 +372,7 @@ fn in_turn_order<'a>(
 ) -> Vec<&'a Input> {
     waiting.sort_by_key(|row| {
         (
+            row.kind != InputKind::Compaction,
             Some(row.request.as_str()) != first,
             !row.kind.is_first(),
             row.ordinal,
@@ -363,8 +381,8 @@ fn in_turn_order<'a>(
     waiting
 }
 
-/// The inputs of `conversation` that wait for a turn, in the order
-/// their turns run.
+/// The inputs of `conversation` that wait for a turn, and the
+/// compactions that wait for the turns to end, in the order they run.
 pub(crate) fn queued(
     db: &mut Db,
     conversation: ConversationId,
@@ -382,7 +400,11 @@ pub(crate) fn queued(
         .select(Input::as_select())
         .load::<Input>(db)?;
     Ok(in_turn_order(
-        rows.iter().filter(|row| row.is_turn()).collect(),
+        rows.iter()
+            .filter(|row| {
+                row.is_turn() || row.kind == InputKind::Compaction
+            })
+            .collect(),
         first.as_deref(),
     )
     .into_iter()

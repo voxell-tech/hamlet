@@ -30,7 +30,7 @@ the chief is talking to.
 |---|---|
 | `/hand`, `/hamlet <hamlet>`, `/agent <address>` | Talk to the Hand, to a hamlet's lead, or to an agent |
 | `/to <address> <instruction>` | Instruct an agent directly |
-| `/compact` | Summarize the earlier part of the agent's conversation now (C24, C28) |
+| `/compact` | Summarize the earlier part of the agent's conversation, once its current work is done (C23, C24, C28) |
 | `/retry`, `/reflect` | Carry on a failed or stopped turn as a visible new input, reflect now (C26, C5) |
 | `/stop [address\|all]` | Stop an agent's work and hold what waits for it, or all agents' (H23, C25) |
 | `/resume [address\|all]` | Let a stopped agent, or every one, take what waits again (C25) |

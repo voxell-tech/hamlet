@@ -349,16 +349,18 @@ pub(crate) fn remodel(
     Ok(done)
 }
 
-/// Asks `agent`'s conversation to summarize its earlier part now.
+/// Asks `agent`'s conversation to summarize its earlier part once its
+/// turn ends, or now when none runs (C23). Returns whether it waits.
 pub(crate) fn compact(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
     agent: AgentId,
-) -> Result<()> {
+) -> Result<bool> {
     let conversation = current(cx, env, agent)?;
+    let waits = inputs::is_running(cx.db, conversation)?;
     compact_conversation(cx, conversation)?;
     cx.touched.agents.insert(agent);
-    Ok(())
+    Ok(waits)
 }
 
 /// Asks `conversation` to summarize its earlier part now.
@@ -719,7 +721,10 @@ pub(crate) fn stop(
         && (stopped > 0 || inputs::is_busy(cx.db, chat)?)
     {
         conversations::hold(cx, chat)?;
-        let waiting = inputs::queued(cx.db, chat)?.len() as u64;
+        let waiting = inputs::queued(cx.db, chat)?
+            .iter()
+            .filter(|input| input.is_turn())
+            .count() as u64;
         let by = by(cx)?;
         event(cx, agent, ItemEvent::Stopped { by, waiting })?;
     }

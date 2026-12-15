@@ -420,6 +420,9 @@ fn queued(
             Mark::Retry { .. } => {
                 item(ItemKind::Notice, input.content.clone())
             }
+            Mark::Compaction { .. } => {
+                item(ItemKind::Notice, "Compact".into())
+            }
             _ => continue,
         });
     }

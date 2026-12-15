@@ -42,6 +42,10 @@ const FRESH: Duration = Duration::from_secs(5);
 pub(crate) const COMPACTING: &str =
     "Summarizing the earlier part of the conversation.";
 
+/// The answer to a compaction asked while the agent's turn runs.
+const COMPACT_QUEUED: &str =
+    "The conversation is summarized once the current work is done.";
+
 /// The most transcript items one page holds.
 const PAGE: usize = 50;
 
@@ -237,16 +241,17 @@ impl Core<'_, '_> {
         Ok(())
     }
 
-    /// Asks `agent`'s conversation to summarize its earlier part now.
+    /// Asks `agent`'s conversation to summarize its earlier part, now
+    /// or, while its turn runs, once the turn ends.
     pub(crate) fn compact_chat(
         &mut self,
         agent: AgentId,
     ) -> Result<String> {
         let chief = self.realm.chief();
-        self.change(Actor::Chief(chief), |cx, env| {
+        let waits = self.change(Actor::Chief(chief), |cx, env| {
             chats::compact(cx, env, agent)
         })?;
-        Ok(COMPACTING.into())
+        Ok(if waits { COMPACT_QUEUED } else { COMPACTING }.into())
     }
 
     /// Sends the chief's queued line `item` into `agent`'s running
