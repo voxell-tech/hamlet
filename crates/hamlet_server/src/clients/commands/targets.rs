@@ -4,12 +4,12 @@ use hamlet_store::ids::{Actor, AgentId, ChiefId, HamletId};
 
 use crate::core::Core;
 use crate::knowledge::versions;
-use crate::realm::change::{Done, checked, done, reject};
+use crate::realm::change::{Done, done, reject};
 use crate::society::addresses::{self, Reach};
 use crate::society::agents::{self, AgentKind};
 use crate::society::hamlet_agents::ProfileChoice;
 use crate::society::rejection::Rejection;
-use crate::society::{authority, city, hamlets};
+use crate::society::{authority, hall, hamlets};
 
 pub(super) fn is_profile(word: &str) -> bool {
     word.starts_with("profile#")
@@ -27,7 +27,7 @@ impl Core<'_, '_> {
         let db = self.realm.store().connection();
         let (profile, version) =
             done!(addresses::profile_pinned(db, text));
-        if city::get(db, profile)?.chief != Some(chief) {
+        if hall::get(db, profile)?.chief != Some(chief) {
             reject!(Rejection::ProfileNotOwn {
                 name: addresses::profile_name_of(db, profile)?,
             });
@@ -42,9 +42,8 @@ impl Core<'_, '_> {
         here: Option<&HamletId>,
         reach: Reach,
     ) -> Done<AgentId> {
-        let address = checked!(addresses::parse(text));
         let db = self.realm.store().connection();
-        addresses::resolve(db, &address, here, reach)
+        addresses::resolve_text(db, text, here, reach)
     }
 
     /// Rejects unless this server's chief is a chief of `hamlet`.

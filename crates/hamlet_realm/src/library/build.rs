@@ -1,376 +1,428 @@
-//! The library's house as meshes.
+//! The library as meshes, built as the libraries of its time were: a
+//! long hall of dressed stone held by buttresses, lit by tall windows
+//! between them, under a steep roof of slate, its door and a round
+//! window in the gable toward +Z, and a round stair turret with a
+//! pointed roof at a back corner.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::PI;
 
 use bevy::prelude::*;
 
-use crate::meshes::Meshing;
+use crate::generator::house::{self, TownStyle};
+use crate::meshes::{Meshing, Rng};
 use crate::palette::Palette;
 
-/// A box of `colour` with its middle at `at`.
-fn slab(meshing: &mut Meshing, at: Vec3, half: Vec3, colour: Vec3) {
-    meshing.rbox(at, half, 0.03, Quat::IDENTITY, colour, 0.0);
-}
+/// Half the library's width and length, wall to wall.
+pub(super) const HALF: Vec2 = Vec2::new(1.6, 2.6);
 
-/// A window in the wall at `at` that looks along `out`: a dark
-/// frame, shelves of books behind it, and lit glass over them.
+/// The height of its stone base and of the top of its walls.
+const BASE: f32 = 0.3;
+const TOP: f32 = 3.0;
+
+/// How far the roof reaches past the walls, and how high its ridge
+/// rises over their top.
+const EAVE: f32 = 0.22;
+const RISE: f32 = 1.3 * (HALF.x + EAVE);
+
+/// The height of the ridge.
+pub(super) const RIDGE: f32 = TOP + RISE;
+
+/// The stair turret: its middle, its radius and the height of its
+/// wall and of its spire's tip.
+const TURRET: Vec2 = Vec2::new(-HALF.x, -HALF.y);
+const TURRET_RADIUS: f32 = 0.72;
+const TURRET_WALL: f32 = 4.5;
+const TURRET_TIP: f32 = 6.9;
+
+/// A tall window in the long wall at `at`, looking along `out`: a
+/// stone surround under a pointed hood, glass between a mullion and
+/// transoms of lead.
 fn window(
-    meshing: &mut Meshing,
+    m: &mut Meshing,
     glass: &mut Meshing,
     pal: &Palette,
-    (at, out): (Vec3, Vec3),
-    salt: usize,
+    at: Vec3,
+    out: Vec3,
 ) {
     let turn = Quat::from_rotation_y(out.x.atan2(out.z));
-    let across = turn * Vec3::X;
-    meshing.rbox(
-        at,
-        Vec3::new(0.62, 1.25, 0.06),
+    let (w, h) = (0.26, 0.7);
+    let place =
+        |x: f32, y: f32, z: f32| at + turn * Vec3::new(x, y, z);
+    m.rbox(
+        place(0.0, 0.0, 0.0),
+        Vec3::new(w + 0.09, h + 0.08, 0.06),
         0.03,
         turn,
-        pal.timber_dark,
+        pal.limestone_shade,
         0.0,
     );
-    // Three shelves, each a row of spines of every colour. A shelf
-    // stands out past its books, and no two books beside each
-    // other are as thick, as tall or as far forward, so that no
-    // face of one lies in the face of another.
-    for shelf in 0..3 {
-        let y = -0.95 + shelf as f32 * 0.62;
-        meshing.rbox(
-            at + Vec3::Y * (y - 0.03) + out * 0.06,
-            Vec3::new(0.54, 0.03, 0.065),
-            0.0,
-            turn,
-            pal.timber,
-            0.0,
-        );
-        // Each begins where the last ended.
-        let mut left = -0.5;
-        for book in 0..7 {
-            let mix = salt * 7 + shelf * 5 + book * 3;
-            let thick = 0.045 + 0.012 * (mix % 4) as f32;
-            if left + thick * 2.0 > 0.5 {
-                break;
-            }
-            let tall = 0.19 + 0.035 * ((mix + book) % 4) as f32;
-            let deep = 0.03 + 0.006 * ((mix + shelf) % 3) as f32;
-            meshing.rbox(
-                at + across * (left + thick)
-                    + Vec3::Y * (y + tall + 0.002)
-                    + out * (0.045 + deep * 0.5),
-                Vec3::new(thick - 0.004, tall, deep),
-                0.0,
-                turn,
-                pal.paints[mix % pal.paints.len()],
-                0.0,
-            );
-            left += thick * 2.0;
-        }
-    }
-    // A lit light over the shelves, round at its top.
     glass.rbox(
-        at + Vec3::Y * 1.0 + out * 0.05,
-        Vec3::new(0.5, 0.2, 0.03),
-        0.1,
+        place(0.0, 0.0, 0.05),
+        Vec3::new(w, h, 0.02),
+        0.01,
         turn,
         Vec3::ONE,
         0.0,
     );
+    // The lead: a mullion and two transoms.
+    m.rbox(
+        place(0.0, 0.0, 0.075),
+        Vec3::new(0.018, h, 0.012),
+        0.005,
+        turn,
+        pal.ink,
+        0.0,
+    );
+    for y in [-h * 0.33, h * 0.33] {
+        m.rbox(
+            place(0.0, y, 0.075),
+            Vec3::new(w, 0.015, 0.012),
+            0.005,
+            turn,
+            pal.ink,
+            0.0,
+        );
+    }
+    // The pointed hood, two stones leaning together, and a sill.
+    for side in [-1.0f32, 1.0] {
+        m.rbox(
+            place(side * 0.16, h + 0.2, 0.06),
+            Vec3::new(0.21, 0.06, 0.07),
+            0.02,
+            turn * Quat::from_rotation_z(-side * 0.62),
+            pal.limestone,
+            0.0,
+        );
+    }
+    m.rbox(
+        place(0.0, -h - 0.1, 0.07),
+        Vec3::new(w + 0.14, 0.05, 0.09),
+        0.02,
+        turn,
+        pal.limestone,
+        0.0,
+    );
 }
 
-/// The stone and timber of the library, and the lit glass of its
-/// windows and lamps apart from them.
+/// The stone, timber and slate of the library, and apart from them
+/// the glass of its windows, which glow after dark.
 pub(super) fn build(pal: &Palette) -> (Mesh, Mesh) {
-    let (mut meshing, mut glass) = (Meshing::new(), Meshing::new());
+    let (mut m, mut glass) = (Meshing::new(), Meshing::new());
+    let mut rng = Rng::seeded("the library");
     let (stone, shade) = (pal.limestone, pal.limestone_shade);
-    // The podium, the porch before it and the steps up.
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 0.3, 0.0),
-        Vec3::new(5.0, 0.3, 3.8),
+    let style = TownStyle {
+        roof: pal.slate_roof,
+        drift: pal.slate_roof * 0.8,
+        banner: pal.slate_roof,
+    };
+    let (hx, hz) = (HALF.x, HALF.y);
+
+    // The base, sunk so a slope never shows under it, and the walls.
+    m.rbox(
+        Vec3::new(0.0, BASE * 0.5 - 0.3, 0.0),
+        Vec3::new(hx + 0.08, BASE * 0.5 + 0.3, hz + 0.08),
+        0.05,
+        Quat::IDENTITY,
         shade,
+        0.35,
     );
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 0.3, 4.4),
-        Vec3::new(3.9, 0.3, 0.9),
-        shade,
-    );
-    for step in 0..3 {
-        let step = step as f32;
-        slab(
-            &mut meshing,
-            Vec3::new(0.0, 0.5 - step * 0.2, 5.55 + step * 0.45),
-            Vec3::new(2.9, 0.1, 0.25),
-            stone,
-        );
-    }
-    // The hall and the course round its top.
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 2.7, 0.0),
-        Vec3::new(4.2, 2.1, 3.0),
+    m.rbox(
+        Vec3::new(0.0, (BASE + TOP) * 0.5, 0.0),
+        Vec3::new(hx, (TOP - BASE) * 0.5 + 0.02, hz),
+        0.04,
+        Quat::IDENTITY,
         stone,
+        0.14,
     );
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 4.9, 0.6),
-        Vec3::new(4.5, 0.14, 4.0),
-        shade,
-    );
-    // Four columns of the porch, each on a foot and under a head.
-    for x in [-3.1f32, -1.15, 1.15, 3.1] {
-        let foot = Vec3::new(x, 0.6, 4.6);
-        slab(
-            &mut meshing,
-            foot + Vec3::Y * 0.1,
-            Vec3::new(0.36, 0.1, 0.36),
-            shade,
-        );
-        meshing.tube(
-            foot + Vec3::Y * 0.2,
-            foot + Vec3::Y * 3.95,
-            0.27,
-            0.23,
-            10,
-            stone,
-            false,
-        );
-        slab(
-            &mut meshing,
-            foot + Vec3::Y * 4.05,
-            Vec3::new(0.36, 0.1, 0.36),
-            shade,
-        );
-    }
-    // The roof, with its ridge from back to front, and the
-    // pediment over the porch.
-    let (eave, ridge) = (5.04, 6.5);
-    let (back, fore, wide) = (-3.4, 5.0, 4.7);
-    for side in [-1.0f32, 1.0] {
-        meshing.face(
-            [
-                Vec3::new(side * wide, eave, back),
-                Vec3::new(side * wide, eave, fore),
-                Vec3::new(0.0, ridge, fore),
-                Vec3::new(0.0, ridge, back),
-            ],
-            Vec3::new(side, 1.0, 0.0),
-            pal.slate_roof,
-        );
-    }
-    for (z, out) in [(fore, 1.0f32), (back, -1.0)] {
-        meshing.face(
-            [
-                Vec3::new(-wide, eave, z),
-                Vec3::new(wide, eave, z),
-                Vec3::new(0.0, ridge, z),
-                Vec3::new(0.0, ridge, z),
-            ],
-            Vec3::Z * out,
-            stone,
-        );
-    }
-    // An open book on the pediment, which is what the house is for.
-    for side in [-1.0f32, 1.0] {
-        meshing.rbox(
-            Vec3::new(side * 0.34, 5.52, fore + 0.04),
-            Vec3::new(0.32, 0.24, 0.03),
+    // A string course of darker stone at the sills, and another
+    // under the eaves.
+    for (y, h) in [(BASE + 0.75, 0.05), (TOP - 0.08, 0.07)] {
+        m.rbox(
+            Vec3::new(0.0, y, 0.0),
+            Vec3::new(hx + 0.04, h, hz + 0.04),
             0.02,
-            Quat::from_rotation_z(side * 0.14),
-            pal.page,
+            Quat::IDENTITY,
+            shade,
             0.0,
         );
     }
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 5.5, fore + 0.03),
-        Vec3::new(0.03, 0.27, 0.03),
-        pal.leather,
+    // Buttresses along the long walls and at the front corners, each
+    // in two stages, the upper set back.
+    let bays = [-hz, -hz / 3.0, hz / 3.0, hz];
+    for side in [-1.0f32, 1.0] {
+        for &z in &bays[1..] {
+            let z = if z == hz { hz - 0.2 } else { z };
+            for (lo, hi, out) in [(0.0, 1.6, 0.42), (1.6, 2.55, 0.26)]
+            {
+                m.rbox(
+                    Vec3::new(
+                        side * (hx + out * 0.5),
+                        (lo + hi) * 0.5,
+                        z,
+                    ),
+                    Vec3::new(out * 0.5 + 0.02, (hi - lo) * 0.5, 0.2),
+                    0.03,
+                    Quat::IDENTITY,
+                    stone * rng.value(0.04),
+                    0.15,
+                );
+                // A sloping cap on each stage.
+                m.rbox(
+                    Vec3::new(side * (hx + out * 0.4), hi + 0.04, z),
+                    Vec3::new(out * 0.45, 0.06, 0.22),
+                    0.02,
+                    Quat::from_rotation_z(side * -0.5),
+                    shade,
+                    0.0,
+                );
+            }
+        }
+    }
+    // Tall windows between the buttresses.
+    for side in [-1.0f32, 1.0] {
+        for pair in bays.windows(2) {
+            let z = (pair[0] + pair[1]) * 0.5;
+            window(
+                &mut m,
+                &mut glass,
+                pal,
+                Vec3::new(side * (hx + 0.01), BASE + 1.55, z),
+                Vec3::X * side,
+            );
+        }
+    }
+
+    // The roof: two slopes of slate from the eaves to the ridge along
+    // the library, a cap on the ridge, and stone gables with coping.
+    let (ex, ez) = (hx + EAVE, hz + 0.12);
+    let y = TOP - 0.06;
+    for side in [-1.0f32, 1.0] {
+        house::tiles(
+            &mut m,
+            &mut rng,
+            [
+                [
+                    Vec3::new(side * ex, y, -ez),
+                    Vec3::new(side * ex, y, ez),
+                ],
+                [
+                    Vec3::new(0.0, y + RISE, -ez),
+                    Vec3::new(0.0, y + RISE, ez),
+                ],
+            ],
+            &style,
+            pal,
+            (10, 14),
+        );
+    }
+    m.rbox(
+        Vec3::new(0.0, y + RISE + 0.04, 0.0),
+        Vec3::new(0.11, 0.07, ez + 0.04),
+        0.03,
+        Quat::IDENTITY,
+        style.roof * 0.8,
+        0.0,
     );
-    // The reading room's dome on the roof, with a ring of lights.
-    meshing.tube(
-        Vec3::new(0.0, 5.6, 0.0),
-        Vec3::new(0.0, 7.0, 0.0),
-        1.7,
-        1.7,
-        12,
-        stone,
-        false,
-    );
-    let dome = (0..=6)
-        .map(|k| {
-            let a = k as f32 / 6.0 * FRAC_PI_2;
-            (1.85 * a.cos(), 1.35 * a.sin())
-        })
-        .collect::<Vec<_>>();
-    meshing.lathe(Vec3::Y * 7.0, &dome, 12, |_, _| pal.slate_roof);
-    meshing.tube(
-        Vec3::Y * 8.3,
-        Vec3::Y * 9.0,
-        0.07,
-        0.02,
-        6,
-        pal.brass,
+    for end in [-1.0f32, 1.0] {
+        let z = end * (hz + 0.14);
+        let apex = Vec3::new(0.0, y + RISE + 0.1, z);
+        m.slab(
+            [
+                Vec3::new(-hx, TOP - 0.1, z),
+                Vec3::new(hx, TOP - 0.1, z),
+                apex,
+                apex,
+            ],
+            Vec3::Z * end,
+            0.3,
+            stone,
+        );
+        // Coping stones up each edge of the gable, and a finial at
+        // its peak.
+        for side in [-1.0f32, 1.0] {
+            let foot = Vec3::new(
+                side * (hx + 0.12),
+                TOP - 0.02,
+                z - end * 0.13,
+            );
+            let peak = apex + Vec3::new(0.0, 0.1, -end * 0.13);
+            let along = peak - foot;
+            m.rbox(
+                (foot + peak) * 0.5,
+                Vec3::new(along.length() * 0.5 + 0.05, 0.08, 0.2),
+                0.02,
+                Quat::from_rotation_z(along.y.atan2(along.x)),
+                shade,
+                0.0,
+            );
+        }
+        m.blob(
+            apex + Vec3::new(0.0, 0.32, -end * 0.13),
+            Vec3::splat(0.14),
+            3,
+            0.0,
+            0.0,
+            |_| shade,
+        );
+    }
+    // The round window in the front gable, with tracery across it.
+    let rose = Vec3::new(0.0, TOP + RISE * 0.42, hz + 0.15);
+    m.torus(rose, Vec3::Z, 0.46, 0.07, 20, shade);
+    glass.tube(
+        rose - Vec3::Z * 0.05,
+        rose + Vec3::Z * 0.02,
+        0.44,
+        0.44,
+        20,
+        Vec3::ONE,
         true,
     );
-    meshing.blob(
-        Vec3::Y * 8.45,
-        Vec3::splat(0.17),
-        3,
-        0.0,
-        0.0,
-        |_| pal.brass,
-    );
-    for k in 0..8 {
-        let a = (k as f32 + 0.5) / 8.0 * TAU;
-        glass.rbox(
-            Vec3::new(a.sin() * 1.71, 6.5, a.cos() * 1.71),
-            Vec3::new(0.26, 0.34, 0.03),
-            0.04,
-            Quat::from_rotation_y(a),
-            Vec3::ONE,
+    for k in 0..3 {
+        let turn = Quat::from_rotation_z(k as f32 * PI / 3.0);
+        m.rbox(
+            rose + Vec3::Z * 0.04,
+            Vec3::new(0.44, 0.02, 0.015),
+            0.005,
+            turn,
+            pal.ink,
             0.0,
         );
     }
-    // The doors, with their knobs.
+
+    // The door: two leaves of oak under a pointed arch of stone, and
+    // steps up to it.
+    let door = Vec3::new(0.0, BASE, hz);
+    m.rbox(
+        door + Vec3::new(0.0, 0.68, 0.0),
+        Vec3::new(0.42, 0.7, 0.05),
+        0.02,
+        Quat::IDENTITY,
+        pal.timber_dark * 1.15,
+        0.25,
+    );
+    m.rbox(
+        door + Vec3::new(0.0, 0.68, 0.035),
+        Vec3::new(0.012, 0.68, 0.02),
+        0.005,
+        Quat::IDENTITY,
+        pal.timber_dark * 0.7,
+        0.0,
+    );
     for side in [-1.0f32, 1.0] {
-        slab(
-            &mut meshing,
-            Vec3::new(side * 0.47, 2.1, 3.04),
-            Vec3::new(0.45, 1.5, 0.07),
-            pal.timber_dark,
+        m.rbox(
+            door + Vec3::new(side * 0.53, 0.7, 0.05),
+            Vec3::new(0.11, 0.74, 0.09),
+            0.03,
+            Quat::IDENTITY,
+            stone,
+            0.15,
         );
-        meshing.blob(
-            Vec3::new(side * 0.14, 2.0, 3.15),
-            Vec3::splat(0.07),
+        m.rbox(
+            door + Vec3::new(side * 0.27, 1.66, 0.05),
+            Vec3::new(0.36, 0.1, 0.1),
+            0.03,
+            Quat::from_rotation_z(-side * 0.55),
+            stone,
+            0.0,
+        );
+        m.blob(
+            door + Vec3::new(side * 0.1, 0.7, 0.07),
+            Vec3::splat(0.04),
             3,
             0.0,
             0.0,
             |_| pal.brass,
         );
-    }
-    slab(
-        &mut meshing,
-        Vec3::new(0.0, 3.72, 3.04),
-        Vec3::new(1.1, 0.12, 0.12),
-        shade,
-    );
-    // Windows full of books: beside the doors and along each side.
-    let mut salt = 0;
-    for x in [-2.75f32, 2.75] {
-        window(
-            &mut meshing,
-            &mut glass,
-            pal,
-            (Vec3::new(x, 2.55, 3.02), Vec3::Z),
-            salt,
+        // A lantern on a bracket by the door.
+        let lamp = door + Vec3::new(side * 0.85, 1.55, 0.2);
+        m.tube(
+            lamp - Vec3::new(0.0, -0.18, 0.2),
+            lamp + Vec3::Y * 0.18,
+            0.02,
+            0.02,
+            4,
+            pal.ink,
+            false,
         );
-        salt += 1;
-    }
-    for side in [-1.0f32, 1.0] {
-        for z in [-1.9f32, 0.0, 1.9] {
-            window(
-                &mut meshing,
-                &mut glass,
-                pal,
-                (Vec3::new(side * 4.22, 2.55, z), Vec3::X * side),
-                salt,
-            );
-            salt += 1;
-        }
-    }
-    // A lamp on a post at each side of the steps.
-    for side in [-1.0f32, 1.0] {
-        let post = Vec3::new(side * 3.5, 0.0, 6.3);
-        meshing.tube(
-            post,
-            post + Vec3::Y * 2.1,
-            0.07,
-            0.05,
-            6,
-            pal.steel,
-            true,
-        );
-        slab(
-            &mut meshing,
-            post + Vec3::Y * 2.5,
-            Vec3::new(0.2, 0.03, 0.2),
-            pal.steel,
+        m.rbox(
+            lamp + Vec3::Y * 0.17,
+            Vec3::new(0.1, 0.03, 0.1),
+            0.01,
+            Quat::IDENTITY,
+            pal.ink,
+            0.0,
         );
         glass.rbox(
-            post + Vec3::Y * 2.28,
-            Vec3::new(0.14, 0.18, 0.14),
-            0.03,
+            lamp,
+            Vec3::new(0.07, 0.13, 0.07),
+            0.02,
             Quat::IDENTITY,
             Vec3::ONE,
             0.0,
         );
     }
-    // Books left in a pile on the porch.
-    for (k, half) in [(0.3f32, 0.22f32), (0.26, 0.2), (0.22, 0.17)]
-        .into_iter()
-        .enumerate()
-    {
-        meshing.rbox(
-            Vec3::new(-2.2, 0.66 + k as f32 * 0.1, 3.7),
-            Vec3::new(half.0, 0.045, half.1),
-            0.01,
-            Quat::from_rotation_y(k as f32 * 0.5),
-            pal.paints[(k * 2 + 1) % pal.paints.len()],
+    for (k, depth) in [(0, 0.3), (1, 0.6)] {
+        let h = BASE * (1.0 - k as f32 * 0.5);
+        m.rbox(
+            Vec3::new(0.0, h * 0.5 - 0.15, hz + depth * 0.5 + 0.05),
+            Vec3::new(
+                0.85 - k as f32 * 0.1,
+                h * 0.5 + 0.15,
+                depth * 0.5,
+            ),
+            0.03,
+            Quat::IDENTITY,
+            shade.lerp(stone, 0.5),
+            0.3,
+        );
+    }
+
+    // The stair turret at a back corner, with slits up it and a
+    // pointed roof of slate.
+    let at = Vec3::new(TURRET.x, 0.0, TURRET.y);
+    m.lathe(
+        at,
+        &[(TURRET_RADIUS + 0.06, -0.3), (TURRET_RADIUS + 0.06, BASE)],
+        14,
+        |_, _| shade,
+    );
+    m.lathe(
+        at,
+        &[(TURRET_RADIUS, BASE - 0.02), (TURRET_RADIUS, TURRET_WALL)],
+        14,
+        |_, s| stone * (0.97 + 0.03 * (s % 2) as f32),
+    );
+    m.lathe(
+        at,
+        &[
+            (TURRET_RADIUS - 0.1, TURRET_WALL - 0.05),
+            (TURRET_RADIUS + 0.12, TURRET_WALL),
+            (TURRET_RADIUS + 0.12, TURRET_WALL + 0.1),
+            (0.0, TURRET_TIP),
+        ],
+        14,
+        |r, _| if r < 2 { shade } else { pal.slate_roof },
+    );
+    m.blob(
+        at + Vec3::Y * (TURRET_TIP + 0.06),
+        Vec3::splat(0.08),
+        3,
+        0.0,
+        0.0,
+        |_| pal.brass,
+    );
+    for (k, y) in [1.4f32, 2.6, 3.8].into_iter().enumerate() {
+        let a = PI * 0.75 + k as f32 * 0.5;
+        let out = Vec3::new(a.sin(), 0.0, a.cos());
+        let turn = Quat::from_rotation_y(a);
+        m.rbox(
+            at + out * (TURRET_RADIUS - 0.02) + Vec3::Y * y,
+            Vec3::new(0.08, 0.26, 0.06),
+            0.02,
+            turn,
+            pal.ink,
             0.0,
         );
     }
-    // The owl that keeps watch, on the peak of the pediment.
-    let owl = Vec3::new(0.0, ridge + 0.36, fore - 0.2);
-    meshing.blob(owl, Vec3::new(0.3, 0.4, 0.27), 5, 0.0, 0.0, |_| {
-        pal.leather
-    });
-    meshing.blob(
-        owl + Vec3::new(0.0, -0.08, 0.1),
-        Vec3::new(0.2, 0.27, 0.2),
-        4,
-        0.0,
-        0.0,
-        |_| pal.parchment,
-    );
-    for side in [-1.0f32, 1.0] {
-        let eye = owl + Vec3::new(side * 0.12, 0.16, 0.2);
-        meshing.blob(
-            eye,
-            Vec3::new(0.1, 0.1, 0.06),
-            3,
-            0.0,
-            0.0,
-            |_| pal.page,
-        );
-        meshing.blob(
-            eye + Vec3::Z * 0.045,
-            Vec3::new(0.045, 0.045, 0.03),
-            3,
-            0.0,
-            0.0,
-            |_| pal.ink,
-        );
-        meshing.tube(
-            owl + Vec3::new(side * 0.16, 0.3, 0.02),
-            owl + Vec3::new(side * 0.24, 0.5, 0.0),
-            0.06,
-            0.01,
-            5,
-            pal.leather,
-            true,
-        );
-    }
-    meshing.tube(
-        owl + Vec3::new(0.0, 0.1, 0.24),
-        owl + Vec3::new(0.0, 0.02, 0.34),
-        0.045,
-        0.005,
-        5,
-        pal.brass,
-        true,
-    );
-    (meshing.build(), glass.build())
+    (m.build(), glass.build())
 }

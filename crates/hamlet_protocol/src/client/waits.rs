@@ -93,7 +93,7 @@ pub enum WaitDetail {
     #[serde(rename = "objection")]
     Objection {},
     /// A profile an agent made, waiting at the harbor to be let into
-    /// the city.
+    /// the Hall.
     #[serde(rename = "newcomer")]
     Newcomer { profile: ProfileId },
     /// An MCP server an agent asks a chief to add, as its entry would
@@ -192,7 +192,7 @@ pub enum Choice {
     Reply,
     #[serde(rename = "dismiss")]
     Dismiss,
-    /// Lets a newcomer into the city.
+    /// Lets a newcomer into the Hall.
     #[serde(rename = "welcome")]
     Welcome,
 }

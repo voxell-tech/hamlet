@@ -69,6 +69,10 @@ jobs! {
     /// Merges an agent's branch into its profile's `main`, and takes
     /// the new `main` in.
     BringHome("bring-home") { agent: AgentId },
+    /// Starts the branch of an agent adopted from the profile `from`
+    /// in its new profile's repository, with what it learned on that
+    /// profile's `main`, and checks out its worktree.
+    Adopt("adopt") { agent: AgentId, from: ProfileId },
     /// Puts a skill the librarian took on the shelves, and takes it
     /// out of the worktree it was offered from.
     Shelve("shelve") { offer: OfferId },
@@ -98,6 +102,7 @@ impl Job {
             | Self::Commit { agent }
             | Self::TakeIn { agent }
             | Self::BringHome { agent }
+            | Self::Adopt { agent, .. }
             | Self::EraseAgent { agent } => agent.to_string(),
             Self::EraseHamlet { hamlet } => hamlet.to_string(),
             Self::Merge { merge } | Self::Split { merge } => {
@@ -115,7 +120,8 @@ impl Job {
         match self {
             Self::Worktree { agent }
             | Self::TakeIn { agent }
-            | Self::BringHome { agent } => vec![*agent],
+            | Self::BringHome { agent }
+            | Self::Adopt { agent, .. } => vec![*agent],
             Self::Merge { merge } | Self::Split { merge } => {
                 crate::society::merges::get(db, *merge)
                     .map(|found| vec![found.kept, found.absorbed])

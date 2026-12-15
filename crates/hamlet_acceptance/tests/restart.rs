@@ -23,7 +23,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
             words("Finished."),
         ],
     );
-    let mut server = home.serve(&held, QUIET).await;
+    let mut server = home.serve(&held, &[]).await;
     let mut chief = Client::join(&server).await;
     let hand = chief.hand();
     chief
@@ -42,7 +42,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
     server.kill();
 
     let server = home
-        .serve(&Faux::new().agent(2, [words("Finished.")]), QUIET)
+        .serve(&Faux::new().agent(2, [words("Finished.")]), &[])
         .await;
     let mut chief = Client::join(&server).await;
     let after = chief.realm();
@@ -86,7 +86,7 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
     s.chief.command(ada, "/tier 100").await;
     s.chief.command(ada, "/end agent#3 done").await;
     s.chief
-        .limit(Some("docs"), "channel", "most", json!(5))
+        .limit(Some("docs"), "asking", "questions", json!(5))
         .await;
     s.chief.tell(hand, "Found one.").await;
     s.chief.shows(&now, "Founded.").await;
@@ -95,7 +95,7 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
     let items = s.chief.items(&now);
 
     assert_eq!(s.server.stop().await, Some(0));
-    let server = s.home.serve(&Faux::new(), QUIET).await;
+    let server = s.home.serve(&Faux::new(), &[]).await;
     let mut chief = Client::join(&server).await;
     let after = chief.realm();
     assert_eq!(addresses(&after), addresses(&before));
@@ -114,7 +114,10 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
             .map(|h| (&h.id, h.tier, h.lead))
             .collect::<Vec<_>>()
     );
-    assert_eq!(chief.hamlet("docs").unwrap().limits.channel.most, 5);
+    assert_eq!(
+        chief.hamlet("docs").unwrap().limits.asking.questions,
+        5
+    );
     let page = chief.open(&now).await;
     assert_eq!(page.items, items);
     // Ids go on from where they were: nothing is made twice.

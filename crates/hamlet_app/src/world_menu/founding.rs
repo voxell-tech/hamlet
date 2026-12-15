@@ -93,7 +93,7 @@ impl Founding {
     }
 }
 
-/// The living city profiles that can be the lead, by name.
+/// The living profiles of the Hall that can be the lead, by name.
 fn candidates(world: &World) -> Vec<(protocol::ProfileId, String)> {
     let Some(mut profiles) = world.try_query::<&Profile>() else {
         return Vec::new();

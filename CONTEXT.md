@@ -28,7 +28,7 @@ _Avoid_: scholar, persona, template, house
 
 **Blank agent**:
 An agent of a hamlet whose profile is made for it alone, outside the
-city.
+Hall.
 _Avoid_: blank profile, temp agent
 
 **Address**:
@@ -102,26 +102,38 @@ _Avoid_: sleep, sync
 **Merge**:
 Making one agent of two. **Split** undoes it (`/restore`).
 
+**Adopt**:
+Making an agent an agent of another profile (`/adopt`), keeping only what
+it learned.
+_Avoid_: transfer, reassign
+
 ### Places
 
 **Realm**:
 Everything one chief keeps, in one folder (`HAMLET_HOME`).
 _Avoid_: home, world, server
 
-**City**:
-Where the profiles live, apart from any hamlet. In the world, the **city
-island**.
-_Avoid_: town (for anything), guild
+**Hall**:
+Where the profiles live, apart from any hamlet. In the world, the building
+on the **Terrace** that holds every profile of the realm.
+_Avoid_: city, town, guild
 
-**Hamlet island**:
-The island where the hamlets stand.
-_Avoid_: mainland, the world
+**Island**:
+The one island, where the hamlets stand.
+_Avoid_: mainland, city island
+
+**Terrace**:
+The rise by the harbor that holds the **Hall**, the Library and the
+**Hearth**.
+
+**Lighthouse**:
+The Hand's tower, in the cove cut into the terrace's seaward side.
 
 **Hearth**:
-A chief's own house on the city island.
+A chief's own house on the terrace.
 
 **Harbor**:
-The pier on each island.
+The pier out from the Lighthouse, where newcomers wait.
 
 **Newcomer**:
 A profile a parent made, waiting at the harbor until let in.
@@ -197,17 +209,18 @@ _Avoid_: task (a task is an agent's work)
 
 ### Between agents
 
-**Channel**:
-A link between two agents along which they send notifications and
-requests. The world draws one as a road.
-_Avoid_: road, link
+**Way**:
+How two agents stand to each other in the tree: a parent and its child, the
+Hand and a lead, two leads. It gates no message: any agent may message any
+other. The world draws a way as a road.
+_Avoid_: channel, link
 
 **Notification**:
-A message along a channel (`notify`) that expects no response.
+A message from one agent to another (`notify`) that expects no response.
 _Avoid_: letter, mail, DM
 
 **Request**:
-A message along a channel that expects a response (`request`).
+A message from one agent to another that expects a response (`request`).
 _Avoid_: question (a question is what an agent puts to a chief), ask
 
 **Response**:
@@ -246,7 +259,7 @@ _Avoid_: refusal, denial
 ### Records and the library
 
 **Record**:
-A hamlet's account of its agents, channels and lead, with the
+A hamlet's account of its agents and lead, with the
 **Decision**s (a lead's or chief's choice and its reason) that changed
 them.
 

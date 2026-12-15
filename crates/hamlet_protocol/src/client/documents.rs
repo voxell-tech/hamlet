@@ -92,10 +92,22 @@ pub struct LimitsEdit {
 }
 
 #[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
 pub struct EditSettingsSet {
+    /// The model a new agent under a parent runs; empty for `model`.
+    #[serde(rename = "agentModel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::client::present")]
+    #[schemars(with = "String")]
+    pub agent_model: Option<String>,
     #[serde(rename = "allowNet")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
@@ -105,6 +117,11 @@ pub struct EditSettingsSet {
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "String", length(max = 4000))]
     pub character: Option<String>,
+    #[serde(rename = "contextCap")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::client::present")]
+    #[schemars(with = "i64", range(min = 0))]
+    pub context_cap: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "Option<crate::Effort>")]
@@ -121,11 +138,13 @@ pub struct EditSettingsSet {
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "crate::client::Newcomers")]
     pub newcomers: Option<crate::client::Newcomers>,
-    #[serde(rename = "reflectEvery")]
+    /// The model a worker runs unless it is given one; empty for its
+    /// starter's.
+    #[serde(rename = "workerModel")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "i64")]
-    pub reflect_every: Option<i64>,
+    #[schemars(with = "String")]
+    pub worker_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "Option<EditSettingsSetWorkspace>")]

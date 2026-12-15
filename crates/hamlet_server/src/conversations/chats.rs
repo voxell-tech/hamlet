@@ -125,16 +125,27 @@ pub(crate) fn say(
         chief,
         request,
         &Line::words(text),
-        false,
+        Delivery::default(),
     )
 }
 
-/// [`say`] for a line that carries images and files (C33). A line
-/// said while the agent's turn runs steers it (C25a): it reaches the
-/// model after the call the turn is making, and joins the turn's task
-/// when a chief gave it. A line that is `queue`d, said with no turn
-/// running, or to a stopped agent is a task of its own and waits for
-/// a turn, or starts one.
+/// How a chief's line reaches its agent.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Delivery {
+    /// The line waits for the running turn to end, instead of
+    /// steering it.
+    pub queue: bool,
+    /// The line's turn keeps the whole conversation (C28).
+    pub defer_compaction: bool,
+}
+
+/// [`say`] for a line that carries images and files (C33), whose
+/// turn the chief may keep from compaction (C28). A line said while
+/// the agent's turn runs steers it (C25a): it reaches the model after
+/// the call the turn is making, and joins the turn's task when a
+/// chief gave it. A line that is `queue`d, said with no turn running,
+/// or to a stopped agent is a task of its own and waits for a turn,
+/// or starts one.
 pub(crate) fn say_with(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -142,8 +153,12 @@ pub(crate) fn say_with(
     chief: ChiefId,
     request: &str,
     line: &Line,
-    queue: bool,
+    delivery: Delivery,
 ) -> Result<Said> {
+    let Delivery {
+        queue,
+        defer_compaction,
+    } = delivery;
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
     let name = chief_name(cx.db, chief)?;
@@ -189,6 +204,7 @@ pub(crate) fn say_with(
                 at: cx.at,
                 images: line.images.clone(),
                 files: line.files.clone(),
+                defer_compaction,
             },
             steer,
             boundary: false,
@@ -340,6 +356,16 @@ pub(crate) fn compact(
     agent: AgentId,
 ) -> Result<()> {
     let conversation = current(cx, env, agent)?;
+    compact_conversation(cx, conversation)?;
+    cx.touched.agents.insert(agent);
+    Ok(())
+}
+
+/// Asks `conversation` to summarize its earlier part now.
+pub(crate) fn compact_conversation(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+) -> Result<()> {
     let mark = Mark::Compaction { at: cx.at };
     keep_mark(
         cx,
@@ -347,9 +373,7 @@ pub(crate) fn compact(
         InputKind::Compaction,
         COMPACT.into(),
         mark,
-    )?;
-    cx.touched.agents.insert(agent);
-    Ok(())
+    )
 }
 
 /// Gives `kept`'s conversation a digest of the conversation of

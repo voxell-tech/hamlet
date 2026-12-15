@@ -28,7 +28,7 @@ the token.
 
 **S5.** A window shows what the server sends and holds no rules of its own:
 the state of the realm (the Hand, hamlets, profiles, living and ended
-agents, channels, budgets, the shared library, removed hamlets and what
+agents, budgets, the shared library, removed hamlets and what
 waits) and its changes, the live events of turns (C30), and an agent's one
 conversation on request, with the notifications, requests and responses in
 it and the inputs that wait for a turn (C22, C23). A window that joins late
@@ -38,7 +38,7 @@ closing or coming back, and an agent leaving.
 
 **S6.** Everything a chief does goes to the server: typed lines and
 commands, answers to what waits, stopping, taking a conversation back,
-where a chief sets a hamlet or a house down in the world, and edits to the
+where a chief sets a hamlet down in the world, and edits to the
 charter, characters, memory, limits and settings.
 
 **S15.** Local chat links and pictures resolve on the window's machine,
@@ -103,7 +103,7 @@ agent a chief gave Full access runs its commands with no sandbox anywhere
 ## The realm's records and effects
 
 **S26.** Everything the server keeps about who exists, who answers to whom,
-channels, conversations, waits and spend is in one database, and a
+conversations, waits and spend is in one database, and a
 profile's knowledge is in git (ADR 0011). Every change to the database is
 one transaction and is checked in one place before it is made; a refused
 change leaves nothing. What the clients see again after a change is what
@@ -130,7 +130,7 @@ the rules (ADR 0001).
 **S17.** An agent has a harness for its new conversations. A conversation
 stays with the harness, and the version of it, it began in, for as long as
 it is kept. Changing an agent's harness changes only its later
-conversations, and keeps its identity, worktree, channels and permissions.
+conversations, and keeps its identity, worktree and permissions.
 
 **S18.** The server allows every tool call and every change to the record
 when it is carried out, under the permissions, waits, limits and budget as

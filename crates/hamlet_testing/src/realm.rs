@@ -18,7 +18,7 @@ pub fn state() -> protocol::State {
         "profiles": [profile(2, "ada", &[2])],
         "waits": [], "grants": [], "providers": [],
         "settings": {
-            "model": "faux::faux-1", "reflectEvery": 0, "allowNet": false, "effort": null,
+            "model": "faux::faux-1", "contextCap": 200000, "agentModel": "", "workerModel": "", "allowNet": false, "effort": null,
             "endpoints": [], "unset": false, "newcomers": "chief",
             "character": "A profile new to this realm.",
             "link": {"state": "untested", "models": null, "words": null},
@@ -26,7 +26,6 @@ pub fn state() -> protocol::State {
             "workspace": {"url": null, "running": null}
         },
         "limits": {
-            "channelsBetween": true,
             "budget": {"period": "day", "cost": 5, "minutes": null}
         },
         "realm": "/tmp/hamlet-test", "library": [], "closed": [],
@@ -49,8 +48,7 @@ pub fn hamlet(id: &str, lead: u64) -> protocol::Hamlet {
         },
         "limits": {
             "budget": {"period": "day", "cost": 5, "minutes": null},
-            "channel": {"price": 0.01, "most": 24, "growsOverDays": 7},
-            "reserved": {"add": false, "channels": false, "end": false, "merge": false},
+            "reserved": {"add": false, "end": false, "merge": false},
             "model": null, "toldDays": 7, "protectedMinutes": 0,
             "asking": {"review": "remote", "questions": 3, "refusals": 3}
         }
@@ -97,7 +95,6 @@ pub fn profile(
     serde_json::from_value(json!({
         "id": id, "name": name, "chief": "chief", "since": 0,
         "arrival": "housed", "arrivalBy": null,
-        "house": {"x": 40.0, "z": 0.0, "turn": 0.0},
         "skills": [], "versions": [], "agents": agents
     }))
     .unwrap()
@@ -115,7 +112,7 @@ pub fn wait(id: &str) -> protocol::Wait {
     })).unwrap()
 }
 
-/// An opened channel whose last sender is its first end.
+/// A road between two leads whose last sender is its first end.
 pub fn channel(
     a: protocol::AgentId,
     b: protocol::AgentId,
@@ -124,7 +121,7 @@ pub fn channel(
     protocol::Channel {
         a,
         b,
-        kind: protocol::ChannelKind::Opened,
+        kind: protocol::ChannelKind::Leads,
         messages,
         level: protocol::ChannelLevel::Paved,
         last_from: Some(a),

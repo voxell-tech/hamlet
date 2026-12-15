@@ -27,12 +27,14 @@ use hamlet_ui::widgets::edges::faded;
 use hamlet_ui::widgets::effects::{Edge, Variant, Wash};
 use hamlet_ui::widgets::hint::hinted;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::tabs::{self, Spread};
 use hamlet_ui::{AnyView, Cx, View, built, kinds, rules, with_cx};
 
 use super::providers::{self, Tile};
 use super::{NOTHING_LOCAL, Pick, Step, Welcome, go, look, pick};
 use crate::models::{
-    Detail, ModelRow, legend, mark, model_row, narrowed, provider_of,
+    Detail, ModelRow, Role, legend, mark, model_row, more_models,
+    narrowed, newest, provider_of,
 };
 use crate::roll::{either, moved};
 
@@ -604,14 +606,23 @@ fn best(world: &World) -> Option<String> {
     recommended(&world.resource::<Welcome>().models, &default)
 }
 
-/// The model Continue tries: the one picked, else the recommended.
-fn chosen(world: &World) -> Option<String> {
+/// The model picked for `role`, else the recommended.
+fn chosen(world: &World, role: Role) -> Option<String> {
     let welcome = world.resource::<Welcome>();
     welcome
         .chosen
-        .clone()
+        .get(&role)
+        .cloned()
         .filter(|name| welcome.models.contains(name))
         .or_else(|| best(world))
+}
+
+/// The models picked for the roles, which a list never hides.
+fn picks(world: &World) -> Vec<String> {
+    [Role::Lead, Role::Agent, Role::Worker]
+        .into_iter()
+        .filter_map(|role| chosen(world, role))
+        .collect()
 }
 
 /// The provider every listed model comes from, when they share one.
@@ -627,10 +638,12 @@ fn models() -> AnyView {
     let list = keyed(
         derived(|world: &World| {
             let welcome = world.resource::<Welcome>();
+            let role = *world.resource::<Role>();
             let best = best(world);
             // The one recommended leads the list until a search.
             let mut order = welcome.models.clone();
-            if welcome.narrow.trim().is_empty()
+            let searching = !welcome.narrow.trim().is_empty();
+            if !searching
                 && let Some(at) = order
                     .iter()
                     .position(|name| Some(name) == best.as_ref())
@@ -638,16 +651,31 @@ fn models() -> AnyView {
                 let first = order.remove(at);
                 order.insert(0, first);
             }
-            let (ids, _, pages) =
-                narrowed(order.iter(), &welcome.narrow, 0);
+            // A search runs over every generation.
+            let newest =
+                newest(world, &welcome.models, &picks(world));
+            let older = (!searching && newest.len() < order.len())
+                .then_some(welcome.older);
+            let (ids, _, pages) = narrowed(
+                order.iter().filter(|name| {
+                    searching
+                        || welcome.older
+                        || newest.contains(*name)
+                }),
+                &welcome.narrow,
+                0,
+            );
             let detail = match one_provider(&welcome.models) {
                 Some(_) => Detail::Id,
                 None => Detail::Source,
             };
-            (ids, pages, best, chosen(world), detail)
+            (ids, pages, best, chosen(world, role), detail, older)
         })
-        .when(either(moved::<Welcome>(), moved::<Settings>())),
-        |(ids, pages, best, chosen, detail)| {
+        .when(either(
+            either(moved::<Welcome>(), moved::<Settings>()),
+            moved::<Role>(),
+        )),
+        |(ids, pages, best, chosen, detail, older)| {
             let mut rows = ids
                 .iter()
                 .map(|id| {
@@ -662,8 +690,11 @@ fn models() -> AnyView {
                             detail: *detail,
                         },
                         move |world| {
-                            world.resource_mut::<Welcome>().chosen =
-                                Some(picked.clone());
+                            let role = *world.resource::<Role>();
+                            world
+                                .resource_mut::<Welcome>()
+                                .chosen
+                                .insert(role, picked.clone());
                         },
                     )
                 })
@@ -677,7 +708,13 @@ fn models() -> AnyView {
                      them.",
                 ));
             }
-            column((legend(*detail), column(rows).gap(2.0)))
+            let toggle = match *older {
+                Some(more) => more_models(more, |world, more| {
+                    world.resource_mut::<Welcome>().older = more;
+                }),
+                None => frame().boxed(),
+            };
+            column((legend(*detail), column(rows).gap(2.0), toggle))
                 .gap(4.0)
                 .boxed()
         },
@@ -703,8 +740,8 @@ fn models() -> AnyView {
         }),
         |(from, provider)| {
             let says = description(format!(
-                "{from} listed these models. Pick the one your \
-                 realm will think with."
+                "{from} listed these models. Pick one for each kind \
+                 of agent."
             ));
             match provider {
                 Some(id) => row((mark(id, ICON), says))
@@ -716,21 +753,35 @@ fn models() -> AnyView {
         },
     )
     .within(bare());
+    let roles = tabs::strip(
+        &[
+            (Role::Lead, Glyph::Lead, "Leads"),
+            (Role::Agent, Glyph::HamletAgent, "Agents"),
+            (Role::Worker, Glyph::Robot, "Workers"),
+        ],
+        Spread::Packed,
+        |world, role| *world.resource_mut::<Role>() = role,
+    );
     card(
         3,
         parts((
             from,
+            roles,
             group((search, news("Asking it to say hello..."), list)),
             note(
-                "You can change it later in Settings, under Models, \
-                 and for one agent from the model under its chat.",
+                "Change these later in Settings, under Models, or \
+                 for one agent under its chat.",
             ),
         )),
         vec![
             to_providers("Back"),
             good_action(Glyph::Check, "Continue", |world| {
-                if let Some(model) = chosen(world) {
-                    pick(world, &model);
+                let picked = [Role::Lead, Role::Agent, Role::Worker]
+                    .map(|role| chosen(world, role));
+                if let [Some(lead), Some(agent), Some(worker)] =
+                    picked
+                {
+                    pick(world, [lead, agent, worker]);
                 }
             }),
         ],

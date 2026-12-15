@@ -2,11 +2,12 @@ use hamlet_store::ids::{Actor, AgentId, ConversationId};
 use hamlet_store::schema::tool_call;
 
 use super::*;
-use crate::conversations::completion;
 use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::messages::{self, MessageKind, Send};
+use crate::conversations::{briefs, completion};
 use crate::realm::settings::{Overrides, Settings};
 use crate::society::rejection::Rejection;
+use crate::society::workers::{self, Start, Starter};
 use crate::testing::Realm;
 
 fn env() -> EffectiveSettings {
@@ -211,7 +212,10 @@ fn queue_to(realm: &mut Realm, agent: AgentId, id: &str) -> Said {
                 chief,
                 id,
                 &Line::words("Later."),
-                true,
+                Delivery {
+                    queue: true,
+                    defer_compaction: false,
+                },
             )?))
         })
         .unwrap()
@@ -482,6 +486,124 @@ fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
     );
 }
 
+/// A notification from `lead` to `worker` as the call `key`, which
+/// steers when `steer`.
+fn notify_worker(
+    realm: &mut Realm,
+    lead: AgentId,
+    worker: AgentId,
+    key: &str,
+    steer: bool,
+) -> messages::Message {
+    let env = env();
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            let from = current(cx, &env, lead)?;
+            let task =
+                tasks::mint(cx, Origin::Notice, lead, None, None)?;
+            diesel::insert_into(tool_call::table)
+                .values((
+                    tool_call::runtime.eq("pi"),
+                    tool_call::key.eq(key),
+                    tool_call::conversation.eq(from),
+                    tool_call::digest.eq(Vec::<u8>::new()),
+                    tool_call::tool.eq("notify"),
+                ))
+                .execute(cx.db)?;
+            Ok(Ok(messages::send(
+                cx,
+                &env,
+                Send {
+                    kind: MessageKind::Notification,
+                    runtime: "pi",
+                    key,
+                    sender: lead,
+                    receiver: worker,
+                    from,
+                    address: "",
+                    task,
+                    text: "Look in docs/ too.",
+                    images: &[],
+                    steer,
+                },
+            )?))
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_notification_to_a_workers_running_turn_steers_it() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let env = env();
+    let worker = realm
+        .chief(|cx| {
+            let id = workers::start(
+                cx,
+                Start {
+                    starter: Starter::Agent(lead),
+                    hamlet: None,
+                    brief: "Count the files".into(),
+                    tools: Vec::new(),
+                    model: None,
+                    waits: false,
+                    call: None,
+                },
+            )?;
+            if let Ok(id) = id {
+                briefs::give(
+                    cx,
+                    &env,
+                    id,
+                    "Count the files",
+                    "ada",
+                    None,
+                )?;
+            }
+            Ok(id)
+        })
+        .unwrap();
+    let conversation = of(realm.db(), worker).unwrap().unwrap();
+    // Before the worker's turn runs, a notification is no steer.
+    let early = notify_worker(&mut realm, lead, worker, "k1", true);
+    let kept = inputs::find(
+        realm.db(),
+        conversation,
+        early.input.as_ref().unwrap(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(!kept.steer);
+    // While it runs, the notification is sent into the turn.
+    let brief = inputs::queued(realm.db(), conversation).unwrap()[0]
+        .request
+        .clone();
+    conversations::bound(realm.db(), conversation, "w1", "pi", "1")
+        .unwrap();
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &brief,
+        "s1",
+        Status::Placed,
+        None,
+        None,
+    )
+    .unwrap();
+    let steered = notify_worker(&mut realm, lead, worker, "k2", true);
+    let request = steered.input.unwrap();
+    let kept = inputs::find(realm.db(), conversation, &request)
+        .unwrap()
+        .unwrap();
+    assert!(kept.steer);
+    assert!(next(&mut realm, conversation).contains(&request));
+    // A notification that does not ask to steer waits for the turn.
+    let waiting =
+        notify_worker(&mut realm, lead, worker, "k3", false);
+    let request = waiting.input.unwrap();
+    assert!(!next(&mut realm, conversation).contains(&request));
+}
+
 #[test]
 fn a_failed_request_comes_back_without_a_turn() {
     let mut realm = Realm::new();
@@ -514,6 +636,7 @@ fn a_failed_request_comes_back_without_a_turn() {
                 task,
                 text: "Carry on.",
                 images: &[],
+                steer: false,
             };
             messages::send(cx, &env, send)?;
             Ok(Ok(task))

@@ -1,9 +1,8 @@
 //! Recordings of the society: agents, notifications and requests,
-//! channels, leaving and merging, hamlets, the library, and what
+//! leaving and merging, hamlets, the library, and what
 //! waits for a chief.
 
 use hamlet_acceptance::{Faux, call, calls, words};
-use hamlet_protocol::client::ChannelKind;
 use serde_json::json;
 
 use super::capture::{Capture, HAND};
@@ -92,30 +91,7 @@ async fn leaving() {
 #[tokio::test]
 #[ignore = "records real sessions; see the acceptance README"]
 async fn realm() {
-    let mut c = docs(
-        Faux::new()
-            .agent(
-                2,
-                [
-                    call(
-                        "agree_channel",
-                        json!({"mine":"agent#3","theirs":"agent#6","reason":"Trade"}),
-                    ),
-                    words("Channel proposed."),
-                ],
-            )
-            .agent(
-                5,
-                [
-                    call(
-                        "agree_channel",
-                        json!({"mine":"agent#6","theirs":"agent#3","reason":"Trade"}),
-                    ),
-                    words("Channel agreed."),
-                ],
-            ),
-    )
-    .await;
+    let mut c = docs(Faux::new()).await;
     c.found("mill", "bo", "grind flour").await;
     c.until(|c| c.state().agents.iter().any(|a| a.id.0 == 5))
         .await;
@@ -124,17 +100,6 @@ async fn realm() {
         HAND,
         &format!("/move-hamlet {} 60 80", c.hamlet_id("mill")),
     )
-    .await;
-    c.say(2, "Propose a channel.").await;
-    c.idle().await;
-    c.say(5, "Agree the channel.").await;
-    c.until(|c| {
-        c.state()
-            .hamlets
-            .iter()
-            .flat_map(|h| h.channels.iter())
-            .any(|r| r.kind == ChannelKind::Agreed)
-    })
     .await;
     c.say(
         HAND,

@@ -191,7 +191,7 @@ fn keep_typed(
     }
     let chord = Chord {
         key: key.input.key_code,
-        mods: held.as_deref().map_or(Mods::NONE, Mods::held),
+        mods: held.as_deref().map_or(Mods::NONE, Mods::pressed),
     };
     if !is_windows(chord, &list, &keymap) {
         key.propagate(false);

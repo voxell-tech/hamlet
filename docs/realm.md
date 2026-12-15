@@ -87,9 +87,11 @@ are rows of the `document` table. Characters and memory are files; the
 server opens them through directories it holds open, without following
 links.
 
-`HAMLET_MODEL`, `HAMLET_BASE_URL`, `HAMLET_REFLECT_EVERY` and
-`HAMLET_NET` override stored settings for this process; an agent's or
-hamlet's own model choice still stands over `HAMLET_MODEL`.
+`HAMLET_MODEL`, `HAMLET_BASE_URL` and `HAMLET_NET` override stored
+settings for this process; an agent's or hamlet's own model choice still
+stands over `HAMLET_MODEL`. A new agent of a hamlet is given the stored
+model of its office (`model` for a lead, else `agentModel`) as its own,
+so `HAMLET_MODEL` reaches only agents made without one.
 
 ## Starting and stopping
 

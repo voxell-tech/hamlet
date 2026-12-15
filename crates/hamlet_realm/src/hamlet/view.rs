@@ -1,23 +1,22 @@
-//! The camera's view of the two islands, and how far a hand may take
-//! it.
+//! The camera's view of the island, and how far a hand may take it.
 
 use bevy::prelude::*;
 
 use super::Sited;
-use crate::generator::land::{IslandId, Land};
+use crate::generator::land::Land;
 use crate::generator::society::Society;
 use crate::generator::{Ahead, GeneratorView};
 use crate::pick::{Centre, Glide, Leash, Orbit, Stance};
 use crate::sky::CameraSettings;
 
-/// The places worth looking at: what stands in the city, then the
-/// towns, or the middle of the hamlet island while it has none.
+/// The places worth looking at: the terrace, then the towns, or the
+/// middle of the island while it has none.
 fn anchors(
     land: &Land,
     society: &Society,
     hamlets: &Query<&Sited>,
 ) -> (Vec<Vec2>, usize) {
-    let mut out = land.island(IslandId::City).shores.clone();
+    let mut out = vec![land.terrace().at];
     let towns = hamlets
         .iter()
         .filter_map(|sited| society.town(sited.0))
@@ -25,16 +24,16 @@ fn anchors(
         .collect::<Vec<_>>();
     let count = towns.len();
     if towns.is_empty() {
-        out.push(land.hamlet_centre());
+        out.push(Vec2::ZERO);
     } else {
         out.extend(towns);
     }
     (out, count)
 }
 
-/// Number of hamlets with a town, the middle between the two
-/// islands' places, and the distance the camera stands back at to see
-/// them all.
+/// Number of hamlets with a town, the middle between the terrace and
+/// the towns, and the distance the camera stands back at to see them
+/// all.
 fn framing(
     camera: &CameraSettings,
     land: &Land,
@@ -44,9 +43,7 @@ fn framing(
     let (places, count) = anchors(land, society, hamlets);
     let mean =
         |ats: &[Vec2]| ats.iter().sum::<Vec2>() / ats.len() as f32;
-    let city = land.island(IslandId::City).shores.len();
-    let middle =
-        (mean(&places[..city]) + mean(&places[city..])) * 0.5;
+    let middle = (places[0] + mean(&places[1..])) * 0.5;
     let spread = places
         .iter()
         .map(|at| at.distance(middle))
@@ -81,13 +78,11 @@ pub(super) struct Framed {
     count: usize,
     middle: Vec2,
     base: f32,
-    hamlet: Vec2,
 }
 
-/// Points the camera at the middle between the islands, far enough
-/// to see them all, moved by hand through `Orbit`. A town that is set
-/// down somewhere else, or an island that moves, leaves the view
-/// where it is, or moves with the hamlet island if it is on it.
+/// Points the camera at the middle of the terrace and the towns, far
+/// enough to see them all, moved by hand through `Orbit`. A town that
+/// is set down somewhere else leaves the view where it is.
 pub(super) fn aim(
     mut orbit: ResMut<Orbit>,
     mut glide: ResMut<Glide>,
@@ -103,21 +98,14 @@ pub(super) fn aim(
 ) {
     let (count, middle, base) =
         framing(&camera, &land, &society, &hamlets);
-    let hamlet = land.hamlet_centre();
     // The same hamlets in other places: the hand's share makes up
     // for what the middle and the distance changed by.
     if let Some(was) = *framed
         && was.count == count
-        && (was.middle, was.base, was.hamlet)
-            != (middle, base, hamlet)
+        && (was.middle, was.base) != (middle, base)
     {
-        let by = hamlet - was.hamlet;
         for held in [&mut *orbit, &mut glide.0] {
-            let mut focus = was.middle + held.pan;
-            if focus.distance(was.hamlet) < focus.length() {
-                focus += by;
-            }
-            held.pan = focus - middle;
+            held.pan = was.middle + held.pan - middle;
             held.zoom *= was.base / base;
         }
     }
@@ -125,7 +113,6 @@ pub(super) fn aim(
         count,
         middle,
         base,
-        hamlet,
     });
     if centre.0 != middle {
         centre.0 = middle;

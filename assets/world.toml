@@ -414,9 +414,10 @@ water_y = -0.42
 site_y = 4.4
 site_spacing = 60.0
 site_rings = 3
-island_step = 50.0
-channel = 45.0
-city_ring = 44.0
+terrace_out = 69.0
+terrace_radius = 26.0
+terrace_rise = 4.5
+terrace_slope = 14.0
 chunk = 32.0
 cell = 0.8
 plain_y = 4.6
@@ -444,7 +445,6 @@ wilds = 0.45
 heath = 0.55
 tree_cell = 4.2
 tree_origin = -352.0
-city_trees = 0.15
 
 [generator.town]
 radius = 27.5

@@ -100,13 +100,17 @@ const SETTINGS = {
     compaction: compaction(DEFAULT_WINDOW),
 } satisfies HarnessSettings;
 
-/** When a conversation of a model with `window` tokens of context is compacted. */
+/**
+ * When pi compacts a conversation of a model with `window` tokens of context on its own: only where an answer
+ * would no longer fit, past the server's compaction point, so the server's reflection and a chief's choice to keep
+ * the conversation whole come first.
+ */
 function compaction(
     window: number,
 ): NonNullable<HarnessSettings["compaction"]> {
     return {
         reserveTokens: Math.round(window * ANSWER_SHARE),
-        backgroundTokens: Math.round(window * 0.1),
+        backgroundTokens: 0,
     };
 }
 

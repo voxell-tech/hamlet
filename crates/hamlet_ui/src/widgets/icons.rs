@@ -242,9 +242,9 @@ pub enum Glyph {
     Tree,
     /// A face: who an agent is, its character.
     Face,
-    /// A tower: the Hand, from its tower in the city.
+    /// A tower: the Hand, from its Lighthouse.
     Tower,
-    /// A mortarboard: a profile, and the city they live in.
+    /// A mortarboard: a profile, and the Hall they live in.
     Profile,
     /// A key: a provider's API key.
     Key,

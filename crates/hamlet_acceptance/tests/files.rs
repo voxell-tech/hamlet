@@ -103,7 +103,7 @@ async fn a_notification_copies_the_files_it_names_into_the_receivers_inbox()
                 ],
             )
             .agent(3, [words("Noted.")]),
-        QUIET,
+        &[],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;

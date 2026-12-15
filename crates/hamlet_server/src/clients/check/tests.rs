@@ -13,7 +13,7 @@ fn numeric_spelling_does_not_change_the_message() {
     ));
     let id = "00000000-0000-4000-8000-000000000001";
     let text = format!(
-        r#"{{"type":"edit","doc":"settings","id":"{id}","set":{{"reflectEvery":2e0}}}}"#
+        r#"{{"type":"edit","doc":"settings","id":"{id}","set":{{"contextCap":2e0}}}}"#
     );
     assert!(matches!(
         protocol.parse(&text),
@@ -25,7 +25,7 @@ fn numeric_spelling_does_not_change_the_message() {
     assert_eq!(
         fault.text,
         "This `edit` message does not fit the protocol: \
-         `set.reflectEvery` must be integer."
+         `set.contextCap` must be integer."
     );
 }
 

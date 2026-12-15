@@ -309,11 +309,13 @@ async fn edit(
             format!(
                 "{}\n",
                 serde_json::to_string_pretty(&EditSettingsSet {
+                    agent_model: Some(settings.agent_model.clone()),
+                    worker_model: Some(settings.worker_model.clone()),
                     allow_net: Some(settings.allow_net),
                     character: Some(settings.character.clone()),
+                    context_cap: Some(settings.context_cap),
                     effort: Some(settings.effort),
                     newcomers: Some(settings.newcomers),
-                    reflect_every: Some(settings.reflect_every),
                     model: Some(settings.model.clone()),
                     endpoints: Some(endpoints),
                     workspace: None,

@@ -98,7 +98,7 @@ fn shrub(meshing: &mut Meshing, land: &Land, p: Vec2, h: u32) {
     let f = land.forest(p);
     let edge = 4.0 * f * (1.0 - f);
     // Most grow about where someone lives: around a hamlet's houses
-    // and the city's held plots; elsewhere only a few.
+    // and the held plots; elsewhere only a few.
     let near_home = land.site_dist(p) < land.set.town.radius + HOMELY
         || land.is_held(p, HOMELY);
     let share = if near_home { 1.0 } else { WILD_SHARE };

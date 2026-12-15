@@ -91,7 +91,7 @@ pub(super) struct AgentRow {
     pub id: AgentId,
     /// What it is shown by.
     pub name: String,
-    /// The profile of the city it is of.
+    /// The profile of the Hall it is of.
     pub tag: Option<ProfileTag>,
     pub lead: bool,
     pub worker: bool,

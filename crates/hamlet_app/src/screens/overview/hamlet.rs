@@ -543,7 +543,10 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
             })
             .boxed(),
             crumb_slash().boxed(),
-            crate::naming::name_crumb(hamlet, facts.title.clone()),
+            crate::naming::name_crumb(hamlet, {
+                let title = facts.title.clone();
+                move |_| title.clone()
+            }),
         ])
         .boxed();
         // The meter is pressed to change the budget it shows.

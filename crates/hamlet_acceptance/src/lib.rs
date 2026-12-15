@@ -29,15 +29,10 @@ pub struct Session {
 /// [`Step::filled_from`]: hamlet_testing::Step::filled_from
 pub const NAMES: &str = "names.json";
 
-/// The environment every scenario's server gets unless it says
-/// otherwise: no reflection between turns.
-pub const QUIET: &[(&str, &str)] = &[("HAMLET_REFLECT_EVERY", "0")];
-
 impl Session {
-    /// A fresh home served with `faux` and [`QUIET`], and the
-    /// chief's connection.
+    /// A fresh home served with `faux`, and the chief's connection.
     pub async fn start(faux: Faux) -> Self {
-        Self::start_with(faux, QUIET).await
+        Self::start_with(faux, &[]).await
     }
 
     /// A fresh home served with `faux` and `env`.
@@ -69,7 +64,6 @@ impl Session {
     pub async fn with_endpoint(endpoint: &openai::Endpoint) -> Self {
         let mut home = Home::new();
         let env = [
-            ("HAMLET_REFLECT_EVERY", "0"),
             ("HAMLET_MODEL", "local::org/large"),
             ("HAMLET_BASE_URL", endpoint.url.as_str()),
         ];
@@ -92,7 +86,7 @@ impl Session {
         self.chief.hand()
     }
 
-    /// The id of the city's living profile `name`, made first when
+    /// The id of the Hall's living profile `name`, made first when
     /// there is none.
     pub async fn profile(&mut self, name: &str) -> ProfileId {
         let living = |c: &Client| {
@@ -114,7 +108,7 @@ impl Session {
     }
 
     /// Founds the hamlet named `hamlet` under the profile called
-    /// `profile`, made if the city has none, keeps its id in
+    /// `profile`, made if the Hall has none, keeps its id in
     /// [`NAMES`] and gives the lead's id.
     pub async fn found(
         &mut self,
@@ -162,7 +156,7 @@ impl Session {
     }
 
     /// Has `parent` add an agent of the profile called `profile`,
-    /// made if the city has none, and gives the new agent's id.
+    /// made if the Hall has none, and gives the new agent's id.
     pub async fn add_agent(
         &mut self,
         parent: AgentId,

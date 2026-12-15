@@ -44,8 +44,16 @@ until the chief sends a line, which runs first, or resumes it (`resume`,
 their answers queue under the hold (`conversations/chats.rs`).
 
 **Compaction and merges.** pi summarizes the earlier conversation when
-the context fills (C28), or on `/compact`; the summary is a `summary`
-item. A merge gives the kept agent's conversation a `merged` item whose
+an answer would no longer fit (C28), or on `/compact`; the summary is a
+`summary` item. The server asks for one sooner, at the compaction point:
+the realm's `contextCap` or three quarters of the window, whichever is
+less. A chat that comes to rest there reflects first, and its next turn
+is compacted as it begins, unless the chief's line, or one steering the
+turn, carried `deferCompaction`. A turn that crosses the point runs on
+until a quarter past it before it is compacted
+(`conversations/compaction.rs`). The window's line above the field says
+the next message compacts, with Keep Whole to defer it for that
+message. A merge gives the kept agent's conversation a `merged` item whose
 `from` is the absorbed agent. That conversation stays as it was, so a
 split gives it back.
 
@@ -87,7 +95,7 @@ name:
 
 | Sign | Lists | Picked |
 |---|---|---|
-| `@` | the other living agents the chat's agent has a channel to, the Hand first | its chip, sent as `agent#3 (Mira)` |
+| `@` | the other living agents, the Hand first | its chip, sent as `agent#3 (Mira)` |
 | `/` | `/compact`, `/retry`, `/stop`, `/reflect` and `/model`, at the start of the line | runs as its control does |
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |

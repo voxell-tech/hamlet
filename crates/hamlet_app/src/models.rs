@@ -1,6 +1,7 @@
 //! The server's catalogue and each hamlet's choices of models.
 
 mod choice;
+mod generation;
 mod home;
 mod row;
 
@@ -23,10 +24,12 @@ use hamlet_client::realm::{Account, Providers};
 use hamlet_protocol::client as protocol;
 
 pub(crate) use self::choice::{efforts, of_hamlet};
+pub(crate) use self::generation::{newest, version};
 pub(crate) use self::home::narrowed;
 pub use self::home::{endpoints, shelf};
 pub(crate) use self::row::{
-    Detail, ModelRow, legend, mark, model_row, over_rows, tag,
+    Detail, ModelRow, legend, mark, model_row, more_models,
+    over_rows, tag,
 };
 use crate::PanelSystems;
 use crate::settings::Pane;
@@ -83,6 +86,60 @@ enum Asked {
 pub struct Draft {
     narrow: String,
     page: usize,
+    /// Whether the older generations are listed too.
+    more: bool,
+}
+
+/// What a default model is for. As a resource, the role whose pick
+/// first-run setup lists models for.
+#[derive(
+    Resource,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Default,
+    Debug,
+)]
+pub enum Role {
+    #[default]
+    Lead,
+    Agent,
+    Worker,
+}
+
+/// The models the realm runs by default; empty for the one a role
+/// takes from another.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Defaults {
+    pub lead: String,
+    pub agent: String,
+    pub worker: String,
+}
+
+impl Defaults {
+    /// The model chosen for `role`, the lead's for an agent with
+    /// none.
+    fn chosen(&self, role: Role) -> &str {
+        match role {
+            Role::Lead => &self.lead,
+            Role::Agent if self.agent.is_empty() => &self.lead,
+            Role::Agent => &self.agent,
+            Role::Worker => &self.worker,
+        }
+    }
+
+    /// Whether `role` was given its model, and does not take it from
+    /// another.
+    fn is_given(&self, role: Role) -> bool {
+        match role {
+            Role::Lead => true,
+            Role::Agent => !self.agent.is_empty(),
+            Role::Worker => !self.worker.is_empty(),
+        }
+    }
 }
 
 /// The provider of the catalogue's model `model`, which names it
@@ -445,7 +502,6 @@ mod tests {
         press_and_update(&mut app, "small");
         let edit = sent(&mut app).remove(0);
         assert_eq!(edit["whole"]["model"], "far::small");
-        assert_eq!(edit["whole"]["channel"]["most"], 24);
         assert_eq!(edit["whole"]["budget"]["cost"], 5.0);
         incoming(
             &mut app,
