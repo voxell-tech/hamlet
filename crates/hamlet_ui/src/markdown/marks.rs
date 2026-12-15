@@ -10,7 +10,7 @@ use bevy::asset::Handle;
 use bevy::color::Color;
 use bevy::text::{Font, FontSource, FontStyle, FontWeight};
 use bevy_fynix::tokens::{TextTokens, Tone};
-use bevy_fynix::views::{LineColor, Look, Mark, MarkKind};
+use bevy_fynix::views::{LineColor, Mark, MarkKind, SpanStyle};
 use pulldown_cmark::{
     CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag,
 };
@@ -50,11 +50,11 @@ impl Inks {
         }
     }
 
-    fn code(&self, size: f32) -> Look {
-        Look {
+    fn code(&self, size: f32) -> SpanStyle {
+        SpanStyle {
             font: self.mono.clone().map(FontSource::from),
             size: Some(size),
-            ..Look::default()
+            ..SpanStyle::default()
         }
     }
 }
@@ -75,7 +75,7 @@ pub fn marks(text: &str, inks: &Inks) -> Vec<Mark> {
     let options = Options::ENABLE_STRIKETHROUGH;
     let mut marks = Vec::new();
     let mut open = Vec::<Open>::new();
-    let look = |range: Range<usize>, look: Look| Mark {
+    let look = |range: Range<usize>, look: SpanStyle| Mark {
         range,
         kind: MarkKind::Look(look),
     };
@@ -124,7 +124,7 @@ pub fn marks(text: &str, inks: &Inks) -> Vec<Mark> {
                     ));
                     marks.push(look(
                         words.clone(),
-                        Look {
+                        SpanStyle {
                             color: Some(inks.reference),
                             background: Some(inks.code_fill),
                             ..inks.code(inks.body - 1.0)
@@ -163,7 +163,7 @@ fn hidden(range: Range<usize>, shown_in: &Range<usize>) -> Mark {
     Mark {
         range,
         kind: MarkKind::Hidden {
-            shown_in: shown_in.clone(),
+            reveal_range: shown_in.clone(),
         },
     }
 }
@@ -173,11 +173,11 @@ fn line_signs(signs: Range<usize>) -> Mark {
     hidden(signs.clone(), &signs)
 }
 
-fn linked(inks: &Inks) -> Look {
-    Look {
+fn linked(inks: &Inks) -> SpanStyle {
+    SpanStyle {
         color: Some(inks.reference),
-        underline: Some(LineColor::Ink),
-        ..Look::default()
+        underline: Some(LineColor::Text),
+        ..SpanStyle::default()
     }
 }
 
@@ -191,7 +191,7 @@ fn closed(
     inks: &Inks,
     marks: &mut Vec<Mark>,
 ) {
-    let look = |range: Range<usize>, look: Look| Mark {
+    let look = |range: Range<usize>, look: SpanStyle| Mark {
         range,
         kind: MarkKind::Look(look),
     };
@@ -207,17 +207,17 @@ fn closed(
             marks.push(look(
                 words,
                 match tag {
-                    Tag::Strong => Look {
+                    Tag::Strong => SpanStyle {
                         weight: Some(FontWeight::BOLD),
-                        ..Look::default()
+                        ..SpanStyle::default()
                     },
-                    Tag::Emphasis => Look {
+                    Tag::Emphasis => SpanStyle {
                         style: Some(FontStyle::Italic),
-                        ..Look::default()
+                        ..SpanStyle::default()
                     },
-                    _ => Look {
-                        strikethrough: Some(LineColor::Ink),
-                        ..Look::default()
+                    _ => SpanStyle {
+                        strikethrough: Some(LineColor::Text),
+                        ..SpanStyle::default()
                     },
                 },
             ));
@@ -245,10 +245,10 @@ fn closed(
             marks.push(line_signs(closing));
             marks.push(look(
                 words,
-                Look {
+                SpanStyle {
                     size: Some(size),
                     weight: Some(FontWeight::BOLD),
-                    ..Look::default()
+                    ..SpanStyle::default()
                 },
             ));
         }
@@ -263,9 +263,9 @@ fn closed(
             });
             marks.push(look(
                 range.clone(),
-                Look {
+                SpanStyle {
                     color: Some(inks.dim),
-                    ..Look::default()
+                    ..SpanStyle::default()
                 },
             ));
             for line in lines(text, range) {
@@ -291,9 +291,9 @@ fn closed(
                 let first = range.start..line_end(text, range.start);
                 marks.push(look(
                     first,
-                    Look {
+                    SpanStyle {
                         color: Some(inks.dim),
-                        ..Look::default()
+                        ..SpanStyle::default()
                     },
                 ));
                 let last = lines(text, range).pop();
@@ -304,9 +304,9 @@ fn closed(
                 {
                     marks.push(look(
                         last,
-                        Look {
+                        SpanStyle {
                             color: Some(inks.dim),
-                            ..Look::default()
+                            ..SpanStyle::default()
                         },
                     ));
                 }
