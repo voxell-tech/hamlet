@@ -126,3 +126,34 @@ fn a_staged_profile_comes_out_as_a_hologram_and_goes_back_in() {
     app.update();
     assert_eq!(count::<Hologram>(&mut app), 0);
 }
+
+#[test]
+fn the_way_onto_the_stage_never_leaves_the_feet_under_its_top() {
+    use crate::generator::Robot;
+    use crate::generator::land::Land;
+
+    let mut app = terrace();
+    app.update();
+    let land = app.world().resource::<Land>();
+    let stage = stage_at(land);
+    // From several sides, as the way in and the way out.
+    for from in [
+        door(land),
+        stage + Vec2::new(7.0, 1.0),
+        stage + Vec2::new(-4.0, -5.0),
+    ] {
+        for (a, b) in [(from, stage), (stage, from)] {
+            let way = stage::walk(land, a, b);
+            for pair in way.windows(2) {
+                for step in 0..=20 {
+                    let p = pair[0].lerp(pair[1], step as f32 / 20.0);
+                    if p.xz().distance(stage) < stage::STAGE - 0.1 {
+                        let top = Robot::ground(land, p.xz())
+                            + stage::STAGE_TOP;
+                        assert!(p.y >= top - 0.02, "{p} under {top}");
+                    }
+                }
+            }
+        }
+    }
+}
