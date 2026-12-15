@@ -247,37 +247,6 @@ fn whole(
     })
 }
 
-fn cost(
-    section: &'static str,
-    key: &'static str,
-    get: fn(&Limits) -> Option<f64>,
-) -> impl View {
-    control(section, key, move || {
-        number_field(Binding::new(
-            resource::<Book, _>(move |book| {
-                book.limits.as_ref().and_then(get).unwrap_or(0.0)
-            }),
-            move |world, value: f64| {
-                put(
-                    world,
-                    section,
-                    key,
-                    serde_json::json!(
-                        (value > 0.0 || section == "channel")
-                            .then_some(value)
-                    ),
-                );
-            },
-        ))
-        .range(0.0, 1_000_000.0)
-        .step(0.05)
-        .precision(2)
-        .width(px(110.0))
-        .rules(text_input)
-        .boxed()
-    })
-}
-
 /// A budget's switch for no limit and, under a limit, its dollars.
 fn spending<R: Resource>(
     says: (&'static str, &'static str),
@@ -445,32 +414,6 @@ fn parents() -> impl View {
         line(
             "Merge agents",
             switch("reserved", "merge", |l| l.reserved.merge).boxed(),
-        ),
-        line(
-            "Open channels",
-            switch("reserved", "channels", |l| l.reserved.channels)
-                .boxed(),
-        ),
-        heading(Glyph::Signpost, "The tree and its channels"),
-        line(
-            "Most channels",
-            whole("channel", "most", |l| l.channel.most, 10_000)
-                .boxed(),
-        ),
-        line(
-            "Days a channel takes to grow",
-            whole(
-                "channel",
-                "growsOverDays",
-                |l| l.channel.grows_over_days,
-                3650,
-            )
-            .boxed(),
-        ),
-        line(
-            "Price of a channel, in dollars",
-            cost("channel", "price", |l| Some(l.channel.price))
-                .boxed(),
         ),
         heading(Glyph::Clock, "What agents are told"),
         line(
@@ -906,10 +849,5 @@ mod tests {
         let sent = edits(&app);
         assert_eq!(sent[0]["whole"], expected);
         assert!(sent[0].get("set").is_none());
-        enter(&mut app, "Days a channel takes to grow", "4");
-        assert_eq!(
-            edits(&app)[1]["set"],
-            json!({"section": "channel", "key": "growsOverDays", "value": 4})
-        );
     }
 }

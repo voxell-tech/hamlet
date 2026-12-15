@@ -13,11 +13,19 @@ use crate::Clock;
 use crate::meshes::Meshing;
 use crate::palette::Palette;
 
-/// A robot carrying a message along a road and coming back.
+/// A robot carrying a message along a way of roads and coming back.
 pub struct Trip {
+    /// The road it is on now.
     pub pair: Pair,
     pub walker: AgentId,
-    /// Distance walked from the walker's own door.
+    /// The door the road it is on is walked from: the walker's own
+    /// on the first road, and on a longer way, the next stop's.
+    pub from: AgentId,
+    /// The doors of its way, the walker's first.
+    route: Vec<AgentId>,
+    /// The road of its way it is on: the one from `route[leg]`.
+    leg: usize,
+    /// Distance walked from the door `from`.
     pub(super) gone: f32,
     pub(super) back: bool,
     /// A share of the road to start at, until the road's length is
@@ -29,9 +37,16 @@ pub struct Trip {
 }
 
 impl Trip {
+    /// Goes to the road of its way from `route[leg]`.
+    fn step_to(&mut self, leg: usize) {
+        self.leg = leg;
+        self.from = self.route[leg];
+        self.pair = Pair::new(self.route[leg], self.route[leg + 1]);
+    }
+
     /// The place of its robot on `road`, and the way it faces.
     pub(super) fn stand(&self, road: &RoadDrawn) -> (Vec3, Quat) {
-        let from_start = road.first == self.walker;
+        let from_start = road.first == self.from;
         let s = if from_start {
             self.gone
         } else {
@@ -58,6 +73,26 @@ impl Trips {
         self.send_part(pair, walker, 0.0);
     }
 
+    /// Sends the walker, the first of `way`, from door to door along
+    /// it to the last, and back the same way.
+    pub fn send_way(&mut self, way: Vec<AgentId>) {
+        if let [walker, next, ..] = way[..]
+            && !self.trips.iter().any(|t| t.walker == walker)
+        {
+            self.trips.push(Trip {
+                pair: Pair::new(walker, next),
+                walker,
+                from: walker,
+                route: way,
+                leg: 0,
+                gone: 0.0,
+                back: false,
+                part: None,
+                rides: false,
+            });
+        }
+    }
+
     /// As [`Trips::send`], with the walker already `part` of the
     /// way along.
     pub fn send_part(
@@ -69,9 +104,14 @@ impl Trips {
         if pair.has_end(walker)
             && !self.trips.iter().any(|t| t.walker == walker)
         {
+            let other =
+                if pair.0 == walker { pair.1 } else { pair.0 };
             self.trips.push(Trip {
                 pair,
                 walker,
+                from: walker,
+                route: vec![walker, other],
+                leg: 0,
                 gone: 0.0,
                 back: false,
                 part: Some(part),
@@ -123,10 +163,33 @@ pub(super) fn run_traffic(
         let step = speed * time.delta_secs();
         if trip.back {
             trip.gone -= step;
-            trip.gone > 0.0
+            if trip.gone > 0.0 {
+                return true;
+            }
+            // Home from the last door of a road: on to the road
+            // before it, from its far end.
+            match trip.leg.checked_sub(1) {
+                Some(leg) => {
+                    trip.step_to(leg);
+                    match drawn.roads.get(&trip.pair) {
+                        Some(road) => trip.gone = road.route.total(),
+                        // Its length is not known yet.
+                        None => trip.part = Some(1.0),
+                    }
+                    true
+                }
+                None => false,
+            }
         } else {
             trip.gone += step;
-            trip.back = trip.gone >= road.route.total();
+            if trip.gone >= road.route.total() {
+                if trip.leg + 2 < trip.route.len() {
+                    trip.step_to(trip.leg + 1);
+                    trip.gone = 0.0;
+                } else {
+                    trip.back = true;
+                }
+            }
             true
         }
     });

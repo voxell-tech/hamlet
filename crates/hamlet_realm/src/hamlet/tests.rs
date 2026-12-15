@@ -384,6 +384,22 @@ fn channels_and_work_follow_the_entities() {
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].walker, one.id);
 
+    // A message between two that answer to the lead goes by the
+    // lead: up to it and down again.
+    app.world_mut().entity_mut(a).remove::<Busy>();
+    app.world_mut().resource_mut::<Trips>().trips.clear();
+    app.world_mut().trigger(Carried {
+        channel: sibling,
+        from: a,
+    });
+    let trips = &app.world().resource::<Trips>().trips;
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0].walker, one.id);
+    assert_eq!(
+        trips[0].pair,
+        Pair::new(one.id, app.world().get::<Housed>(lead).unwrap().0)
+    );
+
     // A road shows the traffic of all beyond it: heavy use of
     // a channel between agents that answer to the lead is seen on
     // the road to the one it reaches, and no road of its own.

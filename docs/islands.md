@@ -75,7 +75,10 @@ first. Giving an agent a new parent moves it and those under it the same way
 (`Society::reparent`), and a lead and the lead before it trade houses as
 before. The road of a parent and its child is the only road inside a hamlet;
 it shows the traffic of the child and everything under it
-(`hamlet/roads.rs`). A channel between two others has no road.
+(`hamlet/roads.rs`). The roads between hamlets join their leads. A message
+between two agents is walked by its sender along the roads: up the tree to
+the common ancestor and down, through the leads when the two live in
+different hamlets (`Society::way`, `Trips::send_way`).
 
 A cluster whose rows have wet ground sends the newcomer to the free house
 nearest its parent that is no cluster's middle. A hamlet has no last plot.
