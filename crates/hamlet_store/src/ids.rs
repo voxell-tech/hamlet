@@ -74,10 +74,6 @@ integer_id!(
     WaitId
 );
 integer_id!(
-    /// A row of `channel`.
-    ChannelId
-);
-integer_id!(
     /// A row of `job`.
     JobId
 );

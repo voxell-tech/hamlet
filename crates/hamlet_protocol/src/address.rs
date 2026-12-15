@@ -1,6 +1,8 @@
 //! The addresses chiefs and agents name the Hand, leads, agents,
 //! workers and profiles by: `hand`, `lead`, `lead@<hamlet>`,
-//! `agent#<id>`, `worker#<id>` and `profile#<id>`.
+//! `agent#<id>`, `worker#<id>` and `profile#<id>`. A hamlet's agent
+//! is also named by what is shown of it, `<hamlet>.<agent>`
+//! ([`named`]), which the server reads where it is told an agent.
 
 use std::fmt;
 use std::str::FromStr;
@@ -101,6 +103,41 @@ pub fn is_address(text: &str) -> bool {
     text.parse::<Address>().is_ok()
 }
 
+/// The typed form of a hamlet's agent from the names shown for them:
+/// the hamlet's name, a dot and the agent's name, as in `Docs.Mira`.
+/// It is read case-insensitively ([`same_name`]), and names may hold
+/// dots and spaces, so a reader tries every dot ([`named_parts`]).
+pub fn named(hamlet: &str, agent: &str) -> String {
+    format!("{hamlet}.{agent}")
+}
+
+/// Every way `text` splits at a dot into a hamlet's name and an
+/// agent's name, neither empty, in order. None for text that is an
+/// address of its own kind (`agent#2`, `lead@docs`, `hand`, `lead`,
+/// `worker#7`, `profile#4`), so a name never takes the place of one.
+pub fn named_parts(text: &str) -> Vec<(&str, &str)> {
+    let text = bare(text);
+    let kinds = ["agent#", "worker#", "profile#", "lead@"];
+    if text == HAND
+        || text == LEAD
+        || kinds.iter().any(|kind| text.starts_with(kind))
+    {
+        return Vec::new();
+    }
+    text.match_indices('.')
+        .map(|(at, _)| (text[..at].trim(), text[at + 1..].trim()))
+        .filter(|(hamlet, agent)| {
+            !hamlet.is_empty() && !agent.is_empty()
+        })
+        .collect()
+}
+
+/// Whether two shown names are the same, as typing reads them: with
+/// no regard to case.
+pub fn same_name(one: &str, other: &str) -> bool {
+    one.trim().to_lowercase() == other.trim().to_lowercase()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +162,36 @@ mod tests {
         {
             assert!(text.parse::<Address>().is_err(), "{text}");
         }
+    }
+
+    #[test]
+    fn a_name_form_splits_at_each_dot_and_never_takes_an_address() {
+        assert_eq!(named("Docs", "Mira"), "Docs.Mira");
+        assert_eq!(named_parts("Docs.Mira"), [("Docs", "Mira")]);
+        // Names may hold dots; every split is offered.
+        assert_eq!(
+            named_parts("v1.2 site.Mira"),
+            [("v1", "2 site.Mira"), ("v1.2 site", "Mira")]
+        );
+        // Shown with its words, as copied.
+        assert_eq!(
+            named_parts("Docs.Mira (Mira)"),
+            [("Docs", "Mira")]
+        );
+        for text in [
+            "hand",
+            "lead",
+            "lead@docs.mira",
+            "agent#2",
+            "worker#7.x",
+            "profile#4",
+            "Docs",
+            ".Mira",
+            "Docs.",
+        ] {
+            assert!(named_parts(text).is_empty(), "{text}");
+        }
+        assert!(same_name("DOCS", " docs"));
+        assert!(!same_name("docs", "doc"));
     }
 }

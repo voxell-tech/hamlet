@@ -60,7 +60,17 @@ only. `ChatRef` is `{with: AgentId}`: the one conversation of that agent
 (the Hand, an agent of a hamlet or a worker), shared by every chief and
 every client, and kept, read as it was, after the agent leaves. The
 server resolves typed addresses (`hand`, `lead@<hamlet>`, `agent#<id>`,
-`worker#<id>`) in chief commands; messages carry ids.
+`worker#<id>`) in chief commands, and `<hamlet name>.<agent name>` for an
+agent of a hamlet, as shown and whatever the case (`hamlet_protocol::address`
+has `named`, `named_parts` and `same_name`; the nearest agents it names in a
+refusal are found by `hamlet_protocol::fuzzy`, as the window's `@` finds
+them); it refuses names that fit no agent or several, listing the agents
+they might mean. Messages carry ids.
+`Hamlet.channels` is the roads of the hamlet's agents with what each
+carried (`messages`, `level`, `lastFrom`): a parent and a child and the Hand
+and a lead (`tree`), two leads (`leads`), and every other pair of living
+agents that sent each other messages (`messages`), which have no road to
+walk, so the window walks the tree path between them.
 
 An `AttachedImage` or `AttachedFile` has `at`, a byte offset into the
 line's `text`, on a character boundary and at most its length; any other

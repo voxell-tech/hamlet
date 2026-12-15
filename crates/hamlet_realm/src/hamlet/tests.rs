@@ -331,7 +331,7 @@ fn channels_and_work_follow_the_entities() {
     // another between two that answer to the lead is none.
     let lead = entity(&mut app, 0).unwrap();
     let traffic = |messages, level| Traffic {
-        kind: protocol::ChannelKind::Opened,
+        kind: protocol::ChannelKind::Tree,
         level,
         messages,
         last_from: Some(a),

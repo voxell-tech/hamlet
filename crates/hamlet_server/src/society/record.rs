@@ -76,6 +76,8 @@ pub(crate) enum DecisionKind {
     Pinned,
     AgentNamed,
     Purpose,
+    // Channels are gone; their decisions are kept and read as they
+    // were.
     Channel,
     Unchannel,
     ChannelAgreed,

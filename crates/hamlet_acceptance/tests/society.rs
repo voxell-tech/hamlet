@@ -123,16 +123,8 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
                     "set_purpose",
                     json!({"agent":"agent#3", "purpose": "dig deeper", "reason": "new job"}),
                 ),
-                (
-                    "open_channel",
-                    json!({"a": "agent#3", "b": "agent#4", "reason": "share"}),
-                ),
             ]),
             calls([
-                (
-                    "close_channel",
-                    json!({"a": "agent#3", "b": "agent#4", "reason": "done"}),
-                ),
                 (
                     "end_agent",
                     json!({"agent":"agent#4", "dream": false, "reason": "finished"}),
@@ -224,8 +216,6 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
         "agent#2 (ada) set the allowance of agent#3 (cy): small",
         "agent#2 (ada) chose the model of agent#3 (cy): same",
         "agent#2 (ada) renamed agent#3 (cy): short",
-        "agent#2 (ada) opened a channel from agent#3 (cy): share",
-        "agent#2 (ada) closed a channel from agent#3 (cy): done",
         "agent#2 (ada) ended agent#4 (dee): finished",
     ] {
         assert!(
@@ -451,74 +441,54 @@ async fn what_the_hand_reserves_for_a_chief_waits_for_one() {
 }
 
 #[tokio::test]
-async fn two_leads_agree_a_channel_between_their_hamlets() {
-    let close = || {
-        call(
-            "close_channel",
-            json!({"a": "agent#4", "b": "agent#5", "reason": "done"}),
-        )
-    };
+async fn an_agent_sends_to_any_agent_of_another_hamlet_by_names() {
     let mut s = Session::start(
         Faux::new()
             .agent(
-                2,
+                4,
                 [
+                    call("read_agents", json!({"hamlet": "MILL"})),
+                    // No channel and no lead's leave: the hamlet's name
+                    // and the agent's, in any case.
                     call(
-                        "agree_channel",
-                        json!({"mine": "agent#4", "theirs": "agent#5", "reason": "share files"}),
+                        "notify",
+                        json!({"to": "Mill.DEE", "text": "Hello dee"}),
                     ),
-                    words("Agreed."),
-                    close(),
-                    words("Not mine to close."),
+                    call(
+                        "request",
+                        json!({"to": "mill.nobody", "text": "Hello?"}),
+                    ),
+                    words("Told dee."),
                 ],
             )
-            .agent(
-                3,
-                [
-                    call(
-                        "agree_channel",
-                        json!({"mine": "agent#5", "theirs": "agent#4", "reason": "share files"}),
-                    ),
-                    words("Agreed too."),
-                ],
-            )
-            .agent(4, [close(), words("Closed.")]),
+            .agent(5, [words("Noted.")]),
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;
     let bo = s.found("mill", "bo", "grind").await;
     let cy = s.add_agent(ada, "cy", "dig").await;
-    s.add_agent(bo, "dee", "haul").await;
-    let agreed = |c: &Client| {
-        c.realm().hamlets.iter().any(|h| {
-            h.channels.iter().any(|r| r.kind == ChannelKind::Agreed)
-        })
-    };
-    s.chief.open(&chat(ada)).await;
-    s.chief.open(&chat(bo)).await;
-    s.chief.tell(ada, "Agree the channel.").await;
-    s.chief.shows(&chat(ada), "Agreed.").await;
-    assert!(!agreed(&s.chief), "one lead alone opens no channel");
-    s.chief.tell(bo, "Agree the channel.").await;
-    s.chief.shows(&chat(bo), "Agreed too.").await;
-    s.chief.until("the channel opens", agreed).await;
-
-    // Only an end, or a parent over both, closes a channel.
-    s.chief.tell(ada, "Close it.").await;
-    s.chief.shows(&chat(ada), "Not mine to close.").await;
-    assert!(agreed(&s.chief));
-    assert_eq!(
-        failures(&s.chief, &chat(ada))
-            .into_iter()
-            .filter(|(_, failure)| failure.is_some())
-            .map(|(tool, _)| tool)
-            .collect::<Vec<_>>(),
-        ["close_channel"]
-    );
-    s.chief.open(&chat(cy)).await;
-    s.chief.tell(cy, "Close it.").await;
-    s.chief.shows(&chat(cy), "Closed.").await;
-    s.chief.until("the channel closes", |c| !agreed(c)).await;
+    let dee = s.add_agent(bo, "dee", "haul").await;
+    let (now, theirs) = (chat(cy), chat(dee));
+    s.chief.open(&now).await;
+    s.chief.open(&theirs).await;
+    s.chief.tell(cy, "Tell dee hello.").await;
+    s.chief.shows(&now, "Told dee.").await;
+    s.chief.shows(&theirs, "Noted.").await;
+    let notification = s
+        .chief
+        .items(&theirs)
+        .into_iter()
+        .find(|i| i.text == "Hello dee")
+        .unwrap();
+    assert_eq!(notification.author.as_deref(), Some("agent#4 (cy)"));
+    assert_eq!(notification.from, Some(cy));
+    // The name that fits no agent is refused, with the candidates.
+    let outcome = failures(&s.chief, &now)
+        .into_iter()
+        .filter(|(_, failure)| failure.is_some())
+        .map(|(tool, _)| tool)
+        .collect::<Vec<_>>();
+    assert_eq!(outcome, ["request"]);
 }
 
 #[tokio::test]

@@ -598,20 +598,16 @@ pub enum ChannelKind {
     /// Two leads.
     #[serde(rename = "leads")]
     Leads,
-    /// Opened between two agents of a hamlet.
-    #[serde(rename = "opened")]
-    Opened,
-    /// Agreed between agents of two hamlets.
-    #[serde(rename = "agreed")]
-    Agreed,
+    /// Two agents with no way between them that sent each other
+    /// messages.
+    #[serde(rename = "messages")]
+    Messages,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
 pub enum ChannelLevel {
-    #[serde(rename = "overgrown")]
-    Overgrown,
     #[serde(rename = "dirt")]
     Dirt,
     #[serde(rename = "paved")]

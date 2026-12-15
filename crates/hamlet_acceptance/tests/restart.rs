@@ -86,7 +86,7 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
     s.chief.command(ada, "/tier 100").await;
     s.chief.command(ada, "/end agent#3 done").await;
     s.chief
-        .limit(Some("docs"), "channel", "most", json!(5))
+        .limit(Some("docs"), "asking", "questions", json!(5))
         .await;
     s.chief.tell(hand, "Found one.").await;
     s.chief.shows(&now, "Founded.").await;
@@ -114,7 +114,10 @@ async fn the_realm_comes_back_as_it_was_after_a_stop() {
             .map(|h| (&h.id, h.tier, h.lead))
             .collect::<Vec<_>>()
     );
-    assert_eq!(chief.hamlet("docs").unwrap().limits.channel.most, 5);
+    assert_eq!(
+        chief.hamlet("docs").unwrap().limits.asking.questions,
+        5
+    );
     let page = chief.open(&now).await;
     assert_eq!(page.items, items);
     // Ids go on from where they were: nothing is made twice.
