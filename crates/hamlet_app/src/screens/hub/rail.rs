@@ -38,7 +38,7 @@ use bevy_fynix::views::{
 use bevy_fynix::{
     Binding, Dragging, FynixSystems, OverrideCursor, ScopedExt,
     Signal, ViewExt, component, derived, each, every_frame, keyed,
-    resource, style,
+    style,
 };
 use hamlet_client::chats::{Entry, Transcript};
 use hamlet_client::realm::{
@@ -2160,9 +2160,18 @@ fn row_height(line: &Line) -> f32 {
 
 /// A row of one line in `hub`'s rail. A `dimmed` row, of those that
 /// left, is grey.
-fn expanded(hub: Entity, line: &Line, dimmed: bool) -> AnyView {
-    let (target, since, worker) =
-        (line.target, line.since, line.worker);
+///
+/// Its age is read from the rail as it stands, not from `line`, so a
+/// new message, which only moves the age, does not draw the row
+/// again.
+fn expanded(
+    hub: Entity,
+    place: Place,
+    group: Group,
+    line: &Line,
+    dimmed: bool,
+) -> AnyView {
+    let (target, worker) = (line.target, line.worker);
     let name_tone = if line.current {
         Tone::Accent
     } else if dimmed || worker {
@@ -2176,11 +2185,29 @@ fn expanded(hub: Entity, line: &Line, dimmed: bool) -> AnyView {
             .overflow(Overflow::clip());
     let mut words = vec![name.boxed(), frame().grow(1.0).boxed()];
     words.push(
-        label(resource::<Minute, _>(move |_| age(now_ms(), since)))
-            .wrap(false)
-            .size(AGE_TEXT)
-            .tone(Tone::Dim)
-            .boxed(),
+        label(
+            derived(move |world: &World| {
+                let _ = world.resource::<Minute>();
+                let since = world
+                    .get::<Parts>(hub)
+                    .and_then(|parts| {
+                        place(parts)
+                            .iter()
+                            .find(|section| section.group == group)?
+                            .lines
+                            .iter()
+                            .find(|line| line.target == target)
+                            .map(|line| line.since)
+                    })
+                    .unwrap_or_default();
+                age(now_ms(), since)
+            })
+            .when(every_frame()),
+        )
+        .wrap(false)
+        .size(AGE_TEXT)
+        .tone(Tone::Dim)
+        .boxed(),
     );
     words.push(mark_icon(line.mark));
     // The profile's badge sits on the icon's top-left corner.
@@ -2611,8 +2638,12 @@ fn section_view(
                 .filter(|section| !section.folded)
                 .map_or_else(Vec::new, |section| section.lines)
         }),
-        Line::clone,
-        move |line| expanded(hub, line, dimmed),
+        // Without its age, which each message moves.
+        |line: &Line| Line {
+            since: 0,
+            ..line.clone()
+        },
+        move |line| expanded(hub, place, group, line, dimmed),
     )
     .within(hamlet_ui::styles::bare());
     with_cx(move |cx| {
