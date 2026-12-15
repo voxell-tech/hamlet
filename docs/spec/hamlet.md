@@ -56,6 +56,7 @@ the chief is talking to.
 | `/history` | The record: who was added, ended, merged and restored, and the other decisions (H17) |
 | `/profiles`, `/profile new <name>[: <character>]`, `/name-profile <profile#id> <name>` | List the Hall's profiles, make one, or give one a new name (H38) |
 | `/make-profile <address> [name]` | Make a profile of the Hall of what an agent learned (H38) |
+| `/adopt <address> <profile#id> [reason]` | Make an agent an agent of another profile, keeping only what it learned (H47) |
 | `/welcome <profile#id> [reason]`, `/turn-away <profile#id> [reason]` | Let a profile at the harbor into the Hall, or send one back there (H45) |
 | `/remove-profile <profile#id> <reason>`, `/restore-profile <profile#id> [reason]`, `/erase-profile <profile#id>` | Archive a profile and end its agents, bring it back, or erase it for good (H38) |
 | `/tag`, `/versions`, `/pin`, `/revert`, `/fork`, `/purge` | A profile's versions and history (H39) |
@@ -156,6 +157,30 @@ skills/<name>/SKILL.md    one folder per skill, with its files
 A newcomer's agents work in their hamlet all the same. A chief can let any
 profile at the harbor in (`/welcome`), and send one back to it
 (`/turn-away`), which undoes either verdict of the Hand.
+
+**H47.** A chief can make a living agent of a hamlet an agent of another
+profile of its own that lives in the Hall (`/adopt <address> <profile#id>
+[reason]`), as if the agent had been added of it. Agents have no tool for
+it.
+
+- **What it keeps.** Only what the agent learned: what its branch changed
+  since the last `main` of its old profile it took in, or all its branch
+  holds for a blank agent, whose dreams took it into its own profile's
+  `main`. Its old profile's own memory and skills stay there.
+- **Its branch** starts again in the new profile's repository on its
+  `main`, with what it learned on top. Where both changed a file, the
+  agent's side wins, and the commit names the path. Its worktree then holds
+  the new profile's `main` with what it learned, and its pin is gone.
+- **Its character** is the new profile's from its next turn, and what it
+  learned joins that profile at its next dream, as for any of its agents.
+- **Its old profile.** A blank agent's own profile is archived, keeping its
+  branch. A profile of the Hall keeps its `main` and its history, and loses
+  the agent's branch.
+- **Refused** for another chief's profile, one archived, at the harbor or a
+  blank agent's own, the Hand's, the profile the agent is of already, and
+  an agent ended, with a turn kept or running, or dreaming.
+- Its house, robot and name stay as they were. The record keeps the
+  decision with its reason.
 
 **H39.** A chief can name, hold to, undo, copy and cut out parts of a
 profile's history:

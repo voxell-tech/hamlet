@@ -48,6 +48,12 @@ pub(crate) enum Rejection {
     Apart { name: String },
     #[error("the profile `{name}` lives in the Hall already")]
     Housed { name: String },
+    #[error("the profile `{name}` waits at the harbor")]
+    AtHarbor { name: String },
+    #[error("`{agent}` is of `{profile}` already")]
+    AlreadyOf { agent: String, profile: String },
+    #[error("`{name}` is dreaming; try again when it has woken")]
+    Dreaming { name: String },
     #[error("the profile `{name}` was turned away already")]
     TurnedAway { name: String },
     #[error("`{name}` still has agents that may come back: {agents}")]

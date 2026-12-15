@@ -77,7 +77,8 @@ pub(super) fn merge(
             ours,
             &theirs,
             &branch(found.absorbed),
-            &from,
+            Since::Main,
+            Clash::Aside(&from),
         )?;
         let tip =
             repo.commit(&kept_branch, &changes, &message, author)?;
@@ -88,24 +89,41 @@ pub(super) fn merge(
     move_inbox(&absorbed.path, &kept.path, &from)
 }
 
+/// Where what an agent learned starts.
+pub(super) enum Since {
+    /// The last `main` of its profile it took in.
+    Main,
+    /// Its branch's start: all its branch holds.
+    Start,
+}
+
+/// What a learned file the kept tip holds otherwise becomes.
+pub(super) enum Clash<'a> {
+    /// It is put aside as `<name>.from-<from>`, a skill as
+    /// `<skill>-from-<from>`.
+    Aside(&'a str),
+    /// It takes the kept file's place.
+    Wins,
+}
+
 /// The changes that bring what the agent on `theirs_branch` of
-/// `theirs` learned since it last took in its profile's `main` onto
-/// the kept tip `ours` of `repo`, and the paths that clashed. A file
-/// both changed is put aside as `<name>.from-<from>`, a skill as
-/// `<skill>-from-<from>`.
-fn learned(
+/// `theirs` learned `since` onto the kept tip `ours` of `repo`, and
+/// the paths that clashed, kept as `clash` says. The character is
+/// never learned.
+pub(super) fn learned(
     repo: &Repository,
     ours: CommitId,
     theirs: &Repository,
     theirs_branch: &str,
-    from: &str,
+    since: Since,
+    clash: Clash<'_>,
 ) -> Result<(Vec<Change>, Vec<String>)> {
     let Some(tip) = theirs.tip(theirs_branch)? else {
         return Ok((Vec::new(), Vec::new()));
     };
-    let base = match theirs.tip(MAIN)? {
-        Some(main) => theirs.merge_base(tip, main)?,
-        None => None,
+    let base = match (since, theirs.tip(MAIN)?) {
+        (Since::Main, Some(main)) => theirs.merge_base(tip, main)?,
+        _ => None,
     };
     let kept = repo
         .entries(ours)?
@@ -124,10 +142,12 @@ fn learned(
                 let bytes = theirs.blob(blob)?;
                 match kept.get(&path) {
                     Some(own) if *own != blob => {
-                        changes.push(Change::Write {
-                            path: aside(&path, from),
-                            bytes,
-                        });
+                        let to = match clash {
+                            Clash::Aside(from) => aside(&path, from),
+                            Clash::Wins => path.clone(),
+                        };
+                        changes
+                            .push(Change::Write { path: to, bytes });
                         clashes.push(path);
                     }
                     Some(_) => {}

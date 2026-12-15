@@ -435,23 +435,7 @@ impl Repository {
     ) -> Result<CommitId> {
         let parent = self.tip(branch)?;
         let base = self.tree_of(parent)?;
-        let mut editor = self.0.edit_tree(base)?;
-        for change in changes {
-            match change {
-                Change::Write { path, bytes } => {
-                    let blob = self.0.write_blob(bytes)?.detach();
-                    editor.upsert(
-                        path.as_str(),
-                        EntryKind::Blob,
-                        blob,
-                    )?;
-                }
-                Change::Remove { path } => {
-                    editor.remove(path.as_str())?;
-                }
-            }
-        }
-        let tree = editor.write()?.detach();
+        let tree = self.edited(base, changes)?;
         match parent {
             Some(parent) if tree == base => Ok(parent),
             _ => self.commit_tree(
@@ -825,6 +809,55 @@ impl Repository {
         let tree = from.0.find_commit(at.0)?.tree_id()?.detach();
         copy_object(&from.0, &self.0, tree)?;
         self.commit_tree(branch, tree, None, &[], message, by)
+    }
+
+    /// Starts `branch` with `changes` on the files of `parent`, as
+    /// one commit whose parent is `parent`, or at `parent` itself
+    /// when the changes leave its files as they were. The branch must
+    /// not exist yet, and is written once.
+    pub fn start_on(
+        &self,
+        branch: &str,
+        parent: CommitId,
+        changes: &[Change],
+        message: &str,
+        by: Author<'_>,
+    ) -> Result<CommitId> {
+        if self.tip(branch)?.is_some() {
+            bail!("the branch {branch} exists already");
+        }
+        let base = self.tree_of(Some(parent))?;
+        let tree = self.edited(base, changes)?;
+        if tree == base {
+            self.branch(branch, parent)?;
+            return Ok(parent);
+        }
+        self.commit_tree(branch, tree, Some(parent), &[], message, by)
+    }
+
+    /// The tree of `base` with `changes` made to it.
+    fn edited(
+        &self,
+        base: ObjectId,
+        changes: &[Change],
+    ) -> Result<ObjectId> {
+        let mut editor = self.0.edit_tree(base)?;
+        for change in changes {
+            match change {
+                Change::Write { path, bytes } => {
+                    let blob = self.0.write_blob(bytes)?.detach();
+                    editor.upsert(
+                        path.as_str(),
+                        EntryKind::Blob,
+                        blob,
+                    )?;
+                }
+                Change::Remove { path } => {
+                    editor.remove(path.as_str())?;
+                }
+            }
+        }
+        Ok(editor.write()?.detach())
     }
 
     fn tree_of(&self, commit: Option<CommitId>) -> Result<ObjectId> {
