@@ -30,6 +30,40 @@ fn what_an_agent_is_doing_is_no_part_of_the_shape() {
 }
 
 #[test]
+fn the_way_between_two_agents_is_up_the_tree_and_down_and_over_the_leads()
+ {
+    let mut land = land();
+    let mut s = small(&mut land);
+    let lead = s.towns[0].lead;
+    let ids = s
+        .agents_of(TownId(0))
+        .map(|a| a.id)
+        .filter(|id| *id != lead)
+        .collect::<Vec<_>>();
+    let (a, b) = (ids[0], ids[1]);
+    assert_eq!(s.way(a, a), Some(vec![a]));
+    assert_eq!(s.way(a, lead), Some(vec![a, lead]));
+    assert_eq!(s.way(lead, a), Some(vec![lead, a]));
+    assert_eq!(s.way(a, b), Some(vec![a, lead, b]));
+
+    // Another town is reached through the two leads.
+    s.found_town(&mut land);
+    let far = s.towns[1].lead;
+    let mut roads = std::mem::take(&mut s.roads);
+    roads.retain(|r| {
+        s.agent(r.pair.0).map(|x| x.town)
+            == s.agent(r.pair.1).map(|x| x.town)
+    });
+    s.roads = roads;
+    assert_eq!(s.way(a, far), None);
+    s.add_road(lead, far);
+    assert_eq!(s.way(a, far), Some(vec![a, lead, far]));
+    assert_eq!(s.way(b, far), Some(vec![b, lead, far]));
+    s.remove_agent(&land, a);
+    assert_eq!(s.way(a, far), None);
+}
+
+#[test]
 fn growth_moves_nothing() {
     let mut land = land();
     let mut s = small(&mut land);

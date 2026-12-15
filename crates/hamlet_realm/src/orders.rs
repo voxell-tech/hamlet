@@ -6,7 +6,6 @@ use hamlet_client::realm::{self as agents, Actions, HamletId};
 
 use crate::generator::society::Ground;
 use crate::hamlet::{hamlet_of, town_of};
-use crate::hand::{self, Wish};
 use crate::moving::{self, SetDown};
 
 pub(super) fn plugin(app: &mut App) {
@@ -28,48 +27,12 @@ pub struct Tell {
     pub text: String,
 }
 
-fn name(world: &World, agent: Entity) -> Option<String> {
-    world
-        .get::<Name>(agent)
-        .map(|name| name.as_str().to_string())
-}
-
 /// A chief's command sent to the lead of `agent`'s hamlet, or to the
 /// Hand when it has none.
 pub fn decree(world: &mut World, agent: Entity, text: String) {
     let hamlet = agents::hamlet_of(world, agent).map(str::to_owned);
     world.trigger(Decree { hamlet, text });
     world.flush();
-}
-
-/// Opens a channel between two agents at the chief's word.
-fn channel(world: &mut World, a: Entity, b: Entity) {
-    if !Actions::is_allowed(world, "channel") {
-        return;
-    }
-    if let (Some(a_name), Some(b_name)) =
-        (name(world, a), name(world, b))
-    {
-        decree(world, a, format!("/channel {a_name} {b_name}"));
-    }
-}
-
-/// Closes the channel between two agents at the chief's word.
-pub fn part(world: &mut World, a: Entity, b: Entity) {
-    if !Actions::is_allowed(world, "unchannel") {
-        return;
-    }
-    if let (Some(a_name), Some(b_name)) =
-        (name(world, a), name(world, b))
-    {
-        decree(world, a, format!("/unchannel {a_name} {b_name}"));
-    }
-}
-
-/// Has two agents greet each other and opens a channel between them.
-pub fn introduce(world: &mut World, a: Entity, b: Entity) {
-    hand::greet(world, a, b);
-    channel(world, a, b);
 }
 
 /// Takes the town of `hamlet` in hand, to be set down with a click
@@ -110,18 +73,8 @@ fn set_down(world: &mut World, set: SetDown) {
 }
 
 /// Carries out everything the hand asked for.
-fn grant(
-    mut set: MessageReader<SetDown>,
-    mut wishes: MessageReader<Wish>,
-    mut commands: Commands,
-) {
+fn grant(mut set: MessageReader<SetDown>, mut commands: Commands) {
     for set in set.read().copied() {
         commands.queue(move |world: &mut World| set_down(world, set));
-    }
-    for wish in wishes.read().cloned() {
-        match wish {
-            Wish::Channel { a, b } => commands
-                .queue(move |world: &mut World| channel(world, a, b)),
-        }
     }
 }

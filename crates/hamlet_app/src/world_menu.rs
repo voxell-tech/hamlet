@@ -3,7 +3,6 @@
 mod access;
 mod action;
 mod add_agent;
-mod channel;
 mod context;
 mod founding;
 mod items;
@@ -77,7 +76,6 @@ pub fn plugin(app: &mut App) {
         .add_observer(founding::chosen)
         .init_resource::<new_profile::Making>()
         .init_resource::<add_agent::AgentForm>()
-        .init_resource::<channel::Channeling>()
         .init_resource::<action::Reason>()
         .add_command(submit, &SUBMIT_KEYS)
         .add_observer(ask_of_row)
@@ -121,8 +119,6 @@ pub(crate) enum Open {
     NewProfile(Vec2),
     /// The form an agent is added under a parent with.
     AddAgent(Entity, Vec2),
-    /// The form a channel from an agent is opened with.
-    Channel(Entity, Vec2),
     /// The model an agent runs, its effort and its tier.
     Model(Entity),
     /// How much of the context the chat of a Hub holds, against what
@@ -414,16 +410,6 @@ pub(crate) fn ask_add_agent(world: &mut World, parent: Entity) {
     *world.resource_mut::<Open>() = Open::AddAgent(parent, at);
 }
 
-/// Opens the form a channel from `agent` is opened with, at the
-/// pointer.
-pub(crate) fn ask_channel(world: &mut World, agent: Entity) {
-    if !Actions::is_allowed(world, "channel") {
-        return;
-    }
-    let at = pointer(world);
-    *world.resource_mut::<Open>() = Open::Channel(agent, at);
-}
-
 /// Opens the popup of `agent`'s model, over its chip.
 pub(crate) fn ask_model(world: &mut World, agent: Entity) {
     model::open(world, agent);
@@ -546,9 +532,6 @@ fn menus() -> AnyView {
             }
             Open::AddAgent(parent, at) => {
                 add_agent::form(parent, at).boxed()
-            }
-            Open::Channel(agent, at) => {
-                channel::channel(agent, at).boxed()
             }
             Open::Model(agent) => model::picker(agent).boxed(),
             Open::Context(hub, anchor) => {
