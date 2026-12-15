@@ -3,7 +3,6 @@
 pub mod chats;
 pub mod connection;
 pub mod files;
-pub mod fuzzy;
 pub mod images;
 pub mod imports;
 mod index;

@@ -12,6 +12,7 @@
 
 pub mod address;
 pub mod client;
+pub mod fuzzy;
 pub mod runtime;
 pub mod screen;
 pub mod signs;

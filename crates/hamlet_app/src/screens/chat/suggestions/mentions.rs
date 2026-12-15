@@ -8,8 +8,8 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::{With, Without};
 use bevy::ecs::world::World;
-use hamlet_client::fuzzy;
 use hamlet_client::realm::{self as agents, Identity, Left, LivesIn};
+use hamlet_protocol::fuzzy;
 use hamlet_protocol::signs::Sign;
 
 use super::{Entry, Pick, Source};
