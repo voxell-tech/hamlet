@@ -47,7 +47,6 @@ use bevy_fynix::{
 use hamlet_client::chats::Chat;
 use hamlet_client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
-    Withdraw,
 };
 use hamlet_client::realm as agents;
 use hamlet_client::realm::Busy;
@@ -103,7 +102,6 @@ pub fn plugin(app: &mut App) {
         .add_observer(remember_said)
         .add_observer(remember_rewind)
         .add_observer(remember_compact)
-        .add_observer(remember_withdraw)
         .add_observer(remember_resume)
         .add_observer(response)
         .add_observer(forget_chat)
@@ -116,6 +114,7 @@ pub fn plugin(app: &mut App) {
             attach::plugin,
             suggestions::plugin,
             rewind::plugin,
+            held::plugin,
             lines::plugin,
             reply::plugin,
         ))
@@ -337,13 +336,6 @@ fn remember_compact(
     mut requests: ResMut<Requests>,
 ) {
     requests.note(&compact.request, Said::Rejection);
-}
-
-fn remember_withdraw(
-    withdraw: On<Withdraw>,
-    mut requests: ResMut<Requests>,
-) {
-    requests.note(&withdraw.request, Said::Rejection);
 }
 
 fn remember_resume(
@@ -844,6 +836,7 @@ fn message_bar_in(
     .rules(card_look)
     .tagged(crate::world_menu::Hook::Composer);
     column((
+        held::strip(hub),
         compacting::line(hub),
         compacting::due_line(hub),
         held::line(hub),
