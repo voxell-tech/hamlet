@@ -109,6 +109,10 @@ struct Ellipsis {
     scale: f32,
     /// It wrote a cut whose layout is still to be made.
     laying: bool,
+    /// What was drawn once the text was cut to fit, which stays on
+    /// show while the layout of the next cut is made, so the words
+    /// go from one cut to the next with nothing between.
+    held: Vec<PositionedGlyph>,
 }
 
 impl Ellipsis {
@@ -276,6 +280,12 @@ fn fit(
                 rewritten = true;
             }
             ellipsis.reset(full);
+            // Glyphs of another font or scale are of no use.
+            if font.is_changed()
+                || info.scale_factor != ellipsis.scale
+            {
+                ellipsis.held.clear();
+            }
             ellipsis.scale = info.scale_factor;
         }
         // A layout made since is of the text last written, but not of
@@ -320,10 +330,19 @@ fn fit(
                 ellipsis.laying = true;
             }
         }
+        let held = ellipsis.laying && !ellipsis.held.is_empty();
+        if held {
+            // The layout is of another text than the one cut: the
+            // whole text, to measure it. Keep the last cut on show.
+            info.glyphs.clone_from(&ellipsis.held);
+        }
         // Until the cut is laid out, the old layout is clipped to the
         // room.
-        if room > 0.0 && info.size.x > room + 0.5 {
+        if room > 0.0 && (held || info.size.x > room + 0.5) {
             clip(&mut info.glyphs, room);
+        }
+        if !ellipsis.laying && room > 0.0 {
+            ellipsis.held.clone_from(&info.glyphs);
         }
     }
 }
@@ -434,6 +453,81 @@ mod tests {
         assert!(narrow.len() < said.len());
         assert!(!narrow.contains(DOTS) && !narrow.contains('…'));
         assert_eq!(shown(&mut app, 2000.0), said);
+    }
+
+    /// What is drawn, as a comparable list.
+    fn drawn(app: &App, name: Entity) -> Vec<(u32, u32, u32)> {
+        app.world()
+            .get::<TextLayoutInfo>(name)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|glyph| {
+                (
+                    glyph.position.x.to_bits(),
+                    glyph.atlas_info.rect.min.x.to_bits(),
+                    glyph.atlas_info.rect.min.y.to_bits(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn words_written_on_go_from_one_cut_to_the_next_with_nothing_between()
+     {
+        use bevy::ecs::hierarchy::ChildOf;
+        use bevy::text::TextLayout;
+        use bevy::ui::px;
+
+        let mut app = crate::testing::ui_app(800, 1.0);
+        app.add_plugins(plugin);
+        let room = app
+            .world_mut()
+            .spawn(Node {
+                width: px(120.0),
+                ..Node::default()
+            })
+            .id();
+        let name = app
+            .world_mut()
+            .spawn((
+                Text::new("I will look at the folder and then write"),
+                TextLayout::default().with_no_wrap(),
+                Node {
+                    min_width: px(0.0),
+                    max_width: Val::Percent(100.0),
+                    ..Node::default()
+                },
+                Ellipsis {
+                    keep: Keep::End,
+                    ..Ellipsis::default()
+                },
+                ChildOf(room),
+            ))
+            .id();
+        for _ in 0..8 {
+            app.update();
+        }
+        let before = drawn(&app, name);
+        app.world_mut().get_mut::<Text>(name).unwrap().0 =
+            "I will look at the folder and then write the plan now"
+                .to_string();
+        let frames = (0..8)
+            .map(|_| {
+                app.update();
+                drawn(&app, name)
+            })
+            .collect::<Vec<_>>();
+        let after = frames.last().unwrap();
+        assert_ne!(&before, after);
+        // Each frame draws the cut before or the cut after, never the
+        // whole text clipped, which starts with its oldest words.
+        for (frame, glyphs) in frames.iter().enumerate() {
+            assert!(
+                glyphs == &before || glyphs == after,
+                "frame {frame} draws neither cut"
+            );
+        }
     }
 
     #[test]

@@ -128,6 +128,14 @@ fn called(world: &World, agent: Entity) -> String {
     shown_of(world, agent)
 }
 
+/// A name in the path that follows what it names, so a rename shows
+/// at once without the path being built again.
+fn live(
+    read: impl Fn(&World) -> String + Send + Sync + 'static,
+) -> Signal<String> {
+    derived(read).when(every_frame())
+}
+
 /// The steps above `agent` in the chain of command, in `hub`.
 fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     let hamlet = world.get::<LivesIn>(agent).map(|l| l.0);
@@ -138,10 +146,13 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     ];
     if let Some(hamlet) = hamlet {
         parts.push(
-            crumb(name_of(world, hamlet), move |world| {
-                look_at(world, hub, Thing::Common(hamlet));
-                show(world, hub, Showing::Hamlet(hamlet));
-            })
+            crumb(
+                live(move |world| name_of(world, hamlet)),
+                move |world| {
+                    look_at(world, hub, Thing::Common(hamlet));
+                    show(world, hub, Showing::Hamlet(hamlet));
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -165,9 +176,12 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     }
     for ancestor in parents {
         parts.push(
-            crumb(called(world, ancestor), move |world| {
-                super::talk_in(world, hub, ancestor);
-            })
+            crumb(
+                live(move |world| called(world, ancestor)),
+                move |world| {
+                    super::talk_in(world, hub, ancestor);
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -185,12 +199,16 @@ fn path(
     built(move |cx| {
         let world = &*cx.world;
         let mut parts = above(world, hub, agent);
-        let name = called(world, agent);
         parts.push(match under {
-            None => crate::naming::name_crumb(agent, name),
-            Some(_) => crumb(name, move |world| {
-                show(world, hub, Showing::Thread);
-            })
+            None => crate::naming::name_crumb(agent, move |world| {
+                called(world, agent)
+            }),
+            Some(_) => crumb(
+                live(move |world| called(world, agent)),
+                move |world| {
+                    show(world, hub, Showing::Thread);
+                },
+            )
             .boxed(),
         });
         if under.is_none()
@@ -254,7 +272,9 @@ fn state(agent: Entity) -> impl View {
         }
         world
             .get::<Activity>(agent)
-            .map(|activity| activity.words.clone())
+            .map(|activity| {
+                hamlet_client::names::say(world, &activity.words)
+            })
             .unwrap_or_default()
     }))
     .tone(Tone::Dim);

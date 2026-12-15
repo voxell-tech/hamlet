@@ -84,8 +84,8 @@ pub(super) fn light_roads(
             continue;
         };
         let total = road.route.total();
-        let forward = (road.first == trip.walker) != trip.back;
-        let mote = if road.first == trip.walker {
+        let forward = (road.first == trip.from) != trip.back;
+        let mote = if road.first == trip.from {
             trip.gone
         } else {
             total - trip.gone

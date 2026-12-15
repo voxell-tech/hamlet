@@ -591,7 +591,7 @@ fn name_agents(world: &mut World) {
         .filter_map(|(panel, agent)| {
             let entity: Entity =
                 realm::agent(world, protocol::AgentId(*agent))?;
-            Some((panel.clone(), realm::name_of(world, entity)))
+            Some((panel.clone(), realm::shown_of(world, entity)))
         })
         .collect::<BTreeMap<_, _>>();
     if world.resource::<AgentNames>().0 != names {

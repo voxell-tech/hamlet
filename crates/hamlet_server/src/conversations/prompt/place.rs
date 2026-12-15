@@ -9,7 +9,7 @@ use crate::conversations::{Conversation, Kind, tasks};
 use crate::knowledge::CHARACTER;
 use crate::realm::layout::Layout;
 use crate::society::agents::{self, AgentKind};
-use crate::society::channels::{self, Way};
+use crate::society::ways::{self, Way};
 use crate::society::{
     addresses, authority, hall, hamlet_agents, hamlets, limits,
     record, tree, workers,
@@ -49,21 +49,20 @@ const PARENT: &str =
      does. Before you do work yourself, check the agents under you: \
      when one owns the area, send the work to it with `request`, \
      even small work. Do work yourself, or with `start_worker`, \
-     only when no agent under you owns the area. `open_channel` \
-     lets two agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, which dreams first to bring \
-     what it learned home to its profile, and `merge_agents` makes \
-     one agent of two whose work overlaps: the kept agent takes \
-     what the other learned, its channels and its agents. \
-     `set_model`, `set_tools` and `set_allowance` shape an agent \
-     under you, and `rename_agent` names it in the world. Split a \
-     task only into pieces that do not depend on each other, and \
-     give a change whose parts depend on each other whole to one \
-     agent. Give workers the reading, searching and checking. A \
-     brief says the goal, the files the receiver alone may change, \
-     how to check the result (a command when there is one), and \
-     what to answer, with the paths and command output that show \
-     it. Never let two agents change the same files at once.";
+     only when no agent under you owns the area. `end_agent` ends \
+     one nobody needs, which dreams first to bring what it learned \
+     home to its profile, and `merge_agents` makes one agent of two \
+     whose work overlaps: the kept agent takes what the other \
+     learned and its agents. `set_model`, `set_tools` and \
+     `set_allowance` shape an agent under you, and `rename_agent` \
+     names it in the world. Split a task only into pieces that do \
+     not depend on each other, and give a change whose parts depend \
+     on each other whole to one agent. Give workers the reading, \
+     searching and checking. A brief says the goal, the files the \
+     receiver alone may change, how to check the result (a command \
+     when there is one), and what to answer, with the paths and \
+     command output that show it. Never let two agents change the \
+     same files at once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =
@@ -142,14 +141,19 @@ pub(super) fn place(
          hamlets and their leads."
             .into(),
     );
-    let ways = channels::ways(db, id)?;
+    lines.push(
+        "You can notify and send requests to any agent of a living \
+         hamlet, or to the Hand, by its address; `read_agents` \
+         lists them."
+            .into(),
+    );
+    let ways = ways::ways(db, id)?;
     if !ways.is_empty() {
-        lines.push("You can notify and send requests to:".into());
+        lines.push("Next to you in the tree:".into());
         for (other, way) in ways {
             let how = match way {
                 Way::Tree => "",
                 Way::Leads => " (a fellow lead)",
-                Way::Channel(_) => " (by channel)",
             };
             lines.push(format!(
                 "- {}{how}",
@@ -296,11 +300,7 @@ pub(super) fn realm(
     }
     let head = match own {
         None => "# The realm\nThe hamlets:",
-        Some(_) => {
-            "# The realm\nThe other hamlets. With `agree_channel`, \
-             two leads open a channel between an agent of each, once \
-             both agree:"
-        }
+        Some(_) => "# The realm\nThe other hamlets:",
     };
     Ok(Some(format!("{head}\n{}", lines.join("\n"))))
 }

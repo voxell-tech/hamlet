@@ -197,6 +197,51 @@ impl Society {
         self.roads.iter().find(|r| r.pair == pair)
     }
 
+    /// The doors from `from` to `to` along the roads, both
+    /// included, by the fewest roads: up a tree to the common
+    /// ancestor and down, and through the leads between towns.
+    /// None when the roads do not join them.
+    pub fn way(
+        &self,
+        from: AgentId,
+        to: AgentId,
+    ) -> Option<Vec<AgentId>> {
+        let live = |id| self.agent(id).is_some_and(|a| !a.archived);
+        if !live(from) || !live(to) {
+            return None;
+        }
+        let mut came =
+            std::collections::BTreeMap::from([(from, from)]);
+        let mut next = std::collections::VecDeque::from([from]);
+        while let Some(at) = next.pop_front() {
+            if at == to {
+                break;
+            }
+            for road in &self.roads {
+                let other = match road.pair {
+                    Pair(a, b) if a == at => b,
+                    Pair(a, b) if b == at => a,
+                    _ => continue,
+                };
+                if live(other) && !came.contains_key(&other) {
+                    came.insert(other, at);
+                    next.push_back(other);
+                }
+            }
+        }
+        if !came.contains_key(&to) {
+            return None;
+        }
+        let mut way = vec![to];
+        let mut at = to;
+        while at != from {
+            at = came[&at];
+            way.push(at);
+        }
+        way.reverse();
+        Some(way)
+    }
+
     fn spawn_agent(
         &mut self,
         town: TownId,

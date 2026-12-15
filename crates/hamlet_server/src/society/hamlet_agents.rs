@@ -783,6 +783,91 @@ pub(crate) fn set_allowance(
     Ok(Ok(()))
 }
 
+/// Makes the living agent `id` an agent of the profile `profile` of
+/// the Hall, keeping only what it learned (H47). A blank agent's own
+/// profile is archived.
+pub(crate) fn adopt(
+    cx: &mut Change<'_>,
+    id: AgentId,
+    profile: ProfileId,
+    reason: &str,
+) -> Done<()> {
+    done!(require_living(cx.db, id));
+    let name = super::addresses::name_of(cx.db, id)?;
+    if agents::get(cx.db, id)?.kind != AgentKind::Hamlet {
+        reject!(Rejection::NotHamletAgent { name });
+    }
+    let agent = get(cx.db, id)?;
+    let to = hall::get(cx.db, profile)?;
+    if agent.profile == profile {
+        reject!(Rejection::AlreadyOf {
+            agent: name,
+            profile: to.label(),
+        });
+    }
+    if let Some(rejection) = to.gone().or_else(|| to.apart()) {
+        reject!(rejection);
+    }
+    if matches!(
+        to.arrival,
+        hall::Arrival::Waiting | hall::Arrival::Turned
+    ) {
+        reject!(Rejection::AtHarbor { name: to.label() });
+    }
+    if !super::authority::may_keep(cx.db, cx.actor, profile)? {
+        reject!(Rejection::ProfileNotOwn { name: to.label() });
+    }
+    if crate::conversations::inputs::is_agent_busy(cx.db, id)? {
+        reject!(Rejection::TurnRunning {
+            then: "adopt it".into()
+        });
+    }
+    if super::dreams::running(cx.db)?
+        .is_some_and(|dream| dream.agent == Some(id))
+    {
+        reject!(Rejection::Dreaming { name });
+    }
+    diesel::update(hamlet_agent::table.find(id))
+        .set((
+            hamlet_agent::profile.eq(profile),
+            hamlet_agent::pin.eq(None::<String>),
+            hamlet_agent::base.eq(None::<String>),
+        ))
+        .execute(cx.db)?;
+    // With the agent gone from it, the profile has no living agent
+    // to end.
+    let from = hall::get(cx.db, agent.profile)?;
+    if from.arrival == hall::Arrival::Apart && from.is_living() {
+        done!(hall::archive(cx, from.id, reason));
+    }
+    record::keep(
+        cx,
+        Decision::new(DecisionKind::Adopted, reason)
+            .hamlet(&agent.hamlet)
+            .subject(id)
+            .profile(profile)
+            .detail(json!({ "from": from.id })),
+    )?;
+    crate::conversations::chats::event(
+        cx,
+        id,
+        hamlet_protocol::client::ItemEvent::Profile {
+            profile: to.name,
+        },
+    )?;
+    jobs::add(
+        cx,
+        &Job::Adopt {
+            agent: id,
+            from: from.id,
+        },
+    )?;
+    cx.touched.profiles.insert(from.id);
+    cx.touched.profiles.insert(profile);
+    cx.touched.agents.insert(id);
+    Ok(Ok(()))
+}
+
 /// Pins the living agent `id` to `version`, or to `main` when none.
 pub(crate) fn set_pin(
     cx: &mut Change<'_>,

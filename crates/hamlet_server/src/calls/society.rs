@@ -19,11 +19,10 @@ use hamlet_store::ids::{
 use serde_json::Value;
 
 use self::args::{
-    AddAgent, AgreeChannel, Called, CreateProfile, EndAgent,
-    FoundHamlet, MakeProfile, MergeAgents, ProposeFolder,
-    ReadHistory, ReadRecord, RenameAgent, ReparentAgent,
-    RequestMcpServer, SetAllowance, SetLead, SetModel,
-    SetPermissions, SetPurpose, SetTools,
+    AddAgent, Called, CreateProfile, EndAgent, FoundHamlet,
+    MakeProfile, MergeAgents, ProposeFolder, ReadHistory, ReadRecord,
+    RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
+    SetLead, SetModel, SetPermissions, SetPurpose, SetTools,
 };
 use super::looks::Look;
 use super::{Call, held, rejected, said};
@@ -31,7 +30,7 @@ use crate::conversations::dreams::Notify;
 use crate::conversations::items;
 use crate::core::Core;
 use crate::knowledge::{promotion, versions};
-use crate::realm::change::{Change, Done, checked, done, reject};
+use crate::realm::change::{Change, Done, done, reject};
 use crate::realm::settings::EffectiveSettings;
 use crate::society::access::Access;
 use crate::society::addresses::{self, Reach};
@@ -43,7 +42,7 @@ use crate::society::hamlets::{self, Founding};
 use crate::society::oversight::{self, Raise, WaitKind};
 use crate::society::rejection::Rejection;
 use crate::society::spend::{self, micros, money};
-use crate::society::{authority, channels, hall, limits, record};
+use crate::society::{authority, hall, limits, record};
 use crate::tools::builtin::Outcome;
 use crate::tools::catalogue::Society;
 use crate::tools::mcp;
@@ -377,45 +376,6 @@ impl Core<'_, '_> {
                     }))
                 })
             }
-            Called::OpenChannel(args::OpenChannel {
-                a,
-                b,
-                reason,
-            }) => {
-                let (a, b) =
-                    done!(self.channel_ends(call, &a, &b, here));
-                let (one, other) = (self.name(a)?, self.name(b)?);
-                let task = self.task_of(call)?;
-                self.carry(call, |cx, _| {
-                    Ok(channels::open(cx, a, b, &reason, task)?.map(
-                        |_| {
-                            format!(
-                                "Opened a channel between {one} and \
-                                 {other}."
-                            )
-                        },
-                    ))
-                })
-            }
-            Called::CloseChannel(args::CloseChannel {
-                a,
-                b,
-                reason,
-            }) => {
-                let (a, b) =
-                    done!(self.channel_ends(call, &a, &b, here));
-                let (one, other) = (self.name(a)?, self.name(b)?);
-                self.carry(call, |cx, _| {
-                    Ok(channels::close(cx, a, b, &reason)?.map(
-                        |()| {
-                            format!(
-                                "Closed the channel between {one} \
-                                 and {other}."
-                            )
-                        },
-                    ))
-                })
-            }
             Called::ReparentAgent(ReparentAgent {
                 agent,
                 under,
@@ -455,9 +415,6 @@ impl Core<'_, '_> {
                         format!("Merged {one} into {other}.")
                     }))
                 })
-            }
-            Called::AgreeChannel(args) => {
-                self.agree_channel(call, here, args)
             }
             Called::FoundHamlet(FoundHamlet {
                 name,
@@ -578,6 +535,9 @@ impl Core<'_, '_> {
                         format!("Your hamlet works on {folder} now.")
                     }))
                 })
+            }
+            Called::ReadAgents(args) => {
+                Ok(self.read_agents(call, args)?.map(cut))
             }
             Called::ReadBudget(_) => {
                 let db = self.realm.store().connection();
@@ -795,9 +755,8 @@ impl Core<'_, '_> {
         here: Option<&HamletId>,
         reach: Reach,
     ) -> Done<AgentId> {
-        let address = checked!(addresses::parse(address));
         let db = self.realm.store().connection();
-        addresses::resolve(db, &address, here, reach)
+        addresses::resolve_text(db, address, here, reach)
     }
 
     /// The living agent of a hamlet at `address`, which `call`'s
@@ -843,26 +802,6 @@ impl Core<'_, '_> {
     ) -> Done<AgentId> {
         let agent = done!(self.named_within(address, here, reach));
         Ok(self.require_child(call, agent)?.map(|()| agent))
-    }
-
-    /// The ends at `a` and `b` of a channel `call`'s agent may open
-    /// or close: one of them itself, or both agents it is a parent
-    /// of.
-    fn channel_ends(
-        &mut self,
-        call: &Call<'_>,
-        a: &str,
-        b: &str,
-        here: Option<&HamletId>,
-    ) -> Done<(AgentId, AgentId)> {
-        let a = done!(self.named(a, here));
-        let b = done!(self.named(b, here));
-        let caller = call.conversation.agent;
-        if a != caller && b != caller {
-            done!(self.require_child(call, a));
-            done!(self.require_child(call, b));
-        }
-        Ok(Ok((a, b)))
     }
 
     /// Rejects unless `agent` is an agent of a hamlet `call`'s agent
@@ -988,42 +927,6 @@ impl Core<'_, '_> {
             ));
             let name = addresses::name_of(cx.db, added.agent)?;
             Ok(Ok(format!("Added {name}.")))
-        })
-    }
-
-    fn agree_channel(
-        &mut self,
-        call: &Call<'_>,
-        here: Option<&HamletId>,
-        args: AgreeChannel,
-    ) -> Done<String> {
-        let AgreeChannel {
-            mine,
-            theirs,
-            reason,
-        } = args;
-        let agent = call.conversation.agent;
-        let db = self.realm.store().connection();
-        if !hamlet_agents::is_lead(db, agent)? {
-            reject!(Rejection::NotLead);
-        }
-        let mine = done!(self.named(&mine, here));
-        let theirs = done!(self.named(&theirs, None));
-        let task = self.task_of(call)?;
-        let (one, other) = (self.name(mine)?, self.name(theirs)?);
-        self.carry(call, |cx, _| {
-            Ok(channels::agree(
-                cx, agent, mine, theirs, &reason, task,
-            )?
-            .map(|agreed| match agreed {
-                channels::Agreed::Opened(_) => format!(
-                    "The channel between {one} and {other} is open."
-                ),
-                channels::Agreed::Waiting => format!(
-                    "You agree a channel between {one} and {other}; \
-                     it opens once the other lead agrees."
-                ),
-            }))
         })
     }
 }

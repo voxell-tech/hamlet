@@ -17,8 +17,8 @@ use crate::palette::Palette;
 use crate::pick::{self, Named, PickSettings, Thing, hit_box};
 
 /// The radius of the stage and the height of its top.
-const STAGE: f32 = 2.6;
-const STAGE_TOP: f32 = 0.35;
+pub(super) const STAGE: f32 = 2.6;
+pub(super) const STAGE_TOP: f32 = 0.35;
 
 /// The stage as meshes: a low round of stone, and apart from it the
 /// ring of light set in its top.
@@ -96,17 +96,66 @@ pub(super) fn prepare(
     })));
 }
 
+/// How far in from its rim the top of the stage is flat, where a
+/// walker stands on it.
+const FLAT: f32 = STAGE - 0.08;
+
+/// How far outside the rim a step up starts.
+const STEP: f32 = 0.13;
+
 /// The way on foot from `from` to `to` on the terrace's top, stepping
-/// up onto the stage where it crosses it.
-fn walk(land: &Land, from: Vec2, to: Vec2) -> Vec<Vec3> {
+/// up onto the stage where it crosses its rim, and down where it
+/// leaves.
+///
+/// The points of the way are far apart, so a line from one outside
+/// the stage to one on it would climb along the whole of it and leave
+/// the feet under the stage's edge. The way has points on both sides
+/// of the rim instead, so the step is made over the rim.
+pub(super) fn walk(land: &Land, from: Vec2, to: Vec2) -> Vec<Vec3> {
     let stage = stage_at(land);
-    let mut way = overland(land, from, to);
-    for point in &mut way {
-        if point.xz().distance(stage) < STAGE - 0.2 {
-            point.y += STAGE_TOP;
+    let on = |p: Vec3| p.xz().distance(stage) < FLAT;
+    let lifted = |mut p: Vec3| {
+        p.y += STAGE_TOP;
+        p
+    };
+    let way = overland(land, from, to);
+    let mut out = Vec::with_capacity(way.len() + 4);
+    for (k, &point) in way.iter().enumerate() {
+        if let Some(&before) = k.checked_sub(1).map(|k| &way[k])
+            && on(before) != on(point)
+        {
+            // Where the line from `before` to `point` crosses the
+            // flat top, by the circle's equation.
+            let d = point - before;
+            let (o, d) = (before.xz() - stage, d.xz());
+            let (qa, qb, qc) =
+                (d.dot(d), 2.0 * o.dot(d), o.dot(o) - FLAT * FLAT);
+            let root = (qb * qb - 4.0 * qa * qc).max(0.0).sqrt();
+            let t = match on(point) {
+                true => (-qb - root) / (2.0 * qa),
+                false => (-qb + root) / (2.0 * qa),
+            }
+            .clamp(0.0, 1.0);
+            let length = d.length().max(f32::EPSILON);
+            let rim = before.lerp(point, t);
+            let near = (STEP / length).min(0.5);
+            match on(point) {
+                true => {
+                    out.push(before.lerp(point, (t - near).max(0.0)));
+                    out.push(lifted(rim));
+                }
+                false => {
+                    out.push(lifted(rim));
+                    out.push(before.lerp(point, (t + near).min(1.0)));
+                }
+            }
         }
+        out.push(match on(point) {
+            true => lifted(point),
+            false => point,
+        });
     }
-    way
+    out
 }
 
 /// Sends the hologram of a profile no longer chosen back into the

@@ -102,6 +102,11 @@ _Avoid_: sleep, sync
 **Merge**:
 Making one agent of two. **Split** undoes it (`/restore`).
 
+**Adopt**:
+Making an agent an agent of another profile (`/adopt`), keeping only what
+it learned.
+_Avoid_: transfer, reassign
+
 ### Places
 
 **Realm**:
@@ -204,17 +209,18 @@ _Avoid_: task (a task is an agent's work)
 
 ### Between agents
 
-**Channel**:
-A link between two agents along which they send notifications and
-requests. The world draws one as a road.
-_Avoid_: road, link
+**Way**:
+How two agents stand to each other in the tree: a parent and its child, the
+Hand and a lead, two leads. It gates no message: any agent may message any
+other. The world draws a way as a road.
+_Avoid_: channel, link
 
 **Notification**:
-A message along a channel (`notify`) that expects no response.
+A message from one agent to another (`notify`) that expects no response.
 _Avoid_: letter, mail, DM
 
 **Request**:
-A message along a channel that expects a response (`request`).
+A message from one agent to another that expects a response (`request`).
 _Avoid_: question (a question is what an agent puts to a chief), ask
 
 **Response**:
@@ -253,7 +259,7 @@ _Avoid_: refusal, denial
 ### Records and the library
 
 **Record**:
-A hamlet's account of its agents, channels and lead, with the
+A hamlet's account of its agents and lead, with the
 **Decision**s (a lead's or chief's choice and its reason) that changed
 them.
 

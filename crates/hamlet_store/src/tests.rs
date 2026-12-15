@@ -1,6 +1,7 @@
 use std::fmt::Write;
 use std::path::Path;
 
+use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Text};
 use hamlet_testing::Scratch;
@@ -248,6 +249,49 @@ fn an_older_realm_gains_the_columns_added_since() {
     drop(older);
     let mut opened = Store::open(&dir.join("realm.sqlite")).unwrap();
     assert!(crate::missing(opened.connection()).unwrap().is_empty());
+}
+
+#[test]
+
+fn an_older_realm_loses_its_channels_once_and_goes_on() {
+    let dir = Scratch::new("store-upgrade");
+    let path = dir.join("realm.sqlite");
+    drop(store(&dir));
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    // What a realm made before the channels went holds.
+    db.batch_execute(
+        "ALTER TABLE budget_reset
+             ADD COLUMN channel_charge INTEGER NOT NULL DEFAULT 0;
+         CREATE TABLE channel (id INTEGER PRIMARY KEY, a INTEGER);
+         CREATE TABLE agreement (
+             id INTEGER PRIMARY KEY, channel INTEGER
+                 REFERENCES channel(id));
+         CREATE TABLE channel_charge (
+             id INTEGER PRIMARY KEY, channel INTEGER
+                 REFERENCES channel(id));
+         INSERT INTO channel (id, a) VALUES (1, 1);
+         INSERT INTO agreement (id, channel) VALUES (1, 1);
+         INSERT INTO channel_charge (id, channel) VALUES (1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let mut opened = Store::open(&path).unwrap();
+        let db = opened.connection();
+        for table in ["channel", "agreement", "channel_charge"] {
+            let kept = diesel::sql_query(format!(
+                "SELECT name, sql FROM sqlite_schema WHERE name = \
+                 '{table}'"
+            ))
+            .load::<Table>(db)
+            .unwrap();
+            assert!(kept.is_empty(), "{table} is kept");
+        }
+        let columns = columns_of(db, "budget_reset");
+        assert!(columns.iter().all(|c| c.name != "channel_charge"));
+        assert_eq!(opened.realm_id().unwrap(), "realm-1");
+    }
 }
 
 #[test]

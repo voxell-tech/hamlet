@@ -7,9 +7,7 @@ use hamlet_protocol::client as protocol;
 use hamlet_store::Db;
 use hamlet_store::functions::total;
 use hamlet_store::ids::{AgentId, ChiefId, HamletId, TaskId};
-use hamlet_store::schema::{
-    attempt, budget_reset, channel_charge, usage,
-};
+use hamlet_store::schema::{attempt, budget_reset, usage};
 
 use crate::app::clock;
 use crate::society::agents::AgentKind;
@@ -82,30 +80,27 @@ fn period_start(period: Period, at: i64) -> Result<i64> {
     Ok(start.timestamp().as_millisecond())
 }
 
-/// The last usage ordinal and channel charge before `payer`'s last
-/// reset since `start`, or -1 for each when it has none.
+/// The last usage ordinal before `payer`'s last reset since `start`,
+/// or -1 when it has none.
 fn last_reset(
     db: &mut Db,
     payer: Option<&HamletId>,
     start: i64,
-) -> Result<(i64, i64)> {
+) -> Result<i64> {
     let mut query = budget_reset::table
         .filter(budget_reset::at.ge(start))
         .order(budget_reset::id.desc())
-        .select((budget_reset::usage, budget_reset::channel_charge))
+        .select(budget_reset::usage)
         .into_boxed();
     query = match payer {
         Some(hamlet) => query.filter(budget_reset::hamlet.eq(hamlet)),
         None => query.filter(budget_reset::hamlet.is_null()),
     };
-    Ok(query
-        .first::<(i64, i64)>(db)
-        .optional()?
-        .unwrap_or((-1, -1)))
+    Ok(query.first::<i64>(db).optional()?.unwrap_or(-1))
 }
 
 /// What `payer`, a hamlet or the realm, spent in its period at `at`:
-/// its model calls and its channels, after its last reset.
+/// its model calls, after its last reset.
 pub(crate) fn of_payer(
     db: &mut Db,
     payer: Option<&HamletId>,
@@ -121,7 +116,7 @@ pub(crate) fn of_payer(
                 .and(attempt::key.eq(usage::key))),
         )
         .filter(usage::at.ge(start))
-        .filter(usage::ordinal.gt(reset.0))
+        .filter(usage::ordinal.gt(reset))
         .select((
             total(usage::micros),
             total(usage::ms),
@@ -132,23 +127,12 @@ pub(crate) fn of_payer(
         Some(hamlet) => query.filter(attempt::payer.eq(hamlet)),
         None => query.filter(attempt::payer.is_null()),
     };
-    let mut amount = Amount::from(query.first::<Sums>(db)?);
-    if let Some(hamlet) = payer {
-        let channels = channel_charge::table
-            .filter(channel_charge::hamlet.eq(hamlet))
-            .filter(channel_charge::at.ge(start))
-            .filter(channel_charge::id.gt(reset.1))
-            .select(total(channel_charge::micros))
-            .first::<Option<i64>>(db)?;
-        amount.micros =
-            amount.micros.saturating_add(channels.unwrap_or(0));
-    }
-    Ok(amount)
+    Ok(Amount::from(query.first::<Sums>(db)?))
 }
 
 /// What task `task` spent in its whole life.
 pub(crate) fn of_task(db: &mut Db, task: TaskId) -> Result<Amount> {
-    let mut amount = Amount::from(
+    Ok(Amount::from(
         usage::table
             .inner_join(
                 attempt::table.on(attempt::runtime
@@ -162,14 +146,7 @@ pub(crate) fn of_task(db: &mut Db, task: TaskId) -> Result<Amount> {
                 total(usage::input + usage::output),
             ))
             .first::<Sums>(db)?,
-    );
-    let channels = channel_charge::table
-        .filter(channel_charge::task.eq(task))
-        .select(total(channel_charge::micros))
-        .first::<Option<i64>>(db)?;
-    amount.micros =
-        amount.micros.saturating_add(channels.unwrap_or(0));
-    Ok(amount)
+    ))
 }
 
 /// What the agents `ids` spent in `payer`'s period starting at
@@ -190,7 +167,7 @@ fn of_agents(
             )
             .filter(attempt::agent.eq_any(ids))
             .filter(usage::at.ge(start))
-            .filter(usage::ordinal.gt(reset.0))
+            .filter(usage::ordinal.gt(reset))
             .select((
                 total(usage::micros),
                 total(usage::ms),
@@ -327,17 +304,12 @@ pub(crate) fn reset(
         .select(max(usage::ordinal))
         .first::<Option<i64>>(db)?
         .unwrap_or(-1);
-    let last_channel = channel_charge::table
-        .select(max(channel_charge::id))
-        .first::<Option<i64>>(db)?
-        .unwrap_or(-1);
     diesel::insert_into(budget_reset::table)
         .values((
             budget_reset::hamlet.eq(payer),
             budget_reset::at.eq(at),
             budget_reset::chief.eq(chief),
             budget_reset::usage.eq(last_usage),
-            budget_reset::channel_charge.eq(last_channel),
         ))
         .execute(db)?;
     Ok(())

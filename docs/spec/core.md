@@ -39,7 +39,7 @@ system prompt is built again from these parts, in this order:
 | The character | The agent's character at the tip of its branch, at most 4000 characters of it | A chief |
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
-| The place | Who it is, who it answers to and who answers to it, its channels, the tools turned off for it, how its hamlet was run lately (H17) | The record |
+| The place | Who it is, who it answers to and who answers to it, the tools turned off for it, how its hamlet was run lately (H17) | The record |
 
 A changed part counts from the agent's next step. Agents read spending
 with `read_budget` (H8, H35) and the current realm and Hall listings with
@@ -322,8 +322,10 @@ brought in once per chief.
 
 The window offers the projects once, when first-run setup ends on a realm
 with no hamlet, and again from Settings, each with its newest [50]
-conversations of the last [30] days. The chief picks which to bring in; the
-newest [20] of git repositories of [3] conversations or more start picked.
+conversations of the last [30] days. The chief picks which to bring in: none starts picked. Git
+repositories are listed first, the newest first; the command line's
+`--suggested` brings in the newest [20] conversations of those with [3] or
+more.
 A conversation keeps the words of the chief's messages and the answers, its
 first message and the newest [200], and a notice says where it came from
 and how many messages were left out. The other program's tool calls show by

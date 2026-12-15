@@ -33,7 +33,6 @@ impl Default for RealmBylaws {
                 minutes: None,
                 period: protocol::Period::Day,
             },
-            channels_between: true,
         })
     }
 }
@@ -1091,9 +1090,6 @@ fn society(world: &mut World, value: protocol::Hamlet, news: bool) {
             .map_or(0, |t| t.messages);
         let traffic = Traffic {
             level: match value.level {
-                protocol::ChannelLevel::Overgrown => {
-                    ChannelUse::Overgrown
-                }
                 protocol::ChannelLevel::Dirt => ChannelUse::Dirt,
                 protocol::ChannelLevel::Paved => ChannelUse::Paved,
                 protocol::ChannelLevel::Rail => ChannelUse::Rail,

@@ -146,8 +146,6 @@ fn act(
             of("agent"),
             of("permissions")
         ),
-        S::OpenChannel => "to connect two agents".into(),
-        S::CloseChannel => "to disconnect two agents".into(),
         S::RemoveHamlet => "to remove a hamlet".into(),
         S::EraseHamlet => "to erase a hamlet for good".into(),
         S::SetTier => "to change a hamlet's tier".into(),

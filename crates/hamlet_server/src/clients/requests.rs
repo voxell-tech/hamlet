@@ -34,7 +34,7 @@ mod tests;
 
 /// The longest the clients go without a whole compose while only
 /// agents' activity changes, so what changes with the clock alone,
-/// such as a channel growing over, reaches them within it.
+/// such as a budget's period ending, reaches them within it.
 const FRESH: Duration = Duration::from_secs(5);
 
 /// The answer to a compaction asked of a conversation.
