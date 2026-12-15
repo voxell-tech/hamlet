@@ -10,8 +10,8 @@ use bevy::ecs::system::{Query, ResMut};
 use bevy::ecs::world::World;
 use bevy_fynix::{Signal, derived, resource};
 use hamlet_client::realm::{
-    Account, Activity, Busy, Bylaws, HamletAgent, HamletId, Lead,
-    Learned, Left, Purpose, Treasury, Works,
+    Account, Activity, Busy, Bylaws, Faulted, HamletAgent, HamletId,
+    Lead, Learned, Left, Purpose, Treasury, Works,
 };
 use hamlet_client::waits::Waiting;
 
@@ -25,6 +25,7 @@ type AgentMoved = (
         Changed<Account>,
         Changed<Activity>,
         Added<Busy>,
+        Added<Faulted>,
         Added<Learned>,
         Added<Left>,
         Added<Lead>,
@@ -44,6 +45,7 @@ type HamletMoved = (
 /// The agents' components whose going changes what is shown.
 type AgentLost<'w, 's> = (
     RemovedComponents<'w, 's, Busy>,
+    RemovedComponents<'w, 's, Faulted>,
     RemovedComponents<'w, 's, Learned>,
     RemovedComponents<'w, 's, Left>,
     RemovedComponents<'w, 's, Account>,
@@ -132,6 +134,7 @@ pub(crate) fn turn_roll(
     waits: Query<(), Changed<Waiting>>,
     (
         mut idle,
+        mut mended,
         mut taken_home,
         mut back,
         mut closed,
@@ -143,6 +146,7 @@ pub(crate) fn turn_roll(
     mut roll: ResMut<Roll>,
 ) {
     let lost = idle.read().count()
+        + mended.read().count()
         + taken_home.read().count()
         + back.read().count()
         + closed.read().count()
@@ -156,5 +160,7 @@ pub(crate) fn turn_roll(
     }
     if answered.read().count() > 0 || !waits.is_empty() {
         roll.waits += 1;
+        // An agent's standing reads its waits.
+        roll.agents += 1;
     }
 }

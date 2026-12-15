@@ -23,7 +23,7 @@ use bevy_fynix::{
 };
 use hamlet_client::messages::Compact;
 use hamlet_client::realm::{
-    Activity, Busy, HamletAgent, Kind, Left, LivesIn, Parent,
+    Activity, Busy, Doing, HamletAgent, Kind, Left, LivesIn, Parent,
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_desktop::choose::What;
@@ -254,6 +254,19 @@ fn path(
     })
 }
 
+/// What `agent` works on, none while the server's activity is at
+/// rest: it is busy with a turn that has not begun, or with another
+/// conversation, and "At rest" would contradict its mark.
+fn doing_words(world: &World, agent: Entity) -> String {
+    world
+        .get::<Activity>(agent)
+        .filter(|activity| activity.doing != Doing::Unknown)
+        .map(|activity| {
+            hamlet_client::names::say(world, &activity.words)
+        })
+        .unwrap_or_default()
+}
+
 /// Its state, by its name, and what it works on while it works.
 fn state(agent: Entity) -> impl View {
     let standing = move |world: &World| Standing::of(world, agent);
@@ -270,12 +283,7 @@ fn state(agent: Entity) -> impl View {
         if standing(world) != Standing::Works {
             return String::new();
         }
-        world
-            .get::<Activity>(agent)
-            .map(|activity| {
-                hamlet_client::names::say(world, &activity.words)
-            })
-            .unwrap_or_default()
+        doing_words(world, agent)
     }))
     .tone(Tone::Dim);
     // The mark of what it learned that its profile lacks.
@@ -1231,6 +1239,28 @@ mod tests {
 
     use super::*;
     use crate::testing::{panel_app, press, words};
+
+    #[test]
+    fn a_busy_agent_never_says_it_is_at_rest() {
+        let mut app = hub_app();
+        let ada = crate::testing::seat_ada(&mut app);
+        let world = app.world_mut();
+        world.entity_mut(ada).insert((
+            Busy,
+            Activity {
+                doing: Doing::Unknown,
+                words: "At rest".into(),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(doing_words(world, ada), "");
+        world.entity_mut(ada).insert(Activity {
+            doing: Doing::Run,
+            words: "Running a command".into(),
+            ..Default::default()
+        });
+        assert_eq!(doing_words(world, ada), "Running a command");
+    }
 
     fn hub_app() -> App {
         let mut app = panel_app();
