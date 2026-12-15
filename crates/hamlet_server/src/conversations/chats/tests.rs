@@ -539,9 +539,7 @@ fn a_failed_request_comes_back_without_a_turn() {
     .unwrap();
     realm
         .chief(|cx| {
-            conversations::completion::follow(
-                cx, &env, theirs, &request,
-            )?;
+            completion::follow(cx, &env, theirs, &request)?;
             Ok(Ok(()))
         })
         .unwrap();
