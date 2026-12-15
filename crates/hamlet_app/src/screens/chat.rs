@@ -114,6 +114,7 @@ pub fn plugin(app: &mut App) {
             attach::plugin,
             suggestions::plugin,
             rewind::plugin,
+            held::plugin,
             lines::plugin,
             reply::plugin,
         ))

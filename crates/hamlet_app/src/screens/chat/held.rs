@@ -1,6 +1,12 @@
 //! The line at the end of a stopped chat: inputs waiting, and Resume.
 
+use std::collections::HashMap;
+
+use bevy::app::App;
 use bevy::ecs::entity::Entity;
+use bevy::ecs::observer::On;
+use bevy::ecs::resource::Resource;
+use bevy::ecs::system::{Commands, ResMut};
 use bevy::ecs::world::World;
 use bevy::ui::{
     AlignItems, Display, JustifyContent, Overflow, UiRect, px,
@@ -9,8 +15,11 @@ use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{FrameProps, column, frame, label, row};
 use bevy_fynix::{ViewExt, derived, each, every_frame};
 use hamlet_client::chats::{Entry, Status, Transcript};
-use hamlet_client::messages::{Resume, SteerNow};
+use hamlet_client::messages::{Response, Resume, SteerNow, Withdraw};
 use hamlet_client::outbox::RequestId;
+use hamlet_protocol::client::{
+    Fault, Reply, ReplyKind, ServerMessage,
+};
 use hamlet_ui::styles::{action, note};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
 use hamlet_ui::widgets::icons::Glyph;
@@ -18,6 +27,61 @@ use hamlet_ui::{AnyView, View, with_cx};
 
 use super::{reply, rewind};
 use crate::convo;
+
+/// The cancels sent whose answer has not come, by request: the chat
+/// and the line each is for.
+#[derive(Resource, Default)]
+pub(super) struct Withdrawing(HashMap<RequestId, (Entity, String)>);
+
+impl Withdrawing {
+    fn holds(&self, chat: Entity, id: &str) -> bool {
+        self.0.values().any(|(c, i)| *c == chat && i == id)
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<Withdrawing>()
+        .add_observer(
+            |withdraw: On<Withdraw>,
+             mut held: ResMut<Withdrawing>| {
+                held.0.insert(
+                    withdraw.request.clone(),
+                    (withdraw.chat, withdraw.item.clone()),
+                );
+            },
+        )
+        .add_observer(answered);
+}
+
+/// A cancel's answer: Ok, and the line is gone with the next update.
+/// An error leaves the line. One read first is in the transcript
+/// already, which is all there is to say; one still being sent is
+/// to be tried again.
+fn answered(
+    response: On<Response>,
+    mut held: ResMut<Withdrawing>,
+    mut commands: Commands,
+) {
+    if held.0.remove(&response.to).is_none() {
+        return;
+    }
+    let (ServerMessage::Reply(Reply {
+        kind: ReplyKind::Error,
+        text,
+        ..
+    })
+    | ServerMessage::Fault(Fault { text, .. })) = &response.message
+    else {
+        return;
+    };
+    if text.contains("still being sent") {
+        let text = text.clone();
+        commands.queue(move |world: &mut World| {
+            let hub = crate::hub::active(world);
+            super::tell(world, hub, &text);
+        });
+    }
+}
 
 /// How many inputs wait in `hub`'s chat, while a stop holds them.
 fn held(world: &World, hub: Entity) -> Option<usize> {
@@ -38,6 +102,12 @@ fn waiting_words(
     chat: Entity,
     id: &str,
 ) -> &'static str {
+    if world
+        .get_resource::<Withdrawing>()
+        .is_some_and(|held| held.holds(chat, id))
+    {
+        return "Withdrawing";
+    }
     let steering = world
         .get::<Transcript>(chat)
         .and_then(|transcript| transcript.item(id))
@@ -177,6 +247,21 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             true => rewind::withdraw(chat, id.clone()).boxed(),
             false => frame().boxed(),
         };
+        // Not offered again while its answer is awaited.
+        let cancelling = id.clone();
+        let cancel = row((cancel,)).display(
+            derived(move |world: &World| {
+                let held =
+                    world.get_resource::<Withdrawing>().is_some_and(
+                        |held| held.holds(chat, &cancelling),
+                    );
+                match held {
+                    true => Display::None,
+                    false => Display::Flex,
+                }
+            })
+            .when(every_frame()),
+        );
         let theme = cx.theme();
         row((
             column((one_line(label(text.clone()).tone(Tone::Dim)),))
