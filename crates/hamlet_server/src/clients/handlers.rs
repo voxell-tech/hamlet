@@ -382,8 +382,14 @@ fn withdraw(
             else {
                 return Ok(());
             };
-            let words = core.withdraw_line(agent, &withdraw.item)?;
-            core.answer(client, reply(&withdraw.id, words))?;
+            if let Some(words) = core.withdraw_line(
+                client,
+                &withdraw.id,
+                agent,
+                &withdraw.item,
+            )? {
+                core.answer(client, reply(&withdraw.id, words))?;
+            }
             Ok(())
         },
     )

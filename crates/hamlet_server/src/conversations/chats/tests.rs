@@ -2,6 +2,7 @@ use hamlet_store::ids::{Actor, AgentId, ConversationId};
 use hamlet_store::schema::tool_call;
 
 use super::*;
+use crate::conversations::completion;
 use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::messages::{self, MessageKind, Send};
 use crate::realm::settings::{Overrides, Settings};
@@ -292,6 +293,193 @@ fn send_now_is_refused_for_a_line_a_stop_holds() {
     .unwrap()
     .unwrap();
     assert!(!kept.steer);
+}
+
+/// Asks to take back the chief's line `said`, as the window does.
+fn withdraw_of(
+    realm: &mut Realm,
+    agent: AgentId,
+    said: &Said,
+    sending: &[(ConversationId, String)],
+) -> Result<Withdrawal, Rejection> {
+    let chief = realm.chief;
+    let item = format!("{}{}", super::super::QUEUED, said.request);
+    realm.chief(|cx| withdraw(cx, agent, chief, &item, sending))
+}
+
+#[test]
+fn a_queued_line_is_taken_back_without_its_runtime() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let queued = queue_to(&mut realm, lead, "r2");
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &queued, &[]),
+        Ok(Withdrawal::Dropped)
+    );
+    assert!(
+        !inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == queued.request)
+    );
+    // Its task, which was its own, is answered.
+    assert!(
+        tasks::get(realm.db(), queued.task)
+            .unwrap()
+            .done_at
+            .is_some()
+    );
+    assert!(
+        tasks::get(realm.db(), running.task)
+            .unwrap()
+            .done_at
+            .is_none()
+    );
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &queued, &[]),
+        Err(Rejection::NotQueued)
+    );
+}
+
+#[test]
+fn a_steer_its_runtime_holds_is_asked_back_from_there() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    // Sent, and its admission not heard.
+    let sending = [(conversation, steer.request.clone())];
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &steer, &sending),
+        Err(Rejection::BeingSent)
+    );
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &steer, &[]),
+        Ok(Withdrawal::Ask {
+            conversation,
+            request: steer.request.clone(),
+            submission: "s2".into(),
+        })
+    );
+    // Nothing changed until the runtime answers.
+    assert!(
+        inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == steer.request)
+    );
+}
+
+#[test]
+fn a_steer_placed_before_the_withdrawal_stays_and_is_refused() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(
+        inputs::placed(realm.db(), conversation, &steer.request)
+            .unwrap()
+    );
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &steer, &[]),
+        Err(Rejection::AlreadyRead)
+    );
+    // The line that began the turn was read from the start.
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &running, &[]),
+        Err(Rejection::AlreadyRead)
+    );
+}
+
+#[test]
+fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    // What the runtime's answer does.
+    assert!(
+        inputs::settled(
+            realm.db(),
+            conversation,
+            &steer.request,
+            Status::Unanswered,
+            Some("withdrawn"),
+            None,
+        )
+        .unwrap()
+    );
+    let env = env();
+    realm
+        .chief(|cx| {
+            completion::follow(
+                cx,
+                &env,
+                conversation,
+                &steer.request,
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    assert!(
+        !inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == steer.request)
+    );
+    // The turn runs on: its task stays open and it did not fail.
+    assert!(inputs::task_is_open(realm.db(), running.task).unwrap());
+    assert!(
+        tasks::get(realm.db(), running.task)
+            .unwrap()
+            .done_at
+            .is_none()
+    );
+    assert!(
+        conversations::get(realm.db(), conversation)
+            .unwrap()
+            .last
+            .is_none()
+    );
 }
 
 #[test]

@@ -298,6 +298,57 @@ pub struct Cancelled {
     pub v: Version,
 }
 
+/// Takes back an input the runtime admitted and holds, before its
+/// conversation reads it. Answered by `withdrawn`.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Withdraw {
+    #[schemars(length(min = 1))]
+    pub conversation: String,
+    #[schemars(length(min = 1))]
+    pub id: String,
+    /// The input's submission, as `admitted` named it.
+    #[schemars(length(min = 1))]
+    pub submission: String,
+    pub v: Version,
+}
+
+/// What became of a withdrawn input.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+pub enum WithdrawnHow {
+    /// It is taken back and its submission ends unanswered; no
+    /// entry holds it.
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
+    /// The conversation placed it first: its entry stays.
+    #[serde(rename = "placed")]
+    Placed,
+    /// It had ended already.
+    #[serde(rename = "ended")]
+    Ended,
+    /// The runtime does not know the submission.
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+/// The answer to `withdraw`.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Withdrawn {
+    pub how: WithdrawnHow,
+    #[schemars(length(min = 1))]
+    pub id: String,
+    #[schemars(length(min = 1))]
+    pub re: String,
+    pub v: Version,
+}
+
 /// Asks for a page of a conversation's kept entries, newest last,
 /// before the entry `before`.
 #[derive(

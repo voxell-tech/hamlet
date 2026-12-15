@@ -164,6 +164,10 @@ pub(crate) enum Rejection {
     HeldByStop,
     #[error("that line is being sent into the turn already")]
     AlreadySteering,
+    #[error("the agent has read that line already")]
+    AlreadyRead,
+    #[error("that line is still being sent; try again in a moment")]
+    BeingSent,
     #[error("a turn is running here; stop it, then {then}")]
     TurnRunning { then: String },
     #[error(

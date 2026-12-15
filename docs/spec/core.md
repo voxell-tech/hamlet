@@ -214,7 +214,7 @@ sender, never as a chief's words (C30).
 **C23.** A conversation answers one input at a time. Inputs that arrive
 meanwhile wait, shown last in run order: a chief's lines and retries first,
 then agents' messages as they came. A chief can take back a waiting line of
-their own. A notice, a merge's input (H5), an error response (H31) and a
+their own, until the conversation reads it (C25a). A notice, a merge's input (H5), an error response (H31) and a
 compaction are not turns and are given at once.
 
 **C24.** An agent's conversation goes on across tasks, and compaction keeps
@@ -230,14 +230,18 @@ goes on, and its answer queues. The conversation stays whole.
 **C25a.** A chief's line sent while an agent's turn runs steers it, always:
 it reaches the model after the call the turn is making, without stopping it.
 It joins the turn's task when a chief gave that and shows in the transcript
-where it landed; until then it shows as waiting. With no turn running, or a
+where it landed; until then it shows as waiting, and the chief can take it
+back, which the runtime answers: taken back, the line is gone and the turn and
+its task go on as they were; read first, the line stays and the withdrawal is
+refused. With no turn running, or a
 stopped one (C25), it is an ordinary line and starts the next turn; one that
 arrives as the turn ends starts it too. A chief can instead queue a line,
 which waits for the turn to end as a task of its own, and later send a queued
 line into the running turn; that is refused for a line already sent and for
 one a stop holds. For an agent run on a Claude program steering works the
 same, though the program's query is then started again from the conversation's
-history, as it is after any line that is not the results of its tool calls.
+history, as it is after any line that is not the results of its tool calls;
+a line taken back before it was read never reaches the program.
 
 **C26.** A chief can carry on a turn that failed or was stopped, from where
 it ended, as a new task. A retry shows as a notice in the conversation and
