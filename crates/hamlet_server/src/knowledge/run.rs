@@ -114,6 +114,9 @@ pub(crate) fn run(
         Job::BringHome { agent } => {
             bring_home(db, layout, *agent, at)
         }
+        Job::Adopt { agent, from } => {
+            super::adoption::graft(db, layout, *agent, *from, at)
+        }
         Job::Shelve { offer } => shelve(db, layout, *offer, at),
         Job::DreamEnd {
             dream,
@@ -317,10 +320,22 @@ pub(crate) fn commit(
     at: i64,
 ) -> Result<Option<CommitId>> {
     let found = worktree(db, layout, agent)?;
-    let Ok(folder) = Folder::open(&found.path) else {
+    commit_to(layout, found.profile, agent, &found.path, at)
+}
+
+/// Commits the worktree at `path` of `agent` to its branch in the
+/// repository of `profile`, returning the new tip when it changed.
+pub(super) fn commit_to(
+    layout: &Layout,
+    profile: ProfileId,
+    agent: AgentId,
+    path: &std::path::Path,
+    at: i64,
+) -> Result<Option<CommitId>> {
+    let Ok(folder) = Folder::open(path) else {
         return Ok(None);
     };
-    let repo = Repository::open(&layout.repository(found.profile))?;
+    let repo = Repository::open(&layout.repository(profile))?;
     let branch = branch(agent);
     if repo.tip(&branch)?.is_none() {
         return Ok(None);

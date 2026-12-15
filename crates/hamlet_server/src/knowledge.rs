@@ -1,6 +1,7 @@
 //! What agents know: profiles' repositories, the worktrees the agents
 //! of hamlets and the Hand work in, and the jobs that keep them.
 
+mod adoption;
 pub(crate) mod dreams;
 mod edits;
 pub(crate) mod folder;

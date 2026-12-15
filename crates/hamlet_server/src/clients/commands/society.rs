@@ -254,6 +254,13 @@ pub(super) const SOCIETY: &[Command] = &[
         run: super::promotion::make_profile,
     },
     Command {
+        name: "adopt",
+        usage: "/adopt <address> <profile#id> [reason]",
+        does: "Make an agent an agent of another profile of yours, \
+               keeping only what it learned",
+        run: super::promotion::adopt,
+    },
+    Command {
         name: "welcome",
         usage: "/welcome <profile#id> [reason]",
         does: "Let a profile waiting at the harbor into the Hall",

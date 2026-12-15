@@ -9,7 +9,7 @@ use super::hamlet_agents::{
 use super::hamlets::{self, Founding};
 use super::rejection::Rejection;
 use super::workers::{self, Start, Starter};
-use super::{authority, chiefs, hall, merges, tree};
+use super::{authority, chiefs, dreams, hall, merges, tree};
 use crate::conversations::{chats, models};
 use crate::realm::change::{Change, Done};
 use crate::realm::settings::{
@@ -789,4 +789,131 @@ fn an_agent_starts_as_its_parent_is_but_never_with_full_access() {
         Access::Auto
     );
     assert!(!hamlet_agents::any_supervised(db, &docs).unwrap());
+}
+
+#[test]
+fn adopting_is_refused_where_it_cannot_be() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let chief = realm.chief;
+    let make = |realm: &mut Realm,
+                actor: Actor,
+                owner,
+                name: &str| {
+        let name = name.to_owned();
+        realm
+            .by(actor, |cx| hall::make(cx, &name, owner, "", None))
+            .unwrap()
+    };
+    let label = |realm: &mut Realm, id| {
+        hall::get(realm.db(), id).unwrap().label()
+    };
+    let mine = make(&mut realm, Actor::Chief(chief), chief, "mine");
+    let bo = add(&mut realm, &docs, lead, new("bo")).unwrap();
+    let adopt = |realm: &mut Realm, agent, profile| {
+        realm.chief(|cx| hamlet_agents::adopt(cx, agent, profile, ""))
+    };
+
+    // Another chief's profile.
+    let other = chiefs::ensure(realm.db(), "cy", 2).unwrap();
+    let theirs =
+        make(&mut realm, Actor::Chief(other), other, "theirs");
+    let name = label(&mut realm, theirs);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, theirs),
+        Err(Rejection::ProfileNotOwn { name })
+    );
+    // One at the harbor.
+    let waiting = make(&mut realm, Actor::Agent(lead), chief, "new");
+    let name = label(&mut realm, waiting);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, waiting),
+        Err(Rejection::AtHarbor { name })
+    );
+    // A blank agent's own.
+    let name = label(&mut realm, bo.profile);
+    let lead_profile =
+        hamlet_agents::get(realm.db(), lead).unwrap().profile;
+    assert_eq!(
+        adopt(&mut realm, lead, bo.profile),
+        Err(Rejection::Apart { name })
+    );
+    // An archived one.
+    let gone = make(&mut realm, Actor::Chief(chief), chief, "gone");
+    realm.chief(|cx| hall::archive(cx, gone, "old")).unwrap();
+    let name = label(&mut realm, gone);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, gone),
+        Err(Rejection::ProfileGone { name })
+    );
+    // Mid-turn.
+    let env = EffectiveSettings {
+        settings: Settings::default(),
+        overrides: Overrides {
+            faux: true,
+            ..Overrides::default()
+        },
+    };
+    realm
+        .chief(|cx| {
+            chats::say(
+                cx,
+                &env,
+                lead,
+                chief,
+                "r1",
+                "Count the files.",
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    assert_eq!(
+        adopt(&mut realm, lead, mine),
+        Err(Rejection::TurnRunning {
+            then: "adopt it".into()
+        })
+    );
+    // Dreaming.
+    realm
+        .chief(|cx| {
+            dreams::begin(
+                cx,
+                dreams::DreamKind::Agent,
+                bo.profile,
+                Some(bo.agent),
+                false,
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    let name = addresses::name_of(realm.db(), bo.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, bo.agent, mine),
+        Err(Rejection::Dreaming { name })
+    );
+    // Already of it, and ended.
+    let cys = of_hall(&mut realm, "cy");
+    let cy = add(&mut realm, &docs, lead, cys).unwrap();
+    let name = addresses::name_of(realm.db(), cy.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, cy.agent, cy.profile),
+        Err(Rejection::AlreadyOf {
+            agent: name,
+            profile: label(&mut realm, cy.profile),
+        })
+    );
+    realm.chief(|cx| end(cx, cy.agent)).unwrap();
+    assert!(matches!(
+        adopt(&mut realm, cy.agent, mine),
+        Err(Rejection::Left { .. })
+    ));
+    // Nothing was changed by any of them.
+    assert_eq!(
+        hamlet_agents::get(realm.db(), lead).unwrap().profile,
+        lead_profile
+    );
+    assert_eq!(
+        hamlet_agents::get(realm.db(), bo.agent).unwrap().profile,
+        bo.profile
+    );
 }
