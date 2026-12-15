@@ -31,6 +31,18 @@ pub(crate) struct Followed {
     pub dream: bool,
 }
 
+/// Answers the task a chief's line shares with the lines that steered
+/// its turn, when the last of them ends.
+fn end_shared_task(cx: &mut Change<'_>, input: &Input) -> Result<()> {
+    if input.mark()?.is_chief_turn()
+        && let Some(task) = input.task
+        && !inputs::task_is_open(cx.db, task)?
+    {
+        tasks::done(cx.db, task, cx.at)?;
+    }
+    Ok(())
+}
+
 /// Follows the end of input `request` of `conversation`, once.
 pub(crate) fn follow(
     cx: &mut Change<'_>,
@@ -49,6 +61,15 @@ pub(crate) fn follow(
     if !input.is_turn() {
         return Ok(followed);
     }
+    // A line a chief took back from the runtime's inbox leaves the
+    // turn it would have steered as it was.
+    if input.reason.as_deref() == Some("withdrawn") {
+        end_shared_task(cx, &input)?;
+        cx.touched
+            .agents
+            .insert(conversations::get(cx.db, conversation)?.agent);
+        return Ok(followed);
+    }
     // A turn a chief stopped ends however its runtime says, often
     // aborted; it failed only when nobody stopped it.
     let stopped = conversations::get(cx.db, conversation)?.stopped;
@@ -64,12 +85,7 @@ pub(crate) fn follow(
     }
     // A line that steered the turn shares its task, which is answered
     // when the last of them ends.
-    if input.mark()?.is_chief_turn()
-        && let Some(task) = input.task
-        && !inputs::task_is_open(cx.db, task)?
-    {
-        tasks::done(cx.db, task, cx.at)?;
-    }
+    end_shared_task(cx, &input)?;
     let failed = match last {
         Last::Done => None,
         Last::Stopped => Some("its turn was stopped".to_owned()),

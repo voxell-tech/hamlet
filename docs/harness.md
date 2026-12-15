@@ -60,6 +60,18 @@ makes the conversation, answers `created`, then sends `kept` for each,
 so the server keeps them in order. Asking again sends them again, and
 the server keeps each once.
 
+### Taking back a steer
+
+A line steering a running turn waits in the runtime's inbox until the
+turn's next boundary. `withdraw` names the conversation and the
+submission `admitted` gave; the runtime takes the input out of its inbox
+if the conversation has not read it, and answers `withdrawn` with `how`:
+`withdrawn` (the input ends unanswered with the reason `withdrawn`; the
+runtime does not tell it as `settled`), `placed` (read first: its entry
+stays), `ended` or `unknown`. A runtime that fails with a withdrawal
+unanswered leaves it unknown to the server, which tells the chief to
+try again.
+
 ### Provider limits
 
 A `provider_request` with the action `limits` asks how much of a

@@ -11,7 +11,7 @@ use hamlet_store::ids::{
 };
 use hamlet_store::schema::chat;
 
-use super::inputs::{self, InputKind, Keep, State};
+use super::inputs::{self, InputKind, Keep, State, Status};
 use super::marks::Mark;
 use super::models;
 use super::tasks::{self, Origin};
@@ -509,13 +509,31 @@ pub(crate) fn steer_now(
     Ok(Ok(()))
 }
 
-/// Takes `chief`'s queued line `item` back out of `agent`'s queue.
+/// How a queued line is taken back.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Withdrawal {
+    /// It never left the server and is dropped.
+    Dropped,
+    /// It is a steer the runtime holds, to take back from there
+    /// before the conversation places it.
+    Ask {
+        conversation: ConversationId,
+        request: String,
+        submission: String,
+    },
+}
+
+/// Takes `chief`'s queued line `item` back out of `agent`'s queue, or
+/// says what to ask the runtime to take back a steer it holds
+/// (C25a). `sending` are the inputs sent whose admission was not
+/// heard, which cannot be taken back until it is.
 pub(crate) fn withdraw(
     cx: &mut Change<'_>,
     agent: AgentId,
     chief: ChiefId,
     item: &str,
-) -> Done<()> {
+    sending: &[(ConversationId, String)],
+) -> Done<Withdrawal> {
     let Some(conversation) = of(cx.db, agent)? else {
         reject!(Rejection::NotQueued);
     };
@@ -527,18 +545,39 @@ pub(crate) fn withdraw(
     else {
         reject!(Rejection::NotQueued);
     };
-    let Mark::Chief { chief: by, .. } = input.mark()? else {
-        reject!(Rejection::NotQueued);
-    };
-    if input.state != State::Kept || by != name {
-        reject!(Rejection::NotQueued);
+    // A compaction is no chief's own line, so any chief may take it
+    // back.
+    match input.mark()? {
+        Mark::Chief { chief: by, .. } if by == name => {}
+        Mark::Compaction { .. } => {}
+        _ => reject!(Rejection::NotQueued),
+    }
+    if sending.contains(&(conversation, request.to_owned())) {
+        reject!(Rejection::BeingSent);
+    }
+    match (input.state, input.status, &input.submission) {
+        (State::Kept, ..) => {}
+        // A steer the runtime holds, not read yet.
+        (State::Admitted, Some(Status::Queued), Some(submission))
+            if input.steer =>
+        {
+            return Ok(Ok(Withdrawal::Ask {
+                conversation,
+                request: request.to_owned(),
+                submission: submission.clone(),
+            }));
+        }
+        (State::Admitted, ..) if input.mark()?.is_chief_turn() => {
+            reject!(Rejection::AlreadyRead);
+        }
+        _ => reject!(Rejection::NotQueued),
     }
     inputs::withdraw(cx, conversation, request)?;
     if let Some(task) = input.task {
         tasks::done(cx.db, task, cx.at)?;
     }
     cx.touched.agents.insert(agent);
-    Ok(Ok(()))
+    Ok(Ok(Withdrawal::Dropped))
 }
 
 /// Forks `agent`'s conversation at the entry before the chief's line

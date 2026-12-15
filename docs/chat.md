@@ -35,7 +35,8 @@ An error response starts no turn.
 **Queued lines.** An input waiting its turn is one of the last items,
 with `queued`, in run order: the chief's lines and retries first, then
 agents' messages. When taken up it is replaced in place (`add` with
-`replaces`). The chief takes one back with `withdraw`.
+`replaces`). The chief takes one back with `withdraw`; a steering line
+only until its runtime places it, which the runtime answers.
 
 **Stop holds the queue.** Stop ends the running turn and holds the queue
 until the chief sends a line, which runs first, or resumes it (`resume`,

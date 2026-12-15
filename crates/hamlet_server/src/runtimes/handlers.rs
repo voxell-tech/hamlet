@@ -22,8 +22,10 @@ use hamlet_protocol::runtime::{ProtocolError, RuntimeMessage};
 use super::Runtimes;
 use super::process::Received;
 use crate::app::input::{AddHandler, InputOrigin};
+use crate::clients::check::reply;
 use crate::core::Core;
 use crate::realm::credentials::Credentials;
+use crate::society::rejection::Rejection;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_message::<RuntimeLineReceived>()
@@ -65,6 +67,13 @@ fn take_in_runtime_line(
         }
         let from = received.runtime;
         let Some(line) = received.line else {
+            // A withdrawal lost with the runtime is not known to
+            // have happened.
+            for (client, asked) in core.runtimes.withdrawing(from) {
+                let lost = Err(Rejection::BeingSent);
+                core.answer(client, reply(&asked, lost))
+                    .unwrap_or_else(|error| warn!("{error}"));
+            }
             core.runtimes.failed(from);
             core.leases.gone(from);
             continue;
@@ -114,6 +123,7 @@ pub(crate) fn write(
         RuntimeMessage::Kept(m) => to(commands, from, m),
         RuntimeMessage::Live(m) => to(commands, from, m),
         RuntimeMessage::Cancelled(m) => to(commands, from, m),
+        RuntimeMessage::Withdrawn(m) => to(commands, from, m),
         RuntimeMessage::Configured(m) => to(commands, from, m),
         RuntimeMessage::Prompt(m) => to(commands, from, m),
         RuntimeMessage::Attempt(m) => to(commands, from, m),
