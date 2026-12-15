@@ -361,9 +361,8 @@ pub fn view() -> impl View {
             .tagged(WorldPanel)
             .tagged(WorldSurface);
         match camera {
-            Some(camera) => {
-                cx.build(panel.seeded(ViewportNode::new(camera)))
-            }
+            Some(camera) => cx
+                .build(panel.spawned_with(ViewportNode::new(camera))),
             None => cx.build(panel),
         }
     })

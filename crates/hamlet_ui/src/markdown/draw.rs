@@ -432,10 +432,10 @@ fn chipped(cx: &mut Cx, pieces: Vec<Piece>, ink: Ink) -> Entity {
             run = run.color(reference);
         }
         if anchor.is_some() {
-            run = run.color(reference).underline(LineColor::Ink);
+            run = run.color(reference).underline(LineColor::Text);
         }
         if strike {
-            run = run.strikethrough(LineColor::Ink);
+            run = run.strikethrough(LineColor::Text);
         }
         runs.push(run);
         marks.push((code, anchor));
@@ -867,7 +867,7 @@ pub fn typed_with(
                         runs.push(match anchor {
                             Some(_) => run
                                 .color(accent)
-                                .underline(LineColor::Ink),
+                                .underline(LineColor::Text),
                             None => run,
                         });
                         leads.push(anchor.clone());

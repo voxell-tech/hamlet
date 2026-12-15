@@ -67,7 +67,7 @@ pub(super) fn inked(
             cx.build(label(text).size(size).bold(true).wrap(false));
         let mut entity = cx.world.entity_mut(node);
         if let Some(mut paint) = entity.get_mut::<Paint>() {
-            paint.ink = colour;
+            paint.foreground = colour;
         }
         if let Some(mut ink) = entity.get_mut::<TextColor>() {
             ink.0 = colour;
