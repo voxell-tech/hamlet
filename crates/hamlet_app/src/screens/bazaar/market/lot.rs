@@ -292,6 +292,40 @@ pub(crate) struct Sold {
     pub shown: Shown,
     /// Every version, newest first.
     pub versions: Vec<Release>,
+    /// The checks of its newest version, `None` with no version.
+    pub check: Option<Check>,
+}
+
+/// The bazaar's checks of one version of a listing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Check {
+    pub version: String,
+    pub stage: Stage,
+    /// Why a check said no, a line each, as `Agent 5 (Safety): ...`.
+    pub reasons: Vec<String>,
+    /// A person at the bazaar was asked to look at it again.
+    pub human_review: Option<HumanReview>,
+}
+
+impl Check {
+    /// Its checks are running.
+    pub fn is_running(&self) -> bool {
+        self.stage == Stage::Checking
+    }
+
+    /// A check said no, whether it is still rejected or was
+    /// published after.
+    pub fn has_failed(&self) -> bool {
+        self.stage == Stage::Rejected || !self.reasons.is_empty()
+    }
+}
+
+/// A seller's ask that a person look at a version the checks
+/// rejected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HumanReview {
+    /// The person has approved or rejected it.
+    pub decided: bool,
 }
 
 /// An account at the bazaar.
@@ -466,10 +500,27 @@ impl From<api::MyListing> for Sold {
             .into_iter()
             .map(Release::from)
             .collect();
+        let check = listing.check.take().map(Check::from);
         Sold {
             shown,
             versions,
+            check,
             listing: lot_of!(listing),
+        }
+    }
+}
+
+impl From<api::Check> for Check {
+    fn from(check: api::Check) -> Self {
+        Check {
+            version: check.version,
+            stage: check.state.into(),
+            reasons: check.reasons,
+            human_review: check.human_review.map(|review| {
+                HumanReview {
+                    decided: review.decided,
+                }
+            }),
         }
     }
 }
@@ -840,5 +891,31 @@ mod tests {
         assert_eq!(first.stage, Stage::Draft);
         assert!(first.published_at.is_none() && first.meta.is_none());
         assert_eq!(sold.shown.title, "Scribe");
+    }
+
+    #[test]
+    fn a_sellers_listing_has_the_checks_of_its_newest_version() {
+        let mut mine = listing(Value::Null);
+        mine["shown"] = details();
+        mine["versions"] = json!([]);
+        mine["check"] = json!({
+            "version": "1.0.0", "state": "rejected",
+            "submittedAt": null, "verifiedAt": null,
+            "verificationPaymentId": null,
+            "reasons": ["Automatic check: it holds an API key."],
+            "humanReview": {"askedAt": "2026-12-03T10:00:00.000Z",
+                "note": "", "decided": false},
+        });
+        let sold = Sold::from(
+            serde_json::from_value::<api::MyListing>(mine)
+                .expect("the server's own listing"),
+        );
+        let check = sold.check.expect("its checks");
+        assert!(check.has_failed() && !check.is_running());
+        assert_eq!(check.reasons.len(), 1);
+        assert_eq!(
+            check.human_review,
+            Some(HumanReview { decided: false })
+        );
     }
 }

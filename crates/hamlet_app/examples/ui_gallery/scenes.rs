@@ -290,6 +290,8 @@ pub enum Trade {
     Paying,
     /// A listing bought is set up in the realm.
     Installing,
+    /// A listing of the chief's rejected by the bazaar's checks.
+    Rejected,
     /// The bazaar cannot be reached, so the stalls show samples.
     Unreached,
 }

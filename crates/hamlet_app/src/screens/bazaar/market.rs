@@ -5,8 +5,11 @@
 
 mod account;
 pub(crate) mod assets;
+pub(crate) mod check;
 pub(crate) mod client;
 pub(crate) mod deal;
+#[cfg(test)]
+mod live;
 pub(crate) mod lot;
 pub(crate) mod sell;
 mod session;
@@ -38,13 +41,16 @@ pub(crate) use self::account::{
     go, open_account, payout_words, read_terms, resend, reset,
     set_up_payouts, sign_in, sign_out, sign_up, verify,
 };
+pub(crate) use self::check::{
+    Reporting, ask_human, report, write_report,
+};
 use self::client::Refusal;
 pub(crate) use self::deal::{Deal, buy, install, update};
 use self::deal::{Dealing, Order};
 use self::lot::{
-    AgentMeta, Detail, HamletMeta, Kind, Lot, Maker, Me, Meta, Owned,
-    Page, Payouts, Release, Selling as Rules, Shown, Sold, Stage,
-    Status, Terms, ToolMeta, ToolsMeta, User,
+    AgentMeta, Check, Detail, HamletMeta, Kind, Lot, Maker, Me, Meta,
+    Owned, Page, Payouts, Release, Selling as Rules, Shown, Sold,
+    Stage, Status, Terms, ToolMeta, ToolsMeta, User,
 };
 pub(crate) use self::sell::{
     Housed, Offer, Selling, ask_tools, sell, shelve,
@@ -66,6 +72,7 @@ pub(crate) fn plugin(app: &mut App) {
         deal::plugin,
         sell::plugin,
         vault::plugin,
+        check::plugin,
     ))
     .init_resource::<Calls>()
     .insert_resource(Market::new(client::server()))
@@ -235,6 +242,7 @@ pub(crate) enum Answer {
     Deal(deal::Answer),
     Sell(sell::Answer),
     Vault(vault::Answer),
+    Check(check::Answer),
 }
 
 /// The answers on their way back to the frame.
@@ -304,6 +312,7 @@ pub(crate) fn answered(world: &mut World, answer: Answer) {
         Answer::Deal(answer) => deal::answered(world, answer),
         Answer::Sell(answer) => sell::answered(world, answer),
         Answer::Vault(answer) => vault::answered(world, answer),
+        Answer::Check(answer) => check::answered(world, answer),
     }
 }
 
@@ -685,6 +694,9 @@ pub struct Staged {
     /// The one signed in has agreed to no seller terms and set up no
     /// payouts.
     pub new_seller: bool,
+    /// The newest version of a listing the one signed in sells, by
+    /// its id, was rejected by the checks, for these reasons.
+    pub rejected: Option<(String, Vec<String>)>,
 }
 
 /// Puts the bazaar's server in the state `staged` gives.
@@ -707,10 +719,24 @@ pub fn stage(world: &mut World, staged: Staged) {
         .collect::<Vec<_>>();
     let mine = pick(&staged.mine)
         .into_iter()
-        .map(|listing| Sold {
-            shown: Shown::default(),
-            versions: listing.latest.iter().cloned().collect(),
-            listing,
+        .map(|listing| {
+            let check = staged
+                .rejected
+                .iter()
+                .filter(|(id, _)| *id == listing.id)
+                .map(|(_, reasons)| Check {
+                    version: listing.version().to_string(),
+                    stage: Stage::Rejected,
+                    reasons: reasons.clone(),
+                    human_review: None,
+                })
+                .next();
+            Sold {
+                shown: Shown::default(),
+                versions: listing.latest.iter().cloned().collect(),
+                check,
+                listing,
+            }
         })
         .collect::<Vec<_>>();
     let user = staged.user.map(|email| User {

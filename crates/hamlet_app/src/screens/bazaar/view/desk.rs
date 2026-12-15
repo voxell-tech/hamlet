@@ -43,7 +43,8 @@ use crate::bazaar::covers::{
 use crate::bazaar::listings::SELLERS_SHARE;
 use crate::bazaar::market::deal::hamlets_of;
 use crate::bazaar::market::lot::{
-    Draft, Kind, Lot, Me, Owned, Stage, Status, price_words, semver,
+    Check, Draft, Kind, Lot, Me, Owned, Stage, Status, price_words,
+    semver,
 };
 use crate::bazaar::market::sell::Step;
 use crate::bazaar::market::{
@@ -691,12 +692,16 @@ fn form(back: &'static str) -> AnyView {
                 vec![account::seller()],
             ),
         ];
+        // Where it stands, and why the checks rejected it, first.
         if editing {
-            parts.push(part_of(
-                Glyph::Book,
-                "On the shelves",
-                vec![shelves()],
-            ));
+            parts.insert(
+                1,
+                part_of(
+                    Glyph::Book,
+                    "On the shelves",
+                    vec![shelves()],
+                ),
+            );
         }
         parts.push(footer());
         parts.push(trade::account("to put it up."));
@@ -1067,56 +1072,122 @@ fn payout_words(
     column(parts).gap(6.0).boxed()
 }
 
-/// How the listing changed stands on the shelves, and the way to put
-/// it on them or take it off.
+/// How the listing changed stands on the shelves and with the
+/// bazaar's checks, and the ways to take it off the shelves, put it
+/// back, or have a person look at a version the checks rejected.
 fn shelves() -> AnyView {
     let now = derived(|world: &World| {
         let id = world.resource::<Desk>().form.id.clone()?;
         let market = world.resource::<Market>();
-        let lot = market.lot(&id)?;
-        // What went wrong with it, as the bazaar says.
-        let rejected = market
-            .sold(&id)
-            .and_then(|sold| sold.versions.first())
-            .filter(|newest| newest.stage == Stage::Rejected)
-            .map(|newest| newest.reasons.join(" "));
-        let why = rejected.or_else(|| lot.status_reason.clone());
-        Some((id, lot.status, status_words(lot), why))
+        let lot = market.lot(&id)?.clone();
+        let check =
+            market.sold(&id).and_then(|sold| sold.check.clone());
+        Some((lot, check))
     })
     .when(either(moved::<Desk>(), moved::<Market>()));
-    keyed(now, |now| {
-        let Some((id, status, words, why)) = now.clone() else {
-            return nothing();
-        };
-        let mut parts = vec![note(words).boxed()];
-        parts.extend(
-            why.filter(|why| !why.is_empty()).map(|why| {
-                problem(format!("The bazaar says: {why}"))
-            }),
-        );
-        match status {
-            Status::Listed => parts.push(
-                row((action(
-                    Glyph::Cross,
-                    "Take it off the shelves",
-                    move |world| market::shelve(world, &id, false),
-                ),))
-                .boxed(),
-            ),
-            Status::Unlisted => parts.push(
-                row((action(
-                    Glyph::Plus,
-                    "Put it back on the shelves",
-                    move |world| market::shelve(world, &id, true),
-                ),))
-                .boxed(),
-            ),
-            Status::Draft | Status::Removed => {}
-        }
-        column(parts).gap(6.0).boxed()
+    keyed(now, |now| match now {
+        Some((lot, check)) => standing(lot, check.as_ref()),
+        None => nothing(),
     })
     .within(bare())
     .boxed()
+}
+
+/// Where `lot` the chief sells stands, as [`shelves`] shows it, with
+/// the checks of its newest version.
+fn standing(lot: &Lot, check: Option<&Check>) -> AnyView {
+    let mut parts = vec![note(status_words(lot)).boxed()];
+    // What went wrong with it, as the bazaar says.
+    parts.extend(
+        lot.status_reason
+            .as_ref()
+            .filter(|why| !why.is_empty())
+            .map(|why| problem(format!("The bazaar says: {why}"))),
+    );
+    let id = lot.id.clone();
+    match lot.status {
+        Status::Listed => parts.push(
+            row((action(
+                Glyph::Cross,
+                "Take it off the shelves",
+                move |world| market::shelve(world, &id, false),
+            ),))
+            .boxed(),
+        ),
+        Status::Unlisted => parts.push(
+            row((action(
+                Glyph::Plus,
+                "Put it back on the shelves",
+                move |world| market::shelve(world, &id, true),
+            ),))
+            .boxed(),
+        ),
+        Status::Draft | Status::Removed => {}
+    }
+    if let Some(check) = check {
+        parts.extend(checks(&lot.id, check));
+    }
+    column(parts).gap(6.0).boxed()
+}
+
+/// What the bazaar's checks of a version say: that they run, or why
+/// they said no, and the way to have a person look at it.
+fn checks(id: &str, check: &Check) -> Vec<AnyView> {
+    let version = &check.version;
+    if check.is_running() {
+        return vec![
+            note(format!(
+                "Version {version} is being checked. Buyers get it \
+                 once it passes, and the version before until then."
+            ))
+            .boxed(),
+        ];
+    }
+    if !check.has_failed() {
+        return Vec::new();
+    }
+    let mut parts = vec![problem(format!(
+        "Version {version} did not pass the bazaar's checks:"
+    ))];
+    parts.extend(
+        check.reasons.iter().map(|why| note(why.clone()).boxed()),
+    );
+    match check.human_review {
+        None => {
+            let id = id.to_string();
+            parts.push(
+                note(
+                    "Fix it and upload a new version, or, if the \
+                     checks are wrong, ask a person at the bazaar \
+                     to look at it.",
+                )
+                .boxed(),
+            );
+            parts.push(
+                row((action(
+                    Glyph::Talk,
+                    "Ask a human",
+                    move |world| market::ask_human(world, &id),
+                ),))
+                .boxed(),
+            );
+        }
+        Some(review) if !review.decided => parts.push(
+            note(
+                "Waiting for a person at the bazaar to look at it. \
+                 We email you what they decide.",
+            )
+            .boxed(),
+        ),
+        Some(_) => parts.push(
+            note(
+                "A person at the bazaar looked at it and did not \
+                 approve it. Fix it and upload a new version.",
+            )
+            .boxed(),
+        ),
+    }
+    parts
 }
 
 /// Where `lot` the chief sells stands, in a few words.

@@ -243,6 +243,13 @@ What a **Hamlet account** keeps that its server cannot open: a data key
 locked with the password, and the OpenRouter key locked with that.
 _Avoid_: keychain, wallet
 
+**Checks**:
+What the Agent Bazaar's server runs on a version of a listing before it
+is called verified, which end in a yes or in a no with reasons. A seller
+can ask a person at the bazaar to look again at a version the checks
+rejected. Not a **Rejection**.
+_Avoid_: moderation, scan
+
 ### Running agents
 
 **Harness**:

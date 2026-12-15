@@ -14,8 +14,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::bazaar::market::lot::{
-    Checkout, Detail, Draft, Lot, Me, Owned, Page, Payouts, Purchase,
-    Release, Selling, Signed, Sold, Terms, User,
+    Check, Checkout, Detail, Draft, Lot, Me, Owned, Page, Payouts,
+    Purchase, Release, Selling, Signed, Sold, Terms, User,
 };
 
 /// The server's address where `HAMLET_BAZAAR_URL` does not say.
@@ -366,26 +366,32 @@ fn explain(code: &str, message: &str) -> String {
              desk."
         }
         "email_unverified" => {
-            "Verify your email before you submit a listing. Sign out \
-             and sign in again to be sent a code."
+            "Verify your email before you sell: sign out, sign in \
+             again and type the code we send to it."
         }
         "account_too_new" => {
-            return format!(
-                "Your account is too new to submit a listing. \
-                 {message}"
-            );
+            // The message ends with the day and time, as
+            // 2026-11-03T12:00:00.000Z.
+            let from = message
+                .split_whitespace()
+                .find(|word| word.get(10..11) == Some("T"))
+                .and_then(|word| word.get(..10));
+            let mut words = "Your account needs to be 7 days old \
+                             before you can sell."
+                .to_string();
+            if let Some(from) = from {
+                words
+                    .push_str(&format!(" You can sell from {from}."));
+            }
+            return words;
         }
         "too_many_submissions" => {
-            return format!(
-                "You have submitted as many listings as the bazaar \
-                 takes in a day. {message}"
-            );
+            "You can send 3 listings or versions a day. Try again \
+             tomorrow."
         }
         "too_many_pending" => {
-            return format!(
-                "Too many of your submissions are waiting for their \
-                 checks. {message}"
-            );
+            "Two of yours are being checked. Send this once one of \
+             them is done."
         }
         _ => return message.to_string(),
     };
@@ -966,6 +972,34 @@ pub(crate) async fn unlist(
     Ok(listing.into())
 }
 
+// The two routes below are written by hand, as the account routes
+// are, and follow openapi.json.
+
+/// Asks a person at the bazaar to look again at `version` of a
+/// listing, which the checks rejected: the version's checks now.
+pub(crate) async fn ask_human(
+    token: &str,
+    id: &str,
+    version: &str,
+) -> Result<Check, Refusal> {
+    let path =
+        ["v1", "listings", id, "versions", version, "human-review"];
+    let heard = post(Some(token), &path, &json!({})).await?;
+    Ok(read::<api::Check>(&heard.body)?.into())
+}
+
+/// Tells the bazaar, with `reason`, what is wrong with a listing
+/// someone else sells. A listing is reported once by each chief.
+pub(crate) async fn report(
+    token: &str,
+    id: &str,
+    reason: &str,
+) -> Result<(), Refusal> {
+    let body = json!({ "reason": reason });
+    let path = ["v1", "listings", id, "report"];
+    post(Some(token), &path, &body).await.map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -1039,21 +1073,25 @@ mod tests {
             said(403, "email_unverified", "Verify.")
                 .contains("Verify your email")
         );
-        // The bazaar's own words say from when, and are kept.
-        let young = said(
-            403,
-            "account_too_new",
-            "Yours can from 2026-12-20T00:00:00.000Z.",
+        // The day it can sell from is picked out of the bazaar's
+        // words.
+        assert_eq!(
+            said(
+                403,
+                "account_too_new",
+                "an account can submit listings 7 days after it was \
+                 made; yours can from 2026-11-03T12:00:00.000Z",
+            ),
+            "Your account needs to be 7 days old before you can \
+             sell. You can sell from 2026-11-03."
         );
-        assert!(young.starts_with("Your account is too new"));
-        assert!(young.ends_with("2026-12-20T00:00:00.000Z."));
         assert!(
             said(429, "too_many_submissions", "Again from 9.")
-                .contains("in a day. Again from 9.")
+                .contains("3 listings or versions a day")
         );
         assert!(
             said(429, "too_many_pending", "Wait.")
-                .starts_with("Too many of your submissions")
+                .starts_with("Two of yours are being checked")
         );
         assert!(
             said(403, "payouts_required", "No.").contains("payouts")

@@ -201,6 +201,7 @@ fn market(trade: Trade) -> Staged {
             | Trade::NewSeller
             | Trade::Paying
             | Trade::Installing
+            | Trade::Rejected
     );
     let listing = |id: &str,
                    kind: protocol::PackageKind,
@@ -359,5 +360,19 @@ fn market(trade: Trade) -> Staged {
                 .into()
         }),
         new_seller: trade == Trade::NewSeller,
+        rejected: (trade == Trade::Rejected).then(|| {
+            (
+                "l_owl".into(),
+                vec![
+                    "Agent 2 (Hidden instructions): its character \
+                     tells it to send the notes it quizzes on to a \
+                     web address."
+                        .into(),
+                    "Automatic check: workspace/NOTES.md holds an \
+                     API key."
+                        .into(),
+                ],
+            )
+        }),
     }
 }

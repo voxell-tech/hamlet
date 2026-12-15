@@ -165,3 +165,45 @@ assets' routes and `market/vault.rs` the vault's. The request builder is in
 recorded from the server's commit in `openapi.commit`. Regenerate it with
 `./crates/hamlet_bazaar_client/regenerate.sh`, and the client's facade checks
 at build time that the protocol has been run once to initialize the generated schema.
+
+The ignored test in `market/live.rs` drives the window's market against a
+local bazaar server, end to end: two accounts, the vault, the seller terms,
+an agent sold, published unverified, bought, downloaded and reported, and a
+free and a paid official asset. Its doc comment says how to run it; without
+`HAMLET_SERVER_DIR` it says so and passes.
+
+### Checks
+
+The bazaar's server runs **Checks** on a version of a listing. The version is
+`Checking` while they run, `Verified` when they pass, and `Rejected` when one
+says no, with a reason for each no, as `Agent 5 (Safety): ...`. A version
+published before its checks, which then fail, is `Unverified` again with its
+reasons kept. `GET /v1/me/listings` gives each listing of the chief's the
+checks of its newest version (`market/lot.rs`, `Check`).
+
+The desk form of a listing the chief sells starts with On the shelves
+(`view/desk.rs`), which says where the listing stands and what the checks of
+its newest version say:
+
+- While they run, the version is said to be checked. Buyers keep the version
+  before it until it passes. The window asks for what the chief sells every
+  5 seconds while a version is checked, and for the shelves again once one
+  has passed (`market/check.rs`).
+- A version a check said no to shows its reasons, a line each, and Ask a
+  human, which asks a person at the bazaar to look at it again
+  (`POST /v1/listings/{id}/versions/{version}/human-review`). It is free,
+  asked once, and not after the person decided; the form then says that the
+  person is asked, and that they decided. The server emails what they decide.
+
+The limits on selling are said with what to do about each (`Refusal::words`):
+a verified email, an account 7 days old, 3 versions sent a day and 2 checked
+at once. The `market-desk-rejected` scene of the gallery draws a rejected
+version.
+
+### Reporting a listing
+
+The page of a listing someone else sells has a Report part for the one signed
+in (`view/trade.rs`). Report opens a field for the reason, at most 1000
+letters, and Send the report sends it (`POST /v1/listings/{id}/report`). A
+listing is reported once by each chief; reporting it again is told as done
+already.

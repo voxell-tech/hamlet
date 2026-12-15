@@ -85,7 +85,7 @@ const OUTFIT_SHOTS: [Shot; 3] = [
     ),
 ];
 
-const SHOTS: [Shot; 84] = [
+const SHOTS: [Shot; 85] = [
     bazaar("bazaar-models", Scene::Stall(Stall::Models, &[])),
     bazaar(
         "bazaar-model",
@@ -218,6 +218,12 @@ const SHOTS: [Shot; 84] = [
         "market-desk-change",
         Stall::Agents,
         Trade::SignedIn,
+        &["Yours", "Tutor Owl"],
+    ),
+    market(
+        "market-desk-rejected",
+        Stall::Agents,
+        Trade::Rejected,
         &["Yours", "Tutor Owl"],
     ),
     Shot {

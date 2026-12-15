@@ -163,3 +163,74 @@ fn a_version_that_is_out_changes_only_with_a_new_one() {
     );
     assert!(plan(&offer(Some("l_1"), false), true).is_err());
 }
+
+fn rejected() -> Sold {
+    Sold {
+        listing: Lot {
+            id: "l_1".into(),
+            ..Lot::default()
+        },
+        shown: Shown::default(),
+        versions: Vec::new(),
+        check: Some(Check {
+            version: "1.0.0".into(),
+            stage: Stage::Rejected,
+            reasons: vec![
+                "Automatic check: it holds an API key.".into(),
+            ],
+            human_review: None,
+        }),
+    }
+}
+
+#[test]
+fn a_rejected_version_waits_for_a_person_once_one_is_asked() {
+    let mut world = World::new();
+    world.insert_resource(Market::new(client::server()));
+    let sold = rejected();
+    assert!(!check::is_checked(&sold));
+    let asked = Check {
+        human_review: Some(lot::HumanReview { decided: false }),
+        ..sold.check.clone().unwrap()
+    };
+    world.resource_mut::<Market>().mine = vec![sold];
+    check::answered(
+        &mut world,
+        check::Answer::Asked("l_1".into(), Ok(asked)),
+    );
+    let market = world.resource::<Market>();
+    let review = market.mine[0]
+        .check
+        .as_ref()
+        .and_then(|check| check.human_review);
+    assert_eq!(review, Some(lot::HumanReview { decided: false }));
+}
+
+#[test]
+fn a_report_is_sent_once_and_its_form_shut() {
+    let mut world = World::new();
+    world.init_resource::<Reporting>();
+    write_report(&mut world, Some("l_1"));
+    world.resource_mut::<Reporting>().reason = "Spam.".into();
+    check::answered(
+        &mut world,
+        check::Answer::Reported("l_1".into(), Ok(())),
+    );
+    let reporting = world.resource::<Reporting>();
+    assert_eq!(reporting.open, None);
+    assert!(
+        matches!(&reporting.said, Some((id, _, false)) if id == "l_1")
+    );
+    write_report(&mut world, Some("l_1"));
+    let again = Refusal::new(
+        Some(409),
+        "conflict",
+        "Already reported.".into(),
+    );
+    check::answered(
+        &mut world,
+        check::Answer::Reported("l_1".into(), Err(again)),
+    );
+    let said = world.resource::<Reporting>().said.clone().unwrap();
+    assert!(said.1.contains("already") && !said.2);
+}

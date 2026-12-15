@@ -13,6 +13,7 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::Res;
 use bevy::ecs::world::World;
 
+use crate::bazaar::market::check::is_checked;
 use crate::bazaar::market::client::{self, Refusal};
 use crate::bazaar::market::lot::{
     Me, Owned, Payouts, Signed, Sold, Terms, User,
@@ -674,6 +675,18 @@ pub(crate) fn agree(world: &mut World) {
     );
 }
 
+/// Asks what the one signed in sells.
+pub(crate) fn ask_mine(world: &mut World) {
+    let Some(token) = world.resource::<Market>().token() else {
+        return;
+    };
+    dispatch(
+        world,
+        async move { client::mine(&token).await },
+        Answer::Mine,
+    );
+}
+
 /// Asks Stripe, through the bazaar, whether the chief can be paid.
 pub(crate) fn check_payouts(world: &mut World) {
     let Some(token) = world.resource::<Market>().token() else {
@@ -849,8 +862,22 @@ pub(super) fn answered(world: &mut World, answer: Answer) {
         }
         Answer::Mine(Ok(sold)) => {
             let mut market = world.resource_mut::<Market>();
-            if market.signed_in() {
-                market.mine = sold;
+            if !market.signed_in() {
+                return;
+            }
+            // What passed its checks is live now.
+            let passed =
+                market.mine.iter().filter(|was| is_checked(was)).any(
+                    |was| {
+                        sold.iter().any(|now| {
+                            now.listing.id == was.listing.id
+                                && !is_checked(now)
+                        })
+                    },
+                );
+            market.mine = sold;
+            if passed {
+                ask_shelves(world);
             }
         }
         Answer::Terms(Ok(terms)) => {
