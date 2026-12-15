@@ -1,14 +1,15 @@
 //! The agents the field names after `@`: every living agent but the
-//! one the chat is with, those it has a channel to and the Hand
-//! first, found by name or address and put in as their chips.
+//! one the chat is with, the Hand, its parent, its children and its
+//! hamlet first, found by a part of the name, of its hamlet's name,
+//! `hamlet.agent`, or the start of the address, and put in as their
+//! chips.
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::{With, Without};
 use bevy::ecs::world::World;
-use hamlet_client::realm::{
-    self as agents, Identity, Left, LivesIn, channel_between,
-};
+use hamlet_client::realm::{self as agents, Identity, Left, LivesIn};
+use hamlet_protocol::fuzzy;
 use hamlet_protocol::signs::Sign;
 
 use super::{Entry, Pick, Source};
@@ -31,33 +32,25 @@ impl Source for Mentions {
         >() else {
             return Vec::new();
         };
-        let rest = rest.to_lowercase();
-        let hand = agents::hand(world);
         let mut found = living
             .iter(world)
             .filter(|(other, ..)| *other != agent)
             .filter_map(|(entity, address, home)| {
-                let near = Some(entity) == hand
-                    || channel_between(world, agent, entity)
-                        .is_some();
                 let shown = agents::shown_of(world, entity);
                 let address = address.as_str().to_owned();
-                let lower = shown.to_lowercase();
-                let rank = if lower.starts_with(&rest) {
-                    0
-                } else if lower.contains(&rest) {
-                    1
-                } else if address.starts_with(&rest) {
-                    2
-                } else {
-                    return None;
-                };
                 let hamlet =
                     home.map(|home| agents::shown_of(world, home.0));
-                Some(((!near, rank), shown, address, hamlet))
+                let score = fuzzy::score(
+                    rest,
+                    hamlet.as_deref(),
+                    &shown,
+                    &address,
+                )?;
+                let kin = agents::kin(world, agent, entity);
+                Some(((kin, score), shown, address, hamlet))
             })
             .collect::<Vec<_>>();
-        // Those it reaches first, then the closest matches.
+        // The nearest first, then the closest matches.
         found.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         found
             .into_iter()
