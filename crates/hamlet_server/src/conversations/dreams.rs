@@ -396,6 +396,7 @@ impl Core<'_, '_> {
                     task,
                     text: &text,
                     images: &[],
+                    steer: false,
                 },
             )?;
             Ok(())

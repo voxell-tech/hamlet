@@ -16,9 +16,7 @@ use crate::society::hamlet_agents::{
 };
 use crate::society::hamlets::{self, Founding};
 use crate::society::rejection::Rejection;
-use crate::society::{
-    authority, channels, hall, record, spend, workers,
-};
+use crate::society::{authority, hall, record, spend, workers};
 
 /// The word that stands in place of a profile for a blank agent.
 const BLANK: &str = "blank";
@@ -165,18 +163,6 @@ pub(super) const SOCIETY: &[Command] = &[
         run: allowance,
     },
     Command {
-        name: "channel",
-        usage: "/channel <address> <address> [reason]",
-        does: "Open a channel between two agents",
-        run: |core, line| channel(core, line, Channelwork::Open),
-    },
-    Command {
-        name: "unchannel",
-        usage: "/unchannel <address> <address> [reason]",
-        does: "Close a channel",
-        run: |core, line| channel(core, line, Channelwork::Close),
-    },
-    Command {
         name: "folder",
         usage: "/folder <add <folder>|drop <folder>|none>",
         does: "Add a folder this hamlet works on, drop one, or drop \
@@ -283,13 +269,6 @@ enum Housing {
     Erase,
     Welcome,
     TurnAway,
-}
-
-/// A command's work on a channel.
-#[derive(Clone, Copy)]
-enum Channelwork {
-    Open,
-    Close,
 }
 
 fn by(core: &Core<'_, '_>) -> Actor {
@@ -840,39 +819,6 @@ fn allowance(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         }
         None => format!("`{text}` has no allowance of its own."),
     }))
-}
-
-/// Opens a channel between two agents, or closes it.
-fn channel(
-    core: &mut Core<'_, '_>,
-    line: &Line,
-    work: Channelwork,
-) -> Answer {
-    let words = line.words();
-    let (Some(a), Some(b)) = (words.first(), words.get(1)) else {
-        return usage(core, line);
-    };
-    let here = line.here.as_ref();
-    let a = done!(core.resolve(a, here, Reach::Living));
-    let b = done!(core.resolve(b, here, Reach::Living));
-    for end in [a, b] {
-        done!(core.directs(end));
-    }
-    let reason = line.tail(2);
-    match work {
-        Channelwork::Open => {
-            let done = core.attempt(by(core), |cx, _| {
-                channels::open(cx, a, b, &reason, None)
-            })?;
-            Ok(done.map(|_| "The channel is open.".into()))
-        }
-        Channelwork::Close => {
-            let done = core.attempt(by(core), |cx, _| {
-                channels::close(cx, a, b, &reason)
-            })?;
-            Ok(done.map(|()| "The channel is closed.".into()))
-        }
-    }
 }
 
 fn folder(core: &mut Core<'_, '_>, line: &Line) -> Answer {

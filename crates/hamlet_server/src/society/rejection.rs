@@ -118,20 +118,18 @@ pub(crate) enum Rejection {
     NotHamletAgent { name: String },
     #[error("`{address}` is not an address")]
     BadAddress { address: String },
-    #[error("a channel needs two different agents")]
+    #[error("an agent cannot be merged into itself")]
     SameEnds,
-    #[error("`{a}` and `{b}` already have a channel")]
-    ChannelExists { a: String, b: String },
-    #[error("`{a}` and `{b}` have no channel to close")]
-    NoChannel { a: String, b: String },
-    #[error("the hamlet `{hamlet}` has its most channels, {most}")]
-    TooManyChannels { hamlet: String, most: i64 },
-    #[error("the chief allows no channels between hamlets")]
-    NoChannelsBetween,
     #[error(
-        "both ends of an agreed channel must be in different hamlets"
+        "no agent is shown as `{address}`, and neither is it an \
+         address{candidates}"
     )]
-    SameHamlet,
+    NoOneNamed { address: String, candidates: String },
+    #[error(
+        "more than one agent is shown as `{address}`; give the \
+         address of the one meant: {candidates}"
+    )]
+    ManyNamed { address: String, candidates: String },
     #[error("`{name}` has no such tool: {tool}")]
     NoTool { name: String, tool: String },
     #[error("a worker's tools are a part of its starter's")]
@@ -146,8 +144,6 @@ pub(crate) enum Rejection {
         "the hamlet `{id}` holds {count} agents, more than {tier}"
     )]
     TierTooSmall { id: String, count: i64, tier: i64 },
-    #[error("a channel joins agents of hamlets only")]
-    ChannelEnds,
     #[error("that line is no longer queued")]
     NotQueued,
     #[error("a stop holds this line; resume the agent first")]
@@ -349,16 +345,13 @@ pub(crate) enum Rejection {
     #[error(
         "Those limits do not fit their form. A hamlet's are \
          `budget` `cost` (dollars or null), `minutes` (whole number \
-         or null), `period` (`day` or `month`); `channel` `price` \
-         (dollars), `most`, `growsOverDays` (whole numbers); \
-         `reserved` `add`, `channels`, `end`, `merge` (true or \
-         false); `asking` `questions`, `refusals` (whole numbers), \
-         `review` (`always`, `remote` or `never`); and with no \
-         section `model` (a model or null), `toldDays`, \
-         `protectedMinutes` (whole numbers). The realm's are the \
-         `budget` keys, and `channelsBetween` (true or false) with \
-         no section. An agent's permissions are not limits: \
-         `set_permissions` sets them."
+         or null), `period` (`day` or `month`); `reserved` `add`, \
+         `end`, `merge` (true or false); `asking` `questions`, \
+         `refusals` (whole numbers), `review` (`always`, `remote` \
+         or `never`); and with no section `model` (a model or \
+         null), `toldDays`, `protectedMinutes` (whole numbers). The \
+         realm's are the `budget` keys. An agent's permissions are \
+         not limits: `set_permissions` sets them."
     )]
     LimitsUnfit,
     #[error("Those settings do not fit their form.")]
@@ -380,11 +373,20 @@ pub(crate) enum Rejection {
     SendToSelf,
     #[error("Say what to send.")]
     NothingToSend,
+    #[error("you work in no hamlet; try another scope")]
+    NoHamletHere,
     #[error(
-        "You have no channel to {other}. Open one with open_channel \
-         if it is of your hamlet."
+        "{other} is a worker: it answers once, so only `notify` \
+         reaches it, and only from the agent that started it"
     )]
-    NoChannelTo { other: String },
+    WorkerAnswersOnce { other: String },
+    #[error(
+        "{other} is a worker of another agent; only the agent that \
+         started it, or a chief, may send it a notification"
+    )]
+    NotYourWorker { other: String },
+    #[error("{other} has answered and ended, so it takes no message")]
+    WorkerEnded { other: String },
     #[error(
         "You and {other} have sent each other {count} messages on \
          this task. Stop and answer with what you have; a chief's \

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use hamlet_client::realm::{Carried, Channel, ChannelUse, Traffic};
+use hamlet_protocol::client::ChannelKind;
 
 use super::{Housed, Laid};
 use crate::generator::Trips;
@@ -66,6 +67,11 @@ pub(super) fn lay(
         }
         let town = |id: AgentId| society.agent(id).map(|a| a.town);
         if town(a.0) != town(b.0) {
+            // Messages between two others lay no road: they go by the
+            // leads' road, which has its own channel.
+            if traffic.kind == ChannelKind::Messages {
+                continue;
+            }
             // Between towns: the road is the leads', and the agents
             // go to and from their leads over their towns' trees.
             let lead = |id: AgentId| {

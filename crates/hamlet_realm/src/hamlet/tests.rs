@@ -331,7 +331,7 @@ fn channels_and_work_follow_the_entities() {
     // another between two that answer to the lead is none.
     let lead = entity(&mut app, 0).unwrap();
     let traffic = |messages, level| Traffic {
-        kind: protocol::ChannelKind::Opened,
+        kind: protocol::ChannelKind::Tree,
         level,
         messages,
         last_from: Some(a),
@@ -519,6 +519,36 @@ fn several_hamlets_are_towns_with_channels_between() {
     app.update();
     let pair = Pair::new(here.id, there.id);
     assert!(app.world().resource::<Society>().road(pair).is_some());
+
+    // Messages between two others that are in different towns lay no
+    // road: the sender walks up to its lead, over, and down.
+    let roads = app.world().resource::<Society>().roads.len();
+    let one = entity(&mut app, 1).unwrap();
+    let chatter = app
+        .world_mut()
+        .spawn((
+            Channel {
+                ends: (one, miller),
+            },
+            Traffic {
+                kind: protocol::ChannelKind::Messages,
+                level: ChannelUse::Dirt,
+                messages: 1,
+                last_from: Some(one),
+            },
+        ))
+        .id();
+    app.update();
+    assert_eq!(app.world().resource::<Society>().roads.len(), roads);
+    app.world_mut().trigger(Carried {
+        channel: chatter,
+        from: one,
+    });
+    let (mine, lead_id) = (housed(&app, one).id, here.id);
+    let trips = &app.world().resource::<Trips>().trips;
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0].pair, Pair::new(mine, lead_id));
+    app.world_mut().resource_mut::<Trips>().trips.clear();
 
     // An agent that is gone for good leaves a ruin.
     let two = entity(&mut app, 2).unwrap();

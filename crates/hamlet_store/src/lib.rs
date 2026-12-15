@@ -142,6 +142,7 @@ impl Store {
         let mut db = connect(path)?;
         check(&mut db)
             .and_then(|()| add_columns(&mut db))
+            .and_then(|()| drop_channels(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
         Self::ready(db)
     }
@@ -319,6 +320,30 @@ fn missing(
         }
     }
     Ok(missing)
+}
+
+/// Takes out of an older realm's database what the schema no longer
+/// holds, once: the channels, their agreements and charges, which
+/// no agent needs to send a message. A server from before this
+/// cannot read the database afterwards.
+fn drop_channels(db: &mut Db) -> Result<()> {
+    let old = diesel::select(sql::<BigInt>(
+        "(SELECT count(*) FROM sqlite_schema WHERE type = 'table' \
+         AND name = 'channel_charge')",
+    ))
+    .get_result::<i64>(db)?;
+    if old == 0 {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    tx.batch_execute(
+        "ALTER TABLE budget_reset DROP COLUMN channel_charge;
+         DROP TABLE channel_charge;
+         DROP TABLE agreement;
+         DROP TABLE channel;",
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Refuses `db` unless it is a realm's database of this schema's

@@ -1,4 +1,4 @@
-//! Messages between agents along channels (H30, H31).
+//! Messages between agents (H30, H31).
 
 use anyhow::Result;
 use diesel::deserialize::FromSqlRow;
@@ -81,6 +81,8 @@ pub(crate) struct Send<'a> {
     pub text: &'a str,
     /// The images sent with it, kept as images.
     pub images: &'a [ImageId],
+    /// It steers the receiver's running turn, when one runs (C25a).
+    pub steer: bool,
 }
 
 /// Keeps `send` once per call: its row and its input to the receiver.
@@ -93,6 +95,12 @@ pub(crate) fn send(
         return Ok(found);
     }
     let to = chats::current(cx, env, send.receiver)?;
+    // Not into a turn a chief is stopping.
+    let steer = send.steer && {
+        let kept = conversations::get(cx.db, to)?;
+        !(kept.stopped || kept.cancelling)
+            && inputs::running_turn(cx.db, to)?.is_some()
+    };
     let id: i64 = diesel::insert_into(message::table)
         .values((
             message::kind.eq(send.kind),
@@ -134,7 +142,7 @@ pub(crate) fn send(
             task: Some(send.task),
             content: mark.heading().unwrap_or_default(),
             mark,
-            steer: false,
+            steer,
             boundary: false,
         },
     )?;

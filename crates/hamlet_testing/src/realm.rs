@@ -26,7 +26,6 @@ pub fn state() -> protocol::State {
             "workspace": {"url": null, "running": null}
         },
         "limits": {
-            "channelsBetween": true,
             "budget": {"period": "day", "cost": 5, "minutes": null}
         },
         "realm": "/tmp/hamlet-test", "library": [], "closed": [],
@@ -49,8 +48,7 @@ pub fn hamlet(id: &str, lead: u64) -> protocol::Hamlet {
         },
         "limits": {
             "budget": {"period": "day", "cost": 5, "minutes": null},
-            "channel": {"price": 0.01, "most": 24, "growsOverDays": 7},
-            "reserved": {"add": false, "channels": false, "end": false, "merge": false},
+            "reserved": {"add": false, "end": false, "merge": false},
             "model": null, "toldDays": 7, "protectedMinutes": 0,
             "asking": {"review": "remote", "questions": 3, "refusals": 3}
         }
@@ -114,7 +112,7 @@ pub fn wait(id: &str) -> protocol::Wait {
     })).unwrap()
 }
 
-/// An opened channel whose last sender is its first end.
+/// A road between two leads whose last sender is its first end.
 pub fn channel(
     a: protocol::AgentId,
     b: protocol::AgentId,
@@ -123,7 +121,7 @@ pub fn channel(
     protocol::Channel {
         a,
         b,
-        kind: protocol::ChannelKind::Opened,
+        kind: protocol::ChannelKind::Leads,
         messages,
         level: protocol::ChannelLevel::Paved,
         last_from: Some(a),

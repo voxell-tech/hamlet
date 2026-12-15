@@ -18,13 +18,13 @@ use crate::realm::settings::EffectiveSettings;
 use crate::society::access::Access;
 use crate::society::addresses::{self, wire_agent, wire_profile};
 use crate::society::agents::{Agent, AgentKind, Effort, EndHow};
-use crate::society::channels::{self, ChannelKind, Way};
 use crate::society::hall::{self, Arrival, Profile};
 use crate::society::hamlet_agents::HamletAgent;
 use crate::society::hamlets::{self, Hamlet};
 use crate::society::limits::{
     self, Limits, Period, RealmLimits, Review,
 };
+use crate::society::ways::{self, Way};
 use crate::society::workers::Worker;
 use crate::society::{chiefs, hamlet_agents, hand, spend, workers};
 
@@ -392,61 +392,11 @@ fn hamlet_view(
     at: i64,
 ) -> Result<protocol::Hamlet> {
     let own = limits::of(db, &place.id)?;
-    let mut channels_shown = Vec::new();
     let living = hamlet_agents::living_in(db, &place.id)?;
-    let mut seen = BTreeSet::new();
-    for agent in &living {
-        for (other, way) in channels::ways(db, agent.agent)? {
-            let pair =
-                (agent.agent.min(other), agent.agent.max(other));
-            if !seen.insert(pair) {
-                continue;
-            }
-            let kind = match way {
-                Way::Tree => protocol::ChannelKind::Tree,
-                Way::Leads => protocol::ChannelKind::Leads,
-                Way::Channel(_) => {
-                    let found =
-                        channels::between(db, pair.0, pair.1)?;
-                    match found.map(|r| r.kind) {
-                        Some(ChannelKind::Agreed) => {
-                            protocol::ChannelKind::Agreed
-                        }
-                        _ => protocol::ChannelKind::Opened,
-                    }
-                }
-            };
-            let used = message::table
-                .filter(
-                    message::sender
-                        .eq(pair.0)
-                        .and(message::receiver.eq(pair.1))
-                        .or(message::sender
-                            .eq(pair.1)
-                            .and(message::receiver.eq(pair.0))),
-                )
-                .order(message::at.desc())
-                .select((message::sender, message::at))
-                .load::<(AgentId, i64)>(db)?;
-            let level = channel_level(
-                used.len(),
-                used.first().map(|(_, at)| *at),
-                &own,
-                at,
-            );
-            channels_shown.push(protocol::Channel {
-                a: wire_agent(pair.0),
-                b: wire_agent(pair.1),
-                kind,
-                last_from: used
-                    .first()
-                    .map(|(sender, _)| wire_agent(*sender)),
-                level,
-                messages: u64::try_from(used.len())
-                    .unwrap_or_default(),
-            });
-        }
-    }
+    let channels_shown = roads(
+        db,
+        &living.iter().map(|agent| agent.agent).collect::<Vec<_>>(),
+    )?;
     let mut chiefs_shown = Vec::new();
     for chief in hamlets::chiefs(db, &place.id)? {
         if let Some(found) = chiefs::find(db, chief)? {
@@ -474,21 +424,106 @@ fn hamlet_view(
     })
 }
 
-/// How worn a channel is: by how much it carries, grown over once
-/// unused for its days (H3).
-fn channel_level(
-    messages: usize,
-    last: Option<i64>,
-    limits: &Limits,
-    at: i64,
-) -> protocol::ChannelLevel {
-    let grown = last.is_none_or(|last| {
-        at - last
-            > crate::app::clock::days(limits.channel.grows_over_days)
-    });
+/// What two agents sent each other.
+struct Carried {
+    messages: u64,
+    /// When the last was sent, and by whom.
+    last: Option<(i64, AgentId)>,
+}
+
+/// The roads of the agents `living` of one hamlet: each way of the
+/// tree they stand in, and each other pair of living agents that
+/// sent each other messages, with what they carried. A pair needs no
+/// way to message, so a message between two agents with none is shown
+/// as a road of its own kind, for the window to walk the tree path
+/// for.
+fn roads(
+    db: &mut Db,
+    living: &[AgentId],
+) -> Result<Vec<protocol::Channel>> {
+    use diesel::dsl::{count_star, max};
+
+    // One row per direction a pair sent messages in.
+    let rows = message::table
+        .filter(
+            message::sender
+                .eq_any(living)
+                .or(message::receiver.eq_any(living)),
+        )
+        .group_by((message::sender, message::receiver))
+        .select((
+            message::sender,
+            message::receiver,
+            count_star(),
+            max(message::at),
+        ))
+        .load::<(AgentId, AgentId, i64, Option<i64>)>(db)?;
+    let mut carried = BTreeMap::<(AgentId, AgentId), Carried>::new();
+    for (sender, receiver, count, last) in rows {
+        let pair = (sender.min(receiver), sender.max(receiver));
+        let road = carried.entry(pair).or_insert(Carried {
+            messages: 0,
+            last: None,
+        });
+        road.messages += u64::try_from(count).unwrap_or_default();
+        if let Some(at) = last
+            && road.last.is_none_or(|(before, _)| at >= before)
+        {
+            road.last = Some((at, sender));
+        }
+    }
+    let mut kinds = BTreeMap::new();
+    for agent in living {
+        for (other, way) in ways::ways(db, *agent)? {
+            let kind = match way {
+                Way::Tree => protocol::ChannelKind::Tree,
+                Way::Leads => protocol::ChannelKind::Leads,
+            };
+            kinds.insert(
+                (*agent.min(&other), *agent.max(&other)),
+                kind,
+            );
+        }
+    }
+    // A pair that only sent messages: both ends live, none a worker.
+    for pair in carried.keys() {
+        if kinds.contains_key(pair) {
+            continue;
+        }
+        let mut both = true;
+        for end in [pair.0, pair.1] {
+            let found = crate::society::agents::get(db, end)?;
+            both &=
+                found.is_living() && found.kind != AgentKind::Worker;
+        }
+        if both {
+            kinds.insert(*pair, protocol::ChannelKind::Messages);
+        }
+    }
+    Ok(kinds
+        .into_iter()
+        .map(|(pair, kind)| {
+            let road = carried.get(&pair);
+            let messages = road.map_or(0, |road| road.messages);
+            protocol::Channel {
+                a: wire_agent(pair.0),
+                b: wire_agent(pair.1),
+                kind,
+                last_from: road
+                    .and_then(|road| road.last)
+                    .map(|(_, sender)| wire_agent(sender)),
+                level: channel_level(
+                    usize::try_from(messages).unwrap_or(usize::MAX),
+                ),
+                messages,
+            }
+        })
+        .collect())
+}
+
+/// How worn a road is, by how much it carries.
+fn channel_level(messages: usize) -> protocol::ChannelLevel {
     match messages {
-        _ if grown && messages == 0 => protocol::ChannelLevel::Dirt,
-        _ if grown => protocol::ChannelLevel::Overgrown,
         0..=4 => protocol::ChannelLevel::Dirt,
         5..=24 => protocol::ChannelLevel::Paved,
         _ => protocol::ChannelLevel::Rail,
@@ -649,12 +684,6 @@ pub(crate) fn hamlet_limits(own: &Limits) -> protocol::Limits {
             add: own.reserved.add,
             end: own.reserved.end,
             merge: own.reserved.merge,
-            channels: own.reserved.channels,
-        },
-        channel: protocol::LimitsChannel {
-            grows_over_days: own.channel.grows_over_days,
-            most: own.channel.most,
-            price: own.channel.price as f64 / 1_000_000.0,
         },
         told_days: own.told_days,
     }
@@ -665,6 +694,143 @@ pub(crate) fn realm_limits(
 ) -> protocol::RealmLimits {
     protocol::RealmLimits {
         budget: budget_view(&own.budget),
-        channels_between: own.channels_between,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hamlet_store::ids::Actor;
+    use hamlet_store::schema::tool_call;
+
+    use super::*;
+    use crate::conversations::chats;
+    use crate::conversations::messages::{self, MessageKind, Send};
+    use crate::conversations::tasks::{self, Origin};
+    use crate::realm::settings::{
+        EffectiveSettings, Overrides, Settings,
+    };
+    use crate::testing::Realm;
+
+    /// `from` notifies `to`, as the call `key`.
+    fn notify(
+        realm: &mut Realm,
+        from: AgentId,
+        to: AgentId,
+        key: &str,
+    ) {
+        let env = EffectiveSettings {
+            settings: Settings::default(),
+            overrides: Overrides {
+                faux: true,
+                ..Overrides::default()
+            },
+        };
+        realm
+            .by(Actor::Agent(from), |cx| {
+                let at = chats::current(cx, &env, from)?;
+                let task = tasks::mint(
+                    cx,
+                    Origin::Notice,
+                    from,
+                    None,
+                    None,
+                )?;
+                diesel::insert_into(tool_call::table)
+                    .values((
+                        tool_call::runtime.eq("pi"),
+                        tool_call::key.eq(key),
+                        tool_call::conversation.eq(at),
+                        tool_call::digest.eq(Vec::<u8>::new()),
+                        tool_call::tool.eq("notify"),
+                    ))
+                    .execute(cx.db)?;
+                messages::send(
+                    cx,
+                    &env,
+                    Send {
+                        kind: MessageKind::Notification,
+                        runtime: "pi",
+                        key,
+                        sender: from,
+                        receiver: to,
+                        from: at,
+                        address: "",
+                        task,
+                        text: key,
+                        images: &[],
+                        steer: false,
+                    },
+                )?;
+                Ok(Ok(()))
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn the_roads_are_the_tree_and_every_pair_that_sent_messages() {
+        let mut realm = Realm::new();
+        let docs = realm.found("docs", "ada");
+        let scout = realm.add_agent(&docs, "scout");
+        let mill = realm.add_agent(&scout, "mill");
+        let site = realm.found("site", "bea");
+        let (ada, scout, mill, bea) =
+            (docs.agent, scout.agent, mill.agent, site.agent);
+        // No way joins ada and mill, nor ada and a worker's pair.
+        notify(&mut realm, mill, ada, "one");
+        notify(&mut realm, ada, mill, "two");
+        notify(&mut realm, ada, mill, "three");
+        notify(&mut realm, scout, bea, "four");
+        let hand = realm.hand;
+        let roads = roads(realm.db(), &[ada, scout, mill]).unwrap();
+        let find = |a: AgentId, b: AgentId| {
+            let (a, b) = (wire_agent(a.min(b)), wire_agent(a.max(b)));
+            roads.iter().find(|r| r.a == a && r.b == b)
+        };
+        // The tree and the leads, carrying nothing.
+        for (a, b, kind) in [
+            (hand, ada, protocol::ChannelKind::Tree),
+            (ada, scout, protocol::ChannelKind::Tree),
+            (scout, mill, protocol::ChannelKind::Tree),
+            (ada, bea, protocol::ChannelKind::Leads),
+        ] {
+            let road = find(a, b).unwrap();
+            assert_eq!(road.kind, kind);
+            assert_eq!(road.messages, 0);
+        }
+        // Agents with no way between them, by what they carried.
+        let road = find(ada, mill).unwrap();
+        assert_eq!(road.kind, protocol::ChannelKind::Messages);
+        assert_eq!(road.messages, 3);
+        assert_eq!(road.last_from, Some(wire_agent(ada)));
+        assert_eq!(road.level, protocol::ChannelLevel::Dirt);
+        // Across hamlets too, where no lead is at an end.
+        let road = find(scout, bea).unwrap();
+        assert_eq!(road.kind, protocol::ChannelKind::Messages);
+        assert_eq!(road.messages, 1);
+        assert_eq!(roads.len(), 6);
+        // An end that left takes its road along.
+        realm
+            .chief(|cx| {
+                hamlet_agents::end(
+                    cx,
+                    mill,
+                    EndHow::Ended,
+                    hamlet_agents::LastDream::Without,
+                    "done",
+                )
+            })
+            .unwrap();
+        let roads = roads_after(&mut realm, &[ada, scout]);
+        assert!(
+            !roads.iter().any(|r| r.b == wire_agent(mill)
+                || r.a == wire_agent(mill))
+        );
+    }
+
+    fn roads_after(
+        realm: &mut Realm,
+        living: &[AgentId],
+    ) -> Vec<protocol::Channel> {
+        roads(realm.db(), living).unwrap()
     }
 }

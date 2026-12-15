@@ -1,7 +1,7 @@
 # The society and the realm
 
 Agents run on the server. The window receives the Hand, the profiles, the
-hamlets with their agents and channels, the library and the waits through the
+hamlets with their agents, the library and the waits through the
 client protocol; it reads no records from the realm's disk. The glossary is
 [`CONTEXT.md`](../CONTEXT.md), and what the society must do is in
 [`spec/hamlet.md`](spec/hamlet.md). Commands are in `clients/commands/`;
@@ -55,7 +55,7 @@ is committed to the branch, and the diff against `main` is what it learned.
 
 The agents of a hamlet form a tree under the lead. A parent has the lead's
 powers over its subtree (`set_model`, `set_tools`, `set_allowance`, adding,
-ending and merging agents, opening channels among them, and moving them
+ending and merging agents, and moving them
 within the subtree with `reparent_agent` or a chief's `/reparent`). It sends
 work to the agent under it that owns the area, and does work itself, or with
 a worker, only when none does.
@@ -65,13 +65,16 @@ or by a chief (`/worker`). It has the built-in tools its starter gave it and
 no society tools, and ends with its answer, which goes back to its starter.
 It runs its starter's model and effort unless `start_worker` names others.
 
-## Channels and messages
+## The tree and messages
 
-Tree channels join an agent to its parent and the agents under it, and the
-Hand to each lead. An agent opens a channel to another agent of its hamlet,
-and a parent or a chief one between two agents of a hamlet, which costs the hamlet and the task that opened it. Agents of
-different hamlets have a channel once both leads call `agree_channel`, while
-the realm's limits allow it.
+The tree joins an agent to its parent and the agents under it, the Hand to
+each lead, and each two leads to each other. It says who answers to whom
+and gates nothing: any agent may send to any living agent of a living
+hamlet, or to the Hand (H3, H30), by its address or, for an agent of a
+hamlet, by `<hamlet name>.<agent name>` as shown (`society/addresses.rs`).
+A worker takes no request; the agent that started it may `notify` it, which
+steers its running turn. `read_agents` finds whom a message may go to, by
+scope and by the words the window's `@` finds agents by.
 
 `notify` sends a notification and `request` a request, which expects a
 response. Neither waits: each is a turn of the receiver's one conversation,
@@ -105,7 +108,7 @@ agents in a hamlet within an hour, the next waits for a chief as a reserved
 act (`calls/deciding.rs`).
 
 `/merge <a> into <b>` makes one agent of two: the kept agent takes the
-absorbed one's channels, agents and inbox, and takes in what it learned.
+absorbed one's agents and inbox, and takes in what it learned.
 `/restore` undoes the merge's commit; `/erase` deletes an ended agent's
 worktree and branch for good. A message to an agent that has left is rejected
 with how it left. `/remove-hamlet` ends every agent of a hamlet and keeps

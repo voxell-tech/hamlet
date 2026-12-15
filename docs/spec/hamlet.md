@@ -1,7 +1,7 @@
 # The hamlet: the society of agents
 
 Chiefs, the Hand, the Hall of profiles, hamlets with their agents, the
-channels and messages between them, the tasks and budgets that bound their
+messages between them, the tasks and budgets that bound their
 work, the library, dreams, and what waits for a chief. One agent on its own
 is in [`core.md`](core.md).
 
@@ -14,11 +14,10 @@ A chief overrules the Hand, parents and leads alike.
 
 **H22.** A chief's limits bound a hamlet, and only a human changes them;
 every check reads them as they are now. They can reserve to a chief what a
-parent may otherwise do alone: adding agents, opening and closing channels,
-ending agents and merging them. A reserved act waits for a chief (H11). The
-realm has limits of its own: whether channels may be agreed between
-hamlets, and the budget of the Hand and of the workers started outside a
-hamlet (H8).
+parent may otherwise do alone: adding agents, ending agents and merging
+them. A reserved act waits for a chief (H11). The realm has a limit of its
+own: the budget of the Hand and of the workers started outside a hamlet
+(H8).
 
 **H24.** Only a line a human types can be a command. A message between
 agents is words, whatever it begins with.
@@ -50,7 +49,6 @@ the chief is talking to.
 | `/effort <address> <off\|minimal\|low\|medium\|high\|xhigh\|max\|none>`, `/fast <address> <on\|off>` | How hard an agent's model thinks, and whether it asks for the provider's fast tier (H29a) |
 | `/name-agent <address> [name]` | What an agent or a worker is called in the world, or none to go by its own again (H46) |
 | `/purpose <address> <purpose>` | What an agent is for (H40) |
-| `/channel <address> <address> [reason]`, `/unchannel <address> <address> [reason]` | Open or close a channel between two agents (H3) |
 | `/worker <task>` | Start a worker on a task in the hamlet (H42) |
 | `/folder <add <folder>\|drop <folder>\|none>` | The folders the hamlet works on (C20) |
 | `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent goes without asking (C21, ADR 0018) |
@@ -76,8 +74,8 @@ empty Hall and no hamlet.
 - The Hand has a profile of its own, never added to a hamlet or listed in
   the Hall, whose character starts from the app's default for it, and a
   worktree. A chief edits its character as any profile's.
-- Every chief talks to the Hand first. It has a channel to each lead and to
-  no other agent.
+- Every chief talks to the Hand first. It stands over each lead (H3), and
+  can send to any agent (H30).
 - It can do in any hamlet what a parent can (H41), and what a chief can in
   the realm: found hamlets (H6), give a hamlet's office to another agent
   (H18), name, move, remove, restore and erase a hamlet (H19), set its tier,
@@ -244,9 +242,8 @@ parents make it. An agent with agents under it is a parent.
 - A parent has the lead's powers over the agents under it, and only those:
   to add agents under itself or under an agent of its tree, make profiles of
   the agents under it too (H38), end agents, merge them, choose their
-  models, turn their tools off, give them allowances, and open and close
-  channels among them. Every agent of a hamlet has these tools (H35), so any
-  of them can become a parent.
+  models, turn their tools off and give them allowances. Every agent of a
+  hamlet has these tools (H35), so any of them can become a parent.
 - A parent sends work to the agent under it that owns the area, even small
   work, and does work itself, or with a worker, only when no agent under it
   owns the area. A task is split only into pieces that do not depend on each
@@ -257,12 +254,11 @@ parents make it. An agent with agents under it is a parent.
   `/reparent`), so a parent reshuffles only inside its own subtree. It is
   refused for the lead (the office moves by H18), for a new parent that is
   the agent itself or anywhere under it, one of another hamlet, one that has
-  left, or one it is already under. Tree channels
-  follow the new parent. Opened and agreed channels, the agent's own
-  allowance and all spend stay as they were; the allowances that bound it
+  left, or one it is already under. The agent's own allowance and all spend
+  stay as they were; the allowances that bound it
   (H44) are now its new parents'. An agent on a chief's task may be moved.
   The move is kept in the record (H17).
-- An agent has a channel to its parent and to each agent under it while they
+- An agent stands next to its parent and to each agent under it while they
   live (H3).
 - A chief's instruction to an agent is reviewed by its parent (H10).
 
@@ -284,7 +280,7 @@ started it, which ends when the task is answered.
   it ends.
 - Its spend is charged to its starter's task, hamlet and allowance.
 - It is not counted among a hamlet's agents, and has no branch, worktree,
-  memory or channels.
+  memory.
 
 **H17.** Every decision of a chief, the Hand or a parent is kept in the
 hamlet's record with its reason, when one was given, and a chief can read
@@ -297,8 +293,7 @@ the same hamlet at once, subject to the chief's limits (H22) and tasks
 (H7). A reason may be given, and the record keeps it; none is needed, here
 or for any other decision.
 
-In a merge the kept agent takes the absorbed agent's opened channels, its
-agents and its inbox, and takes in what the absorbed agent learned: when
+In a merge the kept agent takes the absorbed agent's agents and its inbox, and takes in what the absorbed agent learned: when
 both are of one profile, the absorbed branch is merged into the kept one,
 keeping the kept side where both changed; when they are of different
 profiles, what the absorbed agent learned since its branch took in `main` is
@@ -356,32 +351,44 @@ effort the model cannot be asked for becomes the nearest it can. A chief may
 turn on an agent's fast tier, the provider's faster, dearer tier where it
 has one; it is off unless turned on.
 
-## Channels and messages
+## The tree and messages
 
-**H3.** Agents reach each other along channels, of four kinds:
+**H3.** Agents stand in a tree, which says who answers to whom and who is
+shown next to whom, and gates nothing:
 
-- **Tree channels**: an agent to its parent and to each agent under it, and
-  the Hand to each lead.
-- **Leads' channels**: between each two leads.
-- **Opened channels**: between two agents of one hamlet, opened by one of
-  them, a parent over both, or a chief. Each costs the hamlet [$0.01], up to the most
-  the limits allow [24] in a hamlet, and is charged to the task that opened
-  it; a chief's channel has no task. What a channel cost is not given back.
-- **Agreed channels**: between agents of different hamlets, once both leads
-  agree (`agree_channel`), and only while the realm allows channels between
-  hamlets [yes].
+- **The tree**: an agent and its parent, and each agent under it; the Hand
+  and each lead.
+- **The leads**: each two leads stand next to each other.
 
-A channel nobody used for [7] days is shown grown over. A chief, an agent
-at either end, or a parent over both can close an opened or agreed channel. Channels of a merged agent go to the
-agent that absorbed it, and are not charged again.
+Any agent may send to any other (H30); no leave is asked and nothing is
+paid to open a way.
 
-**H30.** An agent sends messages only along its channels, in two ways:
+**H30.** An agent may send a message to any living agent of a living hamlet,
+or to the Hand, in two ways:
 
 - **A notification** (`notify`): the other agent works on it as a turn of
   its own in its one conversation (C22). No response is expected.
 - **A request** (`request`): a turn of the other agent's one conversation,
   gated (H11) as any turn. Its final answer goes back to the sender as the
   response, a turn of the sender's.
+
+A worker answers once, in its final message, so it takes no request. Only
+the agent that started it may `notify` it, and the notification steers the
+worker's running turn as a chief's line steers an agent's (C25a); a worker
+that has answered or ended, and one of another agent, refuse it. The
+receiver's turn is on the sender's task, so a message between hamlets is paid
+for where that task is (H14), and the caps of H31 bound how long two agents
+answer each other.
+
+`read_agents` finds whom to message. Its `scope` is the agent's own hamlet,
+its subtree (itself and all under it), its parents up to the Hand, the
+realm's hamlets, or all agents; its `query` finds as the window's `@` does
+(`hamlet_protocol::fuzzy`): by a part of the agent's name, the hamlet's or
+both as `hamlet.agent`, in any case, nearest first. Each agent is shown with
+its name, address, hamlet, parent, purpose and standing next to the asker,
+each hamlet with its lead and how many agents it holds; never memory,
+permissions, prompts, folders, limits or budgets. Every agent sees these of
+every hamlet.
 
 Each notification, request and response names its sender (C11, C30). An
 address works with or without the name shown beside it, as `agent#2 (Lead)`.
@@ -422,7 +429,7 @@ counts against its hamlet's budget (H8).
 **H8.** A hamlet has a budget for a period of a [day] or a month, on cost
 [$50], or none, and on model time; tokens are counted but not capped. The
 realm has one for the Hand and for the workers started outside a hamlet.
-Every channel and model call is charged, including reflections, summaries
+Every model call is charged, including reflections, summaries
 and recorded failed or aborted attempts. A response with no reported tokens
 is estimated unless it failed or was aborted; an attempt with no reported
 usage costs nothing. The provider's billed cost is used when available, else
@@ -484,17 +491,24 @@ and the last dream of an agent ended with one, run whatever those say.
 
 **H14.** Between hamlets:
 
-- Channels between hamlets are those of H3: the leads' and the agreed ones.
+- An agent may send to any agent of any hamlet (H30); the leads stand next
+  to each other (H3).
 - An agent is reached by an address: `hand`; `lead`, which is the local
   office, and `lead@<hamlet id>`; `agent#<id>`; and `worker#<id>`. A profile
-  is `profile#<id>`. No name finds an agent or a profile. Wherever an agent
-  is shown, its address comes first and its name beside it, as
-  `agent#3 (Mira)`.
-- A message between hamlets is paid for by the sender's hamlet.
+  is `profile#<id>`. An agent of a hamlet is also found by the names shown
+  for it, `<hamlet name>.<agent name>` as in `docs.Mira`, whatever the case,
+  wherever a tool or a command takes an agent; names that fit no agent, or
+  more than one, are refused with the agents they might mean, each as its
+  address. This form never stands in for an address of the forms above, and
+  no name finds a profile or a worker. The names must fit exactly, in any
+  case; the agents nearest to them, by the rules of the window's `@`, are
+  only named in the refusal. Wherever an agent is shown, its address comes
+  first and its name beside it, as `agent#3 (Mira)`.
+- A message between hamlets is paid for by the sender's hamlet: the
+  receiver's turn is on the sender's task, and charged where that task is.
 
 The chiefs of each hamlet concerned are told, in their conversation with its
-lead, when a hamlet is founded or removed, its lead changes, or a channel
-between hamlets is agreed.
+lead, when a hamlet is founded or removed or its lead changes.
 
 **H19.** A chief, or the Hand on a chief's order, can remove a hamlet. Its
 agents end, each with a final commit of its worktree, and their worktrees
@@ -587,10 +601,9 @@ only the tools in its own row:
 
 | Who | Tools |
 |---|---|
-| Every agent but a worker | `notify`, `request` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
-| Every agent of a hamlet | `propose_folder` (C20), `open_channel` and `close_channel` for a channel of its own (H3) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `open_channel`, `close_channel` |
-| A lead, when other hamlets live | `agree_channel` |
+| Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
+| Every agent of a hamlet | `propose_folder` (C20) |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41) |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |

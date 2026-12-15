@@ -17,6 +17,7 @@ pub(crate) enum Society {
     ReadBudget,
     ReadRealm,
     ReadHistory,
+    ReadAgents,
     Object,
     ProposeFolder,
     CreateProfile,
@@ -30,9 +31,6 @@ pub(crate) enum Society {
     SetAllowance,
     RenameAgent,
     SetPurpose,
-    OpenChannel,
-    CloseChannel,
-    AgreeChannel,
     FoundHamlet,
     SetLead,
     ReparentAgent,
@@ -87,8 +85,6 @@ pub(crate) enum Offered {
     HamletAgents,
     /// Every parent over its own tree, and the Hand over all.
     Parents,
-    /// A hamlet's lead, while there is another hamlet.
-    Leads,
     /// Every agent but a worker, in a chief's chat.
     Chats,
     /// The Hand alone.
@@ -110,7 +106,6 @@ pub(crate) enum Reserve {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Limit {
     Add,
-    Channels,
     End,
     Merge,
 }
@@ -120,7 +115,6 @@ impl Limit {
     pub fn is_kept(self, reserved: &Reserved) -> bool {
         match self {
             Self::Add => reserved.add,
-            Self::Channels => reserved.channels,
             Self::End => reserved.end,
             Self::Merge => reserved.merge,
         }
@@ -178,10 +172,8 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 69] = {
-    use Offered::{
-        Chats, Everyone, HamletAgents, Hand, Leads, Parents,
-    };
+pub(crate) const FACTS: [Facts; 67] = {
+    use Offered::{Chats, Everyone, HamletAgents, Hand, Parents};
     use Society as S;
     [
         facts(S::Notify, "notify", Everyone),
@@ -196,6 +188,7 @@ pub(crate) const FACTS: [Facts; 69] = {
         facts(S::ReadBudget, "read_budget", Everyone),
         facts(S::ReadRealm, "read_realm", Everyone),
         facts(S::ReadHistory, "read_history", Everyone),
+        facts(S::ReadAgents, "read_agents", Everyone),
         facts(S::Object, "object", Chats),
         facts(S::ProposeFolder, "propose_folder", HamletAgents)
             .doing(Doing::Await),
@@ -219,12 +212,6 @@ pub(crate) const FACTS: [Facts; 69] = {
         facts(S::RenameAgent, "rename_agent", Parents),
         facts(S::SetPurpose, "set_purpose", Parents),
         facts(S::ReparentAgent, "reparent_agent", Parents),
-        facts(S::OpenChannel, "open_channel", Parents)
-            .reserved(Reserve::Limit(Limit::Channels)),
-        facts(S::CloseChannel, "close_channel", Parents)
-            .reserved(Reserve::Limit(Limit::Channels)),
-        facts(S::AgreeChannel, "agree_channel", Leads)
-            .doing(Doing::Await),
         facts(S::FoundHamlet, "found_hamlet", Hand),
         facts(S::SetLead, "set_lead", Hand),
         facts(S::RemoveHamlet, "remove_hamlet", Hand)

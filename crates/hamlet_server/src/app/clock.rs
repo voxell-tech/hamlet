@@ -15,6 +15,7 @@ pub(crate) fn minutes(count: i64) -> i64 {
 }
 
 /// `count` days in milliseconds, saturating.
+#[cfg(test)]
 pub(crate) fn days(count: i64) -> i64 {
     count.saturating_mul(86_400_000)
 }

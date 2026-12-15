@@ -280,31 +280,6 @@ async fn a_chief_runs_a_hamlet_by_commands() {
         s.chief.rejected(ada, "/permissions agent#2 root").await;
     assert!(reply.contains("supervised"), "{reply}");
 
-    // A channel is opened between two agents and closed again.
-    let eve = s.add_agent(ada, "eve", "write").await;
-    s.chief
-        .command(ada, "/channel agent#4 agent#3 they share a file")
-        .await;
-    s.chief
-        .until("the opened channel", |c| {
-            c.hamlet("The Docs").unwrap().channels.iter().any(|r| {
-                r.kind == ChannelKind::Opened
-                    && [r.a, r.b] == [bob, eve]
-            })
-        })
-        .await;
-    s.chief
-        .command(ada, "/unchannel agent#4 agent#3 done")
-        .await;
-    s.chief
-        .until("the channel gone", |c| {
-            c.hamlet("The Docs")
-                .unwrap()
-                .channels
-                .iter()
-                .all(|r| r.kind != ChannelKind::Opened)
-        })
-        .await;
     // The lead's office passes to another agent.
     s.chief.command(ada, "/lead agent#3 handing over").await;
     s.chief

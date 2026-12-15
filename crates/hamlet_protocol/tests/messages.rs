@@ -465,8 +465,7 @@ fn server(wire: Value) -> ServerMessage {
 fn limits_wire() -> Value {
     json!({
         "budget": {"period": "day", "cost": 5.0, "minutes": null},
-        "channel": {"price": 0.01, "most": 24, "growsOverDays": 7},
-        "reserved": {"add": false, "channels": true, "end": false, "merge": true},
+        "reserved": {"add": false, "end": false, "merge": true},
         "model": null, "toldDays": 7, "protectedMinutes": 0,
         "asking": {"review": "remote", "questions": 3, "refusals": 3}
     })
@@ -567,7 +566,7 @@ fn state_wire() -> Value {
         "type": "state", "epoch": 1, "revision": 2, "chief": "chief", "confinement": {"kind": "sandbox", "name": "Seatbelt"},
         "hamlets": [hamlet_wire()], "agents": [hand_wire(), agent_wire()], "waits": [wait_wire()],
         "grants": grants_wire(), "settings": settings_wire(), "providers": providers_wire(),
-        "realm": "/home/chief/.hamlet", "hand": 1, "profiles": [profile_wire()], "limits": {"channelsBetween": true, "budget": {"period": "day", "cost": 5.0, "minutes": null}}, "library": [], "closed": [],
+        "realm": "/home/chief/.hamlet", "hand": 1, "profiles": [profile_wire()], "limits": {"budget": {"period": "day", "cost": 5.0, "minutes": null}}, "library": [], "closed": [],
         "actions": [{"name": "permissions", "usage": "<address> <supervised|accept-edits|auto|full>", "description": "How far an agent goes without asking"}],
         "terminals": [terminal_wire()]
     })
@@ -785,7 +784,7 @@ fn society_and_realm_fields_round_trip_without_losing_departures_or_profiles()
     let (a, b) = (json!(2), json!(3));
     wire["agents"][1]["left"] = json!({"how": "merged", "into": a, "at": 12, "by": "the lead", "reason": "Shared work", "words": "scout merged into founder"});
     wire["agents"][1]["consulting"] = json!(true);
-    wire["hamlets"][0]["channels"] = json!([{"a": a, "b": b, "kind": "agreed", "messages": 10, "level": "rail", "lastFrom": null}]);
+    wire["hamlets"][0]["channels"] = json!([{"a": a, "b": b, "kind": "leads", "messages": 10, "level": "rail", "lastFrom": null}]);
     wire["profiles"][0]["left"] =
         json!({"at": 14, "by": "the chief", "reason": "Retired"});
     wire["profiles"][0]["arrival"] = json!("housed");
