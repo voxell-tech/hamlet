@@ -2,16 +2,21 @@
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
-use bevy::ui::{AlignItems, Display, JustifyContent};
-use bevy_fynix::views::{FrameProps, row};
-use bevy_fynix::{derived, every_frame};
-use hamlet_client::chats::{Status, Transcript};
+use bevy::ui::{
+    AlignItems, Display, JustifyContent, Overflow, UiRect, px,
+};
+use bevy_fynix::tokens::Tone;
+use bevy_fynix::views::{FrameProps, column, frame, label, row};
+use bevy_fynix::{ViewExt, derived, each, every_frame};
+use hamlet_client::chats::{Entry, Status, Transcript};
 use hamlet_client::messages::{Resume, SteerNow};
 use hamlet_client::outbox::RequestId;
 use hamlet_ui::styles::{action, note};
+use hamlet_ui::widgets::ellipsis::{cut, one_line};
 use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{View, with_cx};
+use hamlet_ui::{AnyView, View, with_cx};
 
+use super::{reply, rewind};
 use crate::convo;
 
 /// How many inputs wait in `hub`'s chat, while a stop holds them.
@@ -57,10 +62,75 @@ fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
             .is_some_and(|status| status.is_working() && !status.held)
 }
 
-/// The note under a chief's line that waits, in `chat`, with the
-/// button that sends a line that waits for the turn into it now.
-pub(super) fn waiting(chat: Entity, id: String) -> impl View {
+/// The most letters of a waiting line the strip shows.
+const SHOWN: usize = 160;
+
+/// A line that waits outside the transcript.
+#[derive(Clone, PartialEq, Debug)]
+struct Waiting {
+    id: String,
+    /// What it says, on one line.
+    text: String,
+    /// Whether the chief sent it, who may cancel it.
+    chiefs: bool,
+}
+
+/// The lines of `hub`'s chat that wait to be read, in the order the
+/// agent will read them.
+fn lines_of(world: &World, hub: Entity) -> Vec<Waiting> {
+    let Some(chat) = convo::of(world, hub).map(|c| c.chat) else {
+        return Vec::new();
+    };
+    world
+        .get::<Transcript>(chat)
+        .map_or_else(Vec::new, lines_in)
+}
+
+/// The lines of `transcript` that wait, in order.
+fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
+    transcript
+        .items()
+        .iter()
+        .filter(|item| item.queued)
+        .map(|item| {
+            let (text, chiefs) = match &item.entry {
+                Entry::Chief { text, .. } => {
+                    (reply::own_words(text).1, true)
+                }
+                Entry::Agent { name, text, .. } => {
+                    (format!("{name}: {text}"), false)
+                }
+                Entry::Answered(text) => (text.clone(), false),
+                _ => (String::new(), false),
+            };
+            Waiting {
+                id: item.id.clone(),
+                text: cut(&text, SHOWN),
+                chiefs,
+            }
+        })
+        .collect()
+}
+
+/// The lines that wait for the agent to read them, between the
+/// transcript and the field. A line joins the transcript where it is
+/// placed, and not before. Each can be cancelled until then.
+pub(super) fn strip(hub: Entity) -> impl View {
+    each(
+        derived(move |world: &World| lines_of(world, hub))
+            .when(every_frame()),
+        |line: &Waiting| line.id.clone(),
+        move |line| waiting(hub, line),
+    )
+    .within(column(()).gap(2.0))
+}
+
+/// One waiting line: what it says, how it waits, and its buttons.
+fn waiting(hub: Entity, line: &Waiting) -> AnyView {
+    let (id, text, chiefs) =
+        (line.id.clone(), line.text.clone(), line.chiefs);
     with_cx(move |cx| {
+        let chat = convo::chat_of(cx.world, hub);
         let (read, shown, press) =
             (id.clone(), id.clone(), id.clone());
         let words = derived(move |world: &World| {
@@ -76,21 +146,39 @@ pub(super) fn waiting(chat: Entity, id: String) -> impl View {
             })
             .when(every_frame());
         let now = action(Glyph::Send, "Send it now", move |world| {
-            // A rejection is left unsaid, as a withdrawal's is: the
-            // line is no longer queued, or is being sent already, and
-            // the button is not offered while a stop holds it.
+            // A rejection is left unsaid: the line is no longer
+            // queued, or is being sent already, and the button is not
+            // offered while a stop holds it.
             world.trigger(SteerNow {
                 chat,
                 request: RequestId::new(),
                 item: press.clone(),
             });
         });
-        row((note(words), now))
-            .gap(cx.theme().space.gap)
-            .align(AlignItems::Center)
-            .justify(JustifyContent::FlexEnd)
-            .display(display)
+        let now = row((now,)).display(display);
+        // A rejection of the cancel is left unsaid too: the line was
+        // placed first, and is in the transcript now.
+        let cancel = match chiefs {
+            true => rewind::withdraw(chat, id.clone()).boxed(),
+            false => frame().boxed(),
+        };
+        let theme = cx.theme();
+        row((
+            column((one_line(label(text.clone()).tone(Tone::Dim)),))
+                .grow(1.0)
+                .min_width(px(0.0))
+                .overflow(Overflow::clip()),
+            note(words),
+            now,
+            cancel,
+        ))
+        .gap(theme.space.gap)
+        .align(AlignItems::Center)
+        .padding(UiRect::axes(px(8.0), px(0.0)))
+        .fill(theme.palette.button_hover)
+        .radius(theme.space.round)
     })
+    .boxed()
 }
 
 /// "Stopped · 3 waiting" and Resume, in `hub`.
@@ -171,6 +259,39 @@ mod tests {
             ))
             .id();
         (world, chat)
+    }
+
+    #[test]
+    fn the_lines_that_wait_are_listed_in_order_and_placed_ones_are_not()
+     {
+        let line = |id: &str, queued: bool, steering: bool| Item {
+            id: id.into(),
+            at: 0,
+            queued,
+            steering,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: format!("said {id}"),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let transcript = Transcript::from_items(vec![
+            line("placed", false, false),
+            line("steer", true, true),
+            line("later", true, false),
+        ]);
+        let ids = lines_in(&transcript)
+            .into_iter()
+            .map(|line| (line.id, line.text, line.chiefs))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            [
+                ("steer".to_string(), "said steer".to_string(), true),
+                ("later".to_string(), "said later".to_string(), true),
+            ]
+        );
     }
 
     #[test]
