@@ -55,7 +55,13 @@ fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
     let waits = world
         .get::<Transcript>(chat)
         .and_then(|transcript| transcript.item(id))
-        .is_some_and(|item| item.queued && !item.steering);
+        .is_some_and(|item| {
+            // Only a chief's line is sent into the turn: a queued
+            // notice, as a compaction or a retry, is not.
+            item.queued
+                && !item.steering
+                && matches!(item.entry, Entry::Chief { .. })
+        });
     let status = world.get::<Status>(chat);
     waits
         && status
@@ -100,7 +106,16 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
                 Entry::Agent { name, text, .. } => {
                     (format!("{name}: {text}"), false)
                 }
-                Entry::Answered(text) => (text.clone(), false),
+                // A compaction asked for during a turn waits too, and
+                // is taken back with a withdraw.
+                Entry::Notice(text)
+                    if item.id.starts_with("queued:compaction:") =>
+                {
+                    (text.clone(), true)
+                }
+                Entry::Notice(text) | Entry::Answered(text) => {
+                    (text.clone(), false)
+                }
                 _ => (String::new(), false),
             };
             Waiting {
