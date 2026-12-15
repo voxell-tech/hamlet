@@ -811,11 +811,11 @@ mod tests {
         // An end that left takes its road along.
         realm
             .chief(|cx| {
-                crate::society::hamlet_agents::end(
+                hamlet_agents::end(
                     cx,
                     mill,
-                    crate::society::agents::EndHow::Ended,
-                    crate::society::hamlet_agents::LastDream::Without,
+                    EndHow::Ended,
+                    hamlet_agents::LastDream::Without,
                     "done",
                 )
             })
