@@ -433,8 +433,7 @@ fn parents() -> impl View {
     ))
 }
 
-/// The realm's own limits: the Hand's budget and whether leads may
-/// agree channels between their hamlets.
+/// The realm's own limits: the Hand's budget.
 pub fn realm() -> AnyView {
     let period = control("budget", "period", || {
         keyed(
@@ -480,22 +479,10 @@ pub fn realm() -> AnyView {
             );
         },
     );
-    let channels = control("", "channelsBetween", || {
-        toggle(
-            resource::<RealmBylaws, _>(|limits| {
-                limits.0.channels_between
-            }),
-            |world, on| {
-                put_realm(world, "", "channelsBetween", on.into());
-            },
-        )
-        .boxed()
-    });
     group((
         heading(Glyph::Globe, "The realm"),
         line("The Hand's budget starts again every", period),
         spend,
-        line("Leads may agree channels between hamlets", channels),
     ))
     .boxed()
 }
@@ -658,7 +645,6 @@ impl Part {
                     (limits.reserved.add, "add an agent"),
                     (limits.reserved.end, "end an agent"),
                     (limits.reserved.merge, "merge"),
-                    (limits.reserved.channels, "link agents"),
                 ]
                 .into_iter()
                 .filter(|(kept, _)| *kept)
@@ -676,10 +662,7 @@ impl Part {
                         rest.join(", ")
                     ),
                 };
-                format!(
-                    "{asks}. Up to {} links between agents.",
-                    limits.channel.most
-                )
+                format!("{asks}.")
             }
         }
     }
@@ -690,8 +673,7 @@ impl Part {
             Part::Budget => "What the hamlet may spend in a period.",
             Part::Models => "Which models this hamlet may run.",
             Part::Parents => {
-                "What the parents may do without asking, and the \
-                 caps on agents and the links between them."
+                "What the parents may do without asking."
             }
         }
     }
