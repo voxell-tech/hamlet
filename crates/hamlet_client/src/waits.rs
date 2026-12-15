@@ -164,6 +164,22 @@ pub(crate) fn upsert(
         Some(agent) => crate::realm::shown_of(world, agent),
         None => wait.by.clone(),
     };
+    // The call's arguments name agents by address; a chief knows
+    // them by name.
+    let names = crate::names::Names::of(world);
+    let mut wait = wait;
+    wait.subject = names.say(&wait.subject);
+    match &mut wait.detail {
+        protocol::WaitDetail::Approval { says, .. } => {
+            *says = names.say(says);
+        }
+        // The text of a call, as it was written, stays.
+        protocol::WaitDetail::Fault { .. }
+        | protocol::WaitDetail::Objection {} => {
+            wait.about = names.say(&wait.about);
+        }
+        _ => {}
+    }
     let mut entity = world.entity_mut(entity);
     if let protocol::WaitDetail::Question { questions } = &wait.detail
     {

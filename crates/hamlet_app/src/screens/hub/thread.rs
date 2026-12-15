@@ -254,7 +254,9 @@ fn state(agent: Entity) -> impl View {
         }
         world
             .get::<Activity>(agent)
-            .map(|activity| activity.words.clone())
+            .map(|activity| {
+                hamlet_client::names::say(world, &activity.words)
+            })
             .unwrap_or_default()
     }))
     .tone(Tone::Dim);

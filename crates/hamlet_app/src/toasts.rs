@@ -464,6 +464,7 @@ fn responded(
     time: Res<Time>,
     mut decreed: ResMut<Decreed>,
     mut toasts: ResMut<Toasts>,
+    names: Option<Res<hamlet_client::names::Names>>,
 ) {
     let Some(head) = decreed.0.remove(&response.to) else {
         return;
@@ -488,6 +489,8 @@ fn responded(
         }
         _ => return,
     };
+    // The server's words quote agents by address.
+    let line = names.map_or(line.clone(), |names| names.say(&line));
     toasts
         .push(What::Notice { kind, head, line }, time.elapsed_secs());
 }

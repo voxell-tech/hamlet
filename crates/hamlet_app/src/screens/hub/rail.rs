@@ -739,7 +739,9 @@ pub(crate) fn under_name(
         .map_or((None, 0), |id| thread(world, id.0));
     let words = world
         .get::<Activity>(agent)
-        .map(|activity| activity.words.clone())
+        .map(|activity| {
+            hamlet_client::names::say(world, &activity.words)
+        })
         .unwrap_or_default();
     let title = world
         .get::<Busy>(agent)
@@ -805,7 +807,12 @@ fn agents(world: &World) -> Vec<Agent> {
                 let doing = world
                     .get::<Busy>(entity)
                     .and_then(|_| world.get::<Activity>(entity))
-                    .map(|activity| activity.words.clone())
+                    .map(|activity| {
+                        hamlet_client::names::say(
+                            world,
+                            &activity.words,
+                        )
+                    })
                     .unwrap_or_default();
                 Agent {
                     entity,

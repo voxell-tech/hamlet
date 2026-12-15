@@ -11,6 +11,7 @@ use crate::index::{Index, Refiled};
 use crate::messages::{
     ChatOutput, JobFinished, Reconnected, Response,
 };
+use crate::names::Names;
 use crate::outbox::Outbox;
 use crate::realm::Chief;
 
@@ -168,6 +169,7 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
         .chats_at(reference)
         .collect::<Vec<_>>();
     let chief = world.resource::<Chief>().0.clone();
+    let names = Names::of(world);
     for chat in chats {
         match &message {
             protocol::ServerMessage::Transcript(page) => {
@@ -189,7 +191,7 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
                     .items
                     .iter()
                     .cloned()
-                    .map(|item| received_item(item, &chief))
+                    .map(|item| received_item(item, &chief, &names))
                     .collect::<Vec<_>>();
                 let mut said =
                     world.get_mut::<Transcript>(chat).unwrap();
@@ -276,7 +278,7 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
                         operation => world
                             .get_mut::<Transcript>(chat)
                             .unwrap()
-                            .apply(operation, &chief),
+                            .apply(operation, &chief, &names),
                     }
                     world.trigger(ChatOutput {
                         chat,
@@ -309,7 +311,13 @@ fn status(
     }
 }
 
-fn received_item(item: protocol::Item, chief: &str) -> Item {
+/// `item` as the window keeps it. Notices, errors and the calls'
+/// summaries name agents by their names.
+fn received_item(
+    item: protocol::Item,
+    chief: &str,
+    names: &Names,
+) -> Item {
     let entry = match item.kind {
         protocol::ItemKind::User if item.author.is_some() => {
             Entry::Agent {
@@ -327,8 +335,12 @@ fn received_item(item: protocol::Item, chief: &str) -> Item {
         },
         protocol::ItemKind::Assistant => Entry::Assistant(item.text),
         protocol::ItemKind::Reasoning => Entry::Reasoning(item.text),
-        protocol::ItemKind::Notice => Entry::Notice(item.text),
-        protocol::ItemKind::Error => Entry::Error(item.text),
+        protocol::ItemKind::Notice => {
+            Entry::Notice(names.say(&item.text))
+        }
+        protocol::ItemKind::Error => {
+            Entry::Error(names.say(&item.text))
+        }
         protocol::ItemKind::Answered => Entry::Answered(item.text),
         protocol::ItemKind::Summary => Entry::Summary(item.text),
         protocol::ItemKind::Merged => Entry::Merged {
@@ -337,7 +349,7 @@ fn received_item(item: protocol::Item, chief: &str) -> Item {
         },
         protocol::ItemKind::Event => match item.event {
             Some(event) => Entry::Event(event),
-            None => Entry::Notice(item.text),
+            None => Entry::Notice(names.say(&item.text)),
         },
         protocol::ItemKind::Tool => {
             let tool = item.tool.unwrap_or(protocol::ItemTool {
@@ -350,10 +362,17 @@ fn received_item(item: protocol::Item, chief: &str) -> Item {
                 failure: None,
                 change: None,
             });
+            // A command and a message are shown as written.
+            let summary = match tool.call {
+                protocol::ToolCall::Command { .. }
+                | protocol::ToolCall::Notification { .. }
+                | protocol::ToolCall::Request { .. } => tool.summary,
+                _ => names.say(&tool.summary),
+            };
             Entry::Tool {
                 name: tool.name,
                 call: tool.call,
-                summary: tool.summary,
+                summary,
                 exit: tool.exit,
                 ms: tool.ms,
                 failure: tool.failure,
@@ -556,12 +575,13 @@ impl Transcript {
         &mut self,
         operation: &protocol::TranscriptOperation,
         chief: &str,
+        names: &Names,
     ) {
         // An operation on an item this window does not hold changes
         // nothing.
         let _ =
             transcript::apply(&mut self.items, operation, |item| {
-                received_item(item.clone(), chief)
+                received_item(item.clone(), chief, names)
             });
         match operation {
             protocol::TranscriptOperation::Reset {} => {
@@ -674,7 +694,8 @@ mod tests {
     use hamlet_protocol::client as protocol;
     use hamlet_testing::realm::{agent, state};
 
-    use super::{Chat, TalksTo};
+    use super::{Chat, Entry, TalksTo, received_item};
+    use crate::names::Names;
     use crate::outbox::Outbox;
     use crate::realm::{self, Left};
     use crate::{ClientPlugin, receive};
@@ -706,6 +727,60 @@ mod tests {
         assert!(
             matches!(&sent[..], [protocol::ClientMessage::Open(open), protocol::ClientMessage::Close(close)] if open.chat == with(2) && close.chat == with(2)),
             "{sent:?}"
+        );
+    }
+
+    #[test]
+    fn notices_and_calls_name_the_agents_they_quote() {
+        let names = Names::from_pairs(
+            [("agent#59".to_string(), "Mira".to_string())],
+            [],
+        );
+        let item = |kind: &str, text: &str, tool: Option<_>| {
+            let mut item = serde_json::json!({
+                "id": "i", "at": 0, "kind": kind, "text": text,
+            });
+            if let Some(tool) = tool {
+                item["tool"] = tool;
+            }
+            serde_json::from_value::<protocol::Item>(item).unwrap()
+        };
+        let notice = received_item(
+            item("notice", "agent#59 was erased.", None),
+            "chief",
+            &names,
+        );
+        assert!(matches!(
+            notice.entry,
+            Entry::Notice(text) if text == "Mira was erased."
+        ));
+        let call = |call: serde_json::Value| {
+            let tool = serde_json::json!({
+                "name": "x", "call": call, "summary": "end agent#59",
+                "change": null, "exit": null, "failure": null,
+                "ms": null,
+            });
+            match received_item(
+                item("tool", "", Some(tool)),
+                "chief",
+                &names,
+            )
+            .entry
+            {
+                Entry::Tool { summary, .. } => summary,
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(
+            call(serde_json::json!({"kind": "other"})),
+            "end Mira"
+        );
+        // A command is shown as it was run.
+        assert_eq!(
+            call(
+                serde_json::json!({"kind": "command", "command": "x"})
+            ),
+            "end agent#59"
         );
     }
 

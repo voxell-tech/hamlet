@@ -646,12 +646,13 @@ fn message(hub: Entity, chat: Entity, id: String) -> AnyView {
             None => "Message from",
         };
         let heading = format!("{heading} {name}");
+        let said = hamlet_client::names::say(cx.world, &heading);
         let head = hamlet_ui::markdown::typed(
             &heading,
             "",
             is_address_in(cx.world),
         )
-        .unwrap_or_else(|| label(heading).bold(true).boxed());
+        .unwrap_or_else(|| label(said).bold(true).boxed());
         let key = (hub, chat, id.clone());
         let is_open = {
             let key = key.clone();
