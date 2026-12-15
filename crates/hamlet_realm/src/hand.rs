@@ -38,7 +38,6 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<Taken>()
         .init_resource::<Travel>()
         .init_resource::<HoverMap>()
-        .add_message::<Wish>()
         .add_message::<FileDropped>()
         .add_message::<Tap>()
         .add_message::<FileDragAndDrop>()
@@ -163,13 +162,6 @@ pub struct PlaySettings {
     pub heart_rise: f32,
     pub heart_size: f32,
     pub heart_time: f32,
-}
-
-/// An action the chief asked of the server by hand.
-#[derive(Message, Clone, Debug, PartialEq)]
-pub enum Wish {
-    /// A channel between two agents.
-    Channel { a: Entity, b: Entity },
 }
 
 /// A robot's handling of late. Times are the scene's clock.
@@ -338,8 +330,8 @@ fn meet(
 }
 
 /// The robot the pointer is on as `thing`: a hamlet's robot, or a
-/// profile's figure in the city when the pointer is on the figure
-/// itself, not on the house that shares its name.
+/// profile's figure on the pier or the stage when the pointer is on
+/// the figure itself.
 fn robot_under(
     thing: Thing,
     boxes: &Query<(Entity, &Thing, &ChildOf)>,

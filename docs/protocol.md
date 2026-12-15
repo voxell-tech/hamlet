@@ -60,7 +60,17 @@ only. `ChatRef` is `{with: AgentId}`: the one conversation of that agent
 (the Hand, an agent of a hamlet or a worker), shared by every chief and
 every client, and kept, read as it was, after the agent leaves. The
 server resolves typed addresses (`hand`, `lead@<hamlet>`, `agent#<id>`,
-`worker#<id>`) in chief commands; messages carry ids.
+`worker#<id>`) in chief commands, and `<hamlet name>.<agent name>` for an
+agent of a hamlet, as shown and whatever the case (`hamlet_protocol::address`
+has `named`, `named_parts` and `same_name`; the nearest agents it names in a
+refusal are found by `hamlet_protocol::fuzzy`, as the window's `@` finds
+them); it refuses names that fit no agent or several, listing the agents
+they might mean. Messages carry ids.
+`Hamlet.channels` is the roads of the hamlet's agents with what each
+carried (`messages`, `level`, `lastFrom`): a parent and a child and the Hand
+and a lead (`tree`), two leads (`leads`), and every other pair of living
+agents that sent each other messages (`messages`), which have no road to
+walk, so the window walks the tree path between them.
 
 An `AttachedImage` or `AttachedFile` has `at`, a byte offset into the
 line's `text`, on a character boundary and at most its length; any other
@@ -99,7 +109,7 @@ messages and watch failures can answer with `fault` (see
 | `stop`, `resume` | Hold or release an agent's work, or all |
 | `rewind` | Take back a chief input and what followed |
 | `compact` | Compact an agent's conversation, at once, or once its running turn ends |
-| `withdraw` | Take back the chief's own queued line |
+| `withdraw` | Take back the chief's own waiting line, queued or steering and not read yet |
 | `import-project` | Bring in another program's project from uploaded `Imported` files |
 | `retry` | Ask an agent to carry on |
 | `edit` | Edit a chief-owned document or setting |
@@ -122,7 +132,9 @@ Files are copied into the agent's worktree under `inbox/` and are not
 given to the model as content. Uploads: an image is at most 20 MiB (PNG,
 JPEG, WebP or GIF), a file at most 256 MiB, and an `import-project`
 file at most 16 MiB (50 files, 128 MiB together). `/compact` typed
-through `say` does what `compact` does.
+through `say` does what `compact` does. A `say` with `deferCompaction`
+keeps the whole conversation for the line's turn, though it is past its
+compaction point (C28).
 
 `mcp` carries an `act` discriminated by `do` (`put`, `remove`,
 `restart`, `sign-in`, `find`, `import`); see `mcp`. A `sign-in` puts the
@@ -156,7 +168,10 @@ before questions or answers are stored or sent.
 by its one field (`start`, `reply`, `cancel`, `forget`); their types are
 in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
 `edit` changes nothing and replies with an error. `charter` with `null`
-restores the built-in one; an empty memory `text` removes the file.
+restores the built-in one; an empty memory `text` removes the file. The
+settings' `model`, `agentModel` and `workerModel` are the models the Hand
+and new leads, new agents under a parent, and workers run (H29); the
+first `model` saved ends setup.
 
 `history` answers with a profile's latest 300 commits across `main` and
 its agents' branches, each before its parents, with the branches' tips,
@@ -255,10 +270,21 @@ item's id (`chat`, `id`, `item`, as `withdraw` has them) sends it into
 the running turn as a steer, or leaves it the next turn's when none
 runs. It is refused for a line the runtime has been sent already and
 for one a stop holds.
+`withdraw` takes back a queued line at once. For a steering line the
+server asks the runtime to take it out of its inbox and answers the
+`withdraw` when the runtime does: with no error, the line is gone from
+the queue; with an error, the line was read first and stays in the
+transcript, or its runtime stopped meanwhile and the line may be tried
+again. A line read stops showing `steering` and `queued` in the same
+update that adds its entry (`replaces` its queued item).
 `stop` holds the queue until the chief's next `say`, which runs first,
 or `resume`; `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
-the tokens the model's context held when last measured.
+the tokens the model's context held when last measured. A client finds
+the compaction point from `context`, the model's window and the
+settings' `contextCap`: the cap or three quarters of the window,
+whichever is less, or three quarters of the window alone when the cap
+is 0.
 
 Without a watch, conversation activity appears only through realm
 `change` messages (activity, saying, spend, busy). Turns of

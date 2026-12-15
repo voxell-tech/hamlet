@@ -61,6 +61,8 @@ pub enum ServerMessage {
     Fork(Fork),
     #[serde(rename = "cancel")]
     Cancel(Cancel),
+    #[serde(rename = "withdraw")]
+    Withdraw(Withdraw),
     #[serde(rename = "history")]
     History(History),
     #[serde(rename = "close")]
@@ -117,6 +119,8 @@ pub enum RuntimeMessage {
     Configured(Configured),
     #[serde(rename = "cancelled")]
     Cancelled(Cancelled),
+    #[serde(rename = "withdrawn")]
+    Withdrawn(Withdrawn),
     #[serde(rename = "page")]
     Page(Page),
     #[serde(rename = "statuses")]

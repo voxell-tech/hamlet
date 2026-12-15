@@ -34,7 +34,7 @@ pub struct State {
     /// links.
     pub realm: String,
     pub revision: i64,
-    /// The city's profiles, living and archived.
+    /// The Hall's profiles, living and archived.
     pub profiles: Vec<Profile>,
     pub settings: SettingsView,
     pub terminals: Vec<TerminalView>,
@@ -58,7 +58,7 @@ pub struct State {
 #[serde(transparent)]
 pub struct AgentId(pub u64);
 
-/// A profile of the city.
+/// A profile of the Hall.
 #[derive(
     Clone,
     Copy,
@@ -302,7 +302,7 @@ pub enum AgentKind {
     Worker,
 }
 
-/// A profile of the city: a repository of its character, memory and
+/// A profile of the Hall: a repository of its character, memory and
 /// skills.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
@@ -311,7 +311,7 @@ pub enum AgentKind {
 pub struct Profile {
     /// Its living agents and those that may come back.
     pub agents: Vec<AgentId>,
-    /// Whether it lives in the city or waits at its harbor.
+    /// Whether it lives in the Hall or waits at its harbor.
     pub arrival: Arrival,
     /// Who last let it in, kept it waiting or turned it away: a
     /// chief's name or `hand`. None while it is as it was made.
@@ -320,10 +320,6 @@ pub struct Profile {
     pub arrival_by: Option<String>,
     /// The chief it belongs to.
     pub chief: String,
-    /// Where its house stands in the city, from the city's middle;
-    /// none while it is not let in.
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub house: Option<HouseAt>,
     pub id: ProfileId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
@@ -337,7 +333,7 @@ pub struct Profile {
     pub versions: Vec<VersionView>,
 }
 
-/// Where a profile stands with the city.
+/// Where a profile stands with the Hall.
 #[derive(
     Clone,
     Copy,
@@ -349,56 +345,20 @@ pub struct Profile {
     JsonSchema,
 )]
 pub enum Arrival {
-    /// It lives in its house in the city.
+    /// It lives in the Hall.
     #[serde(rename = "housed")]
     Housed,
-    /// It waits at the city's harbor to be let in.
+    /// It waits at the harbor to be let in.
     #[serde(rename = "waiting")]
     Waiting,
     /// It was turned away, and waits at the harbor until a chief lets
     /// it in.
     #[serde(rename = "turned")]
     Turned,
-    /// It is a blank agent's own: not of the city, with no house, and
-    /// never at the harbor.
+    /// It is a blank agent's own: not of the Hall, and never at the
+    /// harbor.
     #[serde(rename = "apart")]
     Apart,
-}
-
-/// A house's spot from the city's middle, and the way its door faces,
-/// in radians about the vertical.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
-pub struct HouseAt {
-    pub turn: f64,
-    pub x: f64,
-    pub z: f64,
-}
-
-impl HouseAt {
-    /// The round at the city's middle that its landmarks keep: the
-    /// Hand's tower, and the Hearth and the Library on the ring about
-    /// it, which the world sets 44 m out with gardens 8.5 m about
-    /// them (`city_ring` and `grounds` in `assets/world.toml`).
-    pub const MIDDLE: f64 = 58.0;
-
-    /// The least distance between the middles of two houses.
-    pub const APART: f64 = 12.0;
-
-    /// Whether a house at `x, z` from the city's middle keeps clear
-    /// of the middle and of every house at `taken`.
-    pub fn is_clear(
-        taken: impl IntoIterator<Item = (f64, f64)>,
-        x: f64,
-        z: f64,
-    ) -> bool {
-        x.hypot(z) >= Self::MIDDLE + Self::APART * 0.5
-            && taken
-                .into_iter()
-                .all(|(tx, tz)| (x - tx).hypot(z - tz) >= Self::APART)
-    }
 }
 
 /// A tag of a profile's history.
@@ -412,7 +372,7 @@ pub struct VersionView {
     pub note: String,
 }
 
-/// How a profile left the city.
+/// How a profile left the Hall.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
@@ -526,7 +486,7 @@ pub enum LeftHow {
     Ended,
     #[serde(rename = "merged")]
     Merged,
-    /// Its profile left the city.
+    /// Its profile left the Hall.
     #[serde(rename = "profile")]
     Profile,
     /// Its hamlet was removed.
@@ -638,20 +598,16 @@ pub enum ChannelKind {
     /// Two leads.
     #[serde(rename = "leads")]
     Leads,
-    /// Opened between two agents of a hamlet.
-    #[serde(rename = "opened")]
-    Opened,
-    /// Agreed between agents of two hamlets.
-    #[serde(rename = "agreed")]
-    Agreed,
+    /// Two agents with no way between them that sent each other
+    /// messages.
+    #[serde(rename = "messages")]
+    Messages,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
 pub enum ChannelLevel {
-    #[serde(rename = "overgrown")]
-    Overgrown,
     #[serde(rename = "dirt")]
     Dirt,
     #[serde(rename = "paved")]

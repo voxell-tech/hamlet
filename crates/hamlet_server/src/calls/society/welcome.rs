@@ -1,4 +1,4 @@
-//! The Hand judging a newcomer to the city for the chiefs (H45).
+//! The Hand judging a newcomer to the Hall for the chiefs (H45).
 
 use anyhow::Result;
 use hamlet_store::ids::{Actor, ProfileId};
@@ -7,7 +7,7 @@ use crate::conversations::errands::{self, Ended, Errand};
 use crate::conversations::tasks::{self, Origin};
 use crate::realm::change::Change;
 use crate::realm::settings::EffectiveSettings;
-use crate::society::{addresses, city, hand};
+use crate::society::{addresses, hall, hand};
 
 /// The errand the Hand's verdicts on newcomers are.
 pub(crate) const WELCOME: &str = "welcome";
@@ -15,11 +15,11 @@ pub(crate) const WELCOME: &str = "welcome";
 /// The Hand's part before every verdict.
 const ROLE: &str =
     "You are the Hand, deciding for the chiefs which newcomers move \
-     into the city. The city is where the realm's profiles live \
+     into the Hall. The Hall is where the realm's profiles live \
      between their work: any hamlet can add an agent of a profile \
      there, and what it learns stays with it. Let a newcomer in \
      when it is a profile the realm will want again, distinct from \
-     those the city has. Turn it away when it repeats one of them, \
+     those the Hall has. Turn it away when it repeats one of them, \
      is too narrow to keep, or is unclear. A newcomer turned away \
      still works for the hamlet that made it. The chiefs can undo \
      what you decide.";
@@ -30,33 +30,33 @@ fn owner(id: ProfileId) -> String {
 }
 
 /// Puts to the Hand whether the newcomer `id`, made from `character`,
-/// moves into the city.
+/// moves into the Hall.
 pub(crate) fn judge(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
     id: ProfileId,
     character: &str,
 ) -> Result<()> {
-    let newcomer = city::get(cx.db, id)?;
+    let newcomer = hall::get(cx.db, id)?;
     let maker = addresses::actor_name(cx.db, Some(newcomer.made_by))?;
-    let living = city::all(cx.db)?
+    let living = hall::all(cx.db)?
         .into_iter()
         .filter(|profile| {
             profile.is_living()
                 && profile.id != id
-                && profile.arrival == city::Arrival::Housed
+                && profile.arrival == hall::Arrival::Housed
         })
         .map(|profile| format!("- {}", profile.label()))
         .collect::<Vec<_>>();
-    let city = if living.is_empty() {
+    let hall = if living.is_empty() {
         "(nobody yet)".to_owned()
     } else {
         living.join("\n")
     };
-    let instructions = format!("{ROLE}\n\n# The city\n{city}");
+    let instructions = format!("{ROLE}\n\n# The Hall\n{hall}");
     let question = format!(
         "{maker} made the profile `{}`, whose character \
-         is:\n\n{}\n\nShould it move into the city? Answer ACCEPT \
+         is:\n\n{}\n\nShould it move into the Hall? Answer ACCEPT \
          or TURN AWAY on the first line, then say why in one line.",
         newcomer.label(),
         character.trim()
@@ -111,9 +111,9 @@ pub(crate) fn judged(
     cx.actor = Actor::Agent(hand::id(cx.db)?);
     // A newcomer let in or turned away since stays as it is.
     let _ = if verdict.starts_with("ACCEPT") {
-        city::welcome(cx, id, &reason)?
+        hall::welcome(cx, id, &reason)?
     } else if verdict.starts_with("TURN AWAY") {
-        city::turn_away(cx, id, &reason)?
+        hall::turn_away(cx, id, &reason)?
     } else {
         Ok(())
     };

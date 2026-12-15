@@ -11,7 +11,7 @@ use hamlet_store::schema::hamlet_chief;
 use super::agents::{self, AgentKind};
 use super::rejection::Rejection;
 use super::{
-    addresses, chiefs, city, hamlet_agents, hamlets, tree, workers,
+    addresses, chiefs, hall, hamlet_agents, hamlets, tree, workers,
 };
 use crate::realm::change::Done;
 
@@ -158,7 +158,7 @@ pub(crate) fn may_keep(
     actor: Actor,
     id: ProfileId,
 ) -> Result<bool> {
-    let profile = city::get(db, id)?;
+    let profile = hall::get(db, id)?;
     Ok(match actor {
         Actor::Chief(chief) => profile.chief == Some(chief),
         Actor::Agent(_) => is_hand(db, actor)?,
@@ -173,7 +173,7 @@ pub(crate) fn may_add(
     id: ProfileId,
     hamlet: &HamletId,
 ) -> Result<bool> {
-    let owner = city::get(db, id)?.chief;
+    let owner = hall::get(db, id)?.chief;
     Ok(match actor {
         Actor::Chief(chief) => {
             owner == Some(chief) && is_chief_of(db, chief, hamlet)?

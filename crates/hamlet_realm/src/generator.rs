@@ -212,8 +212,8 @@ pub struct GeneratorSettings {
 }
 
 /// Tells the land which sites have towns and how far each has
-/// grown, so that the hamlet island reaches about them and the
-/// towns stand clear of one another.
+/// grown, so that the island reaches about them and the towns stand
+/// clear of one another.
 fn settle(society: Res<Society>, mut land: ResMut<Land>) {
     let settled = society.settled(&land);
     if land.settled() != settled {

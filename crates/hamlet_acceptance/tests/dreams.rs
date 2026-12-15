@@ -32,7 +32,7 @@ async fn an_agent_dreams_what_it_learned_onto_its_profiles_main() {
                 words("Nothing to tidy."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     let hand = s.hand();
@@ -128,7 +128,7 @@ async fn an_agent_ended_with_a_dream_reflects_first_and_brings_that_home()
                 words("Brought one note home."),
             ],
         ),
-        QUIET,
+        &[],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;

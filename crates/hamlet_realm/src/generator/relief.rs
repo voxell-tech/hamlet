@@ -40,7 +40,7 @@ use hamlet_vfx::ground::{GroundMaterial, LEVELS, PagesUniform};
 use hamlet_vfx::patch;
 use hamlet_vfx::water::WaterMaterial;
 
-use super::land::{IslandId, Land};
+use super::land::{Cove, Land, Terrace};
 use super::{DetailSettings, Kit};
 use crate::WorldCamera;
 
@@ -90,8 +90,7 @@ struct ReliefInput {
     sea: Vec4,
     /// `shelf` and `rim`.
     rim: Vec4,
-    /// `site_y`, the towns' radius, and the way the rivers run,
-    /// which are measured from the hamlet island's middle.
+    /// `site_y`, the towns' radius, and the way the rivers run.
     town: Vec4,
     /// `river_gap`, `bends` and the scale of the `kinks`.
     river: Vec4,
@@ -99,13 +98,23 @@ struct ReliefInput {
     drift: Vec4,
     /// `wilds` and `heath`.
     wilds: Vec4,
-    /// The seed, and how many sites and shores of the city island
-    /// and of the hamlet island there are in `points`.
+    /// The seed, and how many sites, shores and held rounds there
+    /// are in `points`.
     counts: UVec4,
-    /// How many held rounds there are in `points`.
-    held: UVec4,
-    /// The middles of the city island and of the hamlet island.
-    centres: Vec4,
+    /// The terrace's middle, radius and height.
+    terrace: Vec4,
+    /// The width of the terrace's slope, how far its edge wanders
+    /// and the scale it wanders at, and the height of the cove's
+    /// bed.
+    edge: Vec4,
+    /// The middle of the cove's head and the way out of it to sea.
+    cove: Vec4,
+    /// The radius of the cove's head, the width its walls rise over,
+    /// the length of its inlet and how far its walls wander.
+    cove_size: Vec4,
+    /// Half the inlet's width by the head and out at sea, and how
+    /// far out it opens from the one to the other.
+    cove_inlet: Vec4,
     #[shader(size(runtime))]
     points: Vec<Vec4>,
 }
@@ -128,31 +137,37 @@ impl ReliefInput {
                 )
             })
             .collect::<Vec<_>>();
-        let shores = |id: IslandId| {
-            land.island(id)
-                .shores
-                .iter()
-                .copied()
-                .map(point)
-                .collect::<Vec<_>>()
-        };
-        let (city, hamlet) =
-            (shores(IslandId::City), shores(IslandId::Hamlet));
+        let shores = land.shores().map(point).collect::<Vec<_>>();
         let holds = land.hold_levels().collect::<Vec<_>>();
         let counts = UVec4::new(
             land.seed,
             sites.len() as u32,
-            city.len() as u32,
-            hamlet.len() as u32,
+            shores.len() as u32,
+            holds.len() as u32,
         );
-        let held = UVec4::new(holds.len() as u32, 0, 0, 0);
-        let (city_at, hamlet_at) = (
-            land.island(IslandId::City).centre,
-            land.hamlet_centre(),
+        let t = land.terrace();
+        let terrace = Vec4::new(t.at.x, t.at.y, t.radius, t.y);
+        let c = land.cove();
+        let edge = Vec4::new(
+            t.slope,
+            Terrace::WANDER,
+            Terrace::WANDER_SCALE,
+            c.bed,
         );
-        let centres =
-            Vec4::new(city_at.x, city_at.y, hamlet_at.x, hamlet_at.y);
-        let points = [sites, city, hamlet, holds].concat();
+        let cove = Vec4::new(c.at.x, c.at.y, c.out.x, c.out.y);
+        let cove_size = Vec4::new(
+            Cove::HEAD,
+            Cove::EASE,
+            Cove::LENGTH,
+            Cove::WANDER,
+        );
+        let cove_inlet = Vec4::new(
+            Cove::NARROW,
+            Cove::WIDE,
+            Cove::OPENS.0,
+            Cove::OPENS.1,
+        );
+        let points = [sites, shores, holds].concat();
         Self {
             plains: Vec4::new(
                 set.plain_y,
@@ -211,8 +226,11 @@ impl ReliefInput {
             ),
             wilds: Vec4::new(set.wilds, set.heath, 0.0, 0.0),
             counts,
-            held,
-            centres,
+            terrace,
+            edge,
+            cove,
+            cove_size,
+            cove_inlet,
             points,
         }
     }

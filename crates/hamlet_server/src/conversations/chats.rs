@@ -11,7 +11,7 @@ use hamlet_store::ids::{
 };
 use hamlet_store::schema::chat;
 
-use super::inputs::{self, InputKind, Keep, State};
+use super::inputs::{self, InputKind, Keep, State, Status};
 use super::marks::Mark;
 use super::models;
 use super::tasks::{self, Origin};
@@ -125,16 +125,27 @@ pub(crate) fn say(
         chief,
         request,
         &Line::words(text),
-        false,
+        Delivery::default(),
     )
 }
 
-/// [`say`] for a line that carries images and files (C33). A line
-/// said while the agent's turn runs steers it (C25a): it reaches the
-/// model after the call the turn is making, and joins the turn's task
-/// when a chief gave it. A line that is `queue`d, said with no turn
-/// running, or to a stopped agent is a task of its own and waits for
-/// a turn, or starts one.
+/// How a chief's line reaches its agent.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Delivery {
+    /// The line waits for the running turn to end, instead of
+    /// steering it.
+    pub queue: bool,
+    /// The line's turn keeps the whole conversation (C28).
+    pub defer_compaction: bool,
+}
+
+/// [`say`] for a line that carries images and files (C33), whose
+/// turn the chief may keep from compaction (C28). A line said while
+/// the agent's turn runs steers it (C25a): it reaches the model after
+/// the call the turn is making, and joins the turn's task when a
+/// chief gave it. A line that is `queue`d, said with no turn running,
+/// or to a stopped agent is a task of its own and waits for a turn,
+/// or starts one.
 pub(crate) fn say_with(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -142,8 +153,12 @@ pub(crate) fn say_with(
     chief: ChiefId,
     request: &str,
     line: &Line,
-    queue: bool,
+    delivery: Delivery,
 ) -> Result<Said> {
+    let Delivery {
+        queue,
+        defer_compaction,
+    } = delivery;
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
     let name = chief_name(cx.db, chief)?;
@@ -189,6 +204,7 @@ pub(crate) fn say_with(
                 at: cx.at,
                 images: line.images.clone(),
                 files: line.files.clone(),
+                defer_compaction,
             },
             steer,
             boundary: false,
@@ -342,6 +358,16 @@ pub(crate) fn compact(
 ) -> Result<bool> {
     let conversation = current(cx, env, agent)?;
     let waits = inputs::is_running(cx.db, conversation)?;
+    compact_conversation(cx, conversation)?;
+    cx.touched.agents.insert(agent);
+    Ok(waits)
+}
+
+/// Asks `conversation` to summarize its earlier part now.
+pub(crate) fn compact_conversation(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+) -> Result<()> {
     let mark = Mark::Compaction { at: cx.at };
     keep_mark(
         cx,
@@ -349,9 +375,7 @@ pub(crate) fn compact(
         InputKind::Compaction,
         COMPACT.into(),
         mark,
-    )?;
-    cx.touched.agents.insert(agent);
-    Ok(waits)
+    )
 }
 
 /// Gives `kept`'s conversation a digest of the conversation of
@@ -487,13 +511,31 @@ pub(crate) fn steer_now(
     Ok(Ok(()))
 }
 
-/// Takes `chief`'s queued line `item` back out of `agent`'s queue.
+/// How a queued line is taken back.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Withdrawal {
+    /// It never left the server and is dropped.
+    Dropped,
+    /// It is a steer the runtime holds, to take back from there
+    /// before the conversation places it.
+    Ask {
+        conversation: ConversationId,
+        request: String,
+        submission: String,
+    },
+}
+
+/// Takes `chief`'s queued line `item` back out of `agent`'s queue, or
+/// says what to ask the runtime to take back a steer it holds
+/// (C25a). `sending` are the inputs sent whose admission was not
+/// heard, which cannot be taken back until it is.
 pub(crate) fn withdraw(
     cx: &mut Change<'_>,
     agent: AgentId,
     chief: ChiefId,
     item: &str,
-) -> Done<()> {
+    sending: &[(ConversationId, String)],
+) -> Done<Withdrawal> {
     let Some(conversation) = of(cx.db, agent)? else {
         reject!(Rejection::NotQueued);
     };
@@ -512,15 +554,32 @@ pub(crate) fn withdraw(
         Mark::Compaction { .. } => {}
         _ => reject!(Rejection::NotQueued),
     }
-    if input.state != State::Kept {
-        reject!(Rejection::NotQueued);
+    if sending.contains(&(conversation, request.to_owned())) {
+        reject!(Rejection::BeingSent);
+    }
+    match (input.state, input.status, &input.submission) {
+        (State::Kept, ..) => {}
+        // A steer the runtime holds, not read yet.
+        (State::Admitted, Some(Status::Queued), Some(submission))
+            if input.steer =>
+        {
+            return Ok(Ok(Withdrawal::Ask {
+                conversation,
+                request: request.to_owned(),
+                submission: submission.clone(),
+            }));
+        }
+        (State::Admitted, ..) if input.mark()?.is_chief_turn() => {
+            reject!(Rejection::AlreadyRead);
+        }
+        _ => reject!(Rejection::NotQueued),
     }
     inputs::withdraw(cx, conversation, request)?;
     if let Some(task) = input.task {
         tasks::done(cx.db, task, cx.at)?;
     }
     cx.touched.agents.insert(agent);
-    Ok(Ok(()))
+    Ok(Ok(Withdrawal::Dropped))
 }
 
 /// Forks `agent`'s conversation at the entry before the chief's line

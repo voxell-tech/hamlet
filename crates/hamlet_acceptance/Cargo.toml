@@ -34,7 +34,7 @@ name = "connection"
 required-features = ["acceptance"]
 
 [[test]]
-name = "city"
+name = "hall"
 required-features = ["acceptance"]
 
 [[test]]

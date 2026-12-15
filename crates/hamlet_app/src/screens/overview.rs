@@ -32,8 +32,8 @@ use hamlet_client::realm::{
 };
 use hamlet_client::waits::Waiting;
 use hamlet_protocol::client as protocol;
-use hamlet_realm::harbor::glide_to_other_pier;
 use hamlet_realm::pick::Thing;
+use hamlet_realm::terrace::glide_to_terrace;
 use hamlet_ui::kinds::tile;
 use hamlet_ui::styles::{
     Fills, ICON, action, bad_action, bare, buttons, card_button,
@@ -152,8 +152,13 @@ pub fn overview(hub: Entity) -> impl View {
                 )
                 .tooltip(|| note(words::HEARTH))
                 .boxed(),
-                action(Glyph::Anchor, "Harbor", glide_to_other_pier)
-                    .tooltip(|| note("Cross to the other island"))
+                action(Glyph::Anchor, "Terrace", glide_to_terrace)
+                    .tooltip(|| {
+                        note(
+                            "The Lighthouse, the Hall and the \
+                             library",
+                        )
+                    })
                     .boxed(),
                 action(
                     Glyph::Profile,

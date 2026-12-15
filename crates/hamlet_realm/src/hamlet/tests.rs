@@ -331,7 +331,7 @@ fn channels_and_work_follow_the_entities() {
     // another between two that answer to the lead is none.
     let lead = entity(&mut app, 0).unwrap();
     let traffic = |messages, level| Traffic {
-        kind: protocol::ChannelKind::Opened,
+        kind: protocol::ChannelKind::Tree,
         level,
         messages,
         last_from: Some(a),
@@ -383,6 +383,22 @@ fn channels_and_work_follow_the_entities() {
     let trips = &app.world().resource::<Trips>().trips;
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].walker, one.id);
+
+    // A message between two that answer to the lead goes by the
+    // lead: up to it and down again.
+    app.world_mut().entity_mut(a).remove::<Busy>();
+    app.world_mut().resource_mut::<Trips>().trips.clear();
+    app.world_mut().trigger(Carried {
+        channel: sibling,
+        from: a,
+    });
+    let trips = &app.world().resource::<Trips>().trips;
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0].walker, one.id);
+    assert_eq!(
+        trips[0].pair,
+        Pair::new(one.id, app.world().get::<Housed>(lead).unwrap().0)
+    );
 
     // A road shows the traffic of all beyond it: heavy use of
     // a channel between agents that answer to the lead is seen on
@@ -504,6 +520,36 @@ fn several_hamlets_are_towns_with_channels_between() {
     let pair = Pair::new(here.id, there.id);
     assert!(app.world().resource::<Society>().road(pair).is_some());
 
+    // Messages between two others that are in different towns lay no
+    // road: the sender walks up to its lead, over, and down.
+    let roads = app.world().resource::<Society>().roads.len();
+    let one = entity(&mut app, 1).unwrap();
+    let chatter = app
+        .world_mut()
+        .spawn((
+            Channel {
+                ends: (one, miller),
+            },
+            Traffic {
+                kind: protocol::ChannelKind::Messages,
+                level: ChannelUse::Dirt,
+                messages: 1,
+                last_from: Some(one),
+            },
+        ))
+        .id();
+    app.update();
+    assert_eq!(app.world().resource::<Society>().roads.len(), roads);
+    app.world_mut().trigger(Carried {
+        channel: chatter,
+        from: one,
+    });
+    let (mine, lead_id) = (housed(&app, one).id, here.id);
+    let trips = &app.world().resource::<Trips>().trips;
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0].pair, Pair::new(mine, lead_id));
+    app.world_mut().resource_mut::<Trips>().trips.clear();
+
     // An agent that is gone for good leaves a ruin.
     let two = entity(&mut app, 2).unwrap();
     let was = app.world().get::<Housed>(two).unwrap().0;
@@ -538,7 +584,7 @@ fn meadow(app: &mut App, hamlet: Entity) -> Vec2 {
     let town = town_of(app.world(), hamlet).unwrap();
     let land = app.world().resource::<Land>();
     let society = app.world().resource::<Society>();
-    let centre = land.hamlet_centre();
+    let centre = Vec2::ZERO;
     (0..900)
         .map(|i| {
             centre
@@ -590,9 +636,8 @@ fn a_town_follows_where_the_record_sets_it_down() {
     let people = app.world().resource::<Society>().clone();
     let to = meadow(&mut app, mill);
     let view = *app.world().resource::<GeneratorView>();
-    // The record keeps places from the hamlet island's middle.
-    let centre = app.world().resource::<Land>().hamlet_centre();
-    let said = to - centre;
+    // The record keeps the world position.
+    let said = to;
 
     app.world_mut()
         .entity_mut(mill)
@@ -603,15 +648,13 @@ fn a_town_follows_where_the_record_sets_it_down() {
     assert_eq!(after[1], ("mill".to_string(), to));
     // Everyone is who and where in town they were.
     assert_eq!(*app.world().resource::<Society>(), people);
-    // The camera looks where it looked, though the middle of
-    // the hamlets is elsewhere now.
+    // The camera looks where it looked.
     let now = *app.world().resource::<GeneratorView>();
     assert!(now.focus.distance(view.focus) < 0.01);
     assert!((now.dist - view.dist).abs() < 0.01);
-    assert_ne!(app.world().resource::<Centre>().0, view.focus);
 
     // Ground that cannot take it leaves it where it is.
-    let home = before[0].1 - centre;
+    let home = before[0].1;
     app.world_mut()
         .entity_mut(mill)
         .insert(Spot(Some((home.x + 6.0, home.y))));
@@ -696,52 +739,4 @@ fn a_frame_from_the_server_houses_the_founder_in_the_update_it_arrives()
     let founder = agent(&mut app, 0);
     assert_eq!(app.world().resource::<Society>().towns.len(), 1);
     assert_eq!(founder.plot, 0);
-}
-
-#[test]
-fn an_agent_housed_after_the_first_state_crosses_by_boat() {
-    use bevy::transform::TransformPlugin;
-
-    use super::crossing::Voyage;
-    use crate::harbor::ferry::Ferry;
-    use crate::pick::Following;
-
-    let mut app = App::new();
-    testing::rehearse(&mut app);
-    app.add_plugins((
-        TransformPlugin,
-        ClientPlugin { server: None },
-        crate::harbor::plugin,
-        super::plugin,
-    ))
-    .init_resource::<Society>()
-    .init_resource::<CameraSettings>()
-    .init_resource::<Glide>()
-    .init_resource::<Orbit>()
-    .init_resource::<Leash>()
-    .init_resource::<Centre>()
-    .init_resource::<Stance>()
-    .init_resource::<GeneratorView>()
-    .init_resource::<Ahead>()
-    .init_resource::<Following>()
-    .init_resource::<Objecting>()
-    .init_resource::<crate::sky::Quality>()
-    .init_resource::<crate::pick::PickSettings>();
-    let hamlet = settle(&mut app, HOME);
-    app.update();
-    let voyages = |app: &mut App| {
-        let world = app.world_mut();
-        world.query::<&Voyage>().iter(world).count()
-    };
-    // The founder was housed in the first state.
-    assert_eq!(voyages(&mut app), 0);
-
-    tell(&mut app, hamlet, &[1], &[]);
-    assert_eq!(voyages(&mut app), 1);
-
-    // Past its walk to the pier, it is aboard a ferry.
-    app.world_mut().resource_mut::<Clock>().t = 1000.0;
-    app.update();
-    let world = app.world_mut();
-    assert_eq!(world.query::<&Ferry>().iter(world).count(), 1);
 }

@@ -123,9 +123,9 @@ async fn answers_malformed_messages_with_faults_and_stays_open() {
             true,
         ),
         (
-            json!({"type": "edit", "id": "ID", "doc": "settings", "set": {"reflectEvery": "four"}}),
+            json!({"type": "edit", "id": "ID", "doc": "settings", "set": {"contextCap": "four"}}),
             "This `edit` message does not fit the protocol: \
-             `set.reflectEvery` must be integer.",
+             `set.contextCap` must be integer.",
             true,
         ),
         (
@@ -235,9 +235,9 @@ async fn publishes_its_address_without_the_token() {
 #[tokio::test]
 async fn keeps_its_token_and_refuses_a_second_server_on_one_home() {
     let mut home = Home::new();
-    let mut first = home.serve(&Faux::new(), QUIET).await;
+    let mut first = home.serve(&Faux::new(), &[]).await;
     let token = first.token.clone();
-    let second = home.try_serve(&Faux::new(), QUIET).await;
+    let second = home.try_serve(&Faux::new(), &[]).await;
     assert!(
         second.contains(&format!(
             "A server already runs for {}",
@@ -246,7 +246,7 @@ async fn keeps_its_token_and_refuses_a_second_server_on_one_home() {
         "{second}"
     );
     first.stop().await;
-    let again = home.serve(&Faux::new(), QUIET).await;
+    let again = home.serve(&Faux::new(), &[]).await;
     assert_eq!(again.token, token);
 }
 

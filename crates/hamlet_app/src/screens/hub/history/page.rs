@@ -173,6 +173,18 @@ fn author(world: &World, by: &protocol::CommitBy) -> Author {
     author_of(by, hand)
 }
 
+/// What an agent is shown by, else its address as the window last
+/// knew it by name.
+fn called(world: &World, id: protocol::AgentId) -> String {
+    match agent_entity(world, id) {
+        Some(entity) => shown_of(world, entity),
+        None => hamlet_client::names::say(
+            world,
+            &format!("agent#{}", id.0),
+        ),
+    }
+}
+
 fn who(world: &World, by: &protocol::CommitBy) -> Who {
     match (author(world, by), by) {
         (Author::Chief, protocol::CommitBy::Chief { name }) => {
@@ -193,10 +205,7 @@ fn who(world: &World, by: &protocol::CommitBy) -> Who {
         (Author::Agent, protocol::CommitBy::Agent { agent }) => Who {
             glyph: Glyph::HamletAgent,
             ink: Ink::Line(Owner::Agent(*agent)),
-            name: agent_entity(world, *agent).map_or_else(
-                || format!("agent#{}", agent.0),
-                |entity| shown_of(world, entity),
-            ),
+            name: called(world, *agent),
         },
         (Author::Dream, _) => Who {
             glyph: Glyph::Moon,
@@ -348,11 +357,7 @@ fn drawn(
                 .get(&branch.agent)
                 .map_or(0, std::collections::HashSet::len);
             if branch.tip == commit.id && count > 0 {
-                let name = agent_entity(world, branch.agent)
-                    .map_or_else(
-                        || format!("agent#{}", branch.agent.0),
-                        |entity| shown_of(world, entity),
-                    );
+                let name = called(world, branch.agent);
                 tags.push(Tag::Branch {
                     name,
                     owner: Owner::Agent(branch.agent),
@@ -383,7 +388,7 @@ fn drawn(
             id: commit.id.clone(),
             graph,
             tags: tags(commit),
-            title: commit.title.clone(),
+            title: hamlet_client::names::say(world, &commit.title),
             who: who(world, &commit.by),
             when: ago(now, commit.at),
             picked: picked_commit.as_ref() == Some(&commit.id),
@@ -402,7 +407,12 @@ fn drawn(
                     .find(|commit| commit.id == *id);
                 Picked {
                     title: commit
-                        .map(|commit| commit.title.clone())
+                        .map(|commit| {
+                            hamlet_client::names::say(
+                                world,
+                                &commit.title,
+                            )
+                        })
                         .unwrap_or_default(),
                     who: commit.map(|commit| who(world, &commit.by)),
                     when: commit
@@ -415,10 +425,7 @@ fn drawn(
                 }
             }
             protocol::DiffOf::Agent(agent) => Picked {
-                title: agent_entity(world, *agent).map_or_else(
-                    || format!("agent#{}", agent.0),
-                    |entity| shown_of(world, entity),
-                ),
+                title: called(world, *agent),
                 who: Some(Who {
                     glyph: Glyph::HamletAgent,
                     ink: Ink::Line(Owner::Agent(*agent)),
@@ -817,9 +824,9 @@ pub(in crate::screens::hub) fn page(
                     })
                     .boxed(),
                     crumb_slash().boxed(),
-                    crumb("City", move |world| {
+                    crumb("Hall", move |world| {
                         show(world, hub, Showing::Realm);
-                        rail::turn(world, hub, rail::Tab::City);
+                        rail::turn(world, hub, rail::Tab::Hall);
                     })
                     .boxed(),
                     crumb_slash().boxed(),
@@ -846,7 +853,7 @@ pub(in crate::screens::hub) fn page(
                 .when(moved(hub, profile)),
                 move |drawn| match drawn {
                     Some(drawn) => page_body(hub, drawn.clone()),
-                    None => note("That profile is not in the city.")
+                    None => note("That profile is not in the Hall.")
                         .boxed(),
                 },
             )
@@ -916,12 +923,7 @@ fn filters(hub: Entity, profile: Entity) -> AnyView {
             .unwrap_or_default();
         let named = agents
             .iter()
-            .map(|id| {
-                agent_entity(world, *id).map_or_else(
-                    || format!("agent#{}", id.0),
-                    |entity| shown_of(world, entity),
-                )
-            })
+            .map(|id| called(world, *id))
             .collect::<Vec<_>>();
         (view, agents, named)
     })
@@ -1696,10 +1698,7 @@ fn file_note_of(
                 .any(|commit| changes(&commit))
         })
         .map(|(agent, _)| {
-            let name = agent_entity(world, agent).map_or_else(
-                || format!("agent#{}", agent.0),
-                |entity| shown_of(world, entity),
-            );
+            let name = called(world, agent);
             (name, Owner::Agent(agent))
         })
         .collect();

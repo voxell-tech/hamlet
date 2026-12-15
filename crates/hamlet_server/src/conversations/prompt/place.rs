@@ -9,9 +9,9 @@ use crate::conversations::{Conversation, Kind, tasks};
 use crate::knowledge::CHARACTER;
 use crate::realm::layout::Layout;
 use crate::society::agents::{self, AgentKind};
-use crate::society::channels::{self, Way};
+use crate::society::ways::{self, Way};
 use crate::society::{
-    addresses, authority, city, hamlet_agents, hamlets, limits,
+    addresses, authority, hall, hamlet_agents, hamlets, limits,
     record, tree, workers,
 };
 
@@ -38,32 +38,31 @@ const MESSAGES: &str =
 /// A parent's part: what it may do over the agents under it.
 const PARENT: &str =
     "You are the parent of the agents under you. `add_agent` brings \
-     a profile of the city in under you or under an agent of your \
+     a profile of the Hall in under you or under an agent of your \
      tree, `create_profile` makes a new, empty profile to add, and \
-     `make_profile` makes a profile of the city of what an agent \
+     `make_profile` makes a profile of the Hall of what an agent \
      under you has learned. Add an agent when a kind of work will \
      come back and deserves its own memory, after checking the \
      agents below for one that fits. To add one, look first in \
-     `read_realm` for a profile of the city that does the work, and \
+     `read_realm` for a profile in the Hall that does the work, and \
      add it; add a blank agent or create a profile only when none \
      does. Before you do work yourself, check the agents under you: \
      when one owns the area, send the work to it with `request`, \
      even small work. Do work yourself, or with `start_worker`, \
-     only when no agent under you owns the area. `open_channel` \
-     lets two agents under you send each other messages directly; \
-     `end_agent` ends one nobody needs, which dreams first to bring \
-     what it learned home to its profile, and `merge_agents` makes \
-     one agent of two whose work overlaps: the kept agent takes \
-     what the other learned, its channels and its agents. \
-     `set_model`, `set_tools` and `set_allowance` shape an agent \
-     under you, and `rename_agent` names it in the world. Split a \
-     task only into pieces that do not depend on each other, and \
-     give a change whose parts depend on each other whole to one \
-     agent. Give workers the reading, searching and checking. A \
-     brief says the goal, the files the receiver alone may change, \
-     how to check the result (a command when there is one), and \
-     what to answer, with the paths and command output that show \
-     it. Never let two agents change the same files at once.";
+     only when no agent under you owns the area. `end_agent` ends \
+     one nobody needs, which dreams first to bring what it learned \
+     home to its profile, and `merge_agents` makes one agent of two \
+     whose work overlaps: the kept agent takes what the other \
+     learned and its agents. `set_model`, `set_tools` and \
+     `set_allowance` shape an agent under you, and `rename_agent` \
+     names it in the world. Split a task only into pieces that do \
+     not depend on each other, and give a change whose parts depend \
+     on each other whole to one agent. Give workers the reading, \
+     searching and checking. A brief says the goal, the files the \
+     receiver alone may change, how to check the result (a command \
+     when there is one), and what to answer, with the paths and \
+     command output that show it. Never let two agents change the \
+     same files at once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =
@@ -101,12 +100,12 @@ pub(super) fn place(
              keep them: name, place, tier, folder, mode, budget and \
              limits. You make profiles, empty (`create_profile`) or \
              of what an agent learned (`make_profile`), let \
-             newcomers at the harbor into the city (`welcome`, \
+             newcomers at the harbor into the Hall (`welcome`, \
              `turn_away`) and keep every profile: its files \
              (`read_profile`, `edit_profile`), versions \
              (`versions`, `tag`, `pin`, `revert`, `fork`, `purge`), \
-             name, house and dreams (`dream`). You add agents to \
-             any hamlet, are the parent of every agent in a hamlet, \
+             name and dreams (`dream`). You add agents to any \
+             hamlet, are the parent of every agent in a hamlet, \
              ended ones too (`restore_agent`, `erase_agent`), and \
              set any agent's effort and fast tier but your own. You \
              read any hamlet's record (`read_record`), any agent's \
@@ -142,14 +141,19 @@ pub(super) fn place(
          hamlets and their leads."
             .into(),
     );
-    let ways = channels::ways(db, id)?;
+    lines.push(
+        "You can notify and send requests to any agent of a living \
+         hamlet, or to the Hand, by its address; `read_agents` \
+         lists them."
+            .into(),
+    );
+    let ways = ways::ways(db, id)?;
     if !ways.is_empty() {
-        lines.push("You can notify and send requests to:".into());
+        lines.push("Next to you in the tree:".into());
         for (other, way) in ways {
             let how = match way {
                 Way::Tree => "",
                 Way::Leads => " (a fellow lead)",
-                Way::Channel(_) => " (by channel)",
             };
             lines.push(format!(
                 "- {}{how}",
@@ -177,13 +181,13 @@ fn hamlet_agent(
     let purpose = found.purpose.trim().trim_end_matches('.');
     lines.push(if purpose.is_empty() {
         format!(
-            "You are `{name}`, a profile of the city, working in \
+            "You are `{name}`, a profile of the Hall, working in \
              `{}`.",
             found.hamlet
         )
     } else {
         format!(
-            "You are `{name}`, a profile of the city, working in \
+            "You are `{name}`, a profile of the Hall, working in \
              `{}` to {purpose}",
             found.hamlet
         )
@@ -296,16 +300,12 @@ pub(super) fn realm(
     }
     let head = match own {
         None => "# The realm\nThe hamlets:",
-        Some(_) => {
-            "# The realm\nThe other hamlets. With `agree_channel`, \
-             two leads open a channel between an agent of each, once \
-             both agree:"
-        }
+        Some(_) => "# The realm\nThe other hamlets:",
     };
     Ok(Some(format!("{head}\n{}", lines.join("\n"))))
 }
 
-/// The profiles of the city that `id` may add agents of.
+/// The profiles of the Hall that `id` may add agents of.
 pub(super) fn profiles(
     db: &mut Db,
     layout: &Layout,
@@ -319,18 +319,18 @@ pub(super) fn profiles(
     };
     let mut lines = Vec::new();
     let mut harbor = Vec::new();
-    for profile in city::all(db)? {
+    for profile in hall::all(db)? {
         if !profile.is_living() {
             continue;
         }
         let waits = matches!(
             profile.arrival,
-            city::Arrival::Waiting | city::Arrival::Turned
+            hall::Arrival::Waiting | hall::Arrival::Turned
         );
         if waits && hamlet.is_none() {
             harbor.push(format!("- {}", profile.label()));
         }
-        if profile.arrival != city::Arrival::Housed {
+        if profile.arrival != hall::Arrival::Housed {
             continue;
         }
         let may = match &hamlet {
@@ -355,7 +355,7 @@ pub(super) fn profiles(
     if lines.is_empty() && harbor.is_empty() {
         return Ok(None);
     }
-    let mut text = "# The city's profiles".to_owned();
+    let mut text = "# The Hall's profiles".to_owned();
     if !lines.is_empty() {
         text.push_str(&format!(
             "\nWhat `add_agent` takes as `profile`, each with the \
@@ -366,7 +366,7 @@ pub(super) fn profiles(
     }
     if !harbor.is_empty() {
         text.push_str(&format!(
-            "\nWaiting at the harbor to be let into the city \
+            "\nWaiting at the harbor to be let into the Hall \
              (`welcome`, `turn_away`); their agents work all the \
              same:\n{}",
             capped(harbor)

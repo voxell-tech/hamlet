@@ -25,7 +25,7 @@ use bevy::ui::{
     ZIndex, px,
 };
 use bevy::window::SystemCursorIcon;
-use bevy_fynix::scroll::{ScrollGoal, wheel};
+use bevy_fynix::scroll::{ScrollGoal, wheel_delta};
 use bevy_fynix::{Dragging, OverrideCursor, ReducedMotion};
 use hamlet_ui::theme::Themed;
 use hamlet_ui::widgets::effects::EffectSettings;
@@ -422,7 +422,7 @@ fn wheel_across(
     else {
         return;
     };
-    let (turned, notched) = wheel(&scroll, *per_line);
+    let (turned, notched) = wheel_delta(&scroll, *per_line);
     if turned.y.abs() <= turned.x.abs() {
         return;
     }

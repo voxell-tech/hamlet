@@ -11,6 +11,12 @@ from `schema.sql` and rewrites when it is stale. The schema is that one
 SQL file, created in one transaction for a new store, and a store of an
 incompatible version is refused (ADR 0013).
 
+A store made before a change opens as it is brought up to date, with no
+migration table: a column added to the schema is added to an older store
+(`ADDED` in `hamlet_store`), and what the schema dropped is dropped from
+it, once, as the channels' tables were when channels went. A server from
+before such a step cannot read the store afterwards.
+
 ## Considered options
 
 - rusqlite with SQL in strings. No column or type is checked until the

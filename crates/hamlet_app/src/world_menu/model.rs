@@ -35,8 +35,8 @@ use bevy_fynix::{
     Focused, ScopedExt, ViewExt, derived, every_frame, keyed, style,
 };
 use hamlet_client::realm::{
-    Account, Bylaws, Fast, Kind, LivesIn, OwnEffort, Settings,
-    name_of,
+    Account, Bylaws, Fast, Kind, LivesIn, OwnEffort, Parent,
+    Settings, name_of,
 };
 use hamlet_protocol::{Effort, client as protocol};
 use hamlet_ui::styles::{
@@ -55,8 +55,8 @@ use super::{Open, close};
 use crate::menu::rect_of;
 use crate::models::{
     Detail, ModelRow, Shelf, legend, mark, model_name, model_row,
-    model_title, over_rows, provider_name, provider_of, tag,
-    title_of,
+    model_title, more_models, newest, over_rows, provider_name,
+    provider_of, tag, title_of, version,
 };
 
 /// The width of the providers down the side.
@@ -273,6 +273,8 @@ pub(crate) struct Picking {
     search: String,
     side: Side,
     focus: Option<Want>,
+    /// Whether a provider's older generations are listed too.
+    more: bool,
 }
 
 impl Default for Picking {
@@ -281,6 +283,7 @@ impl Default for Picking {
             search: String::new(),
             side: Side::Favorites,
             focus: None,
+            more: false,
         }
     }
 }
@@ -315,6 +318,7 @@ pub fn open(world: &mut World, agent: Entity) {
         search: String::new(),
         side,
         focus: Some(Want::Part(Part::Search)),
+        more: false,
     };
     *world.resource_mut::<Open>() = Open::Model(agent);
 }
@@ -395,16 +399,43 @@ impl Now {
     }
 }
 
+/// The model of the agent whose popup is open, which no list hides.
+fn now_model(world: &World) -> String {
+    match world.get_resource::<Open>() {
+        Some(Open::Model(agent)) => now(world, *agent).model,
+        _ => String::new(),
+    }
+}
+
 fn now(world: &World, agent: Entity) -> Now {
     let settings = world.get_resource::<Settings>();
-    let realm_model = settings
-        .map(|settings| settings.0.model.clone())
-        .unwrap_or_default();
+    // The realm's default for its office, as the server reads it
+    // (H29): a worker's worker model, an agent under a parent its
+    // agent model, else the realm's model.
+    let named = |pick: fn(&Settings) -> &str| {
+        settings
+            .map(pick)
+            .filter(|model| !model.is_empty())
+            .map(String::from)
+    };
+    let realm_model = named(|s| &s.0.model).unwrap_or_default();
+    let office = match world.get::<Kind>(agent).map(|kind| kind.0) {
+        Some(protocol::AgentKind::Worker) => {
+            named(|s| &s.0.worker_model)
+        }
+        Some(protocol::AgentKind::Hamlet)
+            if world.get::<Parent>(agent).is_some() =>
+        {
+            named(|s| &s.0.agent_model)
+        }
+        _ => None,
+    }
+    .unwrap_or(realm_model);
     let fallback = world
         .get::<LivesIn>(agent)
         .and_then(|lives| world.get::<Bylaws>(lives.0))
         .and_then(|limits| limits.0.model.clone())
-        .unwrap_or(realm_model);
+        .unwrap_or(office);
     Now {
         model: world
             .get::<Account>(agent)
@@ -532,31 +563,48 @@ fn listed(world: &World) -> Vec<String> {
     }
     match &picking.side {
         Side::Favorites => favourites(world),
-        // Its newest first.
         Side::Provider(id) => {
-            let mut models = names
-                .filter(|name| provider_of(name) == id)
-                .collect::<Vec<_>>();
-            models.sort_by_cached_key(|name| {
-                Reverse(version(&model_title(world, name)))
-            });
+            let models = of_provider(world, id);
+            if picking.more {
+                return models;
+            }
+            let newest = newest(world, &models, &[now_model(world)]);
             models
+                .into_iter()
+                .filter(|name| newest.contains(name))
+                .collect()
         }
     }
 }
 
-/// The version in a model's title, as `[5, 5]` in `Opus 5.5`.
-fn version(title: &str) -> Option<Vec<u32>> {
-    title
-        .split(|c: char| c.is_whitespace() || c == '-')
-        .rev()
-        .find_map(|word| {
-            word.split('.')
-                .map(|part| {
-                    part.parse::<u32>().ok().filter(|n| *n < 1000)
-                })
-                .collect::<Option<Vec<_>>>()
-        })
+/// The models of the provider `id`, its newest first.
+fn of_provider(world: &World, id: &str) -> Vec<String> {
+    let mut models = world
+        .get_resource::<Shelf>()
+        .into_iter()
+        .flat_map(|shelf| shelf.models.iter())
+        .map(|model| model.name.clone())
+        .filter(|name| provider_of(name) == id)
+        .collect::<Vec<_>>();
+    models.sort_by_cached_key(|name| {
+        Reverse(version(&model_title(world, name)))
+    });
+    models
+}
+
+/// Whether the provider side open has older generations than it
+/// lists, else none; true once they are listed.
+fn older(world: &World) -> Option<bool> {
+    let picking = world.resource::<Picking>();
+    let Side::Provider(id) = &picking.side else {
+        return None;
+    };
+    if !picking.search.trim().is_empty() {
+        return None;
+    }
+    let models = of_provider(world, id);
+    let shown = newest(world, &models, &[now_model(world)]);
+    (shown.len() < models.len()).then_some(picking.more)
 }
 
 /// Gives `agent` the model `model` and focuses its efforts.
@@ -754,6 +802,7 @@ fn rail() -> impl View {
                         let mut picking =
                             world.resource_mut::<Picking>();
                         picking.side = side.clone();
+                        picking.more = false;
                         picking.focus = Some(Want::Part(Part::Rail));
                         world
                             .resource_mut::<LastSide>()
@@ -888,10 +937,11 @@ fn models(agent: Entity, search: String) -> impl View {
                 now(world, agent),
                 favourites(world),
                 (!searching).then(|| picking.side.clone()),
+                older(world),
             )
         })
         .when(every_frame()),
-        move |(models, now, favorites, side)| {
+        move |(models, now, favorites, side, older)| {
             if models.is_empty() {
                 return match side {
                     None => nothing(
@@ -944,10 +994,17 @@ fn models(agent: Entity, search: String) -> impl View {
                     )
                 })
                 .collect::<Vec<_>>();
+            let toggle = match *older {
+                Some(more) => more_models(more, |world, more| {
+                    world.resource_mut::<Picking>().more = more;
+                }),
+                None => frame().boxed(),
+            };
             column((
                 legend(Detail::Source),
                 over,
                 column(rows).gap(2.0),
+                toggle,
             ))
             .gap(4.0)
             .width(percent(100.0))

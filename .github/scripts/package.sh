@@ -350,6 +350,10 @@ PLIST
       helper_app "${helper_names[$i]}" "${helper_ids[$i]}"
     done
 
+    # The usage descriptions are for the web panels: macOS ends an app
+    # that asks for Bluetooth, the camera, the microphone or the location
+    # without one, and sites ask for them, as a sign-in's passkey asks
+    # for Bluetooth.
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -365,6 +369,10 @@ PLIST
   <key>CFBundleVersion</key><string>$named_version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>A website in Hamlet wants to use Bluetooth, such as for a passkey on your phone.</string>
+  <key>NSCameraUsageDescription</key><string>A website in Hamlet wants to use your camera.</string>
+  <key>NSMicrophoneUsageDescription</key><string>A website in Hamlet wants to use your microphone.</string>
+  <key>NSLocationUsageDescription</key><string>A website in Hamlet wants to know your location.</string>
 </dict>
 </plist>
 PLIST

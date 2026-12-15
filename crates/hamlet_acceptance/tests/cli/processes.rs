@@ -79,14 +79,13 @@ fn bare_env<'a>(
     capture: &'a Path,
     view: &'a Path,
     endpoint: &'a str,
-) -> [(&'static str, &'a str); 6] {
+) -> [(&'static str, &'a str); 5] {
     [
         ("HAMLET_APP", app.to_str().unwrap()),
         ("APP_CAPTURE", capture.to_str().unwrap()),
         ("HAMLET_VIEW", view.to_str().unwrap()),
         ("HAMLET_MODEL", "local::org/large"),
         ("HAMLET_BASE_URL", endpoint),
-        ("HAMLET_REFLECT_EVERY", "0"),
     ]
 }
 
@@ -195,7 +194,6 @@ async fn dev_uses_binary_overrides_and_stops_the_server_at_ctrl_c() {
             ("HAMLET_APP", app.to_str().unwrap()),
             ("HAMLET_SERVER_BIN", server.to_str().unwrap()),
             ("APP_CAPTURE", capture.to_str().unwrap()),
-            ("HAMLET_REFLECT_EVERY", "0"),
         ],
     );
     dev.err_shows("window closed; still serving").await;
@@ -264,7 +262,6 @@ async fn dev_launches_cargos_reported_server_and_window() {
             ("HAMLET_SERVER_BIN", ""),
             ("PATH", path.to_str().unwrap()),
             ("APP_CAPTURE", capture.to_str().unwrap()),
-            ("HAMLET_REFLECT_EVERY", "0"),
         ],
     );
     dev.err_shows("window closed; still serving").await;

@@ -2,16 +2,21 @@
 
 use anyhow::Result;
 use diesel::prelude::*;
-use hamlet_protocol::address::{Address, bare};
+use hamlet_protocol::address::{
+    Address, bare, named_parts, same_name,
+};
 use hamlet_protocol::client as protocol;
+use hamlet_protocol::fuzzy::score;
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId, HamletId, ProfileId};
-use hamlet_store::schema::{agent, hamlet_agent, profile, worker};
+use hamlet_store::schema::{
+    agent, hamlet, hamlet_agent, profile, worker,
+};
 
 use super::agents::{self, AgentKind};
 use super::names::hamlet_id;
 use super::rejection::Rejection;
-use super::{chiefs, city, hamlets, hand, tree};
+use super::{chiefs, hall, hamlets, hand, tree};
 use crate::realm::change::{Done, checked, done, reject};
 
 /// Which agents or profiles an address may name.
@@ -61,8 +66,8 @@ pub(crate) fn profile_at(
     reach: Reach,
 ) -> Done<ProfileId> {
     let id = checked!(parse_profile(text));
-    let found = city::find(db, id)?.filter(|found| {
-        found.kind == city::ProfileKind::Profile
+    let found = hall::find(db, id)?.filter(|found| {
+        found.kind == hall::ProfileKind::Profile
             && (reach == Reach::Kept || found.is_living())
     });
     Ok(match found {
@@ -231,6 +236,182 @@ pub(crate) fn name_of(db: &mut Db, id: AgentId) -> Result<String> {
         "{address} ({})",
         agent_name.unwrap_or(profile_name)
     ))
+}
+
+/// The agent `text` names, as an address or as the names shown for
+/// it, `<hamlet>.<agent>` (C30): the hamlet's name, a dot and the
+/// agent's name, with no regard to case. An address of its own kind
+/// is never read as names.
+pub(crate) fn resolve_text(
+    db: &mut Db,
+    text: &str,
+    here: Option<&HamletId>,
+    reach: Reach,
+) -> Done<AgentId> {
+    match parse(text) {
+        Ok(address) => resolve(db, &address, here, reach),
+        Err(rejection) => {
+            let parts = named_parts(text);
+            if parts.is_empty() {
+                return Ok(Err(rejection));
+            }
+            resolve_names(db, bare(text), &parts, reach)
+        }
+    }
+}
+
+/// A hamlet's agent, by the names it is shown by.
+pub(crate) struct Shown {
+    pub agent: AgentId,
+    pub hamlet_id: HamletId,
+    pub hamlet: String,
+    pub name: String,
+    pub purpose: String,
+    /// Whether it leads its hamlet.
+    pub lead: bool,
+    pub parent: Option<AgentId>,
+}
+
+impl Shown {
+    fn words(&self) -> String {
+        format!(
+            "{} ({}) of {}",
+            Address::Agent(wire_agent(self.agent)),
+            self.name,
+            self.hamlet
+        )
+    }
+}
+
+/// A row of `shown`: agent, hamlet's id, name and lead, when it was
+/// removed, the agent's own name and purpose, its profile's name, and
+/// when it ended.
+type Row = (
+    AgentId,
+    HamletId,
+    String,
+    AgentId,
+    Option<i64>,
+    Option<String>,
+    String,
+    String,
+    Option<i64>,
+    Option<AgentId>,
+);
+
+/// The most candidates an error names.
+const CANDIDATES: usize = 8;
+
+/// The agents of hamlets within `reach`, by the names they are shown
+/// by.
+pub(crate) fn shown(db: &mut Db, reach: Reach) -> Result<Vec<Shown>> {
+    let rows = hamlet_agent::table
+        .inner_join(agent::table)
+        .inner_join(profile::table)
+        .inner_join(hamlet::table)
+        .filter(agent::erased.eq(false))
+        .order(hamlet_agent::agent)
+        .select((
+            hamlet_agent::agent,
+            hamlet::id,
+            hamlet::name,
+            hamlet::lead,
+            hamlet::removed_at,
+            hamlet_agent::name,
+            hamlet_agent::purpose,
+            profile::name,
+            agent::ended_at,
+            hamlet_agent::parent,
+        ))
+        .load::<Row>(db)?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| {
+            reach == Reach::Kept
+                || (row.4.is_none() && row.8.is_none())
+        })
+        .map(|row| Shown {
+            agent: row.0,
+            hamlet_id: row.1,
+            hamlet: row.2,
+            lead: row.3 == row.0,
+            name: row.5.unwrap_or(row.7),
+            purpose: row.6,
+            parent: row.9,
+        })
+        .collect())
+}
+
+/// The agents of `all` that `query` names, nearest first.
+fn nearest<'a>(all: &'a [Shown], query: &str) -> Vec<&'a Shown> {
+    let mut near = all
+        .iter()
+        .filter_map(|one| {
+            let address =
+                Address::Agent(wire_agent(one.agent)).to_string();
+            score(query, Some(&one.hamlet), &one.name, &address)
+                .map(|score| (score, one.agent.0, one))
+        })
+        .collect::<Vec<_>>();
+    near.sort_by_key(|(score, id, _)| (*score, *id));
+    near.into_iter().map(|(.., one)| one).collect()
+}
+
+/// The one agent shown by the names in `parts`, or why none is.
+fn resolve_names(
+    db: &mut Db,
+    text: &str,
+    parts: &[(&str, &str)],
+    reach: Reach,
+) -> Done<AgentId> {
+    let all = shown(db, reach)?;
+    let candidates = |found: &[&Shown]| {
+        found
+            .iter()
+            .take(CANDIDATES)
+            .map(|shown| shown.words())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut matched = Vec::<&Shown>::new();
+    for (hamlet, name) in parts {
+        for one in &all {
+            if same_name(&one.hamlet, hamlet)
+                && same_name(&one.name, name)
+                && !matched.iter().any(|m| m.agent == one.agent)
+            {
+                matched.push(one);
+            }
+        }
+    }
+    match matched.as_slice() {
+        [one] => Ok(Ok(one.agent)),
+        [] => {
+            // What was likely meant, nearest first, by the rules the
+            // window's `@` finds agents by: the words as typed, else
+            // the hamlet's part alone, else the agent's.
+            let mut tries = vec![text.to_owned()];
+            tries.extend(parts.iter().map(|(h, _)| format!("{h}.")));
+            tries.extend(parts.iter().map(|(_, a)| format!(".{a}")));
+            let near = tries
+                .iter()
+                .map(|query| nearest(&all, query))
+                .find(|near| !near.is_empty())
+                .unwrap_or_default();
+            let candidates = match near.is_empty() {
+                true => String::new(),
+                false => format!(". Perhaps: {}", candidates(&near)),
+            };
+            reject!(Rejection::NoOneNamed {
+                address: text.to_owned(),
+                candidates,
+            })
+        }
+        many => reject!(Rejection::ManyNamed {
+            address: text.to_owned(),
+            candidates: candidates(many),
+        }),
+    }
 }
 
 /// How the profile `id` is shown to chiefs and agents, as in

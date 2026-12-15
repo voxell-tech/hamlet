@@ -7,7 +7,7 @@ use hamlet_store::ids::{AgentId, ProfileId};
 use hamlet_store::schema::hand;
 
 use super::agents::{self, AgentKind};
-use super::city;
+use super::hall;
 use crate::realm::change::Change;
 use crate::realm::jobs::{self, Job};
 
@@ -16,7 +16,7 @@ pub(crate) fn make(
     cx: &mut Change<'_>,
     character: &str,
 ) -> Result<AgentId> {
-    let profile = city::make_hand(cx, character)?;
+    let profile = hall::make_hand(cx, character)?;
     let agent = agents::make(cx, AgentKind::Hand)?;
     diesel::insert_into(hand::table)
         .values((hand::agent.eq(agent), hand::profile.eq(profile)))

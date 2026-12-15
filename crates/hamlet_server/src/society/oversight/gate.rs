@@ -931,6 +931,43 @@ mod tests {
     }
 
     #[test]
+    fn a_message_to_any_agent_runs_and_only_a_large_send_waits() {
+        let standing = Standing::default();
+        for tool in [Society::Notify, Society::Request] {
+            // To an agent of another hamlet, by its names.
+            let call = Call::Society {
+                tool,
+                args: serde_json::json!({
+                    "to": "Mill.dee",
+                    "text": "Hello",
+                }),
+            };
+            assert_eq!(
+                reach(&call, &standing),
+                Verdict::Run { net: false }
+            );
+        }
+        let parcel = |files, bytes| Call::Parcel {
+            name: "notify".into(),
+            args: serde_json::json!({ "to": "hand" }),
+            files,
+            bytes,
+        };
+        assert_eq!(
+            reach(&parcel(1, AttachedFile::CAP_BYTES), &standing),
+            Verdict::Run { net: false }
+        );
+        assert_eq!(
+            reach(&parcel(1, AttachedFile::CAP_BYTES + 1), &standing),
+            Verdict::Hold(Danger::Send)
+        );
+        assert_eq!(
+            reach(&parcel(AttachedFile::CAP_FILES + 1, 1), &standing),
+            Verdict::Hold(Danger::Send)
+        );
+    }
+
+    #[test]
     fn a_refused_request_is_not_held_again_in_its_turn() {
         let mut gate = TurnGate::default();
         gate.refuse(Danger::Network, "echo curl", "no network");

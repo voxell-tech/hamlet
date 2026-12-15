@@ -25,6 +25,7 @@ use crate::conversations::{
 };
 use crate::core::{Core, Live};
 use crate::realm::change::{Done, done};
+use crate::runtimes::Pending;
 use crate::society::agents::Effort;
 use crate::society::authority;
 use crate::society::rejection::Rejection;
@@ -34,7 +35,7 @@ mod tests;
 
 /// The longest the clients go without a whole compose while only
 /// agents' activity changes, so what changes with the clock alone,
-/// such as a channel growing over, reaches them within it.
+/// such as a budget's period ending, reaches them within it.
 const FRESH: Duration = Duration::from_secs(5);
 
 /// The answer to a compaction asked of a conversation.
@@ -217,7 +218,16 @@ impl Core<'_, '_> {
         });
         let said = self.change(Actor::Chief(chief), |cx, env| {
             chats::say_with(
-                cx, env, agent, chief, &request, &line, say.queue,
+                cx,
+                env,
+                agent,
+                chief,
+                &request,
+                &line,
+                chats::Delivery {
+                    queue: say.queue,
+                    defer_compaction: say.defer_compaction,
+                },
             )
         })?;
         self.connections.owe(
@@ -259,30 +269,87 @@ impl Core<'_, '_> {
     }
 
     /// Takes the chief's queued line `item` back out of `agent`'s
-    /// queue.
+    /// queue. A steer its runtime holds is asked back from there, and
+    /// the answer to `reply` comes with the runtime's: `None` now.
     pub(crate) fn withdraw_line(
         &mut self,
+        client: u64,
+        reply: &RequestId,
         agent: AgentId,
         item: &str,
-    ) -> Done<String> {
+    ) -> Result<Option<Result<String, Rejection>>> {
         let chief = self.realm.chief();
+        let sending = self.runtimes.submitting();
         let done = self.attempt(Actor::Chief(chief), |cx, _| {
-            chats::withdraw(cx, agent, chief, item)
+            chats::withdraw(cx, agent, chief, item, &sending)
         })?;
-        if done.is_ok()
-            && let Some(conversation) =
-                chats::of(self.realm.store().connection(), agent)?
-            && let Some(request) = item.strip_prefix(QUEUED)
-        {
-            for (client, id) in
-                self.connections.settle(conversation, request)
-            {
-                let answer =
-                    reply(&id, Ok::<_, Rejection>(String::new()));
-                self.connections.send(client, answer);
+        let withdrawal = match done {
+            Ok(withdrawal) => withdrawal,
+            Err(rejection) => return Ok(Some(Err(rejection))),
+        };
+        let Some(request) = item.strip_prefix(QUEUED) else {
+            return Ok(Some(Err(Rejection::NotQueued)));
+        };
+        let db = self.realm.store().connection();
+        let Some(conversation) = chats::of(db, agent)? else {
+            return Ok(Some(Err(Rejection::NotQueued)));
+        };
+        match withdrawal {
+            chats::Withdrawal::Dropped => {
+                self.settle_said(conversation, request);
+                Ok(Some(Ok(String::new())))
+            }
+            chats::Withdrawal::Ask {
+                conversation,
+                request,
+                submission,
+            } => {
+                let db = self.realm.store().connection();
+                let held = conversations::get(db, conversation)?;
+                let runtime = self.runtimes.find(&held.runtime);
+                let (Some(runtime), Some(handle)) =
+                    (runtime, held.handle)
+                else {
+                    return Ok(Some(Err(Rejection::BeingSent)));
+                };
+                if !self.runtimes.is_ready(runtime) {
+                    return Ok(Some(Err(Rejection::BeingSent)));
+                }
+                let pending = Pending::Withdraw {
+                    conversation,
+                    request,
+                    client,
+                    reply: reply.clone(),
+                };
+                self.runtimes.request(runtime, pending, |v, id| {
+                    runtime::ServerMessage::Withdraw(
+                        runtime::Withdraw {
+                            conversation: handle,
+                            id,
+                            submission,
+                            v,
+                        },
+                    )
+                });
+                Ok(None)
             }
         }
-        Ok(done.map(|()| String::new()))
+    }
+
+    /// Answers the clients whose line `request` of `conversation` was
+    /// taken back: it settled.
+    pub(crate) fn settle_said(
+        &mut self,
+        conversation: ConversationId,
+        request: &str,
+    ) {
+        for (client, id) in
+            self.connections.settle(conversation, request)
+        {
+            let answer =
+                reply(&id, Ok::<_, Rejection>(String::new()));
+            self.connections.send(client, answer);
+        }
     }
 
     /// Ends the hold a stop put on each of `agents`, in one change.
@@ -846,7 +913,11 @@ impl Core<'_, '_> {
         let settings = &self.env.settings;
         protocol::SettingsView {
             allow_net: settings.allow_net,
+            agent_model: settings.agent_model.clone(),
+            worker_model: settings.worker_model.clone(),
             character: settings.character.clone(),
+            context_cap: i64::try_from(settings.context_cap)
+                .unwrap_or(i64::MAX),
             effort: settings.effort.map(Effort::wire),
             endpoints: settings
                 .endpoints
@@ -861,8 +932,6 @@ impl Core<'_, '_> {
             mcp: self.tools.mcp.view(),
             model: settings.model.clone(),
             newcomers: settings.newcomers,
-            reflect_every: i64::try_from(settings.reflect_every)
-                .unwrap_or(0),
             unset: !settings.picked,
             workspace: protocol::SettingsViewWorkspace {
                 moving: self.remote.moving.clone(),

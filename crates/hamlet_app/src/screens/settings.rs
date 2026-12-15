@@ -194,9 +194,10 @@ impl Pane {
                 })
             }
             Pane::Agents => {
-                shown::<Settings>(|s| match s.0.reflect_every {
-                    0 => "Reflection off".to_string(),
-                    n => format!("Reflect every {n}"),
+                shown::<Settings>(|s| match s.0.context_cap {
+                    0 => "Compact at the window".to_string(),
+                    n if n < 1000 => format!("Compact at {n} tokens"),
+                    n => format!("Compact at {}k", n / 1000),
                 })
             }
             Pane::Workspace => shown::<Settings>(|s| {
@@ -285,7 +286,7 @@ fn sandbox_warning() -> AnyView {
 const EFFORTS: [(Option<Effort>, &str); 8] =
     crate::models::efforts("Model's own");
 
-/// Who can let a profile into the city, as the pick shows them.
+/// Who can let a profile into the Hall, as the pick shows them.
 const NEWCOMERS: [(protocol::Newcomers, &str); 3] = [
     (protocol::Newcomers::Open, "Anyone"),
     (protocol::Newcomers::Chief, "A chief"),
@@ -329,20 +330,27 @@ fn default_character_saved(
 fn agents() -> impl View {
     parts((
         field(
-            "Reflect every N turns",
+            "Compact conversations at",
             told(
                 number_field(Binding::new(
-                    resource::<Settings, _>(|s| s.0.reflect_every),
-                    |world, turns| {
+                    // A cap under a thousand shows as one, not as
+                    // none.
+                    resource::<Settings, _>(|s| {
+                        (s.0.context_cap + 999) / 1000
+                    }),
+                    |world, thousands: i64| {
                         save(world, |set| {
-                            set.reflect_every = Some(turns);
+                            set.context_cap = Some(thousands * 1000);
                         });
                     },
                 ))
-                .range(0i64, 1000i64)
+                .range(0i64, 10_000i64)
                 .width(px(90.0))
                 .rules(text_input),
-                note("0 means never."),
+                note(
+                    "Thousand tokens. 0 compacts at three quarters \
+                     of the model's window.",
+                ),
             ),
         ),
         field(
@@ -752,16 +760,7 @@ fn save(
     world: &mut World,
     change: impl FnOnce(&mut protocol::EditSettingsSet),
 ) {
-    let mut set = protocol::EditSettingsSet {
-        model: None,
-        endpoints: None,
-        character: None,
-        effort: None,
-        newcomers: None,
-        reflect_every: None,
-        allow_net: None,
-        workspace: None,
-    };
+    let mut set = protocol::EditSettingsSet::default();
     change(&mut set);
     world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Edit(protocol::Edit::Settings {
@@ -989,34 +988,33 @@ mod tests {
         assert!(app.world().resource::<KeepAwake>().0);
         assert!(requests(&mut app).is_empty());
 
-        let reflection = control::<EditableText>(
+        let cap = control::<EditableText>(
             &mut app,
-            "Reflect every N turns",
+            "Compact conversations at",
         );
         app.world_mut().trigger(bevy::input_focus::FocusGained {
-            entity: reflection,
+            entity: cap,
             cause: bevy::input_focus::FocusCause::Pressed,
         });
         app.world_mut().flush();
         app.world_mut()
-            .get_mut::<EditableText>(reflection)
+            .get_mut::<EditableText>(cap)
             .unwrap()
             .editor_mut()
-            .set_text("5");
-        app.world_mut().trigger(bevy::input_focus::FocusLost {
-            entity: reflection,
-        });
+            .set_text("150");
+        app.world_mut()
+            .trigger(bevy::input_focus::FocusLost { entity: cap });
         app.world_mut().flush();
         assert_eq!(
             requests(&mut app),
             [serde_json::json!({
-                "type": "edit", "doc": "settings", "set": {"reflectEvery": 5}
+                "type": "edit", "doc": "settings", "set": {"contextCap": 150000}
             })]
         );
 
         let mut settings = hamlet_testing::realm::state().settings;
         settings.allow_net = true;
-        settings.reflect_every = 7;
+        settings.context_cap = 120_000;
         hamlet_client::receive(
             app.world_mut(),
             protocol::ServerMessage::Change(protocol::Changes {
@@ -1030,11 +1028,8 @@ mod tests {
         settle(&mut app);
         assert!(app.world().get::<Checked>(network).is_some());
         assert_eq!(
-            app.world()
-                .get::<EditableText>(reflection)
-                .unwrap()
-                .value(),
-            "7"
+            app.world().get::<EditableText>(cap).unwrap().value(),
+            "120"
         );
     }
 }

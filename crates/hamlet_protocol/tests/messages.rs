@@ -70,6 +70,7 @@ fn hello_carries_the_version_and_token() {
 fn chief_requests_carry_addresses_ids_and_choices() {
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: Vec::new(),
@@ -81,6 +82,19 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: true,
+            files: Vec::new(),
+            id: id(),
+            images: Vec::new(),
+            queue: false,
+            to: agent(),
+            text: "Go on".into(),
+        }),
+        json!({"type": "say", "deferCompaction": true, "id": ID, "to": 2, "text": "Go on"}),
+    );
+    client(
+        ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: Vec::new(),
@@ -92,6 +106,7 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id(),
             images: vec![
@@ -109,6 +124,7 @@ fn chief_requests_carry_addresses_ids_and_choices() {
     );
     client(
         ClientMessage::Say(Say {
+            defer_compaction: false,
             files: vec![AttachedFile {
                 at: Some(4),
                 id: IMAGE.parse().unwrap(),
@@ -282,33 +298,22 @@ fn edits_choose_the_document_and_keep_limits_set_and_whole_distinct()
             id: id(),
             set: EditSettingsSet {
                 model: Some("faux/test".into()),
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: Some(10),
+                agent_model: Some("faux/small".into()),
+                context_cap: Some(150_000),
                 allow_net: Some(false),
                 endpoints: Some(vec![Endpoint {
                     name: "local".into(),
                     base_url: "http://localhost:8080".into(),
                 }]),
-                workspace: None,
+                ..EditSettingsSet::default()
             },
         }),
-        json!({"type": "edit", "id": ID, "doc": "settings", "set": {"model": "faux/test", "reflectEvery": 10, "allowNet": false, "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080"}]}}),
+        json!({"type": "edit", "id": ID, "doc": "settings", "set": {"model": "faux/test", "agentModel": "faux/small", "contextCap": 150000, "allowNet": false, "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080"}]}}),
     );
     client(
         ClientMessage::Edit(Edit::Settings {
             id: id(),
-            set: EditSettingsSet {
-                model: None,
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: None,
-                allow_net: None,
-                endpoints: None,
-                workspace: None,
-            },
+            set: EditSettingsSet::default(),
         }),
         json!({"type": "edit", "id": ID, "doc": "settings", "set": {}}),
     );
@@ -460,8 +465,7 @@ fn server(wire: Value) -> ServerMessage {
 fn limits_wire() -> Value {
     json!({
         "budget": {"period": "day", "cost": 5.0, "minutes": null},
-        "channel": {"price": 0.01, "most": 24, "growsOverDays": 7},
-        "reserved": {"add": false, "channels": true, "end": false, "merge": true},
+        "reserved": {"add": false, "end": false, "merge": true},
         "model": null, "toldDays": 7, "protectedMinutes": 0,
         "asking": {"review": "remote", "questions": 3, "refusals": 3}
     })
@@ -511,7 +515,7 @@ fn agent_wire() -> Value {
 fn profile_wire() -> Value {
     json!({
         "id": 1, "name": "founder", "chief": "chief", "since": 0,
-        "arrival": "waiting", "arrivalBy": "chief", "house": null,
+        "arrival": "waiting", "arrivalBy": "chief",
         "skills": ["release"], "versions": [{"at": 5, "name": "v1", "note": "First"}], "agents": [2]
     })
 }
@@ -543,7 +547,8 @@ fn grants_wire() -> Value {
 
 fn settings_wire() -> Value {
     json!({
-        "model": "faux/test", "reflectEvery": 10, "allowNet": false, "effort": "low",
+        "model": "faux/test", "agentModel": "", "workerModel": "faux/small",
+        "contextCap": 200000, "allowNet": false, "effort": "low",
         "newcomers": "hand", "character": "Curious.",
         "endpoints": [{"name": "local", "baseUrl": "http://localhost:8080", "key": false}],
         "unset": false, "link": {"state": "connected", "models": 1, "words": "Connected"},
@@ -561,7 +566,7 @@ fn state_wire() -> Value {
         "type": "state", "epoch": 1, "revision": 2, "chief": "chief", "confinement": {"kind": "sandbox", "name": "Seatbelt"},
         "hamlets": [hamlet_wire()], "agents": [hand_wire(), agent_wire()], "waits": [wait_wire()],
         "grants": grants_wire(), "settings": settings_wire(), "providers": providers_wire(),
-        "realm": "/home/chief/.hamlet", "hand": 1, "profiles": [profile_wire()], "limits": {"channelsBetween": true, "budget": {"period": "day", "cost": 5.0, "minutes": null}}, "library": [], "closed": [],
+        "realm": "/home/chief/.hamlet", "hand": 1, "profiles": [profile_wire()], "limits": {"budget": {"period": "day", "cost": 5.0, "minutes": null}}, "library": [], "closed": [],
         "actions": [{"name": "permissions", "usage": "<address> <supervised|accept-edits|auto|full>", "description": "How far an agent goes without asking"}],
         "terminals": [terminal_wire()]
     })
@@ -779,12 +784,10 @@ fn society_and_realm_fields_round_trip_without_losing_departures_or_profiles()
     let (a, b) = (json!(2), json!(3));
     wire["agents"][1]["left"] = json!({"how": "merged", "into": a, "at": 12, "by": "the lead", "reason": "Shared work", "words": "scout merged into founder"});
     wire["agents"][1]["consulting"] = json!(true);
-    wire["hamlets"][0]["channels"] = json!([{"a": a, "b": b, "kind": "agreed", "messages": 10, "level": "rail", "lastFrom": null}]);
+    wire["hamlets"][0]["channels"] = json!([{"a": a, "b": b, "kind": "leads", "messages": 10, "level": "rail", "lastFrom": null}]);
     wire["profiles"][0]["left"] =
         json!({"at": 14, "by": "the chief", "reason": "Retired"});
     wire["profiles"][0]["arrival"] = json!("housed");
-    wire["profiles"][0]["house"] =
-        json!({"x": 1.0, "z": 2.0, "turn": 0.5});
     wire["hamlets"][0]["at"] = json!({"x": 2.5, "z": -3.5});
     wire["library"] = json!([{"name": "maps", "description": "Draw maps", "by": "scout"}]);
     wire["closed"] = json!([{"id": "mill", "name": "The Mill", "at": 13, "by": "the chief", "reason": "Finished"}]);

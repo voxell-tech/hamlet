@@ -207,7 +207,7 @@ fn the_woods_are_there_before_a_camera_that_is_on_its_way() {
 #[test]
 fn woods_a_town_comes_to_or_leaves_are_found_anew() {
     let mut app = app();
-    let focus = app.world().resource::<Land>().hamlet_centre();
+    let focus = Vec2::ZERO;
     look(&mut app, focus, 72.0);
     let entities = |app: &mut App| {
         app.world()

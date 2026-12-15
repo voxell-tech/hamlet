@@ -1095,6 +1095,38 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
+                    "description": "The answer to `withdraw`.",
+                    "properties": {
+                        "how": {
+                            "$ref": "#/$defs/WithdrawnHow"
+                        },
+                        "id": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "re": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "type": {
+                            "const": "withdrawn",
+                            "type": "string"
+                        },
+                        "v": {
+                            "$ref": "#/$defs/Version"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "how",
+                        "id",
+                        "re",
+                        "v"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "additionalProperties": false,
                     "description": "A page of kept entries, and whether earlier ones remain.",
                     "properties": {
                         "earlier": {
@@ -2179,6 +2211,40 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
+                    "description": "Takes back an input the runtime admitted and holds, before its\nconversation reads it. Answered by `withdrawn`.",
+                    "properties": {
+                        "conversation": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "id": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "submission": {
+                            "description": "The input's submission, as `admitted` named it.",
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "type": {
+                            "const": "withdraw",
+                            "type": "string"
+                        },
+                        "v": {
+                            "$ref": "#/$defs/Version"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "conversation",
+                        "id",
+                        "submission",
+                        "v"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "additionalProperties": false,
                     "description": "Asks for a page of a conversation's kept entries, newest last,\nbefore the entry `before`.",
                     "properties": {
                         "before": {
@@ -2818,6 +2884,31 @@ export const schema = {
             "description": "A version in semver's major.minor.patch form.",
             "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
             "type": "string"
+        },
+        "WithdrawnHow": {
+            "description": "What became of a withdrawn input.",
+            "oneOf": [
+                {
+                    "const": "withdrawn",
+                    "description": "It is taken back and its submission ends unanswered; no\nentry holds it.",
+                    "type": "string"
+                },
+                {
+                    "const": "placed",
+                    "description": "The conversation placed it first: its entry stays.",
+                    "type": "string"
+                },
+                {
+                    "const": "ended",
+                    "description": "It had ended already.",
+                    "type": "string"
+                },
+                {
+                    "const": "unknown",
+                    "description": "The runtime does not know the submission.",
+                    "type": "string"
+                }
+            ]
         }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -60,7 +60,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera |
+| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -190,7 +190,7 @@ Search the module names above first. The ones that are not obvious:
 | The Files panel | `hamlet_app/src/screens/web/files.rs`; `hamlet_server/src/web_ide.rs` |
 | The Files panel's colours | `hamlet_app/src/screens/web/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
 | Add to chat from a page | `hamlet_app/src/screens/web/files/context.rs`, `screens/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
-| The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
+| The island | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |
 | World colors, size or timing | `assets/palette.toml`, `world.toml`, `vfx.toml`, `ui.toml` |

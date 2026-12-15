@@ -217,7 +217,6 @@ pub(crate) fn tools(
             only
         }
         AgentKind::Hamlet => {
-            let own = hamlet_agents::get(db, agent)?.hamlet;
             let off = hamlet_agents::tools_off(db, agent)?;
             let mut only = built_in
                 .into_iter()
@@ -227,13 +226,6 @@ pub(crate) fn tools(
             only.extend(Society::offered(Offered::HamletAgents));
             // Any agent can become a parent: the tree has no floor.
             only.extend(Society::offered(Offered::Parents));
-            if hamlet_agents::is_lead(db, agent)?
-                && hamlets::all(db)?
-                    .iter()
-                    .any(|h| h.is_living() && h.id != own)
-            {
-                only.extend(Society::offered(Offered::Leads));
-            }
             only
         }
     };

@@ -219,7 +219,22 @@ fn slope(
     style: &TownStyle,
     pal: &Palette,
 ) {
-    let (rows, cols) = (8, 9);
+    tiles(meshing, rng, [eave, ridge], style, pal, (8, 9));
+}
+
+/// One slope of tiles from the eave `edges[0]` to the ridge
+/// `edges[1]`, in `courses.0` lapped courses of `courses.1` tiles
+/// each, every tile its own colour, as a house's roof is laid.
+pub(crate) fn tiles(
+    meshing: &mut Meshing,
+    rng: &mut Rng,
+    edges: [[Vec3; 2]; 2],
+    style: &TownStyle,
+    pal: &Palette,
+    courses: (usize, usize),
+) {
+    let [eave, ridge] = edges;
+    let (rows, cols) = courses;
     let run = (ridge[0] + ridge[1] - eave[0] - eave[1]) * 0.5;
     let n = (eave[1] - eave[0]).cross(run).normalize();
     let n = if n.y < 0.0 { -n } else { n };
@@ -427,7 +442,9 @@ fn roof(
     }
 }
 
-fn window(
+/// A house's window at `c`, turned `face` from +Z, with its pane in
+/// `panes` and shutters in `livery`.
+pub(crate) fn window(
     body: &mut Meshing,
     panes: &mut Meshing,
     pal: &Palette,

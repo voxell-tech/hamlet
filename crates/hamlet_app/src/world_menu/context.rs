@@ -15,6 +15,7 @@ use bevy_fynix::views::{
 };
 use bevy_fynix::{ViewExt, derived, every_frame, keyed};
 use hamlet_client::chats::Status;
+use hamlet_client::realm::Settings;
 use hamlet_ui::styles::{Looks, description, lettered};
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Variant;
@@ -31,13 +32,24 @@ const WIDE: f32 = 260.0;
 const NEAR: f32 = 0.7;
 const FULL: f32 = 0.9;
 
-/// The tokens a chat's context holds, the most its model holds, and
-/// whether it is being compacted.
+/// The tokens a chat's context holds, the most it holds before it is
+/// compacted, and whether it is being compacted.
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 pub(crate) struct ContextUse {
     pub held: Option<u64>,
     pub most: Option<u64>,
     pub compacting: bool,
+}
+
+/// The tokens at which a conversation is compacted (C28): the realm's
+/// `cap` or the model's `window` less a quarter, whichever is less; 0
+/// caps nothing.
+fn point(cap: i64, window: Option<u64>) -> Option<u64> {
+    let held = window.filter(|w| *w > 0).map(|w| w - w / 4);
+    match u64::try_from(cap).unwrap_or(0) {
+        0 => held,
+        cap => Some(held.map_or(cap, |held| held.min(cap))),
+    }
 }
 
 impl ContextUse {
@@ -47,15 +59,26 @@ impl ContextUse {
             return Self::default();
         };
         let status = world.get::<Status>(convo.chat);
+        let window = super::model::card_of(world, convo.agent)
+            .and_then(|card| card.context)
+            .and_then(|most| u64::try_from(most).ok());
+        let cap = world.resource::<Settings>().0.context_cap;
         Self {
             held: status.and_then(|status| status.context),
-            most: super::model::card_of(world, convo.agent)
-                .and_then(|card| card.context)
-                .and_then(|most| u64::try_from(most).ok())
-                .filter(|most| *most > 0),
+            most: point(cap, window),
             compacting: status
                 .is_some_and(|status| status.compacting),
         }
+    }
+
+    /// Whether the next turn compacts the conversation first: it is
+    /// at its compaction point and not being compacted.
+    pub(crate) fn due(&self) -> bool {
+        !self.compacting
+            && self
+                .held
+                .zip(self.most)
+                .is_some_and(|(held, most)| held >= most)
     }
 
     /// The share of the context held, from 0 to 1, while both are
@@ -74,11 +97,15 @@ impl ContextUse {
         }
     }
 
-    /// "62% of the context", or "Context" while the share is unknown.
+    /// "62% until compaction", or "Context" while the share is
+    /// unknown.
     pub(crate) fn heading(&self) -> String {
         match self.share() {
             Some(share) => {
-                format!("{}% of the context", (share * 100.0).round())
+                format!(
+                    "{}% until compaction",
+                    (share * 100.0).round()
+                )
             }
             None => "Context".into(),
         }

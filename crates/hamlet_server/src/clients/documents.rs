@@ -17,7 +17,7 @@ use crate::knowledge::papers::papers;
 use crate::knowledge::{CHARACTER, memory_path};
 use crate::realm::change::{Done, checked, done, reject};
 use crate::society::authority;
-use crate::society::city::{self, CHARACTER_MOST};
+use crate::society::hall::{self, CHARACTER_MOST};
 use crate::society::limits::{self, Limit, Limits, RealmLimits};
 use crate::society::rejection::Rejection;
 use crate::society::spend::micros;
@@ -188,7 +188,6 @@ impl Core<'_, '_> {
                     reject!(Rejection::LimitsUnfit);
                 };
                 let whole = RealmLimits {
-                    channels_between: whole.channels_between,
                     budget: budget_of(&whole.budget),
                 };
                 self.attempt(by, |cx, _| {
@@ -206,7 +205,7 @@ impl Core<'_, '_> {
     fn keeps(&mut self, profile: ProfileId) -> Done<()> {
         let chief = self.realm.chief();
         let db = self.realm.store().connection();
-        let Some(found) = city::find(db, profile)? else {
+        let Some(found) = hall::find(db, profile)? else {
             return Ok(Err(Rejection::NoProfile {
                 address: format!("profile#{profile}"),
             }));
@@ -340,14 +339,8 @@ fn budget_of(budget: &protocol::LimitsBudget) -> limits::Budget {
 fn limits_of(shown: &protocol::Limits) -> Limits {
     Limits {
         budget: budget_of(&shown.budget),
-        channel: limits::ChannelRules {
-            price: micros(shown.channel.price),
-            most: shown.channel.most,
-            grows_over_days: shown.channel.grows_over_days,
-        },
         reserved: limits::Reserved {
             add: shown.reserved.add,
-            channels: shown.reserved.channels,
             end: shown.reserved.end,
             merge: shown.reserved.merge,
         },

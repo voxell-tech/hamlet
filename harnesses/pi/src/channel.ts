@@ -25,6 +25,7 @@ type RequestType =
     | "configure"
     | "fork"
     | "cancel"
+    | "withdraw"
     | "history"
     | "close"
     | "status"
@@ -125,6 +126,7 @@ function sort(
         case "configure":
         case "fork":
         case "cancel":
+        case "withdraw":
         case "history":
         case "close":
         case "status":
