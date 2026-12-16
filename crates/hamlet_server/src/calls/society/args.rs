@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use hamlet_protocol::client::{Choice, Pick};
 use hamlet_protocol::runtime::{ToolSpec, ToolSpecReplay};
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
@@ -192,6 +193,39 @@ pub(crate) struct ReadAgents {
     /// every one in the scope.
     #[serde(default)]
     pub query: String,
+}
+
+/// Read what waits for the agents under you: each open wait's
+/// number, kind, who raised it, what it is about and the answers you
+/// may give. Only a parent, or the Hand, reads waits; the Hand sees
+/// all.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadWaits {}
+
+/// Answer a wait raised by an agent under you, or, as the Hand, by
+/// any agent. Give its number as `read_waits` shows it, and a ruling
+/// the wait allows: `reply` to a fault with words the agent goes on
+/// from, or `dismiss` it; `reply` to a question, with words or picks;
+/// `allow` or `deny` an approval, and `always` an edit, a command or
+/// a tool's acts for that conversation alone. The network and
+/// running unconfined are a chief's to give for good, and an
+/// objection, a newcomer, an MCP server, a folder proposed, a send
+/// over the cap and an act the chief's limits reserve are a chief's
+/// to answer.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AnswerWait {
+    /// The wait's number, as `read_waits` shows it: `#12` or `12`.
+    pub id: String,
+    /// The ruling: `allow`, `always`, `deny`, `reply` or `dismiss`,
+    /// as the wait allows.
+    pub choice: Choice,
+    /// Words for a reply, or the reason for a refusal.
+    #[serde(default)]
+    pub text: String,
+    /// Structured answers to a question that takes them; only with
+    /// `reply` and no text.
+    #[serde(default)]
+    pub picks: Option<Vec<Pick>>,
 }
 
 /// Object to the chief's instruction you are working on, with your
@@ -903,6 +937,8 @@ called!(
     ReadRealm,
     ReadHistory,
     ReadAgents,
+    ReadWaits,
+    AnswerWait,
     Object,
     ProposeFolder,
     CreateProfile,

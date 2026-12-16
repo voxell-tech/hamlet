@@ -211,6 +211,14 @@ pub(crate) fn say_with(
         },
     )?;
     conversations::release(cx, conversation, Some(&request))?;
+    // A chief's line answers a fault that waited in this
+    // conversation.
+    crate::society::oversight::reply_faults(
+        cx,
+        conversation,
+        text,
+        Actor::Chief(chief),
+    )?;
     crate::society::hamlet_agents::take_purpose(cx, agent, text)?;
     cx.touched.agents.insert(agent);
     Ok(Said {
@@ -218,6 +226,67 @@ pub(crate) fn say_with(
         task,
         request,
     })
+}
+
+/// Keeps `by`'s reply `text`, answering a fault of `agent`, as a line
+/// of its own that the agent goes on from (H48). A chief's reply is a
+/// chief's line; a parent's or the Hand's opens with a heading that
+/// names it. Any hold, stop or cancel on the conversation is lifted
+/// so the reply runs.
+pub(crate) fn reply(
+    cx: &mut Change<'_>,
+    env: &EffectiveSettings,
+    agent: AgentId,
+    by: Actor,
+    text: &str,
+) -> Result<()> {
+    let request = format!("reply:{}", uuid::Uuid::new_v4());
+    let conversation = match by {
+        Actor::Chief(chief) => {
+            say(cx, env, agent, chief, &request, text)?.conversation
+        }
+        Actor::Agent(parent) => {
+            let conversation = current(cx, env, agent)?;
+            let author =
+                crate::society::addresses::name_of(cx.db, parent)?;
+            let mark = Mark::Reply {
+                from: parent,
+                author,
+                text: text.to_owned(),
+                at: cx.at,
+            };
+            let task = tasks::mint(
+                cx,
+                Origin::Notice,
+                agent,
+                None,
+                Some(text),
+            )?;
+            inputs::keep(
+                cx,
+                Keep {
+                    conversation,
+                    request: request.clone(),
+                    kind: InputKind::Chief,
+                    task: Some(task),
+                    content: mark.heading().unwrap_or_default(),
+                    mark,
+                    steer: false,
+                    boundary: false,
+                },
+            )?;
+            crate::society::hamlet_agents::take_purpose(
+                cx, agent, text,
+            )?;
+            conversation
+        }
+        Actor::Realm => return Ok(()),
+    };
+    conversations::set_stopped(cx.db, conversation, false)?;
+    conversations::set_cancelling(cx.db, conversation, false)?;
+    conversations::release(cx, conversation, Some(&request))?;
+    cx.touched.agents.insert(agent);
+    Ok(())
 }
 
 pub(crate) fn chief_name(
@@ -445,6 +514,9 @@ fn digest(
                 ),
                 _,
             ) => format!("{}: {}", from.author, from.text),
+            (Some(Mark::Reply { author, text, .. }), _) => {
+                format!("{author}: {text}")
+            }
             (_, ItemKind::Summary) => {
                 format!("Summary of what came before: {}", entry.text)
             }

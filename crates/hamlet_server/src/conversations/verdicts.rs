@@ -115,7 +115,7 @@ pub(crate) fn rule(
                     task: input.as_ref().and_then(|input| input.task),
                     about: words.clone(),
                     change: None,
-                    answers: vec![Choice::Dismiss],
+                    answers: vec![Choice::Reply, Choice::Dismiss],
                     questions: None,
                     setup: None,
                     server: None,

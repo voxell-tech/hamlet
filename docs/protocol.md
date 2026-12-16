@@ -157,7 +157,9 @@ question order, each `{kind: "offer", index}` (zero-based) or
 words, unavailable options and words where `text_input` is false are
 refused without closing the wait. Picks never accompany `text` or any
 choice but `reply`. A plain `text` reply answers a single question that
-accepts words. `dismiss` needs neither. Known credentials are removed
+accepts words. `dismiss` needs neither. A fault wait takes `dismiss`, or
+`reply` with plain text: the words answer the fault and the agent goes on
+from them (H34, H48). Known credentials are removed
 before questions or answers are stored or sent.
 
 ### Edit, read and login forms

@@ -420,18 +420,18 @@ diesel::table! {
 }
 
 diesel::table! {
-    session_grant (conversation, chief) {
+    session_grant (conversation, by) {
         conversation -> BigInt,
-        chief -> BigInt,
+        by -> Text,
         edit -> Bool,
         command -> Bool,
     }
 }
 
 diesel::table! {
-    session_tool_grant (conversation, chief, tool) {
+    session_tool_grant (conversation, by, tool) {
         conversation -> BigInt,
-        chief -> BigInt,
+        by -> Text,
         tool -> Text,
     }
 }
@@ -531,6 +531,7 @@ diesel::table! {
         how -> Nullable<Text>,
         text -> Nullable<Text>,
         chief -> Nullable<BigInt>,
+        by_agent -> Nullable<BigInt>,
         settled -> Nullable<BigInt>,
         overview -> Nullable<Text>,
     }
@@ -603,9 +604,7 @@ diesel::joinable!(reflection -> task (task));
 diesel::joinable!(review -> agent (parent));
 diesel::joinable!(review -> conversation (conversation));
 diesel::joinable!(review -> task (task));
-diesel::joinable!(session_grant -> chief (chief));
 diesel::joinable!(session_grant -> conversation (conversation));
-diesel::joinable!(session_tool_grant -> chief (chief));
 diesel::joinable!(session_tool_grant -> conversation (conversation));
 diesel::joinable!(skill_offer -> agent (agent));
 diesel::joinable!(skill_offer -> task (task));

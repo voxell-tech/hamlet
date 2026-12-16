@@ -189,6 +189,53 @@ pub(crate) fn may_add(
     })
 }
 
+/// Every agent below `parent` in its tree: the agents under it, and
+/// the workers it or one of them started (H42).
+pub(crate) fn subtree(
+    db: &mut Db,
+    parent: AgentId,
+) -> Result<Vec<AgentId>> {
+    let under = tree::under(db, parent)?;
+    let mut all = under.clone();
+    for starter in std::iter::once(parent).chain(under) {
+        all.extend(
+            workers::of_agent(db, starter)?
+                .into_iter()
+                .map(|worker| worker.agent),
+        );
+    }
+    Ok(all)
+}
+
+/// Whether `actor` is a parent: the Hand, or an agent with someone
+/// in its subtree.
+pub(crate) fn is_parent(db: &mut Db, actor: Actor) -> Result<bool> {
+    let Actor::Agent(parent) = actor else {
+        return Ok(false);
+    };
+    Ok(is_hand(db, actor)? || !subtree(db, parent)?.is_empty())
+}
+
+/// Whether `actor` may answer the wait raised by `agent`: a parent
+/// with `agent` in its subtree, or the Hand. A wait raised by none,
+/// the realm's, is the Hand's alone.
+pub(crate) fn may_answer(
+    db: &mut Db,
+    actor: Actor,
+    agent: Option<AgentId>,
+) -> Result<bool> {
+    if is_hand(db, actor)? {
+        return Ok(true);
+    }
+    let Actor::Agent(parent) = actor else {
+        return Ok(false);
+    };
+    let Some(agent) = agent else {
+        return Ok(false);
+    };
+    Ok(subtree(db, parent)?.contains(&agent))
+}
+
 /// The chief a profile belongs to when `actor` makes it.
 pub(crate) fn owner_for(
     db: &mut Db,

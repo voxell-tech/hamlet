@@ -234,12 +234,13 @@ A chief's instruction and everything done for it.
 _Avoid_: job, ticket
 
 **Wait**:
-A question or act held until a chief answers. Waits survive a restart.
+A question or act held until a chief, or a parent of the agent that raised
+it, answers. Waits survive a restart.
 _Avoid_: petition, pending item, approval request
 
 **Grant**:
-A chief's allowing of an act that waits: once, for the conversation, or
-for good.
+A chief's or a parent's allowing of an act that waits: once, for the
+conversation (a parent's only so far), or for good (a chief's alone).
 _Avoid_: permission, whitelist
 
 **Session grant**:

@@ -5,7 +5,7 @@ use diesel::prelude::*;
 use diesel::upsert::excluded;
 use hamlet_protocol::client::{AttachedFile, Permission};
 use hamlet_store::Db;
-use hamlet_store::ids::{AgentId, ChiefId, ConversationId};
+use hamlet_store::ids::{Actor, AgentId, ChiefId, ConversationId};
 use hamlet_store::schema::{
     permission_grant, session_grant, session_tool_grant, turn_gate,
 };
@@ -716,12 +716,12 @@ pub(crate) fn session_granted(
         }))
 }
 
-/// Keeps that `chief` granted the edits or the commands of
+/// Keeps that `by` granted the edits or the commands of
 /// `conversation` for the rest of it.
 pub(crate) fn grant_session(
     db: &mut Db,
     conversation: ConversationId,
-    chief: ChiefId,
+    by: Actor,
     danger: Danger,
 ) -> Result<()> {
     let (edit, command) =
@@ -729,14 +729,11 @@ pub(crate) fn grant_session(
     diesel::insert_into(session_grant::table)
         .values((
             session_grant::conversation.eq(conversation),
-            session_grant::chief.eq(chief),
+            session_grant::by.eq(by),
             session_grant::edit.eq(edit),
             session_grant::command.eq(command),
         ))
-        .on_conflict((
-            session_grant::conversation,
-            session_grant::chief,
-        ))
+        .on_conflict((session_grant::conversation, session_grant::by))
         .do_update()
         .set((
             session_grant::edit
@@ -749,7 +746,7 @@ pub(crate) fn grant_session(
     Ok(())
 }
 
-/// Whether a chief let the acts of `tool` go for the rest of
+/// Whether `by` let the acts of `tool` go for the rest of
 /// `conversation`.
 pub(crate) fn tool_granted(
     db: &mut Db,
@@ -764,18 +761,18 @@ pub(crate) fn tool_granted(
         > 0)
 }
 
-/// Keeps that `chief` let the acts of `tool` go for the rest of
+/// Keeps that `by` let the acts of `tool` go for the rest of
 /// `conversation`.
 pub(crate) fn grant_tool(
     db: &mut Db,
     conversation: ConversationId,
-    chief: ChiefId,
+    by: Actor,
     tool: &str,
 ) -> Result<()> {
     diesel::insert_into(session_tool_grant::table)
         .values((
             session_tool_grant::conversation.eq(conversation),
-            session_tool_grant::chief.eq(chief),
+            session_tool_grant::by.eq(by),
             session_tool_grant::tool.eq(tool),
         ))
         .on_conflict_do_nothing()

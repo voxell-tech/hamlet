@@ -6,6 +6,7 @@ use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::messages::{self, MessageKind, Send};
 use crate::conversations::{briefs, completion};
 use crate::realm::settings::{Overrides, Settings};
+use crate::society::oversight;
 use crate::society::rejection::Rejection;
 use crate::society::workers::{self, Start, Starter};
 use crate::testing::Realm;
@@ -1175,4 +1176,47 @@ fn a_failed_request_comes_back_without_a_turn() {
     assert!(!inputs::is_busy(realm.db(), ours).unwrap());
     // A request that failed may be sent again.
     assert!(!repeats(&mut realm));
+}
+
+#[test]
+fn a_chief_line_after_a_fault_answers_it_and_runs() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let first = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &first);
+    let conversation = first.conversation;
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &first.request,
+        Status::Unanswered,
+        Some("error"),
+        None,
+    )
+    .unwrap();
+    let env = env();
+    realm
+        .chief(|cx| {
+            completion::follow(
+                cx,
+                &env,
+                conversation,
+                &first.request,
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    let waits = oversight::open(realm.db()).unwrap();
+    assert_eq!(waits.len(), 1, "{waits:?}");
+    assert_eq!(waits[0].kind, oversight::WaitKind::Fault);
+    // A chief's ordinary line runs, and is the answer to the fault.
+    let after = say_to(&mut realm, lead, "r2");
+    assert_eq!(next(&mut realm, conversation), [after.request]);
+    assert!(oversight::open(realm.db()).unwrap().is_empty());
+    let answered =
+        oversight::find(realm.db(), waits[0].id).unwrap().unwrap();
+    assert_eq!(answered.how, Some(oversight::Ruling::Reply));
+    assert_eq!(answered.chief, Some(realm.chief));
+    assert_eq!(answered.by_agent, None);
+    assert_eq!(answered.text.as_deref(), Some("Go on."));
 }

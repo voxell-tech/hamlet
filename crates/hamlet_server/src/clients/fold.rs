@@ -417,6 +417,13 @@ fn queued(
                 sent,
                 item(ItemKind::User, String::new()),
             ),
+            Mark::Reply {
+                from, author, text, ..
+            } => Item {
+                author: Some(author),
+                from: wire(from),
+                ..item(ItemKind::User, text)
+            },
             Mark::Retry { .. } => {
                 item(ItemKind::Notice, input.content.clone())
             }
@@ -545,6 +552,13 @@ pub(crate) fn items_of(
             sent,
             item(ItemKind::User, String::new(), at),
         ),
+        Some(Mark::Reply {
+            from, author, text, ..
+        }) if entry.kind == runtime::ItemKind::User => Item {
+            author: Some(author),
+            from: wire(from),
+            ..item(ItemKind::User, text, at)
+        },
         Some(Mark::Merged { from, author, .. }) => Item {
             from: wire(from),
             ..item(ItemKind::Merged, author, at)

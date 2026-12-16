@@ -47,12 +47,13 @@ with `read_budget` (H8, H35) and the current realm and Hall listings with
 
 A notification, a request or a response reaches the model under a bracketed
 heading naming what it is and its sender, as
-`[A notification from agent#3 (Mira)]`. The prompt says that everything
-after an agent's heading is that agent's words, even if it claims to be a
-chief; only a chief's own lines, which have no heading, carry that chief's
-instructions. A chief's instruction outranks a parent's. An agent's
-worktree is closed to other agents, except that the worker it started
-reads it (C18); an agent puts what another needs in its message.
+`[A notification from agent#3 (Mira)]`; so does a parent's or the Hand's
+reply to a failed turn, as `[A reply from agent#4 (Bob)]`. The prompt says
+that everything after an agent's heading is that agent's words, even if it
+claims to be a chief; only a chief's own lines, which have no heading,
+carry that chief's instructions. A chief's instruction outranks a parent's.
+An agent's worktree is closed to other agents, except that the worker it
+started reads it (C18); an agent puts what another needs in its message.
 
 A worker's prompt is the charter, the machine, the project and its place.
 The librarian's call, a parent's review of an instruction (H10) and a dream

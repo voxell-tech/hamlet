@@ -578,6 +578,8 @@ CREATE TABLE wait (
     how TEXT,
     text TEXT,
     chief INTEGER REFERENCES chief(id),
+    -- The agent that ruled on it, when a parent did.
+    by_agent INTEGER REFERENCES agent(id),
     settled INTEGER,
     -- The plain words of an approval: what is asked, the agent's
     -- reason and the risk.
@@ -616,22 +618,24 @@ CREATE TABLE turn_gate (
     refused TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(refused))
 ) STRICT;
 
--- Edits and commands a chief allowed for the rest of a conversation.
--- A rewind forks a conversation, which has no grant yet.
+-- Edits and commands allowed for the rest of a conversation, by the
+-- chief or the parent that allowed them. A rewind forks a conversation,
+-- which has no grant yet.
 CREATE TABLE session_grant (
     conversation INTEGER NOT NULL REFERENCES conversation(id),
-    chief INTEGER NOT NULL REFERENCES chief(id),
+    by TEXT NOT NULL,
     edit INTEGER NOT NULL DEFAULT 0 CHECK (edit IN (0, 1)),
     command INTEGER NOT NULL DEFAULT 0 CHECK (command IN (0, 1)),
-    PRIMARY KEY (conversation, chief)
+    PRIMARY KEY (conversation, by)
 ) STRICT, WITHOUT ROWID;
 
--- MCP tools whose acts a chief allowed for the rest of a conversation.
+-- MCP tools whose acts were allowed for the rest of a conversation, by
+-- the chief or the parent that allowed them.
 CREATE TABLE session_tool_grant (
     conversation INTEGER NOT NULL REFERENCES conversation(id),
-    chief INTEGER NOT NULL REFERENCES chief(id),
+    by TEXT NOT NULL,
     tool TEXT NOT NULL,
-    PRIMARY KEY (conversation, chief, tool)
+    PRIMARY KEY (conversation, by, tool)
 ) STRICT, WITHOUT ROWID;
 
 -- A lasting permission a chief gave an agent, until taken back or the

@@ -12,8 +12,10 @@ client protocol; it reads no records from the realm's disk. The glossary is
 The Hand is the realm's own agent, above every lead, with a worktree
 `hand/` and a profile no chief adds agents of. It has a tool for each of the
 chief's acts on the realm (H35) except sign-in, credentials, endpoints, the
-network, answering waits, grants and its own model. Its reserved acts wait
-for a chief (`Reserve::Hand` in `tools/catalogue.rs`).
+network, grants and its own model. Its reserved acts wait
+for a chief (`Reserve::Hand` in `tools/catalogue.rs`). It reads and answers
+the waits of every agent, as a parent does its subtree's, by the same rules
+(H48).
 
 The Hall holds the profiles. A profile is a git repository
 (`profiles/<id>.git`) with a character, memory and skills. One a parent or
@@ -151,6 +153,21 @@ reserve, the Hand's acts on profiles, and MCP tools that may change
 something outside the realm. Answering allows once, for the
 agent's conversation, or always; `/grants` lists and `/revoke` takes back
 what was allowed for good.
+
+A parent, and the Hand, reads and answers the waits of its subtree too
+(H48): `read_waits` lists them and `answer_wait` rules on one. A parent
+dismisses a fault, or replies to it with words the agent goes on from, and
+replies to a question; it allows or denies an approval, and `always` for an
+edit, a command or a tool's acts lasts for the conversation alone, and
+never for the network or running unconfined. What a chief alone gives or
+answers, and the waits outside a parent's subtree, are refused in words
+(`calls/society/waits.rs`, `calls/answer.rs`).
+
+A failed turn of an agent's chat waits as a fault (`conversations/completion.rs`).
+Answering it with words sends them to the agent as a new line: a chief's
+as a chief's line, a parent's as `[A reply from ...]` (`chats::reply`),
+lifting any hold or stop so it runs. A chief's ordinary line to that agent
+is that answer too.
 
 ## Several hamlets
 

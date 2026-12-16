@@ -173,6 +173,15 @@ pub(crate) enum Rejection {
     NotYours { name: String },
     #[error("nothing waits here with that id")]
     NoWait,
+    #[error("only a parent, or the Hand, may do that")]
+    NotAParent,
+    #[error("a chief answers what waits for you")]
+    OwnWait,
+    #[error(
+        "`{name}` is not under you, so its wait is not yours to \
+         answer"
+    )]
+    NotYourWait { name: String },
     #[error("no model is named `{model}`")]
     NoModel { model: String },
     #[error(
