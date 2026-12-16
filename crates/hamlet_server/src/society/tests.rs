@@ -1464,3 +1464,47 @@ fn adopting_through_the_tool_keeps_to_its_scope() {
         })
     );
 }
+
+#[test]
+fn a_model_is_changed_by_whoever_reaches_the_agent_whoever_chose_it()
+{
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let cy = add(&mut realm, &docs, lead, new("cy")).unwrap().agent;
+    let hand = Actor::Agent(realm.hand);
+    let model_of = |realm: &mut Realm| {
+        hamlet_agents::get(realm.db(), cy).unwrap().model
+    };
+    // A chief chooses; its parent may change it.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "a"))
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::one"));
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            agents::set_model(cx, cy, Some("faux::two"), "b")
+        })
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::two"));
+    // The chief changes it back after the parent, and the Hand after
+    // the chief.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "c"))
+        .unwrap();
+    realm
+        .by(hand, |cx| {
+            agents::set_model(cx, cy, Some("faux::three"), "d")
+        })
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::three"));
+    // The parent changes what a chief chose after all.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "e"))
+        .unwrap();
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            agents::set_model(cx, cy, None, "f")
+        })
+        .unwrap();
+    assert_ne!(model_of(&mut realm).as_deref(), Some("faux::one"));
+}
