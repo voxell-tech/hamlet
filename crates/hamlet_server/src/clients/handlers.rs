@@ -6,12 +6,13 @@ use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
 use bevy_ecs::system::{Commands, ResMut};
+use bevy_log::{info, warn};
 use hamlet_protocol::client::{
     self as protocol, ClientMessage, RequestId, ServerMessage,
 };
 use tokio::net::TcpStream;
 
-use super::check::{fault, reply};
+use super::check::{failed, fault, reply};
 use super::commands::ChiefCommand;
 use super::connection::Event;
 use super::{Clients, Connections};
@@ -382,13 +383,36 @@ fn withdraw(
             else {
                 return Ok(());
             };
-            if let Some(words) = core.withdraw_line(
+            match core.withdraw_line(
                 client,
                 &withdraw.id,
                 agent,
                 &withdraw.item,
-            )? {
-                core.answer(client, reply(&withdraw.id, words))?;
+            ) {
+                Ok(Some(words)) => {
+                    if let Err(refused) = &words {
+                        info!(
+                            "withdraw of {} refused: {refused}",
+                            withdraw.item
+                        );
+                    }
+                    core.answer(client, reply(&withdraw.id, words))?;
+                }
+                Ok(None) => {}
+                // A failure is told to the chief, not left unsaid.
+                Err(error) => {
+                    warn!(
+                        "withdraw of {} failed: {error:#}",
+                        withdraw.item
+                    );
+                    core.answer(
+                        client,
+                        fault(
+                            Some(&withdraw.id),
+                            failed(format!("{error:#}")),
+                        ),
+                    )?;
+                }
             }
             Ok(())
         },
