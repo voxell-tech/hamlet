@@ -545,7 +545,8 @@ fn digest(
     ))
 }
 
-/// Sends `chief`'s queued line `item` into `agent`'s running turn
+/// Sends `chief`'s queued line `item`, or a message another agent
+/// sent, into `agent`'s running turn
 /// now, as a steer (C25a). With no turn running it is the next
 /// turn's, as it was. A line already sent, or one a stop holds, is
 /// refused.
@@ -566,10 +567,16 @@ pub(crate) fn steer_now(
     else {
         reject!(Rejection::NotQueued);
     };
-    let Mark::Chief { chief: by, .. } = input.mark()? else {
-        reject!(Rejection::NotQueued);
-    };
-    if input.state != State::Kept || by != name {
+    // A chief's own line, or a message another agent sent, which any
+    // chief may send now, as it may take it back (H30).
+    match input.mark()? {
+        Mark::Chief { chief: by, .. } if by == name => {}
+        Mark::Notification(_)
+        | Mark::Request(_)
+        | Mark::Response(_) => {}
+        _ => reject!(Rejection::NotQueued),
+    }
+    if input.state != State::Kept {
         reject!(Rejection::NotQueued);
     }
     let kept = conversations::get(cx.db, conversation)?;
