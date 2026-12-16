@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use bevy::app::App;
+use bevy::app::{App, PreUpdate};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -10,7 +10,26 @@ use bevy_fynix::views::Piece;
 use hamlet_client::chats::TalksTo;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<Drafted>();
+    app.init_resource::<Drafted>()
+        .add_systems(PreUpdate, forget_closed);
+}
+
+/// Drops the drafts of Hubs that are closed.
+fn forget_closed(world: &mut World) {
+    let closed = world
+        .resource::<Drafted>()
+        .0
+        .iter()
+        .filter(|(hub, _)| world.get_entity(*hub).is_err())
+        .copied()
+        .collect::<Vec<_>>();
+    if closed.is_empty() {
+        return;
+    }
+    let mut drafted = world.resource_mut::<Drafted>();
+    for (hub, chat) in closed {
+        drafted.set(hub, chat, false);
+    }
 }
 
 /// The Hubs' chats whose field holds an unsent line or an attachment.

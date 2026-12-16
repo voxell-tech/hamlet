@@ -13,7 +13,7 @@ use bevy::ecs::lifecycle::RemovedComponents;
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
-use bevy::ecs::system::{Query, ResMut};
+use bevy::ecs::system::{Local, Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::prelude::{Display, Has};
 use bevy::ui::{UiRect, px};
@@ -168,23 +168,36 @@ fn looking(world: &World, hub: Entity, focused: bool) -> bool {
 
 /// Marks an agent read while a Hub shows its chat in front, at its
 /// end, with the window focused.
-fn mark_read(world: &mut World) {
+///
+/// A Hub counts only once it has shown the same chat for a frame,
+/// so the scroll it measured is that chat's, not the last one's.
+fn mark_read(
+    world: &mut World,
+    mut shown: Local<HashMap<Entity, Entity>>,
+) {
     let focused = world
         .try_query_filtered::<&Window, With<PrimaryWindow>>()
         .is_some_and(|mut windows| {
             windows.iter(world).next().is_some_and(|w| w.focused)
         });
     let mut read = Vec::new();
+    let mut now = HashMap::new();
     if let Some(mut hubs) = world.try_query::<(Entity, &Convo)>() {
         for (hub, convo) in hubs.iter(world) {
+            now.insert(hub, convo.chat);
             let Some(id) = world.get::<Identity>(convo.agent) else {
                 continue;
             };
-            if looking(world, hub, focused) {
+            let settled = shown.get(&hub) == Some(&convo.chat);
+            if settled
+                && looking(world, hub, focused)
+                && world.resource::<Unread>().is_unread(id.0)
+            {
                 read.push(id.0);
             }
         }
     }
+    *shown = now;
     if read.is_empty() {
         return;
     }
@@ -341,6 +354,7 @@ mod tests {
         let hub = hub(&mut app);
         show(&mut app, hub, lead);
         app.update();
+        app.update();
         assert!(!is_unread(app.world(), lead), "viewed");
         mark_unread(app.world_mut(), lead);
         assert!(is_unread(app.world(), lead), "marked unread again");
@@ -402,6 +416,7 @@ mod tests {
         show(&mut app, hub, lead);
         let hub_id = app.world().get::<Hub>(hub).unwrap().0.clone();
         // The chief is looking at it: not unread.
+        app.update();
         app.update();
         assert!(!hub_unread(app.world(), &hub_id));
         mark_unread(app.world_mut(), lead);
