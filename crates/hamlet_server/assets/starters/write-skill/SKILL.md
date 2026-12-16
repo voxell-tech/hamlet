@@ -22,7 +22,10 @@ whether the skill gets used.
    prints, and what it needs (network access, an API key, a program).
 7. **Test it** by running the exact command from SKILL.md, from your worktree's
    root. Do not save a skill you have not run successfully.
-8. **Paths**: always relative to your worktree (`skills/<name>/scripts/<file>`).
+8. **Paths**: always relative to your worktree (`skills/<name>/scripts/<file>`),
+   in `usage:` too. When the skill is shared, Hamlet turns `skills/<name>/` in
+   `usage:` into the library's path, so never write a full path or a
+   placeholder such as `<library>` there. Run Python scripts with `python3 -I`.
 9. **Share it** with `submit_skill` when other agents would use it too; the
    librarian judges it for the library.
 
