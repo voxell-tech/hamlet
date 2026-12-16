@@ -58,6 +58,10 @@ name = "spend"
 required-features = ["acceptance"]
 
 [[test]]
+name = "code_mode"
+required-features = ["acceptance"]
+
+[[test]]
 name = "sandbox"
 required-features = ["acceptance"]
 

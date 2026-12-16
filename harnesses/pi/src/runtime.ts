@@ -9,6 +9,7 @@ import {
     type MutableModels,
     type Provider,
 } from "@earendil-works/pi-ai/models";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
     type Conversation,
     type ConversationId,
@@ -28,6 +29,10 @@ import {
     type SubmissionId,
     type TaskId,
 } from "@earendil-works/pi-durable";
+import {
+    CODEMODE_TOOL_NAME,
+    createCodemodeExtension,
+} from "@earendil-works/pi-durable/codemode";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
     type Channel,
@@ -273,6 +278,14 @@ class Runtime {
         this.#channel = channel;
         this.#providers = available;
         this.#recovery = recoveryTask(harness, channel);
+        // C37: one script calls the conversation's tools, and only its output comes back to the model.
+        // Nested calls go through the same tools, so the server decides each as it does any other call.
+        this.#registry.install(
+            createCodemodeExtension({
+                sandbox: new CodemodeSandbox(),
+                models: false,
+            }),
+        );
         // What a turn learns of a provider's limits goes to the server as it is learnt.
         onSeen((provider, limits) =>
             channel.send({ type: "limits", provider, limits }),
@@ -889,8 +902,15 @@ class Runtime {
                     .snapshot()
                     .tools()
                     .map(({ tool }) => tool);
+                // C37: code mode is the harness's own tool, so the server never names it; a conversation with any tool
+                // is offered it, and its scripts reach only the tools the conversation has.
                 const named = (names: readonly string[]) =>
-                    registered.filter((tool) => names.includes(tool.name));
+                    registered.filter(
+                        (tool) =>
+                            names.includes(tool.name) ||
+                            (tool.name === CODEMODE_TOOL_NAME &&
+                                names.length > 0),
+                    );
                 await this.#harness.commit(
                     (tx) =>
                         configure(tx, known.conversation, {
