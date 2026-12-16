@@ -39,8 +39,6 @@ def fetch(url, agent, data=None):
 
 def duckduckgo(query, limit):
     page = fetch("https://lite.duckduckgo.com/lite/", TEXT_BROWSER, urllib.parse.urlencode({"q": query, "kl": "wt-wt"}).encode())
-    if "anomaly" in page.lower() or "captcha" in page.lower():
-        raise RuntimeError("asked for a captcha")
     results = []
     rows = re.split(r"class='result-link'", page)
     for i, row in enumerate(rows[1:]):
@@ -54,7 +52,9 @@ def duckduckgo(query, limit):
         if "duckduckgo.com/y.js" in url or "ad_domain" in url:
             continue  # an advert
         results.append((text(title.group(1)), url, text(snippet.group(1)) if snippet else ""))
-    return results[: limit * 2]
+    if not results and re.search(r"anomaly|captcha|challenge-form", page, re.I):
+        raise RuntimeError("asked for a captcha")
+    return results
 
 
 def bing_target(href):
@@ -79,12 +79,12 @@ def bing(query, limit):
         snippet = re.search(r"<p[^>]*>(.*?)</p>", block, re.S)
         if link:
             results.append((text(link.group(2)), bing_target(link.group(1)), text(snippet.group(1)) if snippet else ""))
-    return results[: limit * 2]
+    return results
 
 
 def wikipedia(query, limit):
     url = "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
-        {"action": "query", "list": "search", "format": "json", "srlimit": limit, "srsearch": query}
+        {"action": "query", "list": "search", "format": "json", "srlimit": min(max(limit * 2, 10), 50), "srsearch": query}
     )
     found = json.loads(fetch(url, HONEST)).get("query", {}).get("search", [])
     return [
@@ -93,16 +93,21 @@ def wikipedia(query, limit):
     ]
 
 
-def words(value):
-    return {w for w in re.findall(r"[a-z0-9]+", value.lower()) if w not in STOP and (len(w) > 1 or w.isdigit())}
+def words(value, loose=False):
+    """The words worth matching; loose keeps every word, even "C" or "it"."""
+    found = re.findall(r"[a-z0-9]+", value.lower())
+    return {w for w in found if loose or (w not in STOP and (len(w) > 1 or w.isdigit()))}
 
 
 def relevant(query, results):
     """Keep the results that share a word with the query."""
+    loose = False
     wanted = words(query)
+    if not wanted:  # a query of only short or common words, such as "C++" or "who is it"
+        loose, wanted = True, words(query, True)
     if not wanted:
-        return results
-    return [r for r in results if wanted & words(" ".join(r))]
+        return results  # symbols only: nothing to compare, so keep what the engine gave
+    return [r for r in results if wanted & words(" ".join(r), loose)]
 
 
 ENGINES = [("DuckDuckGo", duckduckgo), ("Bing", bing), ("Wikipedia only", wikipedia)]
@@ -116,6 +121,8 @@ def main():
         limit = int(sys.argv[2]) if len(sys.argv) > 2 else 8
     except ValueError:
         sys.exit("error: max_results must be a whole number, not %r" % sys.argv[2])
+    if limit < 1:
+        sys.exit("error: max_results must be at least 1")
     failures = []
     for name, engine in ENGINES:
         try:

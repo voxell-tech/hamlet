@@ -8,7 +8,6 @@ import sys
 import urllib.error
 import urllib.request
 import zlib
-from html import unescape
 from html.parser import HTMLParser
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -34,8 +33,11 @@ class Text(HTMLParser):
             self.in_head = True
         elif tag == "body":
             self.in_head, self.in_body = False, True
+        elif tag in BLOCK and tag not in ("br", "hr"):
+            self.in_head = False  # a page that never closes <head> nor opens <body>
         if tag in SKIP:
             self.skipping += 1
+            self.parts.append("\x00")
         elif tag == "title" and not self.in_body and not self.skipping and not self.title:
             self.in_title = True
         elif tag in BLOCK:
@@ -46,7 +48,7 @@ class Text(HTMLParser):
     def handle_startendtag(self, tag, attrs):
         if tag in BLOCK:
             self.parts.append("\n")
-        elif tag not in SKIP:
+        else:
             self.parts.append("\x00")
 
     def handle_endtag(self, tag):
@@ -55,6 +57,7 @@ class Text(HTMLParser):
         if tag in SKIP:
             if self.skipping:
                 self.skipping -= 1
+            self.parts.append("\x00")
         elif tag == "title":
             self.in_title = False
         elif tag in BLOCK:
@@ -78,17 +81,30 @@ class Text(HTMLParser):
 
 
 def inflate(raw, encoding):
-    """Undo gzip or deflate, stopping at MAX_BYTES of output."""
+    """Undo gzip or deflate, all gzip members, stopping at MAX_BYTES of output.
+
+    Returns (bytes, cut): cut is true when more output was left unread.
+    """
     if encoding in ("gzip", "x-gzip"):
         tries = [16 + zlib.MAX_WBITS]
     elif encoding == "deflate":
         tries = [zlib.MAX_WBITS, -zlib.MAX_WBITS]  # zlib-wrapped, then raw deflate
     else:
-        return raw
+        return raw[:MAX_BYTES], len(raw) > MAX_BYTES
     error = None
     for bits in tries:
         try:
-            return zlib.decompressobj(bits).decompress(raw, MAX_BYTES + 1)
+            out, rest, cut = b"", raw, False
+            while rest and len(out) <= MAX_BYTES:
+                dec = zlib.decompressobj(bits)
+                out += dec.decompress(rest, MAX_BYTES + 1 - len(out))
+                if dec.unconsumed_tail:
+                    cut = True
+                    break
+                rest = dec.unused_data  # a further gzip member, if any
+                if not dec.eof:
+                    break
+            return out[:MAX_BYTES], cut or len(out) > MAX_BYTES
         except zlib.error as e:
             error = e
     raise RuntimeError(f"could not decode the {encoding} response ({error})")
@@ -110,8 +126,9 @@ def fetch(url, agent):
         url, headers={"User-Agent": agent, "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate"}
     )
     with urllib.request.urlopen(req, timeout=20) as resp:
-        raw = inflate(resp.read(MAX_BYTES + 1), (resp.headers.get("Content-Encoding") or "").lower())
-        return resp.headers.get_content_type(), raw, resp.headers
+        packed = resp.read(MAX_BYTES + 1)  # the wire bytes, packed or not
+        raw, cut = inflate(packed, (resp.headers.get("Content-Encoding") or "").lower())
+        return resp.headers.get_content_type(), raw, resp.headers, cut or len(packed) > MAX_BYTES
 
 
 def number(value, name):
@@ -119,8 +136,8 @@ def number(value, name):
         found = int(value)
     except ValueError:
         sys.exit(f"error: {name} must be a whole number, not {value!r}")
-    if found < 0:
-        sys.exit(f"error: {name} must not be negative")
+    if found < (1 if name == "max_chars" else 0):
+        sys.exit(f"error: {name} must be {'at least 1' if name == 'max_chars' else 'zero or more'}")
     return found
 
 
@@ -134,13 +151,12 @@ def main():
     start = number(sys.argv[3], "start") if len(sys.argv) > 3 else 0
     try:
         try:
-            kind, raw, headers = fetch(url, UA)
+            kind, raw, headers, cut_short = fetch(url, UA)
         except urllib.error.HTTPError as e:
-            if e.code not in (403, 429):
+            if e.code not in (401, 403, 429):
                 raise
-            kind, raw, headers = fetch(url, HONEST_UA)
-        cut_short = len(raw) > MAX_BYTES
-        body = decode(raw[:MAX_BYTES], headers)
+            kind, raw, headers, cut_short = fetch(url, HONEST_UA)
+        body = decode(raw, headers)
     except urllib.error.HTTPError as e:
         hint = " (the site may block automated readers)" if e.code in (401, 403, 429) else ""
         sys.exit(f"error: the server answered HTTP {e.code} for {url}{hint}")
@@ -154,7 +170,7 @@ def main():
         parser = Text()
         parser.feed(body)
         parser.close()
-        text, title = parser.text(), re.sub(r"\s+", " ", unescape(parser.title)).strip()
+        text, title = parser.text(), re.sub(r"\s+", " ", parser.title).strip()
     elif kind in TEXT_TYPES or kind.startswith("text/") or kind.endswith(("+json", "+xml")):
         text, title = body.strip(), ""
     else:
