@@ -3,6 +3,7 @@ use hamlet_store::schema::tool_call;
 
 use super::*;
 use crate::conversations::inputs::{Input, Resend, Status};
+use crate::conversations::marks::From;
 use crate::conversations::messages::{self, MessageKind, Send};
 use crate::conversations::{briefs, completion};
 use crate::realm::settings::{Overrides, Settings};
@@ -509,7 +510,7 @@ fn a_queued_line_is_taken_back_without_its_runtime() {
     let queued = queue_to(&mut realm, lead, "r2");
     assert_eq!(
         withdraw_of(&mut realm, lead, &queued, &[]),
-        Ok(Withdrawal::Dropped)
+        Ok(Withdrawal::Dropped { wake: Vec::new() })
     );
     assert!(
         !inputs::queued(realm.db(), conversation)
@@ -1219,4 +1220,270 @@ fn a_chief_line_after_a_fault_answers_it_and_runs() {
     assert_eq!(answered.chief, Some(realm.chief));
     assert_eq!(answered.by_agent, None);
     assert_eq!(answered.text.as_deref(), Some("Go on."));
+}
+
+/// A message of `kind` from `from` to `to` as the call `key`: what it
+/// kept.
+fn message_to(
+    realm: &mut Realm,
+    from: AgentId,
+    to: AgentId,
+    kind: MessageKind,
+    key: &str,
+) -> messages::Message {
+    let env = env();
+    realm
+        .by(Actor::Agent(from), |cx| {
+            let ours = current(cx, &env, from)?;
+            let task =
+                tasks::mint(cx, Origin::Notice, from, None, None)?;
+            diesel::insert_into(tool_call::table)
+                .values((
+                    tool_call::runtime.eq("pi"),
+                    tool_call::key.eq(key),
+                    tool_call::conversation.eq(ours),
+                    tool_call::digest.eq(Vec::<u8>::new()),
+                    tool_call::tool.eq("request"),
+                ))
+                .execute(cx.db)?;
+            Ok(Ok(messages::send(
+                cx,
+                &env,
+                Send {
+                    kind,
+                    runtime: "pi",
+                    key,
+                    sender: from,
+                    receiver: to,
+                    from: ours,
+                    address: "",
+                    task,
+                    text: "Carry on.",
+                    images: &[],
+                    steer: false,
+                },
+            )?))
+        })
+        .unwrap()
+}
+
+/// Takes back the queued input `request` of `agent`.
+fn withdraw_input(
+    realm: &mut Realm,
+    agent: AgentId,
+    request: &str,
+) -> Result<Withdrawal, Rejection> {
+    let chief = realm.chief;
+    let item = format!("{}{request}", super::super::QUEUED);
+    realm.chief(|cx| withdraw(cx, agent, chief, &item, &[]))
+}
+
+/// The inputs `agent`'s conversation owes that a turn answers.
+fn owed_turns(realm: &mut Realm, agent: AgentId) -> Vec<Input> {
+    let conversation = of(realm.db(), agent).unwrap().unwrap();
+    inputs::owed(realm.db(), conversation, Resend::Nothing, |_| false)
+        .unwrap()
+        .into_iter()
+        .filter(Input::is_turn)
+        .collect()
+}
+
+#[test]
+fn a_chief_takes_back_a_queued_notification() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let sent = message_to(
+        &mut realm,
+        lead,
+        bo,
+        MessageKind::Notification,
+        "k1",
+    );
+    let other = message_to(
+        &mut realm,
+        lead,
+        bo,
+        MessageKind::Notification,
+        "k2",
+    );
+    let request = sent.input.clone().unwrap();
+    assert!(matches!(
+        withdraw_input(&mut realm, bo, &request),
+        Ok(Withdrawal::Dropped { wake }) if wake.is_empty()
+    ));
+    // Nothing is delivered of it, and the sender's other line stays.
+    let owed = owed_turns(&mut realm, bo);
+    assert!(owed.iter().all(|input| input.request != request));
+    assert!(
+        owed.iter().any(|input| Some(&input.request) == other.input.as_ref())
+    );
+    assert_eq!(
+        withdraw_input(&mut realm, bo, &request),
+        Err(Rejection::NotQueued)
+    );
+}
+
+#[test]
+fn the_sender_of_a_request_taken_back_is_answered_with_an_error() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let sent =
+        message_to(&mut realm, lead, bo, MessageKind::Request, "k1");
+    let request = sent.input.clone().unwrap();
+    let ours = of(realm.db(), lead).unwrap().unwrap();
+    assert!(withdraw_input(&mut realm, bo, &request).is_ok());
+    let found =
+        messages::find(realm.db(), "pi", "k1").unwrap().unwrap();
+    assert_eq!(found.failure.as_deref(), Some(messages::WITHDRAWN));
+    // Its sender has the error and starts no turn for it.
+    let owed =
+        inputs::owed(realm.db(), ours, Resend::Nothing, |_| false)
+            .unwrap();
+    assert!(
+        owed.iter()
+            .any(|input| input.kind == InputKind::ErrorResponse)
+    );
+    assert!(!inputs::is_busy(realm.db(), ours).unwrap());
+    // The request is not awaited and the sender may send it again.
+    assert!(
+        !messages::repeats(
+            realm.db(),
+            lead,
+            bo,
+            sent.task,
+            "Carry on."
+        )
+        .unwrap()
+    );
+}
+
+#[test]
+fn a_queued_response_is_taken_back() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let conversation = realm
+        .chief(|cx| Ok(Ok(current(cx, &env(), lead)?)))
+        .unwrap();
+    realm
+        .chief(|cx| {
+            let from = From {
+                from: bo,
+                author: "bo".into(),
+                text: "Done.".into(),
+                at: cx.at,
+                images: Vec::new(),
+            };
+            let mark = Mark::Response(from);
+            inputs::keep(
+                cx,
+                Keep {
+                    conversation,
+                    request: "response:1".into(),
+                    kind: InputKind::Response,
+                    task: None,
+                    content: mark.heading().unwrap_or_default(),
+                    mark,
+                    steer: false,
+                    boundary: false,
+                },
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    assert!(matches!(
+        withdraw_input(&mut realm, lead, "response:1"),
+        Ok(Withdrawal::Dropped { .. })
+    ));
+    assert!(
+        owed_turns(&mut realm, lead)
+            .iter()
+            .all(|input| input.request != "response:1")
+    );
+}
+
+#[test]
+fn a_message_its_runtime_holds_is_asked_back_and_ends_withdrawn() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let env = env();
+    let sent =
+        message_to(&mut realm, lead, bo, MessageKind::Request, "k1");
+    let request = sent.input.clone().unwrap();
+    let theirs = of(realm.db(), bo).unwrap().unwrap();
+    conversations::bound(realm.db(), theirs, "c1", "pi", "1")
+        .unwrap();
+    inputs::admitted(
+        realm.db(),
+        theirs,
+        &request,
+        "s1",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(matches!(
+        withdraw_input(&mut realm, bo, &request),
+        Ok(Withdrawal::Ask { .. })
+    ));
+    // The runtime took it back from its inbox.
+    inputs::settled(
+        realm.db(),
+        theirs,
+        &request,
+        Status::Unanswered,
+        Some("withdrawn"),
+        None,
+    )
+    .unwrap();
+    realm
+        .chief(|cx| {
+            completion::follow(cx, &env, theirs, &request)?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    let found =
+        messages::find(realm.db(), "pi", "k1").unwrap().unwrap();
+    assert_eq!(found.failure.as_deref(), Some(messages::WITHDRAWN));
+}
+
+#[test]
+fn a_message_already_placed_is_not_taken_back() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let sent = message_to(
+        &mut realm,
+        lead,
+        bo,
+        MessageKind::Notification,
+        "k1",
+    );
+    let request = sent.input.clone().unwrap();
+    let theirs = of(realm.db(), bo).unwrap().unwrap();
+    conversations::bound(realm.db(), theirs, "c1", "pi", "1")
+        .unwrap();
+    inputs::admitted(
+        realm.db(),
+        theirs,
+        &request,
+        "s1",
+        Status::Placed,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        withdraw_input(&mut realm, bo, &request),
+        Err(Rejection::AlreadyRead)
+    );
 }

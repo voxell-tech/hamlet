@@ -109,7 +109,7 @@ messages and watch failures can answer with `fault` (see
 | `stop`, `resume` | Hold or release an agent's work, or all |
 | `rewind` | Take back a chief input and what followed |
 | `compact` | Compact an agent's conversation, at once, or once its running turn ends |
-| `withdraw` | Take back the chief's own waiting line, queued or steering and not read yet |
+| `withdraw` | Take back a waiting line, queued or steering and not read yet: the chief's own, a compaction, or a message another agent sent |
 | `import-project` | Bring in another program's project from uploaded `Imported` files |
 | `retry` | Ask an agent to carry on |
 | `edit` | Edit a chief-owned document or setting |
@@ -272,7 +272,8 @@ item's id (`chat`, `id`, `item`, as `withdraw` has them) sends it into
 the running turn as a steer, or leaves it the next turn's when none
 runs. It is refused for a line the runtime has been sent already and
 for one a stop holds.
-`withdraw` takes back a queued line at once. For a line the runtime
+`withdraw` takes back a queued line at once, a message another agent sent
+(`notification`, `request` or `response`) as the chief's own. For a line the runtime
 holds in its inbox, steering or queued behind the turn, the server
 asks the runtime to take it out and answers the `withdraw` when the
 runtime does: with no error, the line is gone from the queue; with an

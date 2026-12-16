@@ -38,7 +38,7 @@ the bubble reads `Message from <author>` and the model reads it as
 **Queued lines.** An input waiting its turn is one of the last items,
 with `queued`, in run order: the chief's lines and retries first, then
 agents' messages. When taken up it is replaced in place (`add` with
-`replaces`). The chief takes one back with `withdraw`; a line the
+`replaces`). The chief takes one back with `withdraw`, an agent's message too; a line the
 runtime holds in its inbox—steering, or queued behind the turn—only
 until its runtime places it, which the runtime answers. A turn that
 fails leaves the lines its runtime held queued waiting, not running:
