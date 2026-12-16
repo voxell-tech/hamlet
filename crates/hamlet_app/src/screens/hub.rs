@@ -161,8 +161,10 @@ pub(crate) struct HiddenHamlets(
 /// The dock window of the Hub `id`.
 pub fn window(id: &str) -> DockWindowKind<HamletTheme> {
     let id = id.to_owned();
+    let tab = id.clone();
     DockWindowKind::new("Hub", move || panel(id.clone()).boxed())
         .icon(Glyph::Tree.image(ICON))
+        .subtitle(move || crate::unread::tab_mark(tab.clone()))
 }
 
 fn is_hub(id: &str) -> bool {
@@ -175,7 +177,7 @@ fn rank(id: &str) -> u32 {
 }
 
 /// The Hub of the panel `id`.
-fn hub_of(world: &World, id: &str) -> Option<Entity> {
+pub(crate) fn hub_of(world: &World, id: &str) -> Option<Entity> {
     let mut hubs = world.try_query::<(Entity, &Hub)>()?;
     hubs.iter(world)
         .find(|(_, hub)| hub.0 == id)

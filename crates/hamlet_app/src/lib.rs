@@ -31,6 +31,7 @@ mod saving;
 pub mod search;
 pub mod secret;
 
+mod drafted;
 pub mod screens;
 pub mod select;
 mod sounds;
@@ -40,6 +41,7 @@ mod testing;
 pub mod toasts;
 mod trail;
 mod tuning;
+mod unread;
 mod updates;
 pub mod welcome;
 mod window;
@@ -124,6 +126,8 @@ impl Plugin for UiPlugin {
                 select::plugin,
                 welcome::plugin,
                 toasts::plugin,
+                drafted::plugin,
+                unread::plugin,
                 updates::plugin,
             ),
             (

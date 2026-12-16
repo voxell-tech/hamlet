@@ -315,6 +315,67 @@ async fn a_failure_read_into_memory_shows_its_agent_failed() {
 }
 
 #[tokio::test]
+async fn a_failed_errand_does_not_show_its_agent_failed() {
+    let mut served = Served::new();
+    let agents = society(&mut served, 1, 2);
+    let mut core = served.core();
+    let chat = core
+        .change(Actor::Realm, |cx, env| {
+            chats::current(cx, env, agents[1])
+        })
+        .unwrap();
+    let kept =
+        conversations::get(core.realm.store().connection(), chat)
+            .unwrap();
+    let model = kept.model().unwrap();
+    let errand = core
+        .change(Actor::Realm, |cx, _| {
+            let mut opening = conversations::Begin::new(
+                agents[1],
+                conversations::Kind::Errand,
+            );
+            opening.errand = Some((
+                "review".into(),
+                "review:1".into(),
+                "x".into(),
+            ));
+            conversations::begin(
+                cx,
+                opening,
+                &kept.runtime,
+                &model,
+                None,
+            )
+        })
+        .unwrap();
+    let item = serde_json::from_value(serde_json::json!({
+        "at": 2,
+        "blocks": [],
+        "entry": "entry-1",
+        "kind": "assistant",
+        "stop": "error",
+        "text": "",
+    }))
+    .unwrap();
+    items::keep(core.realm.store().connection(), errand, &item)
+        .unwrap();
+    // As opening it does: read into memory, with no change.
+    served.core().live(errand).unwrap();
+    served.settle();
+    let sent = served.sent();
+    let state = held(None, &sent);
+    let agent = state
+        .agents
+        .iter()
+        .find(|agent| agent.id == wire_agent(agents[1]))
+        .expect("the agent is shown");
+    assert!(
+        !agent.faulted,
+        "a failed review is no fault of the agent"
+    );
+}
+
+#[tokio::test]
 async fn a_line_after_a_while_sends_what_the_clock_changed() {
     let mut served = Served::new();
     let agents = society(&mut served, 1, 3);

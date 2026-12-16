@@ -233,6 +233,9 @@ pub(crate) fn awaited(
         .load(db)?)
 }
 
+/// Why a chief's taking a queued request back is its sender's answer.
+pub(crate) const WITHDRAWN: &str = "withdrawn by a chief";
+
 /// Delivers to the sender the response to the request whose input
 /// `request` of `conversation` ended, once.
 pub(crate) fn responded(

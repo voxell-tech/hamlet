@@ -65,6 +65,15 @@ pub(crate) fn follow(
     // turn it would have steered as it was.
     if input.reason.as_deref() == Some("withdrawn") {
         end_shared_task(cx, &input)?;
+        // The sender of a request taken back is told.
+        if input.kind == InputKind::Request {
+            followed.wake.extend(messages::responded(
+                cx,
+                conversation,
+                request,
+                Some(messages::WITHDRAWN),
+            )?);
+        }
         cx.touched
             .agents
             .insert(conversations::get(cx.db, conversation)?.agent);

@@ -28,6 +28,7 @@ const STARTERS: &[Starter] = &[
     starter!("read-webpage", ["SKILL.md", "scripts/read.py"]),
     starter!("write-skill", ["SKILL.md"]),
     starter!("manage-memory", ["SKILL.md"]),
+    starter!("reorganize-subtree", ["SKILL.md", "scripts/survey.py"]),
 ];
 
 /// The most a skill's files may hold, together.

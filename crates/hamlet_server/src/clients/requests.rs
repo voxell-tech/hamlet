@@ -295,7 +295,10 @@ impl Core<'_, '_> {
             return Ok(Some(Err(Rejection::NotQueued)));
         };
         match withdrawal {
-            chats::Withdrawal::Dropped => {
+            chats::Withdrawal::Dropped { wake } => {
+                for (runtime, key) in wake {
+                    self.wake_call(&runtime, &key);
+                }
                 self.settle_said(conversation, request);
                 Ok(Some(Ok(String::new())))
             }
@@ -819,16 +822,13 @@ impl Core<'_, '_> {
             if !shown.working && !shown.faulted {
                 continue;
             }
-            // A failed chat is shown only while it is the agent's
-            // chat: a rewind moves the chat to a fork and leaves the
-            // failure behind.
+            // A failed conversation is shown only while it is the
+            // agent's chat: a rewind moves the chat to a fork and
+            // leaves the failure behind, and a failed errand, dream
+            // or worker is no failure of the agent's own turn.
             if !shown.working {
                 let db = self.realm.store().connection();
-                let kept = conversations::get(db, conversation)?;
-                if kept.kind == conversations::Kind::Chat
-                    && chats::of(db, live.agent)?
-                        != Some(conversation)
-                {
+                if chats::of(db, live.agent)? != Some(conversation) {
                     continue;
                 }
             }

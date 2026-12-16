@@ -257,6 +257,7 @@ fn for_agent(
     }
     items.extend(of_profile(world, agent));
     items.extend(make_profile(world, agent));
+    items.extend(unread_item(world, agent));
     items.push(item(
         Glyph::Notes,
         Tone::Dim,
@@ -450,6 +451,27 @@ pub(super) fn has_items(world: &World, thing: Thing) -> bool {
     }
 }
 
+/// Marks `agent` unread again, or read, when it has finished a turn
+/// to read.
+fn unread_item(world: &World, agent: Entity) -> Option<AnyView> {
+    if !crate::unread::has_finished(world, agent) {
+        return None;
+    }
+    match crate::unread::is_unread(world, agent) {
+        true => Some(item(
+            Glyph::Eye,
+            Tone::Dim,
+            "Mark as Read",
+            move |w| crate::unread::mark_read_now(w, agent),
+        )),
+        false => world.get::<Busy>(agent).is_none().then(|| {
+            item(Glyph::Moon, Tone::Dim, "Mark as Unread", move |w| {
+                crate::unread::mark_unread(w, agent);
+            })
+        }),
+    }
+}
+
 /// Stops the Hand, while it works.
 fn stop_hand(world: &World, hand: Entity) -> Option<AnyView> {
     world
@@ -477,7 +499,12 @@ pub(super) fn items(
         // What stands on the terrace stays where it is.
         Thing::Library | Thing::Hall => vec![focus(thing)],
         Thing::Hand => match agents::hand(world) {
-            Some(hand) => Vec::from_iter(stop_hand(world, hand)),
+            Some(hand) => {
+                let mut items =
+                    Vec::from_iter(stop_hand(world, hand));
+                items.extend(unread_item(world, hand));
+                items
+            }
             None => Vec::new(),
         },
         // Selecting it already opens its page.

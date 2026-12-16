@@ -215,7 +215,8 @@ sender, never as a chief's words (C30).
 **C23.** A conversation answers one input at a time. Inputs that arrive
 meanwhile wait, shown last in run order: a chief's lines and retries first,
 then agents' messages as they came. A chief can take back a waiting line of
-their own, until the conversation reads it (C25a). A notice, a merge's input (H5) and an error response (H31) are not
+their own, or a message another agent sent, until the conversation reads it
+(C25a, H30). A notice, a merge's input (H5) and an error response (H31) are not
 turns and are given at once. A compaction a chief asks for (C24) is not a turn
 either, but is never given in the middle of one: it waits in the queue, shown
 first, until the running turn ends, then runs before the next line; a chief can

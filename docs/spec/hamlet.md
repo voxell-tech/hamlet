@@ -367,8 +367,9 @@ lead made a parent's agent, or the reverse, runs what it ran; its hamlet's
 own model, when set, comes before that kept default. Choosing none for an
 agent keeps its office's default as it is then. A worker runs the model it was given, else the realm's worker
 model, else its starter's. Every model of every configured provider may be
-chosen. A parent may not change a chief's choice. The choice for an agent
-of a hamlet is kept in the record with its reason.
+chosen. Whoever chose it before, a chief, a parent over the agent or the
+Hand may change it. The choice for an agent of a hamlet is kept in the
+record with who chose and its reason.
 
 First-run setup asks for all three. Wherever a model is chosen, the newest
 of each family shows first, and the rest of those the chief can reach on
@@ -401,6 +402,10 @@ or to the Hand, in two ways:
 - **A request** (`request`): a turn of the other agent's one conversation,
   gated (H11) as any turn. Its final answer goes back to the sender as the
   response, a turn of the sender's.
+
+A chief can take back a message that still waits in the receiver's queue
+(C23); the sender of a request taken back gets an error response, "withdrawn
+by a chief", and the record keeps the decision.
 
 A worker answers once, in its final message, so it takes no request. Only
 the agent that started it may `notify` it, and the notification steers the
