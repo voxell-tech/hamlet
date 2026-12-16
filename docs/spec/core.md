@@ -238,7 +238,10 @@ It joins the turn's task when a chief gave that and shows in the transcript
 where it landed; until then it shows as waiting, and the chief can take it
 back, which the runtime answers: taken back, the line is gone and the turn and
 its task go on as they were; read first, the line stays and the withdrawal is
-refused. With no turn running, or a
+refused. A line the runtime holds queued when the turn fails is no turn
+running: the agent is at rest, the line stays queued, and the next line sent
+starts a turn that places it, oldest first; the chief can take it back too.
+With no turn running, or a
 stopped one (C25), it is an ordinary line and starts the next turn; one that
 arrives as the turn ends starts it too. A chief can instead queue a line,
 which waits for the turn to end as a task of its own, and later send a queued

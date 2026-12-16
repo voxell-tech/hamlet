@@ -673,6 +673,102 @@ fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
     );
 }
 
+#[test]
+fn a_turn_that_fails_leaves_a_line_its_runtime_holds_no_busy_turn() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    assert_eq!(steer.task, running.task);
+    // The runtime holds the steer in its inbox while the turn runs.
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+    // The turn fails with a model error, and its runtime leaves the
+    // steer in its inbox: no boundary places it.
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Unanswered,
+        Some("model_error"),
+        None,
+    )
+    .unwrap();
+    // Neither a turn running nor a line kept: the agent is not
+    // working.
+    assert!(!inputs::is_running(realm.db(), conversation).unwrap());
+    assert!(!inputs::is_busy(realm.db(), conversation).unwrap());
+    assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
+    // It is still shown as waiting, and the next line sent starts a
+    // turn of its own: the runtime places the waiting one first.
+    assert!(
+        inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == steer.request)
+    );
+    let after = say_to(&mut realm, lead, "r3");
+    assert_ne!(after.task, running.task);
+    let kept = inputs::find(realm.db(), conversation, &after.request)
+        .unwrap()
+        .unwrap();
+    assert!(!kept.steer);
+    assert_eq!(
+        next(&mut realm, conversation),
+        std::slice::from_ref(&after.request)
+    );
+}
+
+#[test]
+fn a_queued_line_its_runtime_holds_is_asked_back_from_there() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let queued = queue_to(&mut realm, lead, "r2");
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &queued.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    // The turn fails, leaving the line in the runtime's inbox.
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Unanswered,
+        Some("model_error"),
+        None,
+    )
+    .unwrap();
+    // The chief may still take the line back: the runtime is asked.
+    assert_eq!(
+        withdraw_of(&mut realm, lead, &queued, &[]),
+        Ok(Withdrawal::Ask {
+            conversation,
+            request: queued.request.clone(),
+            submission: "s2".into(),
+        })
+    );
+}
+
 /// A notification from `lead` to `worker` as the call `key`, which
 /// steers when `steer`.
 fn notify_worker(
