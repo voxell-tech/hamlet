@@ -1,6 +1,6 @@
 //! The line at the end of a stopped chat: inputs waiting, and Resume.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::app::App;
 use bevy::ecs::entity::Entity;
@@ -16,17 +16,19 @@ use bevy_fynix::views::{FrameProps, column, frame, label, row};
 use bevy_fynix::{ViewExt, derived, each, every_frame};
 use hamlet_client::chats::{Entry, Status, Transcript};
 use hamlet_client::messages::{Response, Resume, SteerNow, Withdraw};
+use hamlet_client::names;
 use hamlet_client::outbox::RequestId;
 use hamlet_protocol::client::{
-    Fault, Reply, ReplyKind, ServerMessage,
+    AgentId, Fault, Reply, ReplyKind, ServerMessage,
 };
-use hamlet_ui::styles::{action, note};
+use hamlet_ui::styles::{action, icon_button, note};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, View, with_cx};
 
 use super::{reply, rewind};
 use crate::convo;
+use crate::reference::agent_chip;
 
 /// The cancels sent whose answer has not come, by request: the chat
 /// and the line each is for.
@@ -41,6 +43,7 @@ impl Withdrawing {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Withdrawing>()
+        .init_resource::<Opened>()
         .add_observer(
             |withdraw: On<Withdraw>,
              mut held: ResMut<Withdrawing>| {
@@ -141,12 +144,20 @@ fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
 /// The most letters of a waiting line the strip shows.
 const SHOWN: usize = 160;
 
+/// The waiting lines the chief opened to read in full, by id.
+#[derive(Resource, Default)]
+pub(super) struct Opened(HashSet<String>);
+
 /// A line that waits outside the transcript.
 #[derive(Clone, PartialEq, Debug)]
 struct Waiting {
     id: String,
-    /// What it says, on one line.
+    /// What it says, cut for one line.
     text: String,
+    /// What it says in full.
+    full: String,
+    /// The agent that sent it, shown as a chip.
+    from: Option<AgentId>,
     /// Whether the chief may take it back: their own line, a
     /// compaction, or a message another agent sent.
     can_withdraw: bool,
@@ -161,6 +172,13 @@ fn lines_of(world: &World, hub: Entity) -> Vec<Waiting> {
     world
         .get::<Transcript>(chat)
         .map_or_else(Vec::new, lines_in)
+        .into_iter()
+        .map(|mut line| {
+            line.full = names::say(world, &line.full);
+            line.text = cut(&names::say(world, &line.text), SHOWN);
+            line
+        })
+        .collect()
 }
 
 /// The lines of `transcript` that wait, in order.
@@ -170,12 +188,14 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
         .iter()
         .filter(|item| item.queued)
         .map(|item| {
+            let mut from = None;
             let (text, can_withdraw) = match &item.entry {
                 Entry::Chief { text, .. } => {
                     (reply::own_words(text).1, true)
                 }
-                Entry::Agent { name, text, .. } => {
-                    (format!("{name}: {text}"), true)
+                Entry::Agent { text, from: by, .. } => {
+                    from = *by;
+                    (text.clone(), true)
                 }
                 // A compaction asked for during a turn waits too, and
                 // is taken back with a withdraw.
@@ -194,6 +214,8 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
                 Waiting {
                     id: item.id.clone(),
                     text: cut(&text, SHOWN),
+                    full: text,
+                    from,
                     can_withdraw,
                 },
             )
@@ -220,8 +242,13 @@ pub(super) fn strip(hub: Entity) -> impl View {
 
 /// One waiting line: what it says, how it waits, and its buttons.
 fn waiting(hub: Entity, line: &Waiting) -> AnyView {
-    let (id, text, can_withdraw) =
-        (line.id.clone(), line.text.clone(), line.can_withdraw);
+    let (id, text, can_withdraw, full, from) = (
+        line.id.clone(),
+        line.text.clone(),
+        line.can_withdraw,
+        line.full.clone(),
+        line.from,
+    );
     with_cx(move |cx| {
         let chat = convo::chat_of(cx.world, hub);
         let (read, shown, press) =
@@ -271,11 +298,85 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             .when(every_frame()),
         );
         let theme = cx.theme();
+        let (open_a, open_b, open_c, open_d) =
+            (id.clone(), id.clone(), id.clone(), id.clone());
+        let is_open = move |world: &World, id: &str| {
+            world
+                .get_resource::<Opened>()
+                .is_some_and(|opened| opened.0.contains(id))
+        };
+        let toggle = {
+            let closed =
+                derived(move |world: &World| {
+                    match is_open(world, &open_a) {
+                        true => Display::None,
+                        false => Display::Flex,
+                    }
+                })
+                .when(every_frame());
+            let opened =
+                derived(move |world: &World| {
+                    match is_open(world, &open_b) {
+                        true => Display::Flex,
+                        false => Display::None,
+                    }
+                })
+                .when(every_frame());
+            let flip = move |world: &mut World| {
+                let mut opened = world.resource_mut::<Opened>();
+                if !opened.0.remove(&open_c) {
+                    opened.0.insert(open_c.clone());
+                }
+            };
+            let flip_again = flip.clone();
+            row((
+                row((icon_button(Glyph::Chevron, "Show all", flip),))
+                    .display(closed),
+                row((icon_button(
+                    Glyph::Down,
+                    "Show less",
+                    flip_again,
+                ),))
+                .display(opened),
+            ))
+        };
+        let sender = match from.and_then(|from| {
+            hamlet_client::realm::agent(cx.world, from)
+        }) {
+            Some(agent) => row((agent_chip(cx.world, agent),))
+                .shrink(0.0)
+                .boxed(),
+            None => frame().boxed(),
+        };
+        let short = one_line(label(text.clone()).tone(Tone::Dim));
+        let long = label(full.clone()).tone(Tone::Dim);
+        let words_short =
+            derived(move |world: &World| {
+                match is_open(world, &open_d) {
+                    true => Display::None,
+                    false => Display::Flex,
+                }
+            })
+            .when(every_frame());
+        let shown_long = id.clone();
+        let words_long =
+            derived(move |world: &World| {
+                match is_open(world, &shown_long) {
+                    true => Display::Flex,
+                    false => Display::None,
+                }
+            })
+            .when(every_frame());
         row((
-            column((one_line(label(text.clone()).tone(Tone::Dim)),))
-                .grow(1.0)
-                .min_width(px(0.0))
-                .overflow(Overflow::clip()),
+            toggle,
+            sender,
+            column((
+                column((short,)).display(words_short),
+                column((long,)).display(words_long),
+            ))
+            .grow(1.0)
+            .min_width(px(0.0))
+            .overflow(Overflow::clip()),
             note(words),
             now,
             cancel,
@@ -417,7 +518,7 @@ mod tests {
             },
         }]);
         let lines = lines_in(&transcript);
-        assert_eq!(lines[0].text, "Mira: done");
+        assert_eq!(lines[0].text, "done");
         assert!(lines[0].can_withdraw);
     }
 
