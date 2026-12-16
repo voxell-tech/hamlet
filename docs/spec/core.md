@@ -258,7 +258,7 @@ With no turn running, or a
 stopped one (C25), it is an ordinary line and starts the next turn; one that
 arrives as the turn ends starts it too. A chief can instead queue a line,
 which waits for the turn to end as a task of its own, and later send a queued
-line into the running turn; that is refused for a line already sent and for
+line into the running turn, or a message another agent sent; that is refused for a line already sent and for
 one a stop holds. For an agent run on a Claude program steering works the
 same, though the program's query is then started again from the conversation's
 history, as it is after any line that is not the results of its tool calls;

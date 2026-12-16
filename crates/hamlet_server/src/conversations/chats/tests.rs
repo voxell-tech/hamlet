@@ -1487,3 +1487,109 @@ fn a_message_already_placed_is_not_taken_back() {
         Err(Rejection::AlreadyRead)
     );
 }
+
+/// Sends the queued input `request` of `agent` now.
+fn send_now_input(
+    realm: &mut Realm,
+    agent: AgentId,
+    request: &str,
+) -> Result<(), Rejection> {
+    let chief = realm.chief;
+    let item = format!("{}{request}", super::super::QUEUED);
+    realm.chief(|cx| steer_now(cx, agent, chief, &item))
+}
+
+/// Whether the kept input `request` of `agent` is a steer.
+fn is_steer(
+    realm: &mut Realm,
+    agent: AgentId,
+    request: &str,
+) -> bool {
+    let conversation = of(realm.db(), agent).unwrap().unwrap();
+    inputs::find(realm.db(), conversation, request)
+        .unwrap()
+        .unwrap()
+        .steer
+}
+
+#[test]
+fn a_chief_sends_a_queued_notification_or_request_now() {
+    for (kind, key) in [
+        (MessageKind::Notification, "k1"),
+        (MessageKind::Request, "k2"),
+    ] {
+        let mut realm = Realm::new();
+        let founded = realm.found("docs", "ada");
+        let (lead, bo) =
+            (founded.agent, realm.add_agent(&founded, "bo").agent);
+        let sent = message_to(&mut realm, lead, bo, kind, key);
+        let request = sent.input.clone().unwrap();
+        assert!(!is_steer(&mut realm, bo, &request));
+        send_now_input(&mut realm, bo, &request).unwrap();
+        assert!(is_steer(&mut realm, bo, &request));
+        assert_eq!(
+            send_now_input(&mut realm, bo, &request),
+            Err(Rejection::AlreadySteering)
+        );
+    }
+}
+
+#[test]
+fn a_chief_sends_a_queued_response_now() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let conversation = realm
+        .chief(|cx| Ok(Ok(current(cx, &env(), lead)?)))
+        .unwrap();
+    realm
+        .chief(|cx| {
+            let mark = Mark::Response(From {
+                from: bo,
+                author: "bo".into(),
+                text: "Done.".into(),
+                at: cx.at,
+                images: Vec::new(),
+            });
+            inputs::keep(
+                cx,
+                Keep {
+                    conversation,
+                    request: "response:1".into(),
+                    kind: InputKind::Response,
+                    task: None,
+                    content: mark.heading().unwrap_or_default(),
+                    mark,
+                    steer: false,
+                    boundary: false,
+                },
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    send_now_input(&mut realm, lead, "response:1").unwrap();
+    assert!(is_steer(&mut realm, lead, "response:1"));
+}
+
+#[test]
+fn send_now_is_refused_for_a_message_a_stop_holds() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let sent = message_to(
+        &mut realm,
+        lead,
+        bo,
+        MessageKind::Notification,
+        "k1",
+    );
+    let request = sent.input.clone().unwrap();
+    realm.chief(|cx| Ok(Ok(stop(cx, bo, &[])?))).unwrap();
+    assert_eq!(
+        send_now_input(&mut realm, bo, &request),
+        Err(Rejection::HeldByStop)
+    );
+    assert!(!is_steer(&mut realm, bo, &request));
+}
