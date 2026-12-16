@@ -82,7 +82,8 @@ pub struct Compact {
     pub to: AgentId,
 }
 
-/// Takes back a chief's line that is still queued.
+/// Takes back a queued line: the chief's own, a compaction, or a
+/// message another agent sent.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]

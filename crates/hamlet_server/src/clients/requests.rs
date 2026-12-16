@@ -295,7 +295,10 @@ impl Core<'_, '_> {
             return Ok(Some(Err(Rejection::NotQueued)));
         };
         match withdrawal {
-            chats::Withdrawal::Dropped => {
+            chats::Withdrawal::Dropped { wake } => {
+                for (runtime, key) in wake {
+                    self.wake_call(&runtime, &key);
+                }
                 self.settle_said(conversation, request);
                 Ok(Some(Ok(String::new())))
             }

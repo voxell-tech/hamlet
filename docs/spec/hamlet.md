@@ -403,6 +403,10 @@ or to the Hand, in two ways:
   gated (H11) as any turn. Its final answer goes back to the sender as the
   response, a turn of the sender's.
 
+A chief can take back a message that still waits in the receiver's queue
+(C23); the sender of a request taken back gets an error response, "withdrawn
+by a chief", and the record keeps the decision.
+
 A worker answers once, in its final message, so it takes no request. Only
 the agent that started it may `notify` it, and the notification steers the
 worker's running turn as a chief's line steers an agent's (C25a); a worker

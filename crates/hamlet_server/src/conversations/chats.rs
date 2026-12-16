@@ -7,19 +7,20 @@ use hamlet_protocol::client::{
 };
 use hamlet_store::Db;
 use hamlet_store::ids::{
-    Actor, AgentId, ChiefId, ConversationId, TaskId,
+    Actor, AgentId, ChiefId, ConversationId, HamletId, TaskId,
 };
-use hamlet_store::schema::chat;
+use hamlet_store::schema::{chat, hamlet_agent};
 
 use super::inputs::{self, InputKind, Keep, State, Status};
 use super::marks::Mark;
-use super::models;
 use super::tasks::{self, Origin};
+use super::{messages, models};
 use crate::attachments::captions::Line;
 use crate::conversations::{self, Begin, Kind};
 use crate::realm::change::{Change, Done, reject};
 use crate::realm::settings::EffectiveSettings;
 use crate::runtimes;
+use crate::society::record::{self, Decision, DecisionKind};
 use crate::society::rejection::Rejection;
 use crate::society::{agents, chiefs};
 
@@ -586,8 +587,9 @@ pub(crate) fn steer_now(
 /// How a queued line is taken back.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Withdrawal {
-    /// It never left the server and is dropped.
-    Dropped,
+    /// It never left the server and is dropped. A request's sender
+    /// was answered, and the calls in `wake` are to be woken.
+    Dropped { wake: Vec<(String, String)> },
     /// The runtime holds it in its inbox, to take back from there
     /// before the conversation places it.
     Ask {
@@ -620,10 +622,14 @@ pub(crate) fn withdraw(
         reject!(Rejection::NotQueued);
     };
     // A compaction is no chief's own line, so any chief may take it
-    // back.
-    match input.mark()? {
-        Mark::Chief { chief: by, .. } if by == name => {}
-        Mark::Compaction { .. } => {}
+    // back, and so may a message another agent sent (H30).
+    let mark = input.mark()?;
+    match &mark {
+        Mark::Chief { chief: by, .. } if *by == name => {}
+        Mark::Compaction { .. }
+        | Mark::Notification(_)
+        | Mark::Request(_)
+        | Mark::Response(_) => {}
         _ => reject!(Rejection::NotQueued),
     }
     if sending.contains(&(conversation, request.to_owned())) {
@@ -640,17 +646,45 @@ pub(crate) fn withdraw(
                 submission: submission.clone(),
             }));
         }
-        (State::Admitted, ..) if input.mark()?.is_chief_turn() => {
+        (State::Admitted, ..) if mark.is_work_turn() => {
             reject!(Rejection::AlreadyRead);
         }
         _ => reject!(Rejection::NotQueued),
     }
     inputs::withdraw(cx, conversation, request)?;
-    if let Some(task) = input.task {
+    let mut wake = Vec::new();
+    if matches!(
+        mark,
+        Mark::Notification(_) | Mark::Request(_) | Mark::Response(_)
+    ) {
+        // The task of a message is its sender's, which goes on. A
+        // request's sender is told, and the chief's decision kept.
+        if input.kind == InputKind::Request {
+            wake.extend(messages::responded(
+                cx,
+                conversation,
+                request,
+                Some(messages::WITHDRAWN),
+            )?);
+        }
+        let hamlet = hamlet_agent::table
+            .find(agent)
+            .select(hamlet_agent::hamlet)
+            .first::<HamletId>(cx.db)
+            .optional()?;
+        if let Some(hamlet) = hamlet {
+            record::keep(
+                cx,
+                Decision::new(DecisionKind::Withdrew, "")
+                    .hamlet(&hamlet)
+                    .subject(agent),
+            )?;
+        }
+    } else if let Some(task) = input.task {
         tasks::done(cx.db, task, cx.at)?;
     }
     cx.touched.agents.insert(agent);
-    Ok(Ok(Withdrawal::Dropped))
+    Ok(Ok(Withdrawal::Dropped { wake }))
 }
 
 /// Forks `agent`'s conversation at the entry before the chief's line
