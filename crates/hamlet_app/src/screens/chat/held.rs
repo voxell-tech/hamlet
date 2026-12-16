@@ -147,8 +147,9 @@ struct Waiting {
     id: String,
     /// What it says, on one line.
     text: String,
-    /// Whether the chief sent it, who may cancel it.
-    chiefs: bool,
+    /// Whether the chief may take it back: their own line, a
+    /// compaction, or a message another agent sent.
+    can_withdraw: bool,
 }
 
 /// The lines of `hub`'s chat that wait to be read, in the order the
@@ -169,12 +170,12 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
         .iter()
         .filter(|item| item.queued)
         .map(|item| {
-            let (text, chiefs) = match &item.entry {
+            let (text, can_withdraw) = match &item.entry {
                 Entry::Chief { text, .. } => {
                     (reply::own_words(text).1, true)
                 }
                 Entry::Agent { name, text, .. } => {
-                    (format!("{name}: {text}"), false)
+                    (format!("{name}: {text}"), true)
                 }
                 // A compaction asked for during a turn waits too, and
                 // is taken back with a withdraw.
@@ -193,7 +194,7 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
                 Waiting {
                     id: item.id.clone(),
                     text: cut(&text, SHOWN),
-                    chiefs,
+                    can_withdraw,
                 },
             )
         })
@@ -219,8 +220,8 @@ pub(super) fn strip(hub: Entity) -> impl View {
 
 /// One waiting line: what it says, how it waits, and its buttons.
 fn waiting(hub: Entity, line: &Waiting) -> AnyView {
-    let (id, text, chiefs) =
-        (line.id.clone(), line.text.clone(), line.chiefs);
+    let (id, text, can_withdraw) =
+        (line.id.clone(), line.text.clone(), line.can_withdraw);
     with_cx(move |cx| {
         let chat = convo::chat_of(cx.world, hub);
         let (read, shown, press) =
@@ -250,7 +251,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
         let now = row((now,)).display(display);
         // A rejection of the cancel is left unsaid too: the line was
         // placed first, and is in the transcript now.
-        let cancel = match chiefs {
+        let cancel = match can_withdraw {
             true => rewind::withdraw(chat, id.clone()).boxed(),
             false => frame().boxed(),
         };
@@ -390,7 +391,7 @@ mod tests {
         ]);
         let ids = lines_in(&transcript)
             .into_iter()
-            .map(|line| (line.id, line.text, line.chiefs))
+            .map(|line| (line.id, line.text, line.can_withdraw))
             .collect::<Vec<_>>();
         assert_eq!(
             ids,
@@ -399,6 +400,25 @@ mod tests {
                 ("later".to_string(), "said later".to_string(), true),
             ]
         );
+    }
+
+    #[test]
+    fn a_message_another_agent_sent_can_be_withdrawn() {
+        let transcript = Transcript::from_items(vec![Item {
+            id: "queued:1".into(),
+            at: 0,
+            queued: true,
+            steering: false,
+            entry: Entry::Agent {
+                name: "Mira".into(),
+                from: None,
+                message: None,
+                text: "done".into(),
+            },
+        }]);
+        let lines = lines_in(&transcript);
+        assert_eq!(lines[0].text, "Mira: done");
+        assert!(lines[0].can_withdraw);
     }
 
     #[test]
