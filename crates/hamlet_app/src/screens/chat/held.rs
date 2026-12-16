@@ -164,7 +164,7 @@ fn lines_of(world: &World, hub: Entity) -> Vec<Waiting> {
 
 /// The lines of `transcript` that wait, in order.
 fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
-    transcript
+    let mut lines = transcript
         .items()
         .iter()
         .filter(|item| item.queued)
@@ -188,13 +188,20 @@ fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
                 }
                 _ => (String::new(), false),
             };
-            Waiting {
-                id: item.id.clone(),
-                text: cut(&text, SHOWN),
-                chiefs,
-            }
+            (
+                item.steering,
+                Waiting {
+                    id: item.id.clone(),
+                    text: cut(&text, SHOWN),
+                    chiefs,
+                },
+            )
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // A steering line is read by the running turn first; queued lines
+    // run after it, so steering lines go above, arrival order kept.
+    lines.sort_by_key(|(steering, _)| !*steering);
+    lines.into_iter().map(|(_, line)| line).collect()
 }
 
 /// The lines that wait for the agent to read them, between the
@@ -391,6 +398,37 @@ mod tests {
                 ("steer".to_string(), "said steer".to_string(), true),
                 ("later".to_string(), "said later".to_string(), true),
             ]
+        );
+    }
+
+    #[test]
+    fn steering_lines_are_listed_above_queued_ones_each_in_arrival_order()
+     {
+        let line = |id: &str, steering: bool| Item {
+            id: id.into(),
+            at: 0,
+            queued: true,
+            steering,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: id.into(),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let transcript = Transcript::from_items(vec![
+            line("queued-1", false),
+            line("steer-1", true),
+            line("queued-2", false),
+            line("steer-2", true),
+        ]);
+        let ids = lines_in(&transcript)
+            .into_iter()
+            .map(|line| line.id)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            ["steer-1", "steer-2", "queued-1", "queued-2"]
         );
     }
 
