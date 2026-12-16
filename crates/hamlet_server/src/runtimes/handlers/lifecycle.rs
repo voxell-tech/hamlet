@@ -219,7 +219,8 @@ fn kept(
             if !items::keep(db, conversation.id, &kept.item)? {
                 return Ok(());
             }
-            // A line that steers waited in the runtime until now.
+            // A line the runtime held queued, steering the turn or
+            // behind it, waited until now.
             if let Some(request) = &kept.item.request
                 && inputs::placed(db, conversation.id, request)?
             {

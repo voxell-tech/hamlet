@@ -303,17 +303,23 @@ pub(crate) fn owed(
         .load::<Input>(db)?;
     // A line the runtime holds in its inbox is waiting for the next
     // boundary, not a turn running now: a turn that fails leaves it
-    // there.
-    let open = rows
+    // there. A runtime that begins again is told every admitted line
+    // whose end was not heard, a line it holds queued too, so it
+    // answers it again.
+    let admitted = rows
         .iter()
         .filter(|row| {
             row.is_turn()
                 && row.state == State::Admitted
                 && !row.is_ended()
-                && row.status != Some(Status::Queued)
         })
-        .cloned()
         .collect::<Vec<_>>();
+    let open = admitted
+        .iter()
+        .filter(|row| row.status != Some(Status::Queued))
+        .copied()
+        .collect::<Vec<_>>();
+    let reconcile = resend == Resend::Unended && !admitted.is_empty();
     let mut owed = rows
         .iter()
         .filter(|row| {
@@ -337,13 +343,13 @@ pub(crate) fn owed(
     // A compaction the chief asked for is given between turns, never
     // in the middle of one; a stop does not hold it (C23).
     let on_way = waiting.iter().find(|row| sent(&row.request));
-    if open.is_empty() && on_way.is_none() {
+    if !reconcile && open.is_empty() && on_way.is_none() {
         owed.extend(compactions.iter().map(|row| (*row).clone()));
     }
-    if !open.is_empty() {
-        if resend == Resend::Unended {
-            owed.extend(open);
-        }
+    if reconcile {
+        owed.extend(admitted.into_iter().cloned());
+    }
+    if reconcile || !open.is_empty() {
         // A line that steers does not wait for the turn to end: its
         // runtime places it after the call the turn is making.
         if !hold.held {
@@ -537,9 +543,9 @@ pub(crate) fn task_is_open(
         > 0)
 }
 
-/// Keeps that the runtime placed the line that steers, `request`,
-/// in the conversation, so it no longer waits. Returns whether it
-/// had not been placed before.
+/// Keeps that the runtime placed the line `request` in the
+/// conversation, so it no longer waits and its turn runs. Returns
+/// whether it had not been placed before.
 pub(crate) fn placed(
     db: &mut Db,
     conversation: ConversationId,
@@ -548,7 +554,6 @@ pub(crate) fn placed(
     Ok(diesel::update(
         input::table
             .find((conversation, request))
-            .filter(input::steer.eq(true))
             .filter(input::state.ne(State::Dropped))
             .filter(
                 input::status

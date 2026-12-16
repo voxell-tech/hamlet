@@ -769,6 +769,86 @@ fn a_queued_line_its_runtime_holds_is_asked_back_from_there() {
     );
 }
 
+#[test]
+fn a_queued_line_placed_behind_a_turn_is_the_turn_running() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let queued = queue_to(&mut realm, lead, "r2");
+    // The runtime holds it behind the turn while the turn runs.
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &queued.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    // The turn answers; the runtime places the queued line and starts
+    // its turn.
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Done,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(
+        inputs::placed(realm.db(), conversation, &queued.request)
+            .unwrap()
+    );
+    assert!(inputs::is_running(realm.db(), conversation).unwrap());
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+    assert!(
+        !inputs::queued(realm.db(), conversation)
+            .unwrap()
+            .iter()
+            .any(|input| input.request == queued.request)
+    );
+}
+
+#[test]
+fn a_runtime_that_begins_again_is_told_every_line_without_an_end() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let steer = say_to(&mut realm, lead, "r2");
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        &steer.request,
+        "s2",
+        Status::Queued,
+        None,
+        None,
+    )
+    .unwrap();
+    let again = inputs::owed(
+        realm.db(),
+        conversation,
+        Resend::Unended,
+        |_| false,
+    )
+    .unwrap();
+    assert_eq!(
+        again
+            .iter()
+            .filter(|input| input.is_turn())
+            .map(|input| input.request.clone())
+            .collect::<Vec<_>>(),
+        [running.request.clone(), steer.request.clone()]
+    );
+    assert!(next(&mut realm, conversation).is_empty());
+}
+
 /// A notification from `lead` to `worker` as the call `key`, which
 /// steers when `steer`.
 fn notify_worker(
