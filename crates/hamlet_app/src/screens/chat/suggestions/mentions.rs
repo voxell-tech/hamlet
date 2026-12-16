@@ -18,7 +18,7 @@ pub(super) struct Mentions;
 
 impl Source for Mentions {
     const SIGN: Sign = Sign::Mention;
-    const LISTS: &str = "agents";
+    const LISTS: &str = "agents (hamlet.agent)";
 
     fn entries(world: &World, hub: Entity, rest: &str) -> Vec<Entry> {
         let Some(agent) =
@@ -69,5 +69,43 @@ impl Source for Mentions {
                 },
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hamlet_client::realm::{Shown, hamlet, named};
+
+    use super::*;
+    use crate::testing::{panel_app, seat_hand};
+
+    /// The titles listed for `rest` in the hand's chat, where
+    /// agent#2 is "Hamlet Lead" in the hamlet "Hamlet".
+    fn listed(rest: &str) -> Vec<String> {
+        let mut app = panel_app();
+        seat_hand(&mut app);
+        let world = app.world_mut();
+        let lead = named(world, "agent#2").unwrap();
+        world.entity_mut(lead).insert(Shown("Hamlet Lead".into()));
+        let home = hamlet(world, "home").unwrap();
+        world.entity_mut(home).insert(Name::new("Hamlet"));
+        let hub = crate::testing::hub(&mut app);
+        Mentions::entries(app.world(), hub, rest)
+            .into_iter()
+            .map(|entry| entry.title)
+            .collect()
+    }
+
+    #[test]
+    fn a_hamlet_dot_and_a_part_of_the_name_lists_the_agent() {
+        for rest in
+            ["hamlet.lea", "ham.lea", "hamlet.", ".lead", "lea"]
+        {
+            assert!(
+                listed(rest).contains(&"@Hamlet Lead".to_string()),
+                "{rest}"
+            );
+        }
+        assert!(listed("other.lea").is_empty());
     }
 }

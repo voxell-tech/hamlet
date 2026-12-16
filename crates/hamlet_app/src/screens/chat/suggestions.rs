@@ -112,7 +112,7 @@ impl Sources {
     }
 }
 
-/// Each sign with what it lists, as in `@ agents, / commands`.
+/// Each sign with what it lists, as in `@ agents (hamlet.agent), / commands`.
 pub(super) fn hint(world: &World) -> String {
     world
         .resource::<Sources>()
