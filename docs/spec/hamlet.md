@@ -606,7 +606,8 @@ asking.
 - When a chief instructs an agent under a parent directly, its parent is
   told and [for a model served from another machine] reviews the
   instruction in one model call beside the work, charged to its task, in
-  which it may object by answering `OBJECT: <reason>`, or answer `pass`.
+  which it may object by answering `OBJECT: <reason>`, or answer `pass`. A review
+  that fails counts as a pass, is logged, and never shows its agent as failed.
 - While a chief oversees it, an agent can ask the chief questions it cannot
   go on without (`request_chief`), at most [3] calls in one turn, and waits
   for the answer. A chief oversees every turn of the one conversation of the

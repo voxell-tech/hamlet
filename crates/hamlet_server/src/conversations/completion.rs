@@ -1,6 +1,7 @@
 //! What follows an input's end, once.
 
 use anyhow::Result;
+use bevy_log::warn;
 use diesel::prelude::*;
 use hamlet_protocol::client::{Choice, Setup};
 use hamlet_store::ids::{ConversationId, OfferId, TaskId};
@@ -369,6 +370,9 @@ fn reviewed(
             .filter(|reason| !reason.is_empty()),
         Ended::Failed(_) => None,
     };
+    if let Ended::Failed(words) = &ended {
+        warn!("a review of task {} failed: {words}", task.0);
+    }
     let outcome = match (&ended, &reason) {
         (Ended::Failed(_), _) => "failed",
         (_, Some(_)) => "object",

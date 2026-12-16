@@ -1,7 +1,8 @@
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
-use hamlet_store::schema::tool_call;
+use hamlet_store::schema::{objection, review, tool_call};
 
 use super::*;
+use crate::conversations::errands::{self, Errand};
 use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::messages::{self, MessageKind, Send};
 use crate::conversations::{briefs, completion};
@@ -1175,4 +1176,78 @@ fn a_failed_request_comes_back_without_a_turn() {
     assert!(!inputs::is_busy(realm.db(), ours).unwrap());
     // A request that failed may be sent again.
     assert!(!repeats(&mut realm));
+}
+
+#[test]
+fn a_review_that_fails_ends_failed_with_no_objection() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let env = env();
+    let chief = realm.chief;
+    let task = realm
+        .chief(|cx| {
+            Ok(Ok(tasks::mint(
+                cx,
+                Origin::Chief,
+                bo,
+                Some(chief),
+                Some("Do it."),
+            )?))
+        })
+        .unwrap();
+    let owner = format!("review:{}", task.0);
+    let reviewing = realm
+        .by(Actor::Agent(lead), |cx| {
+            let id = errands::run(
+                cx,
+                &env,
+                Errand {
+                    kind: "review",
+                    owner: &owner,
+                    agent: lead,
+                    instructions: "Review it.",
+                    content: "Review.",
+                    task: Some(task),
+                },
+            )?;
+            diesel::insert_into(review::table)
+                .values((
+                    review::task.eq(task),
+                    review::parent.eq(lead),
+                    review::conversation.eq(id),
+                    review::at.eq(1),
+                ))
+                .execute(cx.db)?;
+            Ok(Ok(id))
+        })
+        .unwrap();
+    let request = format!("errand:{owner}");
+    inputs::settled(
+        realm.db(),
+        reviewing,
+        &request,
+        Status::Unanswered,
+        Some("no_model"),
+        None,
+    )
+    .unwrap();
+    realm
+        .chief(|cx| {
+            completion::follow(cx, &env, reviewing, &request)?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    let outcome = review::table
+        .find(task)
+        .select(review::outcome)
+        .first::<Option<String>>(realm.db())
+        .unwrap();
+    assert_eq!(outcome.as_deref(), Some("failed"));
+    let objected = objection::table
+        .count()
+        .get_result::<i64>(realm.db())
+        .unwrap();
+    assert_eq!(objected, 0);
 }
