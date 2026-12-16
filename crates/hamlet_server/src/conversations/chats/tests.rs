@@ -1,5 +1,7 @@
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
-use hamlet_store::schema::tool_call;
+use hamlet_store::schema::{
+    decision, input as input_table, tool_call,
+};
 
 use super::*;
 use crate::conversations::inputs::{Input, Resend, Status};
@@ -8,6 +10,7 @@ use crate::conversations::messages::{self, MessageKind, Send};
 use crate::conversations::{briefs, completion};
 use crate::realm::settings::{Overrides, Settings};
 use crate::society::oversight;
+use crate::society::record::DecisionKind;
 use crate::society::rejection::Rejection;
 use crate::society::workers::{self, Start, Starter};
 use crate::testing::Realm;
@@ -1592,4 +1595,42 @@ fn send_now_is_refused_for_a_message_a_stop_holds() {
         Err(Rejection::HeldByStop)
     );
     assert!(!is_steer(&mut realm, bo, &request));
+}
+
+#[test]
+fn a_notification_stored_as_the_realm_keeps_it_is_taken_back() {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let (lead, bo) =
+        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let sent = message_to(
+        &mut realm,
+        lead,
+        bo,
+        MessageKind::Notification,
+        "k1",
+    );
+    let request = sent.input.clone().unwrap();
+    // The mark as a realm stores it.
+    let stored = format!(
+        r#"{{"kind":"hamlet.notification","data":{{"from":{},"author":"agent#{} (ada)","text":"Hi","at":1}}}}"#,
+        lead.0, lead.0
+    );
+    let theirs = of(realm.db(), bo).unwrap().unwrap();
+    diesel::update(
+        input_table::table.find((theirs, request.as_str())),
+    )
+    .set(input_table::mark.eq(stored))
+    .execute(realm.db())
+    .unwrap();
+    assert!(matches!(
+        withdraw_input(&mut realm, bo, &request),
+        Ok(Withdrawal::Dropped { .. })
+    ));
+    let kept = decision::table
+        .filter(decision::kind.eq(DecisionKind::Withdrew))
+        .count()
+        .get_result::<i64>(realm.db())
+        .unwrap();
+    assert_eq!(kept, 1);
 }
