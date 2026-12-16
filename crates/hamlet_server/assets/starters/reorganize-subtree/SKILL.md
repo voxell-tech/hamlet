@@ -1,7 +1,7 @@
 ---
 name: reorganize-subtree
 description: Tidy a tree of agents (a hamlet or the agents under one agent), above all conversations brought in from Claude Code, Codex, pi or T3 Code: find raw names, first-prompt purposes, duplicates and one-offs, then rename, set purposes, merge, reparent, end and erase.
-usage: python3 -I <library>/reorganize-subtree/scripts/survey.py scratch/agents.json --root agent#70
+usage: python3 -I skills/reorganize-subtree/scripts/survey.py scratch/agents.json --root agent#70
 ---
 
 # Reorganize a subtree of agents
@@ -18,11 +18,12 @@ thread, and one-off questions. This skill finds them and fixes the tree.
    `all` (the Hand).
 2. `write` its JSON as it came to a file in your worktree, such as
    `scratch/agents.json`.
-3. Run, from your worktree:
+3. Run it from your worktree. The `Run:` line beside this skill in your
+   prompt gives the script's full path in the library; below it is short:
 
 ```sh
-python3 -I <library>/reorganize-subtree/scripts/survey.py scratch/agents.json --root agent#70
-python3 -I <library>/reorganize-subtree/scripts/survey.py scratch/agents.json --hamlet FSL
+python3 -I skills/reorganize-subtree/scripts/survey.py scratch/agents.json --root agent#70
+python3 -I skills/reorganize-subtree/scripts/survey.py scratch/agents.json --hamlet FSL
 ```
 
 `--root` keeps one agent and everything under it, `--hamlet` one hamlet,
