@@ -141,6 +141,13 @@ fn end_of(society: &Society, id: AgentId) -> Option<End> {
     })
 }
 
+/// Whether a leg starts a way and whether it ends one.
+#[derive(Clone, Copy)]
+struct WayEnds {
+    first: bool,
+    last: bool,
+}
+
 /// The stretch of `road` the robot walks on this leg: where it
 /// starts and ends, in distance from the door of `from`. At either
 /// end, a plot the way only passes is left at its platform, and one
@@ -151,8 +158,7 @@ fn leg_bounds(
     road: &RoadDrawn,
     from: AgentId,
     to: AgentId,
-    first: bool,
-    last: bool,
+    way: WayEnds,
 ) -> (f32, f32) {
     let total = road.route.total();
     let turn = |id: AgentId, at_way_end: bool| -> f32 {
@@ -167,8 +173,8 @@ fn leg_bounds(
         };
         if road.first == id { s } else { total - s }
     };
-    let lo = turn(from, first);
-    let hi = total - turn(to, last);
+    let lo = turn(from, way.first);
+    let hi = total - turn(to, way.last);
     (lo, hi.min(total))
 }
 
@@ -189,8 +195,10 @@ fn settle_leg(
         road,
         trip.from,
         trip.route[trip.leg + 1],
-        trip.leg == 0,
-        trip.leg + 2 >= trip.route.len(),
+        WayEnds {
+            first: trip.leg == 0,
+            last: trip.leg + 2 >= trip.route.len(),
+        },
     );
     if trip.lo != lo {
         trip.lo = lo;
@@ -344,6 +352,54 @@ pub(super) fn cart(pal: &Palette) -> Meshing {
     meshing
 }
 
+/// Keeps a cart under every robot that is riding one.
+pub(super) fn carts(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    drawn: Res<Drawn>,
+    traffic: Res<Trips>,
+    mut carts: Local<HashMap<AgentId, Entity>>,
+    mut places: Query<&mut Transform>,
+) {
+    carts.retain(|rider, cart| {
+        let rides = traffic
+            .trips
+            .iter()
+            .any(|trip| trip.walker == *rider && trip.rides);
+        if !rides {
+            commands.entity(*cart).try_despawn();
+        }
+        rides
+    });
+    for trip in traffic.trips.iter().filter(|trip| trip.rides) {
+        let Some(road) = drawn.roads.get(&trip.pair) else {
+            continue;
+        };
+        let (at, turned) = trip.stand(road);
+        let place =
+            Transform::from_translation(at).with_rotation(turned);
+        match carts.get(&trip.walker) {
+            Some(cart) => {
+                if let Ok(mut was) = places.get_mut(*cart)
+                    && *was != place
+                {
+                    *was = place;
+                }
+            }
+            None => {
+                let cart = commands
+                    .spawn((
+                        Mesh3d(kit.cart.clone()),
+                        MeshMaterial3d(kit.matte.clone()),
+                        place,
+                    ))
+                    .id();
+                carts.insert(trip.walker, cart);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,8 +460,17 @@ mod tests {
                 road.route.total() - gone
             }
         };
-        let (lo, hi) =
-            leg_bounds(&land, &society, &down, a, lead, true, false);
+        let (lo, hi) = leg_bounds(
+            &land,
+            &society,
+            &down,
+            a,
+            lead,
+            WayEnds {
+                first: true,
+                last: false,
+            },
+        );
         assert_eq!(lo, 0.0);
         let (p, _) = down.route.at(arc(&down, a, hi));
         let at = Vec2::new(p.x, p.z);
@@ -420,8 +485,17 @@ mod tests {
         );
         // The next leg starts where the one before it stopped.
         let up = road(&land, &society, lead, b);
-        let (lo, _) =
-            leg_bounds(&land, &society, &up, lead, b, false, true);
+        let (lo, _) = leg_bounds(
+            &land,
+            &society,
+            &up,
+            lead,
+            b,
+            WayEnds {
+                first: false,
+                last: true,
+            },
+        );
         let (p, _) = up.route.at(arc(&up, lead, lo));
         let next = Vec2::new(p.x, p.z);
         assert!(next.distance(centre) < land.set.town.plaza_radius);
@@ -431,61 +505,22 @@ mod tests {
         );
         // A walk to the lead's own house goes all the way to its
         // door.
-        let (_, hi) =
-            leg_bounds(&land, &society, &down, a, lead, true, true);
+        let (_, hi) = leg_bounds(
+            &land,
+            &society,
+            &down,
+            a,
+            lead,
+            WayEnds {
+                first: true,
+                last: true,
+            },
+        );
         let (p, _) = down.route.at(arc(&down, a, hi));
         let end = Vec2::new(p.x, p.z);
         assert!(
             end.distance(hall_door) < 0.5,
             "ends at {end:?}, the hall's door is at {hall_door:?}"
         );
-    }
-}
-
-/// Keeps a cart under every robot that is riding one.
-pub(super) fn carts(
-    mut commands: Commands,
-    kit: Res<Kit>,
-    drawn: Res<Drawn>,
-    traffic: Res<Trips>,
-    mut carts: Local<HashMap<AgentId, Entity>>,
-    mut places: Query<&mut Transform>,
-) {
-    carts.retain(|rider, cart| {
-        let rides = traffic
-            .trips
-            .iter()
-            .any(|trip| trip.walker == *rider && trip.rides);
-        if !rides {
-            commands.entity(*cart).try_despawn();
-        }
-        rides
-    });
-    for trip in traffic.trips.iter().filter(|trip| trip.rides) {
-        let Some(road) = drawn.roads.get(&trip.pair) else {
-            continue;
-        };
-        let (at, turned) = trip.stand(road);
-        let place =
-            Transform::from_translation(at).with_rotation(turned);
-        match carts.get(&trip.walker) {
-            Some(cart) => {
-                if let Ok(mut was) = places.get_mut(*cart)
-                    && *was != place
-                {
-                    *was = place;
-                }
-            }
-            None => {
-                let cart = commands
-                    .spawn((
-                        Mesh3d(kit.cart.clone()),
-                        MeshMaterial3d(kit.matte.clone()),
-                        place,
-                    ))
-                    .id();
-                carts.insert(trip.walker, cart);
-            }
-        }
     }
 }
