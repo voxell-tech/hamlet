@@ -1,4 +1,5 @@
-//! The Hand's reads and changes of a profile.
+//! The Hall's profiles: the Hand's reads and changes of one, and
+//! an agent adopted into another (H47).
 
 use anyhow::Result;
 use hamlet_git::{
@@ -7,8 +8,8 @@ use hamlet_git::{
 use hamlet_store::ids::{Actor, ProfileId};
 
 use super::args::{
-    Called, EditProfile, EraseProfile, Fork, NameProfile, Purge,
-    ReadProfile, RemoveProfile, RestoreProfile, Revert, Tag,
+    Adopt, Called, EditProfile, EraseProfile, Fork, NameProfile,
+    Purge, ReadProfile, RemoveProfile, RestoreProfile, Revert, Tag,
     TurnAway, Versions, Welcome,
 };
 use super::{Call, cut, unsupported};
@@ -20,7 +21,7 @@ use crate::realm::jobs;
 use crate::society::addresses::{self, Reach};
 use crate::society::hall::{self, CHARACTER_MOST};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, names};
+use crate::society::{authority, hamlet_agents, names};
 
 impl Core<'_, '_> {
     /// The profile at `address` within `reach`, which `call`'s agent
@@ -43,6 +44,49 @@ impl Core<'_, '_> {
             }));
         }
         Ok(Ok(id))
+    }
+
+    /// `adopt`: makes `call`'s agent, or for a parent or the Hand an
+    /// agent under it, an agent of another profile of the Hall
+    /// (H47).
+    pub(super) fn adopt_tool(
+        &mut self,
+        call: &Call<'_>,
+        args: Adopt,
+    ) -> Done<String> {
+        let Adopt {
+            profile,
+            agent: address,
+            reason,
+        } = args;
+        let caller = call.conversation.agent;
+        let here = self.hamlet_of(caller)?;
+        let db = self.realm.store().connection();
+        let target = done!(hamlet_agents::adopt_target(
+            db,
+            caller,
+            &address,
+            here.as_ref(),
+        ));
+        let profile =
+            done!(addresses::profile_at(db, &profile, Reach::Kept));
+        let label = hall::get(db, profile)?.label();
+        let name = addresses::name_of(db, target)?;
+        let words = if target == caller {
+            format!(
+                "You are of {label} now: you keep what you learned, \
+                 and take in the rest from its main."
+            )
+        } else {
+            format!(
+                "{name} is of {label} now: it keeps what it \
+                 learned, and takes in the rest from its main."
+            )
+        };
+        self.carry(call, |cx, _| {
+            Ok(hamlet_agents::adopt(cx, target, profile, &reason)?
+                .map(|()| words))
+        })
     }
 
     /// Carries out the Hand's `called` on a profile of the Hall.

@@ -22,6 +22,7 @@ pub(crate) enum Society {
     ProposeFolder,
     CreateProfile,
     MakeProfile,
+    Adopt,
     AddAgent,
     EndAgent,
     MergeAgents,
@@ -172,7 +173,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 67] = {
+pub(crate) const FACTS: [Facts; 68] = {
     use Offered::{Chats, Everyone, HamletAgents, Hand, Parents};
     use Society as S;
     [
@@ -196,6 +197,7 @@ pub(crate) const FACTS: [Facts; 67] = {
             .doing(Doing::Think),
         facts(S::MakeProfile, "make_profile", Parents)
             .doing(Doing::Think),
+        facts(S::Adopt, "adopt", Parents).doing(Doing::Think),
         facts(S::AddAgent, "add_agent", Parents)
             .reserved(Reserve::Limit(Limit::Add))
             .doing(Doing::Think),

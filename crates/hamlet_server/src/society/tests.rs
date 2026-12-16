@@ -10,7 +10,7 @@ use super::rejection::Rejection;
 use super::roster::{self, Scope};
 use super::ways::{self, Way};
 use super::workers::{self, Start, Starter};
-use super::{authority, chiefs, dreams, hall, merges, tree};
+use super::{authority, chiefs, dreams, hall, merges, record, tree};
 use crate::conversations::{chats, models};
 use crate::realm::change::{Change, Done};
 use crate::realm::settings::{
@@ -1259,5 +1259,208 @@ fn adopting_is_refused_where_it_cannot_be() {
     assert_eq!(
         hamlet_agents::get(realm.db(), bo.agent).unwrap().profile,
         bo.profile
+    );
+}
+
+/// The settings a test realm runs with.
+fn env() -> EffectiveSettings {
+    EffectiveSettings {
+        settings: Settings::default(),
+        overrides: Overrides {
+            faux: true,
+            ..Overrides::default()
+        },
+    }
+}
+
+/// A line of the chief's to `agent`, so its conversation has a turn
+/// kept.
+fn busy(realm: &mut Realm, agent: AgentId) {
+    let (env, chief) = (env(), realm.chief);
+    realm
+        .chief(|cx| {
+            chats::say(cx, &env, agent, chief, "r1", "Count.")?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+}
+
+#[test]
+fn an_agent_adopts_itself_into_a_hall_profile() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let writer = of_hall(&mut realm, "writer");
+    let ProfileChoice::Existing {
+        profile: writer, ..
+    } = writer
+    else {
+        panic!("a profile of the Hall");
+    };
+    let old = hamlet_agents::get(realm.db(), lead).unwrap().profile;
+    // The agent is in its own turn, and its own call is no block.
+    busy(&mut realm, lead);
+    let done = realm.by(Actor::Agent(lead), |cx| {
+        hamlet_agents::adopt(cx, lead, writer, "fits")
+    });
+    assert_eq!(done, Ok(()));
+    let db = realm.db();
+    let placed = hamlet_agents::get(db, lead).unwrap();
+    assert_eq!(placed.profile, writer);
+    assert_eq!(placed.pin, None);
+    assert_eq!(placed.base, None);
+    // A blank agent's own profile is archived.
+    assert!(!hall::get(db, old).unwrap().is_living());
+    // The record says the agent made the decision.
+    let who = addresses::name_of(db, lead).unwrap();
+    let lines = record::lines(db, &docs, 0).unwrap();
+    assert!(
+        lines.contains(&format!("- {who} changed the profile of")),
+        "{lines}"
+    );
+    assert!(lines.contains("fits"), "{lines}");
+    // The graft waits as a job.
+    let jobs = hamlet_store::job::due(db, i64::MAX).unwrap();
+    assert!(jobs.iter().any(|job| job.kind == "adopt"), "{jobs:?}");
+}
+
+#[test]
+fn adopting_through_the_tool_keeps_to_its_scope() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let bo = add(&mut realm, &docs, lead, new("bo")).unwrap();
+    let kit = add(&mut realm, &docs, lead, new("kit")).unwrap();
+    let (ops, eve) = found(&mut realm, "ops", "eve");
+    let cy = add(&mut realm, &ops, eve, new("cy")).unwrap();
+    let chief = realm.chief;
+    let mine = of_hall(&mut realm, "mine");
+    let ProfileChoice::Existing { profile: mine, .. } = mine else {
+        panic!("a profile of the Hall");
+    };
+    let hand = realm.hand;
+    let address = |realm: &mut Realm, agent| {
+        addresses::address_of(realm.db(), agent).unwrap()
+    };
+    let target = |realm: &mut Realm, caller, text: &str| {
+        hamlet_agents::adopt_target(realm.db(), caller, text, None)
+            .unwrap()
+    };
+
+    // Who adopts whom.
+    assert_eq!(target(&mut realm, bo.agent, ""), Ok(bo.agent));
+    let bo_at = address(&mut realm, bo.agent);
+    assert_eq!(target(&mut realm, bo.agent, &bo_at), Ok(bo.agent));
+    assert_eq!(target(&mut realm, lead, &bo_at), Ok(bo.agent));
+    let kit_at = address(&mut realm, kit.agent);
+    let kit_name = addresses::name_of(realm.db(), kit.agent).unwrap();
+    assert_eq!(
+        target(&mut realm, bo.agent, &kit_at),
+        Err(Rejection::NotParent { name: kit_name })
+    );
+    let cy_at = address(&mut realm, cy.agent);
+    let cy_name = addresses::name_of(realm.db(), cy.agent).unwrap();
+    assert_eq!(
+        target(&mut realm, lead, &cy_at),
+        Err(Rejection::NotParent { name: cy_name })
+    );
+    // The Hand adopts any agent of a hamlet.
+    assert_eq!(target(&mut realm, hand, &cy_at), Ok(cy.agent));
+    // A worker adopts none, nor is it adopted.
+    let worker = realm
+        .by(Actor::Agent(bo.agent), |cx| {
+            workers::start(
+                cx,
+                Start {
+                    starter: Starter::Agent(bo.agent),
+                    hamlet: Some(docs.clone()),
+                    brief: "Count.".into(),
+                    tools: Vec::new(),
+                    model: None,
+                    waits: false,
+                    call: None,
+                },
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        target(&mut realm, worker, ""),
+        Err(Rejection::Worker)
+    );
+    let worker_at = address(&mut realm, worker);
+    let worker_name = addresses::name_of(realm.db(), worker).unwrap();
+    assert_eq!(
+        target(&mut realm, bo.agent, &worker_at),
+        Err(Rejection::NotHamletAgent { name: worker_name })
+    );
+    // The Hand itself is no agent of a hamlet to adopt.
+    let name = addresses::name_of(realm.db(), hand).unwrap();
+    assert_eq!(target(&mut realm, hand, ""), Ok(hand));
+    assert_eq!(
+        realm.by(Actor::Agent(hand), |cx| {
+            hamlet_agents::adopt(cx, hand, mine, "")
+        }),
+        Err(Rejection::NotHamletAgent { name })
+    );
+
+    // What an agent may adopt into.
+    let adopt = |realm: &mut Realm, actor, agent, profile| {
+        realm.by(Actor::Agent(actor), |cx| {
+            hamlet_agents::adopt(cx, agent, profile, "")
+        })
+    };
+    let other = chiefs::ensure(realm.db(), "cy", 2).unwrap();
+    let theirs = realm
+        .by(Actor::Chief(other), |cx| {
+            hall::make(cx, "theirs", other, "", None)
+        })
+        .unwrap();
+    let label = |realm: &mut Realm, id| {
+        hall::get(realm.db(), id).unwrap().label()
+    };
+    let name = label(&mut realm, theirs);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, theirs),
+        Err(Rejection::ProfileNotOwn { name })
+    );
+    let waiting = realm
+        .by(Actor::Agent(lead), |cx| {
+            hall::make(cx, "new", chief, "", None)
+        })
+        .unwrap();
+    let name = label(&mut realm, waiting);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, waiting),
+        Err(Rejection::AtHarbor { name })
+    );
+    let name = label(&mut realm, kit.profile);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, kit.profile),
+        Err(Rejection::Apart { name })
+    );
+    let gone = realm
+        .chief(|cx| hall::make(cx, "gone", chief, "", None))
+        .unwrap();
+    realm.chief(|cx| hall::archive(cx, gone, "old")).unwrap();
+    let name = label(&mut realm, gone);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, gone),
+        Err(Rejection::ProfileGone { name })
+    );
+    // Another agent mid-turn is no one to adopt.
+    busy(&mut realm, bo.agent);
+    assert_eq!(
+        adopt(&mut realm, lead, bo.agent, mine),
+        Err(Rejection::TurnRunning {
+            then: "adopt it".into()
+        })
+    );
+    // An agent mid-turn adopts itself all the same.
+    assert_eq!(adopt(&mut realm, bo.agent, bo.agent, mine), Ok(()));
+    let name = addresses::name_of(realm.db(), bo.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, mine),
+        Err(Rejection::AlreadyOf {
+            agent: name,
+            profile: label(&mut realm, mine),
+        })
     );
 }

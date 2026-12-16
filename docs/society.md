@@ -30,10 +30,14 @@ default) or `hand` (`calls/society/welcome.rs`). A newcomer waits at the
 harbor, its agents working all the while.
 
 `/make-profile` makes a profile of the Hall of what an agent has learned
-(`hall::make_of_agent`). `/adopt` makes an agent an agent of another
-profile of the chief's (`hamlet_agents::adopt`); the `adopt` job starts its
-branch on that profile's `main` with only what it learned
-(`knowledge/adoption.rs`). Each save of a profile's character or memory is a
+(`hall::make_of_agent`). `/adopt`, and the `adopt` tool an agent or a
+parent uses, make an agent an agent of another profile of the Hall
+(`hamlet_agents::adopt`): an agent adopts itself, and a parent or the
+Hand adopts an agent under it, into a profile its hamlet could add an
+agent of. The `adopt` job starts its branch on that profile's `main` with
+only what it learned (`knowledge/adoption.rs`); an agent adopting itself
+mid-turn goes on in its new profile's worktree once the graft has re-rooted
+it. Each save of a profile's character or memory is a
 commit on `main`; the Hand's `edit_profile`, `tag`, `revert` and `purge` wait
 for the chief.
 
