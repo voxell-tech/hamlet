@@ -200,7 +200,7 @@ fn shown(
     })
 }
 
-/// Gives the Hand a command about the profile.
+/// Sends the Hand a command about the profile.
 pub(super) fn tell_hand(world: &mut World, text: String) {
     chat::command(world, text);
 }
@@ -1089,7 +1089,7 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
     .boxed()
 }
 
-/// Does the action the form of the profile `hub` shows asks for.
+/// Applies the action the form of the profile `hub` shows requests.
 pub(super) fn submit(world: &mut World, hub: Entity) {
     let Some(profile) = history::profile_shown(world, hub) else {
         return;

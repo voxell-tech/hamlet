@@ -319,7 +319,7 @@ fn robot_of(
         .map(|(_, _, parent)| parent.parent())
 }
 
-/// Gives every new robot a mood.
+/// Adds a mood to every new robot.
 fn meet(
     mut commands: Commands,
     robots: Query<Entity, (With<Robot>, Without<Mood>)>,

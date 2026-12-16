@@ -658,7 +658,8 @@ pub(crate) fn withdraw(
         Mark::Notification(_) | Mark::Request(_) | Mark::Response(_)
     ) {
         // The task of a message is its sender's, which goes on. A
-        // request's sender is told, and the chief's decision kept.
+        // request's sender is notified, and the chief's decision
+        // kept.
         if input.kind == InputKind::Request {
             wake.extend(messages::responded(
                 cx,

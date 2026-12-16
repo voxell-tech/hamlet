@@ -155,8 +155,8 @@ pub(super) fn give_draft(
             (node, holds.map(|holds| (holds.0, field.pieces())))
         })
         .collect::<Vec<_>>();
-    // What a field holds of another chat is kept before it lets go;
-    // the words given for `chat` take the place of its own.
+    // What a field holds of another chat is kept before it is
+    // released; the words given for `chat` take the place of its own.
     for (node, held) in fields {
         if let Some((held, typed)) = held
             && held != chat

@@ -303,7 +303,7 @@ pub(crate) fn owed(
         .load::<Input>(db)?;
     // A line the runtime holds in its inbox is waiting for the next
     // boundary, not a turn running now: a turn that fails leaves it
-    // there. A runtime that begins again is told every admitted line
+    // there. A runtime that begins again is sent every admitted line
     // whose end was not heard, a line it holds queued too, so it
     // answers it again.
     let admitted = rows

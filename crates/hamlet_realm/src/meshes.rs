@@ -591,8 +591,8 @@ impl Meshing {
     /// indices if they fit.
     pub fn build(mut self) -> Mesh {
         // A mesh of nothing is given one point-sized triangle, which
-        // draws nothing. Bevy's mesh allocator gives a mesh without
-        // vertices no room and then logs a use-after-free as it
+        // draws nothing. Bevy's mesh allocator reserves no room for a
+        // mesh without vertices and then logs a use-after-free as it
         // copies it in.
         if self.positions.is_empty() {
             self.transform = Affine3A::IDENTITY;

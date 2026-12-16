@@ -225,7 +225,7 @@ fn chunks(text: &str, most: usize) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Gives `terminal` a new size, here and on the server.
+/// Sets a new size for `terminal`, here and on the server.
 pub fn resize(
     world: &mut World,
     terminal: Entity,

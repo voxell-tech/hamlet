@@ -370,7 +370,7 @@ fn grants_by_actor(db: &mut Db) -> Result<()> {
     Ok(())
 }
 
-/// Takes out of an older realm's database what the schema no longer
+/// Removes from an older realm's database what the schema no longer
 /// holds, once: the channels, their agreements and charges, which
 /// no agent needs to send a message. A server from before this
 /// cannot read the database afterwards.

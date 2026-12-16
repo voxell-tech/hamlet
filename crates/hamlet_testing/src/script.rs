@@ -1,4 +1,4 @@
-//! The steps of a faux script: the answers a server gives in a
+//! The steps of a faux script: the answers a server returns in a
 //! model's place.
 
 use serde::Serialize;

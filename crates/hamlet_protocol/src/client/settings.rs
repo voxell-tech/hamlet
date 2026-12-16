@@ -285,7 +285,7 @@ pub struct Listed {
     pub price: Option<Price>,
     pub priced: ListedPriced,
     /// What its provider calls it, such as `Claude Opus 4.8`; empty
-    /// when the provider gives no name.
+    /// when the provider reports no name.
     pub title: String,
 }
 

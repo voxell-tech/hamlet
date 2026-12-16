@@ -55,11 +55,11 @@ enum Step {
         pitch: f32,
     },
     Night(bool),
-    /// Gives the Hall profiles, each with the agents that live and
+    /// Sets the Hall profiles, each with the agents that live and
     /// whether it has left, as the server would send them.
     Profiles(Vec<(usize, bool)>),
-    /// Gives the Hall this many profiles waiting on the pier, some of
-    /// them turned away.
+    /// Sets this many profiles of the Hall waiting on the pier, some
+    /// of them turned away.
     Newcomers(usize),
     /// Lets the first profile waiting on the pier into the Hall.
     LetIn,
@@ -488,7 +488,7 @@ fn place(
 /// Takes the camera to `to` through the hand's own orbit, which the
 /// realm frames its view from: it measures the pan from the middle
 /// of the places and the distance from the stand it takes to see them
-/// all, which the view it made last frame gives back.
+/// all, which the view it made last frame returns.
 fn steer(
     to: GeneratorView,
     seen: &GeneratorView,

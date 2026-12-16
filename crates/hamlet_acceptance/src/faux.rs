@@ -1,4 +1,4 @@
-//! Faux scripts: the answers a server gives in a model's place, in
+//! Faux scripts: the answers a server sends in a model's place, in
 //! the format `harnesses/pi/src/faux.ts` reads.
 
 use std::collections::BTreeMap;

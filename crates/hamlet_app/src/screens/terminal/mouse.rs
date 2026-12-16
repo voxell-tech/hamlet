@@ -1,4 +1,4 @@
-//! The bytes a terminal reads for the mouse, when a program asks for
+//! The bytes a terminal reads for the mouse, when a program requests
 //! it, as xterm sends them. After ratty's `encode_mouse_event`
 //! (github.com/orhun/ratty, MIT), with xterm's modifier bits and the
 //! UTF-8 form.
@@ -38,7 +38,7 @@ pub(crate) enum Report {
     },
 }
 
-/// Whether a program reading `mode` is told of `report`.
+/// Whether a program reading `mode` receives `report`.
 pub(crate) fn wanted(
     mode: MouseProtocolMode,
     report: Report,

@@ -50,7 +50,7 @@ async fn merging_brings_an_agents_learning_and_restoring_splits_it() {
     assert_eq!(s.chief.agent("agent#5").unwrap().parent, Some(ada));
     assert_eq!(s.chief.agent("agent#4").unwrap().id, cy);
 
-    // Splitting takes out what it brought in again.
+    // Splitting removes what it brought in again.
     let said = s.chief.command(ada, "/restore agent#3").await;
     assert!(said.starts_with("`agent#3` is back; "), "{said}");
     assert!(s.chief.agent("agent#3").unwrap().left.is_none());

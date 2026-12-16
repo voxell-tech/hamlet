@@ -62,7 +62,7 @@ pub(super) fn hold_ground(
     }
 }
 
-/// Gives every chief the world has not met a place and a mascot.
+/// Assigns every chief the world has not met a place and a mascot.
 pub(super) fn settle(
     mut commands: Commands,
     clock: Res<Clock>,

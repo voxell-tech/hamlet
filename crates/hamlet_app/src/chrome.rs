@@ -376,8 +376,9 @@ fn cursor(edge: CompassOctant) -> SystemCursorIcon {
     }
 }
 
-/// Resizes a window that the system gives no edges to: the pointer
-/// shows which way at an edge, and a press there takes hold of it.
+/// Resizes a window that the system provides no edges for: the
+/// pointer shows which way at an edge, and a press there takes hold
+/// of it.
 pub(crate) fn resize_by_edge(
     set: Res<ChromeSettings>,
     buttons: Res<ButtonInput<MouseButton>>,

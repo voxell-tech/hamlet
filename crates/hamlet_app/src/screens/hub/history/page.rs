@@ -66,7 +66,7 @@ struct Drawn {
     id: protocol::ProfileId,
     name: String,
     address: String,
-    /// Its agents in their order, which gives each its colour.
+    /// Its agents in their order, which assigns each its colour.
     agents: Vec<protocol::AgentId>,
     lines: Vec<Line>,
     /// The commits read, before the filters.

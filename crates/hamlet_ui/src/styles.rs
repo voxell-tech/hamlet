@@ -977,7 +977,7 @@ pub fn buttons(buttons: Vec<AnyView>) -> impl View {
 }
 
 /// One answer of two to a few, as buttons joined in one track, the
-/// one at `picked` lit. A press hands the place of its answer to
+/// one at `picked` lit. A press passes the place of its answer to
 /// `pick`.
 pub fn segmented<F>(
     options: impl IntoIterator<Item = AnyView>,
@@ -1356,7 +1356,7 @@ pub fn page_head(path: impl View, name: impl View) -> impl View {
 /// Where a page is within a panel that has pages under it: each page
 /// above it, from the top, as a [`crumb`], a [`crumb_slash`] after
 /// each, and then `current`, the page shown, as a [`crumb_here`]. A
-/// press hands `go` the place in `trail` of its page.
+/// press passes `go` the place in `trail` of its page.
 pub fn breadcrumb(
     trail: Vec<String>,
     current: impl Into<Prop<String>>,

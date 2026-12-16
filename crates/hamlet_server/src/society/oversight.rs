@@ -272,7 +272,7 @@ pub(crate) struct Wait {
     pub answers: String,
     pub questions: Option<String>,
     pub setup: Option<String>,
-    /// The MCP server a `mcp-server` wait asks for, as an [`Asked`].
+    /// The MCP server a `mcp-server` wait requests, as an [`Asked`].
     pub server: Option<String>,
     /// The plain words of an approval, as an [`Overview`].
     pub overview: Option<String>,
@@ -292,7 +292,7 @@ impl Wait {
         Ok(serde_json::from_str(&self.answers)?)
     }
 
-    /// The MCP server it asks for.
+    /// The MCP server it requests.
     pub fn asked(&self) -> Result<Option<Asked>> {
         self.server
             .as_deref()
@@ -351,13 +351,13 @@ pub(crate) struct Raise {
     pub questions: Option<Questions>,
     /// A cause a chief sets up once for every agent it stops.
     pub setup: Option<protocol::Setup>,
-    /// The MCP server a `mcp-server` wait asks for.
+    /// The MCP server a `mcp-server` wait requests.
     pub server: Option<Asked>,
     /// The plain words of an approval.
     pub overview: Option<Overview>,
 }
 
-/// An MCP server an agent asks for: its name and its entry.
+/// An MCP server an agent requests: its name and its entry.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Asked {
     pub name: String,

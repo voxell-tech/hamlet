@@ -74,7 +74,7 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// A sound a control asks for. The kit plays nothing itself: the
+/// A sound a control requests. The kit plays nothing itself: the
 /// app reads these and plays what it likes.
 #[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ControlSound {
@@ -263,7 +263,7 @@ impl EffectSettings {
 }
 
 /// The tuning of the effects as they are shown: [`EffectSettings`],
-/// still while the chief or the computer asks for less motion.
+/// still while the chief or the computer requests less motion.
 #[derive(SystemParam)]
 pub struct Tuned<'w> {
     set: Res<'w, EffectSettings>,

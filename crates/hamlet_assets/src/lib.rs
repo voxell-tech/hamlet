@@ -160,8 +160,8 @@ pub trait Tuning: Asset + DeserializeOwned + Clone {
     fn apply(&self, was: &Self, world: &mut World);
 }
 
-/// Gives each settings type its `Default`: its place in the designed
-/// values of the [`Tuning`] `$file`.
+/// Implements `Default` for each settings type: its place in the
+/// designed values of the [`Tuning`] `$file`.
 #[macro_export]
 macro_rules! designed {
     ($file:ty { $($kind:ty => $($at:ident).+),+ $(,)? }) => {

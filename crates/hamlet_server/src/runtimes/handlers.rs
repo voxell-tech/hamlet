@@ -53,7 +53,7 @@ pub(crate) struct FromRuntime<M: Send + Sync + 'static> {
     pub message: M,
 }
 
-/// Takes in a runtime's line: the end of its output fails the
+/// Receives a runtime's line: the end of its output fails the
 /// runtime, and a message is written as one of its kind.
 fn take_in_runtime_line(
     mut lines: ResMut<Messages<RuntimeLineReceived>>,

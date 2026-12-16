@@ -95,7 +95,7 @@ pub(crate) enum Status {
     Down { reason: String, again: Duration },
 }
 
-/// A session's report, which the server takes in as an input.
+/// A session's report, which the server receives as an input.
 #[derive(Message)]
 pub(crate) struct Report {
     pub server: String,
@@ -668,7 +668,7 @@ async fn read(
     secrets: Vec<String>,
 ) -> VecDeque<String> {
     let mut reader = BufReader::new(from);
-    // One scrubber for the whole output takes out a secret that a cut
+    // One scrubber for the whole output removes a secret that a cut
     // line splits.
     let mut scrubber = Scrubber::new(&secrets);
     let mut lines = VecDeque::new();

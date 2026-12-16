@@ -34,7 +34,7 @@ use self::stations::Stationed;
 
 /// Builds the scene and keeps it in step with [`Demo`]. Add it after
 /// Bevy's default plugins. It spawns a `WorldCamera` that draws to
-/// the window until the app gives it another target.
+/// the window until the app sets another target on it.
 pub struct StylePlugin;
 
 impl Plugin for StylePlugin {

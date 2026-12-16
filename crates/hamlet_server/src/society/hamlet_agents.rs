@@ -538,8 +538,8 @@ pub(crate) fn reparent(
     Ok(Ok(()))
 }
 
-/// Gives the office of `hamlet` to its agent `id`, the old lead going
-/// under it.
+/// Assigns the office of `hamlet` to its agent `id`, the old lead
+/// going under it.
 pub(crate) fn set_lead(
     cx: &mut Change<'_>,
     hamlet_id: &HamletId,

@@ -68,9 +68,9 @@ fn sight(
 }
 
 /// Keeps the ground, the sea and the trees drawn about where the
-/// camera looks: lays the patches of the ground and the sea, asks for
+/// camera looks: lays the patches of the ground and the sea, requests
 /// the tiles of trees the view calls for, puts those that are built
-/// into the world, and takes out those the view has left behind.
+/// into the world, and removes those the view has left behind.
 pub(in crate::generator) fn stream(
     mut commands: Commands,
     mut loading: ResMut<Loading>,

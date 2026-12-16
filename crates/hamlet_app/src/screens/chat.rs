@@ -76,7 +76,7 @@ use self::lines::{remember_place, restore_place};
 pub use self::rewind::{Rewinds, ask as ask_rewind, rewind_to};
 use crate::{PanelSystems, convo};
 
-/// The room at the sides of the field, as the theme gives a field.
+/// The room at the sides of the field, as the theme provides a field.
 const FIELD_SIDE: f32 = 8.0;
 
 /// The room above and below a single line of the field.
@@ -145,11 +145,12 @@ pub fn plugin(app: &mut App) {
                 .before(InputFocusSystems::Dispatch),
         )
         .add_systems(PostUpdate, refocus)
-        // After the field takes in an edit, late in PostUpdate.
+        // After the field receives an edit, late in PostUpdate.
         .add_systems(Last, field::chip_early);
 }
 
-/// Gives `hub` its chat's view: its rows, its place and its draft.
+/// Inserts on `hub` its chat's view: its rows, its place and its
+/// draft.
 pub(crate) fn equip(world: &mut World, hub: Entity) {
     world.entity_mut(hub).insert((
         Draft::default(),
@@ -572,12 +573,12 @@ fn told(tell: On<Tell>, mut commands: Commands) {
     });
 }
 
-/// What a typed command the list does not offer is told.
+/// What a typed command the list does not offer is shown.
 const UNLISTED: &str = "Only the commands listed as you type / run \
                         here. The rest are in the menus, or \
                         right-click an agent or a hamlet.";
 
-/// What a command to an agent that cannot be reached is told.
+/// What a command to an agent that cannot be reached is shown.
 const UNSENT: &str =
     "This agent cannot be reached, so the command was not sent.";
 

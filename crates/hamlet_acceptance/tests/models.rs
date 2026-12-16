@@ -467,8 +467,8 @@ async fn the_faux_model_answers_every_agents_check() {
     );
 }
 
-/// What the faux provider last told of its limits, as the chief sees
-/// it.
+/// What the faux provider last reported of its limits, as the chief
+/// sees it.
 fn faux_limits(c: &Client) -> Option<ProviderLimits> {
     c.realm()
         .providers

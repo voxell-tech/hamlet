@@ -138,7 +138,7 @@ pub struct Grass {
 
 impl Grass {
     /// The grass for `set`, painted with `soil`, its pages, mask and
-    /// sight blank until the world gives them.
+    /// sight blank until the world supplies them.
     pub fn new(
         images: &mut Assets<Image>,
         set: &GrassSettings,

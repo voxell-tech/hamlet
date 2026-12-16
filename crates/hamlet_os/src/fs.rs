@@ -61,8 +61,8 @@ pub struct Regular {
     stat: Stat,
 }
 
-/// The refusal [`Directory::file`] gives a name that is not a regular
-/// file, with the name's kind.
+/// The refusal [`Directory::file`] returns for a name that is not a
+/// regular file, with the name's kind.
 #[derive(Debug, thiserror::Error)]
 #[error("not a regular file")]
 pub struct NotRegular(pub Kind);

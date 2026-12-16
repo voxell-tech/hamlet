@@ -240,7 +240,7 @@ impl Limit {
         })
     }
 
-    /// Sets this limit in `budget`, or gives it back when it is not
+    /// Sets this limit in `budget`, or returns it when it is not
     /// a budget's.
     fn set_budget(self, budget: &mut Budget) -> Result<(), Self> {
         match self {

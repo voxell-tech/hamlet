@@ -362,7 +362,7 @@ impl Attached {
     }
 
     /// Attaches `images` and `files` to `owner`'s draft again and
-    /// gives `words` with their chips.
+    /// returns `words` with their chips.
     pub(super) fn give_back(
         &mut self,
         owner: Owner,

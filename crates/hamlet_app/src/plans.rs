@@ -76,8 +76,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Each signed-in provider that told its limits, as the chief reads
-/// them now.
+/// Each signed-in provider that reported its limits, as the chief
+/// reads them now.
 #[derive(Resource, Default, Clone, PartialEq)]
 pub struct Plans(pub(crate) Vec<Plan>);
 
@@ -93,7 +93,7 @@ pub(crate) struct Plan {
 }
 
 impl Plans {
-    /// The plan of `provider`, once it told its limits.
+    /// The plan of `provider`, once it reported its limits.
     pub(crate) fn of(&self, provider: &str) -> Option<&Plan> {
         self.0.iter().find(|plan| plan.provider == provider)
     }
@@ -145,8 +145,8 @@ fn answered(response: On<Response>, mut asking: ResMut<Asking>) {
 
 /// Reads each provider's limits again when they change, and as the
 /// minutes pass, since a reset's words count down. A window that
-/// reset since its limits were told asks the server for them again,
-/// so that a used up one does not stay so.
+/// reset since its limits were reported asks the server for them
+/// again, so that a used up one does not stay so.
 fn follow(
     providers: Option<Res<Providers>>,
     mut plans: ResMut<Plans>,
@@ -193,7 +193,7 @@ fn warn(
     time: Res<Time>,
     plans: Res<Plans>,
     mut toasts: ResMut<Toasts>,
-    // Each limit told of, and when it resets.
+    // Each limit reported, and when it resets.
     mut told: Local<HashMap<(String, Mood, String), i64>>,
     mut known: Local<HashSet<String>>,
 ) {
@@ -206,7 +206,7 @@ fn warn(
     for plan in &plans.0 {
         let reading = &plan.reading;
         let first = known.insert(plan.provider.clone());
-        // What it told is from before a reset.
+        // What it reported is from before a reset.
         if reading.due {
             continue;
         }
@@ -230,7 +230,7 @@ fn warn(
             ),
             Mood::Unknown | Mood::Plenty | Mood::Fair => continue,
         };
-        // Running low and then used up are each told once.
+        // Running low and then used up are each toasted once.
         let key = (
             plan.provider.clone(),
             reading.mood,
@@ -464,8 +464,8 @@ fn detail(plan: &Plan) -> AnyView {
         .boxed()
 }
 
-/// The limits of `provider` under its row in Settings, once it told
-/// them.
+/// The limits of `provider` under its row in Settings, once it
+/// reported them.
 pub(crate) fn of_provider(provider: String) -> AnyView {
     keyed(
         resource::<Plans, _>(move |plans| {
@@ -481,7 +481,7 @@ pub(crate) fn of_provider(provider: String) -> AnyView {
 }
 
 /// The name of `provider`'s plan beside the provider's name in
-/// Settings, once it told it.
+/// Settings, once it reported it.
 pub(crate) fn plan_name(provider: String) -> AnyView {
     keyed(
         resource::<Plans, _>(move |plans| {
@@ -574,7 +574,7 @@ fn line(plan: &Plan) -> AnyView {
 }
 
 /// The plans at a glance, for the Hub's realm page: one line each,
-/// drawn only while a subscription told its limits, with when the
+/// drawn only while a subscription reported its limits, with when the
 /// oldest of them was read.
 pub(crate) fn part() -> AnyView {
     keyed(resource::<Plans, _>(glanced), |plans| {
@@ -730,7 +730,8 @@ mod tests {
     fn the_realm_page_asks_for_the_limits_and_toasts_a_refusal_once()
     {
         let mut app = realm_page();
-        // Mounted before any plan told its limits, as the page opens.
+        // Mounted before any plan reported its limits, as the page
+        // opens.
         mount::<HamletTheme>(app.world_mut(), part());
         let asked = sent(&mut app)
             .into_iter()
@@ -756,7 +757,8 @@ mod tests {
         }
         assert_eq!(toasted(&app), 0);
 
-        // A refusal is toasted once, however often it is told again.
+        // A refusal is toasted once, however often it is reported
+        // again.
         let refused = json!({"checked": now, "plan": "Max",
             "state": "refused", "windows": [window(100.0)]});
         told(&mut app, refused.clone());

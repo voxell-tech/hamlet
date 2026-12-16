@@ -36,7 +36,7 @@ pub(crate) fn glyph_of(access: Access) -> Glyph {
     }
 }
 
-/// The name of a level, as T3 Code gives it.
+/// The name of a level, as T3 Code names it.
 pub(crate) fn label_of(access: Access) -> &'static str {
     match access {
         Access::Supervised => words::SUPERVISED,

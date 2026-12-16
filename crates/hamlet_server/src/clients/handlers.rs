@@ -85,7 +85,7 @@ pub(crate) struct ReadModels {
     refresh: Option<bool>,
 }
 
-/// Takes in what each connection did.
+/// Reads what each connection did.
 fn take_in_client_event(
     mut events: ResMut<Messages<ClientEvent>>,
     mut core: Core,

@@ -6,7 +6,7 @@
 //! and ends at once one that is stopping or silent. `hamlet`,
 //! `hamlet_launch` and `hamlet dev` start it beside the server. One
 //! tray shows a realm: each holds `tray.lock` in the realm's folder.
-//! Given `--close-windows`, as `hamlet dev` gives it, the windows it
+//! Given `--close-windows`, as `hamlet dev` passes it, the windows it
 //! opened close when the server ends.
 
 #![windows_subsystem = "windows"]
@@ -223,7 +223,7 @@ impl Tray {
         TrayIconEvent::set_event_handler(Some(
             move |event: TrayIconEvent| {
                 // A StatusNotifierItem's host keeps the menu for the
-                // other button, and gives a left click to the app.
+                // other button, and passes a left click to the app.
                 // Elsewhere a click opens the menu.
                 if cfg!(not(any(target_os = "macos", windows)))
                     && matches!(

@@ -1,5 +1,5 @@
 //! Every sound of the world, made from sines and filtered noise. The
-//! same call always gives the same samples.
+//! same call always returns the same samples.
 
 mod ambience;
 mod chores;

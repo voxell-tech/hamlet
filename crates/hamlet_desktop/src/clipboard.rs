@@ -45,7 +45,7 @@ pub struct CopyRich {
     pub html: String,
 }
 
-/// Asks for what is on the clipboard, for `asker`.
+/// Requests the clipboard's contents, for `asker`.
 #[derive(Event, Clone, Debug)]
 pub struct Paste {
     pub asker: Entity,

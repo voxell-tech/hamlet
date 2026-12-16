@@ -39,7 +39,7 @@ use crate::dock::open_numbered;
 /// loading: short of the server's own wait for the answer.
 const LOAD_WITHIN: Duration = Duration::from_secs(25);
 
-/// The error Chromium gives a load another load replaced.
+/// The error Chromium reports for a load another load replaced.
 const ABORTED: i32 = -3;
 
 /// The most console lines kept of a page, the newest.

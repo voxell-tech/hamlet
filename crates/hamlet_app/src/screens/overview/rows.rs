@@ -28,7 +28,8 @@ use crate::roll::Roll;
 use crate::standing::{Standing, need_you};
 use crate::world_menu;
 
-/// A check that fires when the agents, hamlets or waits changed.
+/// A check that returns true when the agents, hamlets or waits
+/// changed.
 pub(crate) fn stale()
 -> impl FnMut(&World) -> bool + Send + Sync + 'static {
     let mut seen = None::<(Option<Roll>, Option<Entity>)>;

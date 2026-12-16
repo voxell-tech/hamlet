@@ -637,7 +637,7 @@ pub(super) fn key_page() -> AnyView {
     )
 }
 
-/// Where the provider `id` hands out keys, as shown and as opened.
+/// Where the provider `id` issues keys, as shown and as opened.
 fn keys_at(id: &str) -> Option<(&'static str, &'static str)> {
     Some(match id {
         "openrouter" => {

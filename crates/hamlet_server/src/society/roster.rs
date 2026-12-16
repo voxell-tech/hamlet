@@ -60,7 +60,7 @@ struct Entry<'a> {
 /// that `query` names first. The query is matched as the window's `@`
 /// does, over the hamlet's name and the agent's together.
 ///
-/// A listing gives each agent's name, address, hamlet, parent,
+/// A listing returns each agent's name, address, hamlet, parent,
 /// purpose and standing; never its memory, permissions, prompt or
 /// conversation.
 pub(crate) fn listing(

@@ -10,7 +10,7 @@ use hamlet_protocol::client::{
 use hamlet_testing::Server;
 use serde_json::{Value, json};
 
-/// The Hand's id, which every realm gives the same.
+/// The Hand's id, which every realm assigns the same.
 pub const HAND: u64 = 1;
 
 /// The recorder owns the process and captures both directions in

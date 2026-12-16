@@ -521,7 +521,7 @@ fn stop(
     }
 }
 
-/// Gives the note's field the focus once it is there.
+/// Focuses the note's field once it is there.
 fn focus_note(
     mut cropping: ResMut<Cropping>,
     fields: Query<&Children, With<NoteField>>,

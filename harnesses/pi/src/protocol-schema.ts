@@ -156,7 +156,7 @@ export const schema = {
             ]
         },
         "Credential": {
-            "description": "A secret the server hands over for one model call, held in memory\nalone.",
+            "description": "A secret the server supplies for one model call, held in memory\nalone.",
             "oneOf": [
                 {
                     "additionalProperties": false,
@@ -523,7 +523,7 @@ export const schema = {
             "description": "How much of a provider's plan or key is used, as the provider\ntells it.",
             "properties": {
                 "checked": {
-                    "description": "When the provider told it, in milliseconds since the epoch.",
+                    "description": "When the provider reported it, in milliseconds since the\nepoch.",
                     "format": "double",
                     "type": "number"
                 },
@@ -1393,7 +1393,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "Asks for a conversation's prompt sections before each model call.",
+                    "description": "Requests a conversation's prompt sections before each model call.",
                     "properties": {
                         "conversation": {
                             "minLength": 1,
@@ -1659,7 +1659,7 @@ export const schema = {
                     "description": "How hard the model thinks; its own default when absent."
                 },
                 "fast": {
-                    "description": "Whether the call asks for the provider's fast tier.",
+                    "description": "Whether the call requests the provider's fast tier.",
                     "type": "boolean"
                 },
                 "images": {
@@ -1817,7 +1817,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "The server takes the runtime on, with the tools it runs for the\nruntime's conversations.",
+                    "description": "The server accepts the runtime, with the tools it runs for the\nruntime's conversations.",
                     "properties": {
                         "id": {
                             "minLength": 1,
@@ -1891,7 +1891,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "The server will not take the runtime on, in words for a chief; the\nruntime exits.",
+                    "description": "The server will not accept the runtime, in words for a chief; the\nruntime exits.",
                     "properties": {
                         "id": {
                             "minLength": 1,
@@ -2245,7 +2245,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "Asks for a page of a conversation's kept entries, newest last,\nbefore the entry `before`.",
+                    "description": "Requests a page of a conversation's kept entries, newest last,\nbefore the entry `before`.",
                     "properties": {
                         "before": {
                             "type": "string"

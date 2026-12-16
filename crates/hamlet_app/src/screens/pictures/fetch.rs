@@ -1,5 +1,5 @@
 //! A picture fetched from the web, which happens only when a chief
-//! asks for it (docs/chat.md).
+//! requests it (docs/chat.md).
 
 use std::time::Duration;
 

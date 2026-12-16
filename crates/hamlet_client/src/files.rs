@@ -606,7 +606,8 @@ fn pump(world: &mut World, key: u64) {
     }
 }
 
-/// Asks for the part of `file` at `offset` to be read off the frame.
+/// Requests that the part of `file` at `offset` be read off the
+/// frame.
 fn read_off_frame(
     world: &mut World,
     key: u64,

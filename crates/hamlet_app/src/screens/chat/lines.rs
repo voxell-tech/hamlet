@@ -510,7 +510,7 @@ pub(super) fn lasted(ms: u64) -> String {
     }
 }
 
-/// What `read` gives of the rows `hub`'s board `B` holds.
+/// What `read` returns of the rows `hub`'s board `B` holds.
 fn board<B: Board, T: Default + Send + Sync + 'static>(
     hub: Entity,
     read: impl Fn(&Lines) -> T + Send + Sync + 'static,

@@ -273,7 +273,7 @@ impl<B: Send + 'static> Layer<B> {
         self.settle();
     }
 
-    /// Takes out the tiles the view has left, each once what takes
+    /// Removes the tiles the view has left, each once what takes
     /// its place is drawn. Until then one that finer tiles replace
     /// lies lower by `sink`, so that they show as they come.
     pub(super) fn retire(

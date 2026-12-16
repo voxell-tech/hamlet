@@ -31,7 +31,7 @@ pub(crate) fn plugin(app: &mut bevy_app::App) {
 #[derive(Message)]
 pub(crate) struct ToolRunEnded(pub Ran);
 
-/// Takes in the tool runs that ended.
+/// Reads the tool runs that ended.
 fn take_in_ran(
     mut ended: ResMut<Messages<ToolRunEnded>>,
     mut core: Core,

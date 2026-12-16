@@ -467,7 +467,7 @@ impl ToolSession {
             Self::Remote { session, .. } => {
                 let mut env =
                     environment::Remote::new(session.clone());
-                // A remote workspace gives at most `MAX_FILE` bytes
+                // A remote workspace returns at most `MAX_FILE` bytes
                 // of a file at once.
                 parcel::run(
                     &mut env,

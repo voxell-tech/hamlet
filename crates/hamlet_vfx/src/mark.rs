@@ -142,7 +142,7 @@ pub struct Lay {
     pub near: f32,
 }
 
-/// A picture, `side` points each way, of the heights `at` gives for
+/// A picture, `side` points each way, of the heights `at` returns for
 /// the points of a square: each is asked for by how far it is from
 /// the square's middle, as a share of half its width.
 pub fn heights(side: usize, at: impl Fn(Vec2) -> f32) -> Image {

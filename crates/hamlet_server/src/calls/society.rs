@@ -607,7 +607,7 @@ impl Core<'_, '_> {
     /// Makes the change of `call` and stores its answer in the same
     /// transaction, so a call replayed after a crash never changes
     /// anything twice.
-    /// Raises the wait for the MCP server `args` asks for.
+    /// Raises the wait for the MCP server `args` requests.
     fn request_mcp_server(
         &mut self,
         call: &Call<'_>,

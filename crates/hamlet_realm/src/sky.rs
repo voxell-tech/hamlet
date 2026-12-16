@@ -987,7 +987,7 @@ const FOG_MARGIN: f32 = 50.0;
 
 /// Fades the fill light out as the key light sinks through
 /// [`FILL_FADES`] while the volumetric fog is drawn, and puts it out
-/// once it gives no light, so that the fog can take the key light's.
+/// once it emits no light, so that the fog can take the key light's.
 pub(crate) fn dim_fill(
     sky: Res<Sky>,
     set: Res<VolumetricFogSettings>,

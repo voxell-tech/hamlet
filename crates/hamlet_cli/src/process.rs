@@ -432,7 +432,7 @@ async fn inspect(home: &Path) -> Result<Option<Found>> {
 }
 
 /// The checkout, as a plain path: Bevy's file watcher strips it from
-/// the paths it is told of, which never hold a `..`. Two folders up
+/// the paths it receives, which never hold a `..`. Two folders up
 /// from this crate, which Cargo names in full; with its links
 /// resolved where it can be found.
 fn repo() -> PathBuf {
@@ -1013,7 +1013,8 @@ fn shared(stat: &fs::Metadata) -> Option<&'static str> {
 }
 
 /// Why a scratch home's folder is open to other accounts: never, as
-/// Windows gives a folder made under the profile its owner's access.
+/// Windows grants its owner access to a folder made under the
+/// profile.
 #[cfg(windows)]
 fn shared(_: &fs::Metadata) -> Option<&'static str> {
     None

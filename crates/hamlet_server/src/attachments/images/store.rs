@@ -142,7 +142,7 @@ impl Images {
     }
 
     /// Copies `stored`, the image kept under `id`, into the folder
-    /// of images in `worktree`, and gives the name it has there.
+    /// of images in `worktree`, and returns the name it has there.
     pub fn hand_over(
         &self,
         worktree: &Path,

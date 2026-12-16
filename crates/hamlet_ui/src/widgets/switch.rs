@@ -45,8 +45,8 @@ struct Knob {
     at: Option<f32>,
 }
 
-/// A switch showing `on`. It never flips itself: a press hands the
-/// state asked for to `change`, and a bound `on` follows what that
+/// A switch showing `on`. It never flips itself: a press passes the
+/// state requested to `change`, and a bound `on` follows what that
 /// writes.
 pub fn switch(
     on: impl Into<Prop<bool>>,

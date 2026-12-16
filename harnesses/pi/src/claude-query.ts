@@ -113,7 +113,7 @@ export function answer(
         reply.fail("The call was stopped.", true);
         return;
     }
-    // A summary pi asks for runs apart, leaving the conversation's query be.
+    // A summary pi requests runs apart, leaving the conversation's query be.
     const session =
         options?.cacheRetention === "none" || options?.sessionId === undefined
             ? undefined
@@ -907,7 +907,7 @@ function parsed(json: string): JsonObject {
     }
 }
 
-/** How hard `model` thinks at pi's `reasoning`: off when pi asks for none and the model can stop thinking. */
+/** How hard `model` thinks at pi's `reasoning`: off when pi requests none and the model can stop thinking. */
 function thinking(
     model: Model<Api>,
     reasoning: SimpleStreamOptions["reasoning"],

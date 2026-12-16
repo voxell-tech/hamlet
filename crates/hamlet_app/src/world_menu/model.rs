@@ -1383,7 +1383,7 @@ mod tests {
         arrow(&mut app, window, KeyCode::ArrowLeft);
         assert_eq!(focus_in(&mut app), Some(Part::Rail));
         press(&mut app, "wren-large");
-        // The server gives her the model.
+        // The server sets her model.
         app.world_mut().get_mut::<Account>(ada).unwrap().model =
             "lantern::wren-large".into();
         app.update();

@@ -20,7 +20,7 @@ use crate::core::Core;
 /// its program has not called.
 const CACHE_HOLDS: Duration = Duration::from_secs(60 * 60);
 
-/// How long before its cache lets go an idle conversation near its
+/// How long before its cache expires an idle conversation near its
 /// compaction point is compacted.
 const BEFORE_EXPIRY: Duration = Duration::from_secs(5 * 60);
 
@@ -63,7 +63,7 @@ pub(crate) fn point(cap: u64, window: Option<u64>) -> Option<u64> {
 }
 
 /// Whether a conversation at rest with `context` waits to be
-/// compacted before its cache lets go.
+/// compacted before its cache expires.
 fn waits_idle(model: &ModelRef, context: u64, point: u64) -> bool {
     model.provider == HOUR_CACHE && context >= point - point / 4
 }
@@ -218,7 +218,7 @@ impl Core<'_, '_> {
 }
 
 /// When the next idle conversation is compacted before its cache
-/// lets go.
+/// expires.
 fn idle_due(compactions: Res<Compactions>) -> Option<Instant> {
     compactions
         .idle

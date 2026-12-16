@@ -766,7 +766,7 @@ mod tests {
         oversight::find(realm.db(), id).unwrap().unwrap()
     }
 
-    /// The words `read_waits` gives `by`.
+    /// The words `read_waits` returns to `by`.
     fn read(
         realm: &mut Realm,
         by: Actor,
