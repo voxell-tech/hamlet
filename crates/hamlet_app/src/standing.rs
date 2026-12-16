@@ -39,10 +39,10 @@ impl Standing {
             Self::Gone
         } else if waits > 0 {
             Self::Waits
-        } else if world.get::<Faulted>(agent).is_some() {
-            Self::Stopped
         } else if world.get::<Busy>(agent).is_some() {
             Self::Works
+        } else if world.get::<Faulted>(agent).is_some() {
+            Self::Stopped
         } else {
             Self::Rests
         }
