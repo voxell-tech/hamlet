@@ -367,8 +367,9 @@ lead made a parent's agent, or the reverse, runs what it ran; its hamlet's
 own model, when set, comes before that kept default. Choosing none for an
 agent keeps its office's default as it is then. A worker runs the model it was given, else the realm's worker
 model, else its starter's. Every model of every configured provider may be
-chosen. A parent may not change a chief's choice. The choice for an agent
-of a hamlet is kept in the record with its reason.
+chosen. Whoever chose it before, a chief, a parent over the agent or the
+Hand may change it. The choice for an agent of a hamlet is kept in the
+record with who chose and its reason.
 
 First-run setup asks for all three. Wherever a model is chosen, the newest
 of each family shows first, and the rest of those the chief can reach on

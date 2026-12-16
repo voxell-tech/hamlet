@@ -143,10 +143,6 @@ pub(crate) enum Rejection {
     #[error("say what the worker is to do")]
     NoBrief,
     #[error(
-        "a chief chose `{name}`'s model; only a chief may change it"
-    )]
-    ChiefChose { name: String },
-    #[error(
         "the hamlet `{id}` holds {count} agents, more than {tier}"
     )]
     TierTooSmall { id: String, count: i64, tier: i64 },

@@ -614,13 +614,6 @@ pub(crate) fn set_model(
 ) -> Done<()> {
     let agent = get(cx.db, id)?;
     done!(require_living(cx.db, id));
-    if matches!(agent.model_by, Some(Actor::Chief(_)))
-        && !matches!(cx.actor, Actor::Chief(_))
-    {
-        reject!(Rejection::ChiefChose {
-            name: super::addresses::name_of(cx.db, id)?
-        });
-    }
     let (kept, by) = match model {
         Some(model) => (Some(model.to_owned()), Some(cx.actor)),
         None => {
