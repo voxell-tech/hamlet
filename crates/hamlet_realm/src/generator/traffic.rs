@@ -5,6 +5,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::land::Land;
+use super::layout::End;
 use super::loading::Loading;
 use super::society::{AgentId, Pair, Society};
 use super::sync::{Drawn, RoadDrawn};
@@ -27,6 +28,12 @@ pub struct Trip {
     leg: usize,
     /// Distance walked from the door `from`.
     pub(super) gone: f32,
+    /// Where the leg starts and ends along its road, in distance
+    /// from the door `from`: the platform the way turns at where an
+    /// end is on the way through, and the door where it is the way's
+    /// own.
+    pub(super) lo: f32,
+    pub(super) hi: f32,
     pub(super) back: bool,
     /// A share of the road to start at, until the road's length is
     /// known.
@@ -86,6 +93,8 @@ impl Trips {
                 route: way,
                 leg: 0,
                 gone: 0.0,
+                lo: 0.0,
+                hi: f32::INFINITY,
                 back: false,
                 part: None,
                 rides: false,
@@ -113,11 +122,90 @@ impl Trips {
                 route: vec![walker, other],
                 leg: 0,
                 gone: 0.0,
+                lo: 0.0,
+                hi: f32::INFINITY,
                 back: false,
                 part: Some(part),
                 rides: false,
             });
         }
+    }
+}
+
+/// The end of the road an agent has its plot at.
+fn end_of(society: &Society, id: AgentId) -> Option<End> {
+    let agent = society.agent(id)?;
+    Some(End {
+        site: society.town(agent.town)?.site,
+        plot: agent.plot,
+    })
+}
+
+/// The stretch of `road` the robot walks on this leg: where it
+/// starts and ends, in distance from the door of `from`. At either
+/// end, a plot the way only passes is left at its platform, and one
+/// the way is for is walked to its door.
+fn leg_bounds(
+    land: &Land,
+    society: &Society,
+    road: &RoadDrawn,
+    from: AgentId,
+    to: AgentId,
+    first: bool,
+    last: bool,
+) -> (f32, f32) {
+    let total = road.route.total();
+    let turn = |id: AgentId, at_way_end: bool| -> f32 {
+        if at_way_end {
+            return 0.0;
+        }
+        let Some(end) = end_of(society, id) else {
+            return 0.0;
+        };
+        let Some(s) = road.route.platform_s(land, end) else {
+            return 0.0;
+        };
+        if road.first == id { s } else { total - s }
+    };
+    let lo = turn(from, first);
+    let hi = total - turn(to, last);
+    (lo, hi.min(total))
+}
+
+/// Sets where the leg the trip is on starts and ends along its road,
+/// and keeps `gone` inside them.
+fn settle_leg(
+    land: &Land,
+    society: &Society,
+    drawn: &Drawn,
+    trip: &mut Trip,
+) {
+    let Some(road) = drawn.roads.get(&trip.pair) else {
+        return;
+    };
+    let (lo, hi) = leg_bounds(
+        land,
+        society,
+        road,
+        trip.from,
+        trip.route[trip.leg + 1],
+        trip.leg == 0,
+        trip.leg + 2 >= trip.route.len(),
+    );
+    if trip.lo != lo {
+        trip.lo = lo;
+    }
+    if trip.hi != hi {
+        trip.hi = hi;
+    }
+    if let Some(part) = trip.part.take() {
+        trip.gone = part * road.route.total();
+    }
+    if trip.gone < trip.lo {
+        trip.gone = trip.lo;
+    }
+    if trip.gone > trip.hi {
+        trip.gone = trip.hi;
     }
 }
 
@@ -132,11 +220,7 @@ pub(super) fn run_traffic(
 ) {
     let town = |agent| society.agent(agent).map(|a| a.town);
     for trip in &mut traffic.trips {
-        if let Some(road) = drawn.roads.get(&trip.pair)
-            && let Some(part) = trip.part.take()
-        {
-            trip.gone = part * road.route.total();
-        }
+        settle_leg(&land, &society, &drawn, trip);
         trip.rides = town(trip.pair.0) != town(trip.pair.1);
     }
     if clock.frozen || traffic.trips.is_empty() {
@@ -163,7 +247,7 @@ pub(super) fn run_traffic(
         let step = speed * time.delta_secs();
         if trip.back {
             trip.gone -= step;
-            if trip.gone > 0.0 {
+            if trip.gone > trip.lo {
                 return true;
             }
             // Home from the last door of a road: on to the road
@@ -171,21 +255,27 @@ pub(super) fn run_traffic(
             match trip.leg.checked_sub(1) {
                 Some(leg) => {
                     trip.step_to(leg);
+                    trip.lo = 0.0;
+                    trip.hi = f32::INFINITY;
                     match drawn.roads.get(&trip.pair) {
                         Some(road) => trip.gone = road.route.total(),
                         // Its length is not known yet.
                         None => trip.part = Some(1.0),
                     }
+                    settle_leg(&land, &society, &drawn, trip);
                     true
                 }
                 None => false,
             }
         } else {
             trip.gone += step;
-            if trip.gone >= road.route.total() {
+            if trip.gone >= trip.hi {
                 if trip.leg + 2 < trip.route.len() {
                     trip.step_to(trip.leg + 1);
                     trip.gone = 0.0;
+                    trip.lo = 0.0;
+                    trip.hi = f32::INFINITY;
+                    settle_leg(&land, &society, &drawn, trip);
                 } else {
                     trip.back = true;
                 }
@@ -252,6 +342,104 @@ pub(super) fn cart(pal: &Palette) -> Meshing {
         }
     }
     meshing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generator::building::{Cost, Course};
+    use crate::generator::layout::{HALL_PLOT, Route, plot};
+    use crate::generator::society::RoadLevel;
+    use crate::generator::testing;
+
+    fn road(
+        land: &Land,
+        society: &Society,
+        a: AgentId,
+        b: AgentId,
+    ) -> RoadDrawn {
+        let first = if end_of(society, a) <= end_of(society, b) {
+            a
+        } else {
+            b
+        };
+        let ends = (
+            end_of(society, a).unwrap(),
+            end_of(society, b).unwrap(),
+        );
+        RoadDrawn {
+            entity: Entity::PLACEHOLDER,
+            groove: Entity::PLACEHOLDER,
+            level: RoadLevel::Paved,
+            course: Course::of(land, ends),
+            cost: Cost { tris: 0, bytes: 0 },
+            route: Route::between(land, ends.0, ends.1),
+            span: None,
+            first,
+        }
+    }
+
+    #[test]
+    fn a_way_through_a_parent_turns_at_its_platform_and_one_to_it_goes_to_its_door()
+     {
+        let mut land = testing::land(1);
+        let mut society = Society::default();
+        let town = society.found_town(&mut land);
+        let lead = society.town(town).unwrap().lead;
+        let a = society.add_child(&land, town, Some(lead)).unwrap();
+        let b = society.add_child(&land, town, Some(lead)).unwrap();
+        let site = society.town(town).unwrap().site;
+        let centre = land.sites[site].at;
+        let hall_door = plot(&land, site, HALL_PLOT).door();
+        // A walk from a to b goes a -> lead -> b.
+        let way = society.way(a, b).unwrap();
+        assert_eq!(way, [a, lead, b]);
+        let down = road(&land, &society, a, lead);
+        // Where the robot is when its gone is `gone`, as arc length
+        // from the road's start.
+        let arc = |road: &RoadDrawn, from: AgentId, gone: f32| {
+            if road.first == from {
+                gone
+            } else {
+                road.route.total() - gone
+            }
+        };
+        let (lo, hi) =
+            leg_bounds(&land, &society, &down, a, lead, true, false);
+        assert_eq!(lo, 0.0);
+        let (p, _) = down.route.at(arc(&down, a, hi));
+        let at = Vec2::new(p.x, p.z);
+        // It turns on the common, away from the hall's door.
+        assert!(
+            at.distance(centre) < land.set.town.plaza_radius,
+            "turns at {at:?}, the common is at {centre:?}"
+        );
+        assert!(
+            at.distance(hall_door) > 1.0,
+            "turns at {at:?}, the hall's door is at {hall_door:?}"
+        );
+        // The next leg starts where the one before it stopped.
+        let up = road(&land, &society, lead, b);
+        let (lo, _) =
+            leg_bounds(&land, &society, &up, lead, b, false, true);
+        let (p, _) = up.route.at(arc(&up, lead, lo));
+        let next = Vec2::new(p.x, p.z);
+        assert!(next.distance(centre) < land.set.town.plaza_radius);
+        assert!(
+            next.distance(hall_door) > 1.0,
+            "{next:?} {hall_door:?}"
+        );
+        // A walk to the lead's own house goes all the way to its
+        // door.
+        let (_, hi) =
+            leg_bounds(&land, &society, &down, a, lead, true, true);
+        let (p, _) = down.route.at(arc(&down, a, hi));
+        let end = Vec2::new(p.x, p.z);
+        assert!(
+            end.distance(hall_door) < 0.5,
+            "ends at {end:?}, the hall's door is at {hall_door:?}"
+        );
+    }
 }
 
 /// Keeps a cart under every robot that is riding one.

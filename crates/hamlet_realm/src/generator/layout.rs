@@ -686,6 +686,21 @@ impl Route {
         self.line.total()
     }
 
+    /// The arc length, from the route's start, at which it meets the
+    /// platform of the plot at `end`: the common's middle for the
+    /// hall, the pad's middle for a cluster's middle. None where the
+    /// plot has no platform, or the road does not come to it.
+    pub fn platform_s(&self, land: &Land, end: End) -> Option<f32> {
+        let town = &land.set.town;
+        let (at, reach) = if end.plot == HALL_PLOT {
+            (land.sites[end.site].at, town.plaza_radius)
+        } else {
+            (pad(land, end.site, end.plot)?.at, town.pad_radius)
+        };
+        let (d, s) = self.line.nearest(at.x, at.y);
+        (d < reach).then_some(s)
+    }
+
     /// The point on the road's surface at arc length `s`, and the
     /// direction of travel.
     pub fn at(&self, s: f32) -> (Vec3, Vec3) {
@@ -846,6 +861,44 @@ mod tests {
         assert!(
             nearest(HALL_PLOT, town.cluster_plot(0, 0)) < plaza + 3.0
         );
+    }
+
+    #[test]
+    fn a_road_meets_a_platform_at_its_middle_and_a_house_at_its_door()
+    {
+        let land = testing::land(1);
+        let town = &land.set.town;
+        let end = |plot| End { site: 0, plot };
+        let middle = town.cluster_plot(0, 0);
+        let child = town.cluster_plot(0, 1);
+        let pad = pad(&land, 0, middle).unwrap();
+        let road = Route::between(&land, end(middle), end(child));
+        let s = road
+            .platform_s(&land, end(middle))
+            .expect("the road comes to the pad");
+        let (p, _) = road.at(s);
+        let at = Vec2::new(p.x, p.z);
+        assert!(
+            at.distance(pad.at) < 0.5,
+            "turns at {at:?}, the pad is at {:?}",
+            pad.at
+        );
+        // A house that is not a middle has no platform: its road runs
+        // to its door.
+        assert_eq!(road.platform_s(&land, end(child)), None);
+        // The hall's platform is the middle of the common.
+        let road = Route::between(&land, end(HALL_PLOT), end(1));
+        let s = road
+            .platform_s(&land, end(HALL_PLOT))
+            .expect("the road crosses the common");
+        let (p, _) = road.at(s);
+        let at = Vec2::new(p.x, p.z);
+        assert!(
+            at.distance(land.sites[0].at) < town.plaza_radius,
+            "turns at {at:?}, the common is at {:?}",
+            land.sites[0].at
+        );
+        assert!(s > 0.5, "the hall's door is off the middle: {s}");
     }
 
     #[test]
