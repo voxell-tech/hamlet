@@ -227,7 +227,7 @@ impl Server {
         Ok(())
     }
 
-    /// Updates the app once. Gives what failed in it.
+    /// Updates the app once. Returns what failed in it.
     fn update(&mut self) -> Result<Vec<Failure>, Fatal> {
         let updated =
             catch_unwind(AssertUnwindSafe(|| self.app.update()));

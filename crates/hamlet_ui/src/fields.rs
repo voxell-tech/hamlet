@@ -21,7 +21,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Resized>().add_systems(Startup, steady);
 }
 
-/// Marked changed when a system sets the size a field asks for.
+/// Marked changed when a system sets the size a field requests.
 /// `EditableText` cannot say so, because Bevy reads it mutably each
 /// frame and it is always changed.
 #[derive(Resource, Default)]

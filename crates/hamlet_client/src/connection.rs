@@ -65,14 +65,14 @@ pub fn plugin(app: &mut App) {
 /// The connection's systems.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClientSystems {
-    /// Applies the frames the connection handed over.
+    /// Applies the frames the connection delivered.
     Receive,
     /// Sends the outbox.
     Send,
 }
 
 /// The call that wakes the window's event loop after the connect task
-/// hands it a frame or a change of the connection.
+/// delivers it a frame or a change of the connection.
 #[derive(Resource, Clone)]
 pub struct Wake(
     // Shared with the tasks that wake the window, a callable of a

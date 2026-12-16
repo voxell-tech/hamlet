@@ -305,7 +305,7 @@ pub(crate) fn spawn(
 }
 
 /// Resumes the threads of the suspended process `id`. Neither std
-/// nor tokio hands out the handle of the thread it started.
+/// nor tokio returns the handle of the thread it started.
 fn resume(id: u32) -> io::Result<()> {
     // SAFETY: the call returns a new handle or an invalid one.
     let snapshot = unsafe {
@@ -672,7 +672,7 @@ fn pump_input(
     });
 }
 
-/// Waits for `process` to exit on a thread of its own, hands out its
+/// Waits for `process` to exit on a thread of its own, reports its
 /// exit code, then closes the console. A terminal's output ends only
 /// with its console.
 fn watch_exit(

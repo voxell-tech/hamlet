@@ -143,7 +143,7 @@ fn spawn_hud(mut commands: Commands) {
     commands.spawn((Hud, note("", false)));
 }
 
-/// The tag shows while an approval is waiting, or when G asks for it.
+/// The tag shows while an approval is waiting, or when G requests it.
 fn show_tag(show: Res<ShowTag>, mut demo: ResMut<Demo>) {
     let wanted = (show.0 || demo.inlay == InlayState::Signal)
         .then(|| TAG_TEXT.to_string());

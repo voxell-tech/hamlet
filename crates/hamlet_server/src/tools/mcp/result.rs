@@ -62,7 +62,7 @@ pub(super) async fn outcome(
             _ => {}
         }
     }
-    // A server that gives structured content alone is read as JSON,
+    // A server that returns structured content alone is read as JSON,
     // scrubbed before it is written: a secret with a quote in it is
     // escaped once written.
     if parts.is_empty()

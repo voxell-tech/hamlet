@@ -270,8 +270,8 @@ pub async fn download(
     Ok(path)
 }
 
-/// Writes `asset` to `part`, no longer than it says it is, and gives
-/// its sum.
+/// Writes `asset` to `part`, no longer than it says it is, and
+/// returns its sum.
 async fn fetch_into(
     client: &Client,
     asset: &Asset,

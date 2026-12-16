@@ -33,7 +33,7 @@ fn archive(
     host
 }
 
-/// Founds each hamlet's town and gives every agent the world has
+/// Founds each hamlet's town and assigns every agent the world has
 /// not met a plot.
 pub(super) fn house(
     mut commands: Commands,

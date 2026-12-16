@@ -17,7 +17,7 @@ use crate::society::hamlets::{self, Founding};
 use crate::testing::Served;
 
 /// Founds `hamlets` hamlets of `size` agents each, every agent of a
-/// profile of its own; gives the agents.
+/// profile of its own; returns the agents.
 fn society(
     served: &mut Served,
     hamlets: usize,
@@ -71,7 +71,7 @@ fn society(
 }
 
 /// Binds the chat of each of `agents` to the harness's runtime as
-/// `c-<index>`; gives the runtime's entity.
+/// `c-<index>`; returns the runtime's entity.
 fn bind(served: &mut Served, agents: &[AgentId]) -> Entity {
     let mut core = served.core();
     let mut runtime = None;

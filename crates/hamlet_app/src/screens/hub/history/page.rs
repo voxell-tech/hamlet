@@ -66,7 +66,7 @@ struct Drawn {
     id: protocol::ProfileId,
     name: String,
     address: String,
-    /// Its agents in their order, which gives each its colour.
+    /// Its agents in their order, which assigns each its colour.
     agents: Vec<protocol::AgentId>,
     lines: Vec<Line>,
     /// The commits read, before the filters.
@@ -446,7 +446,7 @@ fn drawn(
     Some(out)
 }
 
-/// A signal check that fires when what a history is drawn from
+/// A signal check that is true when what a history is drawn from
 /// changed, or a minute passed.
 fn moved(
     hub: Entity,

@@ -221,7 +221,7 @@ impl TerminalChat {
             .await
     }
 
-    /// Takes a line the chief typed, or the end of input.
+    /// Reads a line the chief typed, or the end of input.
     async fn on_line(&mut self, line: Option<String>) -> Result<()> {
         let Some(line) = line else {
             // The end of input answers what is held with no.
@@ -455,7 +455,7 @@ impl TerminalChat {
             .await
     }
 
-    /// Takes a server message. True once the chat is over.
+    /// Applies a server message. True once the chat is over.
     async fn on_message(
         &mut self,
         message: ServerMessage,
@@ -502,7 +502,7 @@ impl TerminalChat {
         ))
     }
 
-    /// Keeps the state current, and the opens still to be answered.
+    /// Updates the state, and the opens still to be answered.
     fn track(&mut self, message: &ServerMessage) {
         match message {
             ServerMessage::State(next) => self.state = next.clone(),

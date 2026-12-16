@@ -322,7 +322,7 @@ fn raise(
     ));
 }
 
-/// Glides the camera to the terrace, and lets go of any thing it was
+/// Glides the camera to the terrace, and releases any thing it was
 /// following.
 pub fn glide_to_terrace(world: &mut World) {
     let at = world.resource::<Land>().terrace().at;

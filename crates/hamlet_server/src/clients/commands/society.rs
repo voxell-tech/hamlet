@@ -260,7 +260,7 @@ pub(super) const SOCIETY: &[Command] = &[
     },
 ];
 
-/// The fate a command gives a hamlet or an agent that may end.
+/// The fate a command applies to a hamlet or an agent that may end.
 #[derive(Clone, Copy, PartialEq)]
 enum Fate {
     Remove,
@@ -268,7 +268,7 @@ enum Fate {
     Erase,
 }
 
-/// The place a command gives a profile in the Hall.
+/// The place a command assigns a profile in the Hall.
 #[derive(Clone, Copy)]
 enum Housing {
     Remove,

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::RequestId;
 
-/// Asks for the address of a web IDE on `hamlet`'s folders, and
+/// Requests the address of a web IDE on `hamlet`'s folders, and
 /// read-only on those it worked on before, started if it is not
 /// running or anew if they changed. It is answered with a reply of
 /// the kind `address` whose text is the address, or an error reply

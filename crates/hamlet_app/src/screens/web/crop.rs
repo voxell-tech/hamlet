@@ -467,8 +467,8 @@ fn press(
 }
 
 /// Keeps the box's corner on the pointer while the press holds,
-/// however far it goes, and lets the box go at the release: to the
-/// note, or, too small, to another press.
+/// however far it goes, and releases the box at the button release:
+/// to the note, or, too small, to another press.
 fn follow(
     mut cropping: ResMut<Cropping>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -521,7 +521,7 @@ fn stop(
     }
 }
 
-/// Gives the note's field the focus once it is there.
+/// Focuses the note's field once it is there.
 fn focus_note(
     mut cropping: ResMut<Cropping>,
     fields: Query<&Children, With<NoteField>>,

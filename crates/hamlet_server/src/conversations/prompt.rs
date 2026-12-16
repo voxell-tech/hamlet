@@ -143,7 +143,7 @@ pub(crate) fn charter(db: &mut Db) -> Result<String> {
 }
 
 impl Core<'_, '_> {
-    /// Keeps the realm's charter, or none when `text` is blank.
+    /// Stores the realm's charter, or none when `text` is blank.
     pub(crate) fn edit_charter(
         &mut self,
         text: Option<String>,

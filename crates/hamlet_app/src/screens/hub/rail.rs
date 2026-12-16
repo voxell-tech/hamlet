@@ -2575,7 +2575,7 @@ fn note_stale(
     stale.hubs.extend(hubs.iter());
 }
 
-/// Keeps the [`Parts`] of each Hub whose rail is stale up to date,
+/// Updates the [`Parts`] of each Hub whose rail is stale,
 /// changed only when a section is.
 fn gather(world: &World, mut commands: Commands) {
     let Some(mut hubs) =

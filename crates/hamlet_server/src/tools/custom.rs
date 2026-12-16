@@ -104,9 +104,9 @@ pub(crate) fn watch(
     )
 }
 
-/// Loads the tools added by hand again: the catalogue follows them,
-/// each ready runtime is told it, and the conversations' tools are
-/// narrowed to it once the input is kept.
+/// Reloads the tools added by hand: the catalogue follows them,
+/// each ready runtime is notified of it, and the conversations' tools
+/// are narrowed to it once the input is kept.
 pub(crate) fn reload(
     realm: Res<Realm>,
     mut tools: ModelTools,

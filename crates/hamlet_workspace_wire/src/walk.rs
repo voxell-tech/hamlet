@@ -2,7 +2,7 @@
 
 use crate::{Found, MAX_FILE, Walked};
 
-/// Most bytes of paths one walk gives.
+/// Most bytes of paths one walk returns.
 pub const WALK_BYTES: usize = MAX_FILE;
 
 /// An entry of a listed folder, as a walk sees it.

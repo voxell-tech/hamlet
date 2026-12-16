@@ -1,5 +1,5 @@
 //! A picture fetched from the web, which happens only when a chief
-//! asks for it (docs/chat.md).
+//! requests it (docs/chat.md).
 
 use std::time::Duration;
 
@@ -39,7 +39,7 @@ pub(crate) fn host(address: &str) -> Option<String> {
     })
 }
 
-/// True when a server says what it sends is a picture.
+/// True when a server declares what it sends to be a picture.
 fn is_picture_type(kind: &str) -> bool {
     kind.trim_start().to_ascii_lowercase().starts_with("image/")
 }

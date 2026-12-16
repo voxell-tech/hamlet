@@ -655,7 +655,7 @@ impl TurnGate {
         Ok(())
     }
 
-    /// Keeps the chief's refusal of what was requested.
+    /// Stores the chief's refusal of what was requested.
     pub fn refuse(
         &mut self,
         danger: Danger,
@@ -716,7 +716,7 @@ pub(crate) fn session_granted(
         }))
 }
 
-/// Keeps that `by` granted the edits or the commands of
+/// Stores that `by` granted the edits or the commands of
 /// `conversation` for the rest of it.
 pub(crate) fn grant_session(
     db: &mut Db,
@@ -761,7 +761,7 @@ pub(crate) fn tool_granted(
         > 0)
 }
 
-/// Keeps that `by` let the acts of `tool` go for the rest of
+/// Stores that `by` let the acts of `tool` go for the rest of
 /// `conversation`.
 pub(crate) fn grant_tool(
     db: &mut Db,
@@ -811,7 +811,7 @@ pub(crate) fn has_grant(
         > 0)
 }
 
-/// Gives `agent` `permission` from `chief`, unless it holds it.
+/// Grants `agent` `permission` from `chief`, unless it holds it.
 pub(crate) fn give(
     db: &mut Db,
     agent: AgentId,
@@ -833,7 +833,7 @@ pub(crate) fn give(
     Ok(())
 }
 
-/// Takes `permission` back from `agent`, as `by` says.
+/// Revokes `permission` from `agent`, as `by` says.
 pub(crate) fn revoke(
     db: &mut Db,
     agent: AgentId,

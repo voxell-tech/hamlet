@@ -944,7 +944,7 @@ fn put<T: Component + PartialEq>(
     }
 }
 
-/// Puts `value`, or removes the component when there is none.
+/// Inserts `value`, or removes the component when there is none.
 fn optional<T: Component + PartialEq>(
     entity: &mut EntityWorldMut,
     value: Option<T>,

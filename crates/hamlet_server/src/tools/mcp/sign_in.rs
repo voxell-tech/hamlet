@@ -1,8 +1,8 @@
 //! A chief's sign-in to an MCP server reached by a url, with OAuth:
 //! the server registers itself as a client of the server's
-//! authorization server, gives the chief the address to sign in at,
-//! and takes the code back on this machine's loopback, or from the
-//! address the chief's browser ended on. The tokens are kept in
+//! authorization server, presents the chief the address to sign in
+//! at, and receives the code back on this machine's loopback, or from
+//! the address the chief's browser ended on. The tokens are kept in
 //! `mcp/.signed-in/<name>/`, out of every agent's reach and every
 //! program server's, and refreshed there.
 
@@ -82,7 +82,7 @@ pub(super) struct Signing {
 }
 
 impl Signing {
-    /// Hands the sign-in the address the chief's browser ended on.
+    /// Passes the sign-in the address the chief's browser ended on.
     pub fn paste(&self, address: String) {
         let _ = self.pasted.try_send(address);
     }
@@ -94,7 +94,7 @@ impl Drop for Signing {
     }
 }
 
-/// What a sign-in says of itself.
+/// What a sign-in reports of itself.
 #[derive(Message)]
 pub(crate) struct SignInStep {
     pub server: String,

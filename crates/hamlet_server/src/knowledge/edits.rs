@@ -96,7 +96,7 @@ impl Core<'_, '_> {
         })
     }
 
-    /// Takes `path` out of the history of the profile `id` and its
+    /// Removes `path` from the history of the profile `id` and its
     /// agents' worktrees.
     pub(crate) fn purge_path(
         &mut self,

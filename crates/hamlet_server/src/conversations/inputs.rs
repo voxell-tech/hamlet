@@ -189,7 +189,7 @@ pub(crate) struct Keep {
     pub boundary: bool,
 }
 
-/// Keeps an input last. Returns `false` when its request was kept
+/// Stores an input last. Returns `false` when its request was kept
 /// already.
 pub(crate) fn keep(cx: &mut Change<'_>, keep: Keep) -> Result<bool> {
     let ordinal = input::table
@@ -303,7 +303,7 @@ pub(crate) fn owed(
         .load::<Input>(db)?;
     // A line the runtime holds in its inbox is waiting for the next
     // boundary, not a turn running now: a turn that fails leaves it
-    // there. A runtime that begins again is told every admitted line
+    // there. A runtime that begins again is sent every admitted line
     // whose end was not heard, a line it holds queued too, so it
     // answers it again.
     let admitted = rows
@@ -563,7 +563,7 @@ pub(crate) fn task_is_open(
         > 0)
 }
 
-/// Keeps that the runtime placed the line `request` in the
+/// Stores that the runtime placed the line `request` in the
 /// conversation, so it no longer waits and its turn runs. Returns
 /// whether it had not been placed before.
 pub(crate) fn placed(
@@ -589,7 +589,7 @@ pub(crate) fn placed(
         == 1)
 }
 
-/// Keeps what its runtime said of an input it admitted. Returns
+/// Stores what its runtime said of an input it admitted. Returns
 /// whether the input has ended now and had not before.
 pub(crate) fn admitted(
     db: &mut Db,
@@ -623,7 +623,7 @@ pub(crate) fn admitted(
     Ok(status.is_ended())
 }
 
-/// Keeps that the input `request` ended. Returns whether it had not
+/// Stores that the input `request` ended. Returns whether it had not
 /// ended before.
 pub(crate) fn settled(
     db: &mut Db,

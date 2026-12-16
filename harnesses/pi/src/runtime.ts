@@ -248,7 +248,7 @@ class Runtime {
     readonly #known = new Map<string, Known>();
     /** The `kept` of conversations whose earlier entries are being told, held until they are. */
     readonly #replaying = new Map<string, Outgoing[]>();
-    /** The submissions the server asked to take back, whose end is told by the answer. */
+    /** The submissions the server requested to take back, whose end is told by the answer. */
     readonly #withdrawing = new Set<string>();
     readonly #bySession = new Map<string, Known>();
     /** What each conversation does, as last told to the server. */
@@ -675,7 +675,7 @@ class Runtime {
         );
     }
 
-    /** Handles `request` after the earlier requests of its conversation. */
+    /** Processes `request` after the earlier requests of its conversation. */
     #serve(request: ServerRequest): void {
         if (request.type === "provider_control") {
             this.#signins.get(request.scope)?.control(request);
@@ -1071,7 +1071,7 @@ class Runtime {
                     modelId: request.model.id,
                 },
             });
-            // Made now, so each model call can be told apart by its session from the first.
+            // Made now, so each model call can be distinguished by its session from the first.
             await tx.doc(ProviderDoc, record.id);
             for (const entry of entriesOf(request.earlier ?? []))
                 await tx.appendEntry(record.id, entry);

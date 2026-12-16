@@ -277,7 +277,7 @@ impl Toasts {
         }
     }
 
-    /// Takes away every update offered, as when another channel is
+    /// Removes every update offered, as when another channel is
     /// followed.
     pub(crate) fn withdraw_offers(&mut self) {
         self.shown
@@ -559,7 +559,7 @@ fn responded(
         .push(What::Notice { kind, head, line }, time.elapsed_secs());
 }
 
-/// An answer from a toast or anywhere else takes its toast away.
+/// An answer from a toast or anywhere else removes its toast.
 fn answered(answer: On<Answer>, mut toasts: ResMut<Toasts>) {
     let wait = answer.wait;
     toasts.shown.retain(|toast| toast.what != What::Wait(wait));
@@ -1158,7 +1158,7 @@ fn dismiss_group(world: &mut World, id: u64) {
     dismiss(world, id);
 }
 
-/// Takes every toast away.
+/// Removes every toast.
 fn dismiss_all(world: &mut World) {
     let update =
         world.resource::<Toasts>().shown.iter().find_map(|toast| {

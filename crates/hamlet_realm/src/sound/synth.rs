@@ -1,5 +1,5 @@
 //! Every sound of the world, made from sines and filtered noise. The
-//! same call always gives the same samples.
+//! same call always returns the same samples.
 
 mod ambience;
 mod chores;
@@ -34,7 +34,7 @@ impl Hiss {
     }
 }
 
-/// Lets through what is below `cut` hertz.
+/// Passes what is below `cut` hertz.
 pub(super) struct Low {
     k: f32,
     y: f32,
@@ -54,7 +54,7 @@ impl Low {
     }
 }
 
-/// Lets through what is near a pitch. `narrow` is how many times
+/// Passes what is near a pitch. `narrow` is how many times
 /// narrower than the pitch the band is.
 pub(super) struct Band {
     narrow: f32,
@@ -280,7 +280,7 @@ pub(super) fn air(
     }
 }
 
-/// Takes out any offset, fades the end out and scales the loudest
+/// Removes any offset, fades the end out and scales the loudest
 /// sample to `peak`.
 pub(super) fn finish(
     mut out: Vec<f32>,

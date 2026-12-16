@@ -17,6 +17,13 @@ Just: `/// Inspector for a [`Resource`].`
 Do not restate a signature, return type, trait bound or visibility; write
 what tooling cannot show: intent, a non-obvious constraint, a reason.
 
+## Name each operation by its technical term
+
+A function returns, a value is passed, requested or released, a component is
+inserted or removed, a rule applies or overrides, a handler is notified. No
+plain-speech stand-ins such as "gives", "asks for", "hands to", "lets go of"
+or "is told"; Hamlet's own glossary words stay as they are.
+
 ## Describe the current code
 
 A comment describes the code as it is, not the diff that produced it: no

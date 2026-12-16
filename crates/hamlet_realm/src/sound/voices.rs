@@ -242,7 +242,7 @@ pub fn room(dry: &Tape) -> Tape {
     wet
 }
 
-/// Takes the top off `tape`, above `cut` hertz, and fades its two
+/// Low-pass filters `tape` above `cut` hertz, and fades its two
 /// ends so that it begins and ends in silence.
 pub(crate) fn soften(
     tape: &mut Tape,

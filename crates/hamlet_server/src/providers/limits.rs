@@ -1,4 +1,4 @@
-//! What each provider last told of its limits: read when a client
+//! What each provider last reported of its limits: read when a client
 //! asks, and laid over by what turns learn as they run.
 
 use std::collections::BTreeMap;
@@ -17,8 +17,8 @@ pub(crate) const READ: [&str; 3] =
 /// milliseconds.
 pub(crate) const FRESH: i64 = 60_000;
 
-/// What each provider last told of its limits, and when each was last
-/// read.
+/// What each provider last reported of its limits, and when each was
+/// last read.
 #[derive(Default)]
 pub(crate) struct Told(
     BTreeMap<String, Limits>,
@@ -26,7 +26,7 @@ pub(crate) struct Told(
 );
 
 impl Told {
-    /// What `provider` last told, for a client.
+    /// What `provider` last reported, for a client.
     pub fn view(&self, provider: &str) -> Option<ProviderLimits> {
         self.0.get(provider).map(view)
     }
@@ -37,9 +37,9 @@ impl Told {
         self.1.get(provider).is_some_and(|&at| now - at < FRESH)
     }
 
-    /// Takes a read of `provider`'s limits. A refusal a turn saw
-    /// stands against a read that tells nothing, since a provider
-    /// that tells nothing of its limits cannot say the refusal
+    /// Records a read of `provider`'s limits. A refusal a turn saw
+    /// stands against a read that reports nothing, since a provider
+    /// that reports nothing of its limits cannot say the refusal
     /// lifted, and against a read made before it; such a read adds
     /// only the plan and the windows the refusal leaves out.
     pub fn read(&mut self, provider: &str, read: Limits) {
@@ -68,8 +68,8 @@ impl Told {
         self.0.insert(provider.into(), read);
     }
 
-    /// Notes a read of `provider` that failed: it keeps what it told
-    /// before, and is unknown if it told nothing yet.
+    /// Notes a read of `provider` that failed: it retains what it
+    /// reported before, and is unknown if it reported nothing yet.
     pub fn failed(&mut self, provider: &str) {
         self.0.entry(provider.into()).or_insert(Limits {
             checked: crate::app::clock::now() as f64,

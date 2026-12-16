@@ -393,7 +393,7 @@ impl Core<'_, '_> {
         }
     }
 
-    /// The answer a worker started by a call gives it.
+    /// The answer a worker started by a call returns to it.
     fn worked(&mut self, id: AgentId) -> Result<Step> {
         let db = self.realm.store().connection();
         let found = workers::get(db, id)?;

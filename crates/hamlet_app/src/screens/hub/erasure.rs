@@ -172,7 +172,8 @@ fn is_unsettled(world: &World) -> bool {
             .any(|(_, shown)| world.get_entity(shown).is_err())
 }
 
-/// Settles the erasures made and leaves a page whose subject is gone.
+/// Completes the erasures made and leaves a page whose subject is
+/// gone.
 fn settle(world: &mut World) {
     let made = {
         let closed = world.get_resource::<Closed>();

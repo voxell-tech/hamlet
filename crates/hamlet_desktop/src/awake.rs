@@ -65,7 +65,7 @@ fn release(held: &mut Option<Child>) {
     }
 }
 
-/// The system's own helper, which lets go by itself if the app dies.
+/// The system's own helper, which releases by itself if the app dies.
 fn helper() -> Option<Command> {
     if cfg!(test) {
         return None;
@@ -97,7 +97,7 @@ fn helper() -> Option<Command> {
     Some(command)
 }
 
-/// Holds the machine awake while an agent is busy and lets it go
+/// Holds the machine awake while an agent is busy and releases it
 /// after.
 pub fn hold(
     keep: Res<KeepAwake>,

@@ -23,7 +23,7 @@ use crate::world_menu::ContextUse;
 #[derive(Component)]
 pub(super) struct Deferred(Entity);
 
-/// The chat `hub` shows, whose compaction the chief may put off.
+/// The chat `hub` shows, whose compaction the chief may defer.
 fn chat_of(world: &World, hub: Entity) -> Option<Entity> {
     convo::of(world, hub).map(|convo| convo.chat)
 }
@@ -76,7 +76,7 @@ pub(super) fn take_deferred(world: &mut World, hub: Entity) -> bool {
     kept
 }
 
-/// Puts off or brings back the compaction `hub`'s next message
+/// Defers or restores the compaction `hub`'s next message
 /// starts.
 fn toggle(world: &mut World, hub: Entity) {
     let was = deferred(world, hub);

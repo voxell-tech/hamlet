@@ -197,7 +197,7 @@ fn now(world: &World) -> f64 {
         .map_or(0.0, Time::elapsed_secs_f64)
 }
 
-/// Puts the folder chosen in the form's dialog in the form.
+/// Sets the form's folder to the one chosen in its dialog.
 pub(crate) fn chosen(
     chosen: On<FolderChosen>,
     mut commands: Commands,

@@ -20,7 +20,7 @@ fn end_of(society: &Society, id: AgentId) -> Option<End> {
 }
 
 impl Pass<'_, '_, '_> {
-    /// Takes out the roads the society no longer holds and has
+    /// Removes the roads the society no longer holds and has
     /// built those that are new or changed. A road stays as it is
     /// until its new mesh is ready.
     pub(super) fn roads(&mut self) {

@@ -66,7 +66,7 @@ fn spawn(mut commands: Commands) {
     ));
 }
 
-/// Keeps a sign over every `Named` thing.
+/// Maintains a sign over every `Named` thing.
 fn signs(
     mut commands: Commands,
     names: Names,

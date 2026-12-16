@@ -65,7 +65,7 @@ pub(crate) fn follow(
     // turn it would have steered as it was.
     if input.reason.as_deref() == Some("withdrawn") {
         end_shared_task(cx, &input)?;
-        // The sender of a request taken back is told.
+        // The sender of a request taken back is notified.
         if input.kind == InputKind::Request {
             followed.wake.extend(messages::responded(
                 cx,
@@ -352,7 +352,7 @@ fn errand_ended(
     )
 }
 
-/// Keeps how a parent's review of the instruction `owner` names
+/// Stores how a parent's review of the instruction `owner` names
 /// ended, raising its objection for the chief to rule on.
 fn reviewed(
     cx: &mut Change<'_>,

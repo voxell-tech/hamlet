@@ -76,7 +76,7 @@ impl Roll {
     }
 }
 
-/// A check that fires when an agent changed.
+/// A check that passes when an agent changed.
 pub(crate) fn agents_moved()
 -> impl FnMut(&World) -> bool + Send + Sync + 'static {
     let mut seen = None;
@@ -89,7 +89,7 @@ pub(crate) fn agents_moved()
     }
 }
 
-/// A check that fires when a hamlet or its record changed.
+/// A check that passes when a hamlet or its record changed.
 pub(crate) fn hamlets_moved()
 -> impl FnMut(&World) -> bool + Send + Sync + 'static {
     let mut seen = None;
@@ -109,14 +109,14 @@ pub(crate) fn rolled<T>(
     derived(read).when(agents_moved())
 }
 
-/// A check that fires when the resource `R` has changed.
+/// A check that passes when the resource `R` has changed.
 pub fn moved<R: Resource>()
 -> impl FnMut(&World) -> bool + Send + Sync + 'static {
     let mut signal = resource::<R, _>(|_| ());
     move |world: &World| signal.changed(world)
 }
 
-/// A check that fires when either of two does.
+/// A check that passes when either of two does.
 pub fn either(
     mut one: impl FnMut(&World) -> bool + Send + Sync + 'static,
     mut other: impl FnMut(&World) -> bool + Send + Sync + 'static,

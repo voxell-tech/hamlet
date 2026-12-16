@@ -259,7 +259,7 @@ pub(crate) fn press_and_update(app: &mut App, text: &str) {
     app.update();
 }
 
-/// Takes what the window sent since last taken, as JSON.
+/// Drains what the window sent since the last drain, as JSON.
 pub(crate) fn sent(app: &mut App) -> Vec<serde_json::Value> {
     app.world_mut()
         .resource_mut::<Outbox>()
@@ -268,7 +268,8 @@ pub(crate) fn sent(app: &mut App) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// Takes the requests sent since last taken, as JSON without `id`.
+/// Drains the requests sent since the last drain, as JSON without
+/// `id`.
 pub(crate) fn requests(app: &mut App) -> Vec<serde_json::Value> {
     app.world_mut()
         .resource_mut::<Outbox>()

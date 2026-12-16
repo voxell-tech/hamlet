@@ -77,7 +77,7 @@ pub(crate) fn open(world: &mut World, image: ImageId) {
     viewing.image = Some(image);
 }
 
-/// Closes the viewer, and gives the keyboard back to what had it.
+/// Closes the viewer, and restores keyboard focus to what had it.
 fn close(world: &mut World) {
     let mut viewing = world.resource_mut::<Viewing>();
     viewing.image = None;

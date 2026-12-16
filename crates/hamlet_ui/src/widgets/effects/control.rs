@@ -357,8 +357,8 @@ type Glowing<'a> = (
     Has<InteractionDisabled>,
 );
 
-/// Keeps the glow gradient inside every control that has one: a pool
-/// of glow from low in the control, leaning to one side.
+/// Updates the glow gradient inside every control that has one: a
+/// pool of glow from low in the control, leaning to one side.
 pub(super) fn update_gradients(
     mut commands: Commands,
     theme: Themed,
@@ -665,7 +665,8 @@ pub(super) fn outer_glow(
     }
 }
 
-/// Lifts each particle, sways it and lets it die.
+/// Lifts each particle, sways it and despawns it at the end of its
+/// life.
 pub(super) fn particles(
     mut commands: Commands,
     time: Res<Time>,

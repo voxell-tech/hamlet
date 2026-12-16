@@ -10,7 +10,7 @@ use hamlet_store::Db;
 use hamlet_store::ids::ConversationId;
 use hamlet_store::schema::item;
 
-/// Keeps `entry` of `conversation`, once. Returns whether it is new.
+/// Stores `entry` of `conversation`, once. Returns whether it is new.
 pub(crate) fn keep(
     db: &mut Db,
     conversation: ConversationId,

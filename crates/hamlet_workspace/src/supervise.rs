@@ -249,7 +249,7 @@ impl Task {
     }
 
     /// Runs the process until it ends, is cancelled through `stdin`
-    /// or times out, then drains every descendant and gives its
+    /// or times out, then drains every descendant and returns its
     /// reply.
     fn supervise(
         mut self,

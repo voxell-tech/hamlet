@@ -128,7 +128,7 @@ pub(crate) struct Limits {
 }
 
 impl Limits {
-    /// The limits the listing `input` gives, and the defaults for
+    /// The limits the listing `input` sets, and the defaults for
     /// those it leaves out.
     pub fn of(input: &ImageInput) -> Self {
         Self {

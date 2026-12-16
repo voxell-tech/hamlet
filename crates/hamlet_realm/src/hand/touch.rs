@@ -47,7 +47,8 @@ pub(super) struct Rest {
     turns: u32,
 }
 
-/// Tells the world of a thing that was selected, or asked about.
+/// Writes a `Played` message for a thing that was selected, or asked
+/// about.
 pub(super) fn tell(
     click: On<PointerClick>,
     things: Query<&GlobalTransform, With<Thing>>,
@@ -156,7 +157,7 @@ pub(super) fn finished(
     }
 }
 
-/// Lets the time for a cheer run out.
+/// Removes `Proud` once its time is up or its agent is busy.
 pub(super) fn fade(
     mut commands: Commands,
     clock: Res<Clock>,

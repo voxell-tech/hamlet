@@ -84,7 +84,7 @@ impl Changes {
     }
 }
 
-/// Adds `one` to `all`, or takes it out if it is there.
+/// Adds `one` to `all`, or removes it if it is there.
 fn flip(all: &mut Vec<Fold>, one: Fold) {
     match all.iter().position(|kept| *kept == one) {
         Some(at) => {
@@ -145,7 +145,7 @@ fn quiet(words: String) -> impl View {
         .rules(small_rules)
 }
 
-/// The lines a change adds and takes out.
+/// The lines a change adds and removes.
 pub(super) fn counted(change: &Change) -> AnyView {
     let words = change.count.clone();
     if change.added == 0 && change.removed == 0 {

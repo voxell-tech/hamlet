@@ -290,7 +290,7 @@ pub(crate) fn grab(
     {
         return;
     }
-    // The press has been dealt with by the innermost handle.
+    // The innermost handle has handled the press.
     press.propagate(false);
     let now = time.elapsed_secs();
     if last.is_some_and(|at| now - at < set.double) {
@@ -376,8 +376,9 @@ fn cursor(edge: CompassOctant) -> SystemCursorIcon {
     }
 }
 
-/// Resizes a window that the system gives no edges to: the pointer
-/// shows which way at an edge, and a press there takes hold of it.
+/// Resizes a window that the system provides no edges for: the
+/// pointer shows which way at an edge, and a press there takes hold
+/// of it.
 pub(crate) fn resize_by_edge(
     set: Res<ChromeSettings>,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -400,7 +401,7 @@ pub(crate) fn resize_by_edge(
                 window.start_drag_resize(at);
             }
         }
-        // Only a cursor this set is put back.
+        // Only a cursor this set is restored.
         None if *ours => {
             shown.0 = None;
             *ours = false;

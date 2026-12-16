@@ -1,4 +1,4 @@
-//! pi's bounds on what a tool gives: a read's first lines, and a
+//! pi's bounds on what a tool returns: a read's first lines, and a
 //! command's last.
 
 use serde_json::{Value, json};
@@ -191,7 +191,7 @@ fn tail_margin(text: &str) -> &str {
     &text[byte_start.max(line_start)..]
 }
 
-/// Takes out the control characters that break display and
+/// Strips the control characters that break display and
 /// transcripts; tabs and newlines stay.
 pub(crate) fn sanitize(text: &str) -> String {
     text.chars()

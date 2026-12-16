@@ -266,7 +266,7 @@ fn reach(
     }
 }
 
-/// Gives the ghost a light for every plot up to the last house of
+/// Spawns a light on the ghost for every plot up to the last house of
 /// the carried town, before `show` places them.
 fn light_houses(
     mut commands: Commands,
@@ -419,8 +419,8 @@ fn show(
     }
 }
 
-/// Says beside the pointer what a click would do, or why the place
-/// cannot stand there.
+/// Displays beside the pointer what a click would do, or why the
+/// place cannot stand there.
 fn tell(
     carrying: Res<Carrying>,
     reach: Res<Reach>,

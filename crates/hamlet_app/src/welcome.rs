@@ -174,7 +174,7 @@ fn add_endpoint(world: &mut World) {
     keep_endpoint(world, name, url);
 }
 
-/// Keeps the endpoint `name` at `url`, then looks for its models.
+/// Saves the endpoint `name` at `url`, then looks for its models.
 fn keep_endpoint(world: &mut World, name: String, url: String) {
     let mut endpoints = world
         .resource::<Settings>()

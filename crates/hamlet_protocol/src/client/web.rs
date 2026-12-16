@@ -58,9 +58,9 @@ pub enum WebAct {
     /// text and elements.
     #[serde(rename = "read")]
     Read { html: bool },
-    /// Gives what the page wrote to its console, the errors that went
-    /// uncaught in it and the loads that failed, since the agent last
-    /// asked.
+    /// Returns what the page wrote to its console, the errors that
+    /// went uncaught in it and the loads that failed, since the agent
+    /// last asked.
     #[serde(rename = "console")]
     Console {},
     /// Waits up to `seconds` for `text` to show on the page, or for
@@ -79,8 +79,8 @@ pub enum WebAct {
     /// selector.
     #[serde(rename = "click")]
     Click { target: String },
-    /// Puts `text` in the field `target` names, as `click`'s does, in
-    /// place of what it held, then presses Enter when `submit`.
+    /// Enters `text` in the field `target` names, as `click`'s does,
+    /// in place of what it held, then presses Enter when `submit`.
     #[serde(rename = "type")]
     Type {
         target: String,

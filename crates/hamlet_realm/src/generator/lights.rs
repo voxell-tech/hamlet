@@ -198,7 +198,7 @@ fn spill_colour(state: KeeperState) -> Color {
     Color::linear_rgb(hue.x, hue.y, hue.z)
 }
 
-/// Puts a lantern's state in its glass and in the light it throws.
+/// Applies a lantern's state to its glass and to the light it throws.
 pub(super) fn show_lamp(
     lamp: On<Insert<Lamp>>,
     mut commands: Commands,

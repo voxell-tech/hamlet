@@ -167,7 +167,7 @@ fn setup(file: &Path) -> Result<Applied> {
 }
 
 /// Installs the package `file` with `tool`, as root through pkexec,
-/// which asks for the password in a window of the desktop's.
+/// which prompts for the password in a window of the desktop's.
 fn package(tool: &[&str], file: &Path) -> Result<Applied> {
     let status = Command::new("pkexec")
         .args(tool)

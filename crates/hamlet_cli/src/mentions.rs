@@ -17,7 +17,7 @@ pub(crate) struct Taken {
 /// The characters a sentence may put after a path.
 const TRAILING: [char; 7] = ['.', ',', ';', ':', '!', '?', ')'];
 
-/// Takes from `line` each token `#path` or `#"path with spaces"`
+/// Extracts from `line` each token `#path` or `#"path with spaces"`
 /// that starts the line or follows whitespace and whose path
 /// `exists`. Any other token stays in the text, as `#3`, a wait,
 /// does. A token that ends a word with a mark of punctuation names

@@ -30,7 +30,7 @@ type Checkpoint =
     | { phase: "stop" }
     | { phase: "summarized"; summary: TaskId<CompactionResult> };
 
-/** A durable run owner that stops the cut-off generation, summarises, and hands its inputs to one successor. */
+/** A durable run owner that stops the cut-off generation, summarises, and passes its inputs to one successor. */
 export function recoveryTask(harness: Harness, channel: Channel) {
     return defineTask<Input, Checkpoint, Record<string, never>>({
         name: "hamlet.recovery",

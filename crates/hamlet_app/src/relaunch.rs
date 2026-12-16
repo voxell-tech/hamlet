@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 
-/// Asks for the window to open again once it has closed.
+/// Requests that the window open again once it has closed.
 pub fn ask() {
     ASKED.store(true, Ordering::Relaxed);
 }

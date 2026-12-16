@@ -88,7 +88,7 @@ async fn agents_form_a_tree_and_ending_one_can_be_undone() {
     let bob = s.add_agent(ada, "bob", "write tests").await;
     assert_eq!(s.chief.agent("agent#3").unwrap().parent, Some(ada));
 
-    // The same profile twice is two agents, told apart by id.
+    // The same profile twice is two agents, distinguished by id.
     let deep = s.add_agent(ada, "ada", "more words").await;
     assert_eq!(s.chief.agent("agent#4").unwrap().id, deep);
     let reply = s.chief.rejected(ada, "/end ada gone").await;

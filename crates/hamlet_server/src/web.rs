@@ -269,7 +269,7 @@ impl Windows {
             .map(|(client, _)| *client)
     }
 
-    /// Hands `answer` to the call waiting for it, if `client` was
+    /// Passes `answer` to the call waiting for it, if `client` was
     /// asked.
     pub(crate) fn answered(
         &mut self,
@@ -322,7 +322,7 @@ fn target(
     }
 }
 
-/// The act a call of `tool` with `arguments` asks for, or the words
+/// The act a call of `tool` with `arguments` requests, or the words
 /// of one that cannot be asked.
 fn act_of(
     tool: Tool,

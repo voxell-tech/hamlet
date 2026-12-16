@@ -138,7 +138,7 @@ pub struct Grass {
 
 impl Grass {
     /// The grass for `set`, painted with `soil`, its pages, mask and
-    /// sight blank until the world gives them.
+    /// sight blank until the world supplies them.
     pub fn new(
         images: &mut Assets<Image>,
         set: &GrassSettings,
@@ -479,7 +479,7 @@ struct Blade {
 
 impl Built {
     /// Lays `blade` curving up and out, narrowing to its tip, and
-    /// gives back where its tip is.
+    /// returns where its tip is.
     fn blade(&mut self, blade: Blade) -> Vec3 {
         /// How far up each pair of points across a blade lies; its
         /// tip is one point.

@@ -206,7 +206,7 @@ impl Core<'_, '_> {
 
     /// Runs the built-in, added or MCP tool of `call` with the
     /// network `net`, after marking it begun when it may not run
-    /// again. Gives the outcome of a call rejected before it runs.
+    /// again. Returns the outcome of a call rejected before it runs.
     fn run_tool(
         &mut self,
         call: &Call<'_>,

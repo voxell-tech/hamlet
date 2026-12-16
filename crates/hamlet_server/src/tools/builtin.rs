@@ -61,16 +61,16 @@ pub struct Place {
     pub shared: Vec<PathBuf>,
 }
 
-/// A tool call's result: the text pi's own tool would give, and its
+/// A tool call's result: the text pi's own tool would return, and its
 /// remarks apart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
-    /// The output pi's own tool would give.
+    /// The output pi's own tool would return.
     pub text: String,
     pub error: bool,
     /// pi's details of the result.
     pub details: Option<Map<String, Value>>,
-    /// Remarks on the result, in the order pi gives them.
+    /// Remarks on the result, in the order pi returns them.
     pub diagnostics: Vec<Diagnostic>,
     /// The images the result holds, kept in the realm's folder of
     /// them (C34).
@@ -115,7 +115,7 @@ impl Outcome {
         }
     }
 
-    /// A call that threw, as pi gives it: no text and one error.
+    /// A call that threw, as pi reports it: no text and one error.
     pub(crate) fn thrown(
         code: &str,
         message: impl Into<String>,
@@ -467,7 +467,7 @@ impl ToolSession {
             Self::Remote { session, .. } => {
                 let mut env =
                     environment::Remote::new(session.clone());
-                // A remote workspace gives at most `MAX_FILE` bytes
+                // A remote workspace returns at most `MAX_FILE` bytes
                 // of a file at once.
                 parcel::run(
                     &mut env,
@@ -502,8 +502,8 @@ impl ToolSession {
         )
     }
 
-    /// Runs `tool` with `arguments` and takes `secrets` out of all it
-    /// gives, printing a shell's output to `shown` as it comes.
+    /// Runs `tool` with `arguments` and removes `secrets` from all it
+    /// returns, printing a shell's output to `shown` as it comes.
     /// Dropping the future kills a command it runs.
     pub async fn run(
         &self,
@@ -633,7 +633,7 @@ async fn reach_run(
     }
 }
 
-/// `outcome` without `secrets`, as a hook takes them out of every
+/// `outcome` without `secrets`, as a hook removes them from every
 /// tool's result (C32).
 fn scrub(secrets: &[String], outcome: &mut Outcome) {
     outcome.text = scrub_text(secrets, &outcome.text);

@@ -26,9 +26,9 @@ pub const MAX_OUTPUT: usize = 1024 * 1024;
 pub const EXEC_MS: u64 = 60 * 60 * 1000;
 /// Most bytes of file contents a tree listing reads.
 pub const TREE_BYTES: u64 = 512 * 1024 * 1024;
-/// Most entries a tree listing gives.
+/// Most entries a tree listing returns.
 pub const TREE_ENTRIES: u64 = 20_000;
-/// Most entries a folder listing gives.
+/// Most entries a folder listing returns.
 pub const LIST_ENTRIES: usize = 10_000;
 /// Most files of a library snapshot; its bytes are at most
 /// [`MAX_FILE`].

@@ -411,7 +411,7 @@ pub(super) fn put(
     write(folder, &whole)
 }
 
-/// Takes the server `name` out of the list in `folder`.
+/// Removes the server `name` from the list in `folder`.
 pub(super) fn remove(
     folder: &Path,
     name: &str,

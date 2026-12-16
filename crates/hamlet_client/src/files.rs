@@ -89,7 +89,7 @@ pub struct UploadFiles {
     pub key: u64,
 }
 
-/// A request to let go of what was gathered for `key`, and to stop
+/// A request to release what was gathered for `key`, and to stop
 /// sending it.
 #[derive(Event, Clone, Copy, Debug)]
 pub struct FilesForget {
@@ -232,7 +232,7 @@ fn reject(world: &mut World, key: u64, text: impl Into<String>) {
     });
 }
 
-/// Lets go of what was gathered for `key`; the answers and reads
+/// Releases what was gathered for `key`; the answers and reads
 /// still to come for it find nothing waiting.
 fn drop_pack(world: &mut World, key: u64) {
     world.resource_mut::<Packs>().0.remove(&key);
@@ -430,7 +430,7 @@ fn read_at(file: &Planned, offset: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Takes in the work that finished off the frame.
+/// Applies the work that finished off the frame.
 fn collect(world: &mut World) {
     let pending =
         std::mem::take(&mut world.resource_mut::<Reading>().0);
@@ -606,7 +606,8 @@ fn pump(world: &mut World, key: u64) {
     }
 }
 
-/// Asks for the part of `file` at `offset` to be read off the frame.
+/// Requests that the part of `file` at `offset` be read off the
+/// frame.
 fn read_off_frame(
     world: &mut World,
     key: u64,

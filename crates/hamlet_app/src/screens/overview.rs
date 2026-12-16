@@ -740,7 +740,7 @@ fn closed(hub: Entity) -> AnyView {
     .boxed()
 }
 
-/// Gives a chief's command to `hamlet`, whoever the chat is with.
+/// Sends a chief's command to `hamlet`, whoever the chat is with.
 pub(crate) fn tell(world: &mut World, hamlet: Entity, text: String) {
     let Some(name) =
         world.get::<HamletId>(hamlet).map(|id| id.0.clone())

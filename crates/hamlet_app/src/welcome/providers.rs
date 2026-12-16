@@ -637,7 +637,7 @@ pub(super) fn key_page() -> AnyView {
     )
 }
 
-/// Where the provider `id` hands out keys, as shown and as opened.
+/// Where the provider `id` issues keys, as shown and as opened.
 fn keys_at(id: &str) -> Option<(&'static str, &'static str)> {
     Some(match id {
         "openrouter" => {
@@ -682,7 +682,7 @@ pub(super) struct KeySend;
 #[derive(Component)]
 pub(super) struct ProviderSearch;
 
-/// Gives the focus to the field under the `C` shown.
+/// Sets the focus on the field under the `C` shown.
 fn focus_field<C: Component>(world: &mut World) {
     let mut under = world
         .query_filtered::<Entity, With<C>>()
@@ -701,7 +701,7 @@ fn focus_field<C: Component>(world: &mut World) {
     }
 }
 
-/// Gives the focus to the search of the providers once it is shown.
+/// Sets the focus on the search of the providers once it is shown.
 pub(super) fn focus_search(
     shown: Query<(), Added<ProviderSearch>>,
     mut commands: Commands,
@@ -711,7 +711,7 @@ pub(super) fn focus_search(
     }
 }
 
-/// Gives the focus to the key's field once it is shown.
+/// Sets the focus on the key's field once it is shown.
 pub(super) fn focus_key(
     shown: Query<(), Added<KeyField>>,
     mut commands: Commands,
@@ -721,8 +721,8 @@ pub(super) fn focus_key(
     }
 }
 
-/// Holds the send button while the field is empty or holds a refused
-/// key.
+/// Disables the send button while the field is empty or holds a
+/// refused key.
 pub(super) fn hold_send(
     mut commands: Commands,
     sends: Query<(Entity, Has<InteractionDisabled>), With<KeySend>>,

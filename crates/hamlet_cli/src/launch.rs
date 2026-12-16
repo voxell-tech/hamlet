@@ -23,7 +23,7 @@ use crate::process::{self, NotReady};
 /// The longest text a dialog shows; the rest stays in the log.
 const LONGEST: usize = 1500;
 
-/// Opens Hamlet, and gives the process's exit code.
+/// Opens Hamlet, and returns the process's exit code.
 pub fn run() -> i32 {
     let mut args = std::env::args_os().skip(1);
     let Ok(update) = Update::parse(&mut args) else {
@@ -76,7 +76,7 @@ pub fn run() -> i32 {
     }
 }
 
-/// The update `--update` hands over.
+/// The update `--update` passes.
 struct Update {
     file: PathBuf,
     /// The window that handed it over, which holds Hamlet's programs

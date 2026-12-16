@@ -1,5 +1,5 @@
-//! The name a screen reader gives a button: the words on it, or the
-//! name given to one that has only an icon.
+//! The name a screen reader announces for a button: the words on it,
+//! or the name given to one that has only an icon.
 
 use accesskit::{Node, Role};
 use bevy::a11y::AccessibilityNode;
@@ -16,8 +16,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(PostUpdate, name_buttons);
 }
 
-/// The name a screen reader gives a button that has no words, only
-/// an icon: what its tooltip says.
+/// The name a screen reader announces for a button that has no words,
+/// only an icon: what its tooltip says.
 #[derive(Component, Clone, PartialEq, Debug)]
 pub struct Spoken(pub String);
 

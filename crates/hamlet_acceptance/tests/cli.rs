@@ -120,7 +120,7 @@ async fn attaches_a_file_and_a_folder_to_the_first_line() {
         std::fs::read_to_string(inbox.join("b.txt")).unwrap(),
         "beta"
     );
-    // A path that is not there is told, and the chat goes on.
+    // A path that is not there is reported, and the chat goes on.
     assert!(chat.err.contains("/nowhere"), "{chat:?}");
 }
 

@@ -128,7 +128,7 @@ fn write_wav(path: &Path, samples: &[f32], channels: u16) {
 }
 
 /// Every effect by itself: a file each, and a line of measurements.
-/// Gives how loud each is heard at the default settings.
+/// Returns how loud each is heard at the default settings.
 fn effects(dir: &Path, set: &SoundSettings) -> Vec<(Sound, f32)> {
     println!(
         "{:<14} {:<9} {:>5} {:>6} {:>6} {:>6} {:>7} {:>6} {:>6}  \

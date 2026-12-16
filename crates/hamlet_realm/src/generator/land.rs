@@ -356,8 +356,8 @@ impl Land {
         land.gather();
     }
 
-    /// Keeps each round of ground level and clear of trees, and lets
-    /// go of any held before that is not among them.
+    /// Keeps each round of ground level and clear of trees, and drops
+    /// any held before that is not among them.
     pub fn hold(&mut self, rounds: &[(Vec2, f32)]) {
         if self.held() == rounds {
             return;
@@ -376,7 +376,7 @@ impl Land {
 
     /// Grows the island about the sites in `settled`, which have
     /// towns, each with the radius its town builds within, in the
-    /// order the towns were founded. Lets go of the land about any
+    /// order the towns were founded. Drops the land about any
     /// others.
     pub fn settle(&mut self, settled: &[(usize, f32)]) {
         if self.settled == settled {

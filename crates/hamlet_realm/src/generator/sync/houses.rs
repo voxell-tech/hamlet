@@ -15,7 +15,7 @@ use crate::generator::{House, Passage, flora, house, state_index};
 use crate::keeper::{self, KeeperState};
 
 impl Pass<'_, '_, '_> {
-    /// Gives each agent the house the society has for it, and a
+    /// Assigns each agent the house the society has for it, and a
     /// living one its robot.
     pub(super) fn houses(&mut self) {
         let (society, land) = (self.society, self.land);

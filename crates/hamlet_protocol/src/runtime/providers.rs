@@ -1,4 +1,4 @@
-//! Provider work and the credentials the server hands over for it.
+//! Provider work and the credentials the server supplies for it.
 
 use std::collections::BTreeMap;
 
@@ -164,7 +164,7 @@ pub struct ProviderResultProviders {
     pub subscription: bool,
 }
 
-/// A secret the server hands over for one model call, held in memory
+/// A secret the server supplies for one model call, held in memory
 /// alone.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
@@ -262,7 +262,8 @@ pub struct CredentialResult {
 )]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
-    /// When the provider told it, in milliseconds since the epoch.
+    /// When the provider reported it, in milliseconds since the
+    /// epoch.
     pub checked: f64,
     /// The plan's name, where the provider tells it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

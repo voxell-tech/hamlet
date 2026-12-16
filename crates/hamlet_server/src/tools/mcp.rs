@@ -69,7 +69,7 @@ const DESCRIPTION: usize = 4096;
 /// The longest schema of a tool's arguments offered, as JSON.
 const SCHEMA: usize = 16 * 1024;
 
-/// Takes in what the servers' sessions report, and follows their
+/// Receives what the servers' sessions report, and follows their
 /// list.
 pub(crate) fn plugin(app: &mut App) {
     app.add_handler::<Report, _>(take_in_reports)
@@ -119,7 +119,7 @@ pub(crate) fn follow_list(
     super::custom::refresh(&mut tools, &mut runtimes, &mut changed);
 }
 
-/// Takes in the reports of the sessions; the catalogue and the
+/// Receives the reports of the sessions; the catalogue and the
 /// prompts follow what they change.
 fn take_in_reports(
     mut reports: ResMut<Messages<Report>>,
@@ -142,7 +142,7 @@ fn take_in_reports(
     }
 }
 
-/// Takes in how the chief's sign-ins go: a server signed in to starts
+/// Receives how the chief's sign-ins go: a server signed in to starts
 /// again on its tokens.
 fn take_in_sign_ins(
     mut steps: ResMut<Messages<SignInStep>>,
@@ -922,7 +922,7 @@ impl Core<'_, '_> {
     }
 }
 
-/// The server an agent asks for, as the list would hold it: its
+/// The server an agent requests, as the list would hold it: its
 /// environment's values empty, for a chief to give. Why it would not
 /// load, when it would not.
 pub(crate) fn asked(
@@ -1103,9 +1103,9 @@ pub(crate) struct Route {
 }
 
 impl Route {
-    /// Calls the tool with `arguments`, and gives its result without
-    /// `secrets` or the server's own, with the images the model of
-    /// `sight` takes.
+    /// Calls the tool with `arguments`, and returns its result
+    /// without `secrets` or the server's own, with the images the
+    /// model of `sight` takes.
     pub(crate) async fn run(
         self,
         secrets: &[String],

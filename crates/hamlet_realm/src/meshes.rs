@@ -173,7 +173,7 @@ impl Meshing {
         }
     }
 
-    /// Gives the vertices from `from` on `alpha` as their colours'
+    /// Sets the vertices from `from` on to `alpha` as their colours'
     /// alpha, for a material that reads it as a mark of its own.
     /// Every vertex not marked has 1.
     pub fn mark(&mut self, from: usize, alpha: f32) {
@@ -591,8 +591,8 @@ impl Meshing {
     /// indices if they fit.
     pub fn build(mut self) -> Mesh {
         // A mesh of nothing is given one point-sized triangle, which
-        // draws nothing. Bevy's mesh allocator gives a mesh without
-        // vertices no room and then logs a use-after-free as it
+        // draws nothing. Bevy's mesh allocator reserves no room for a
+        // mesh without vertices and then logs a use-after-free as it
         // copies it in.
         if self.positions.is_empty() {
             self.transform = Affine3A::IDENTITY;

@@ -165,7 +165,7 @@ pub(crate) fn chiefs(
         .load(db)?)
 }
 
-/// Gives `id` another name to be shown by (H32).
+/// Sets the display name of `id` (H32).
 pub(crate) fn rename(
     cx: &mut Change<'_>,
     id: &HamletId,

@@ -151,7 +151,7 @@ impl Need {
     }
 }
 
-/// Keeps the [`Queue`] in step with the waits.
+/// Synchronizes the [`Queue`] with the waits.
 fn keep_queue(
     time: Res<Time>,
     waiting: Query<(Entity, &Waiting)>,
@@ -182,7 +182,7 @@ fn keep_queue(
     }
 }
 
-/// Keeps each Hub's [`ChatWaits`] in step with its chat.
+/// Synchronizes each Hub's [`ChatWaits`] with its chat.
 pub(crate) fn follow(
     chats: Query<&Chat>,
     waiting: Query<(Entity, &Waiting, Option<&RaisedBy>)>,
@@ -391,7 +391,7 @@ fn lasting_words(need: &Need) -> &'static str {
     }
 }
 
-/// What the lasting answer of `need` lets go, and for how long.
+/// What the lasting answer of `need` permits, and for how long.
 fn scope(need: &Need) -> Option<String> {
     let WaitDetail::Approval {
         always: Some(lasting),

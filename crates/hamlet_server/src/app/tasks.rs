@@ -40,7 +40,7 @@ pub(crate) fn plugin(app: &mut App) {
 #[derive(Message)]
 pub(crate) struct BackgroundFinished(pub BackgroundResult);
 
-/// Takes in what a task finished with. A look's finding is kept for
+/// Reads what a task finished with. A look's finding is kept for
 /// its call, and the runtime's request for the call is heard again,
 /// so its system finds it.
 fn take_in_finished(
@@ -158,7 +158,7 @@ impl BackgroundWork {
         }));
     }
 
-    /// Runs the work `make` gives on a task once the input is kept,
+    /// Runs the work `make` returns on a task once the input is kept,
     /// which reports as it goes.
     pub fn spawn_many<Work>(
         &mut self,

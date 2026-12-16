@@ -69,8 +69,8 @@ impl MaterialExtension for BoatExt {
 
 /// A boat's material, its colours in its vertices, half `length`
 /// long and half `beam` wide at the waterline, leaning at most
-/// `lean`, on still water until the world gives it the water's
-/// waves.
+/// `lean`, on still water until the world supplies it with the
+/// water's waves.
 pub fn material(
     images: &mut Assets<Image>,
     base: StandardMaterial,

@@ -503,7 +503,7 @@ fn take_in_printed(
     mut connections: Connections,
     mut effects: ResMut<InputEffects>,
 ) {
-    // One pass takes in all that was printed, however many wakes
+    // One pass consumes all that was printed, however many wakes
     // came.
     woken.clear();
     let printed = std::mem::take(

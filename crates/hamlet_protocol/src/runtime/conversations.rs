@@ -349,7 +349,7 @@ pub struct Withdrawn {
     pub v: Version,
 }
 
-/// Asks for a page of a conversation's kept entries, newest last,
+/// Requests a page of a conversation's kept entries, newest last,
 /// before the entry `before`.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,

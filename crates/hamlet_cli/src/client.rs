@@ -20,7 +20,7 @@ use tokio_tungstenite::{
 /// A chief's authenticated connection.
 pub struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
-/// What a server answers a hello with, once it takes the token.
+/// What a server answers a hello with, once it accepts the token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Greeting {
     /// Its state, which this build reads.
@@ -55,7 +55,7 @@ pub async fn connect(
     }
 }
 
-/// Connects, and tells whether the server takes the realm's token
+/// Connects, and tells whether the server accepts the realm's token
 /// and whether this build reads its state, then closes.
 pub async fn greet(address: &ServerAddress) -> Result<Greeting> {
     let mut client = hello(address).await?;
@@ -141,7 +141,7 @@ impl Client {
 const PART: usize = 512 * 1024;
 
 /// Sends the image file at `path` over a connection of its own, so
-/// the stream of a chat is left alone, and gives the id it is kept
+/// the stream of a chat is left alone, and returns the id it is kept
 /// under.
 pub async fn upload_image(
     address: &ServerAddress,
@@ -292,8 +292,8 @@ fn walk(folder: &Path, name: &str, plan: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-/// Sends the files of `plan` over a connection of its own, and gives
-/// how the server keeps them.
+/// Sends the files of `plan` over a connection of its own, and
+/// returns how the server keeps them.
 pub async fn upload_files(
     address: &ServerAddress,
     plan: &Plan,
@@ -319,7 +319,7 @@ pub async fn upload_files(
     Ok(kept)
 }
 
-/// Sends `bytes` as a file, and gives the id it is kept under.
+/// Sends `bytes` as a file, and returns the id it is kept under.
 pub async fn put_file(
     client: &mut Client,
     bytes: &[u8],

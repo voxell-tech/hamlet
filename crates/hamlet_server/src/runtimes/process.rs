@@ -25,7 +25,7 @@ pub struct Pi {
 }
 
 impl Pi {
-    /// The pi harness the environment gives: `HAMLET_NODE` and
+    /// The pi harness the environment provides: `HAMLET_NODE` and
     /// `HAMLET_PI_HARNESS`, else the Node a release ships beside the
     /// server, or Node on the path, and the entry beside the server
     /// or in the checkout it was built from.

@@ -17,7 +17,7 @@ use crate::society::{addresses, hamlet_agents};
 /// Starts the branch of `agent`, adopted from the profile `from`, in
 /// its profile's repository: its profile's `main` with what it
 /// learned on top, its own side winning where both changed a file.
-/// Then checks out its worktree, and takes its branch out of a
+/// Then checks out its worktree, and removes its branch from a
 /// profile of the Hall it left. Safe to run again.
 pub(super) fn graft(
     db: &mut Db,

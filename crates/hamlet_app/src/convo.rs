@@ -226,8 +226,8 @@ pub(crate) fn roster_moved(
     gone.read().count() > 0 || !named.is_empty()
 }
 
-/// Keeps each Hub's [`Convo`] on its agent, or on the Hand once it is
-/// gone.
+/// Reassigns each Hub's [`Convo`] to its agent, or to the Hand once
+/// it is gone.
 pub(crate) fn reseat(world: &mut World) {
     let hubs = world
         .query_filtered::<Entity, With<hub::Hub>>()

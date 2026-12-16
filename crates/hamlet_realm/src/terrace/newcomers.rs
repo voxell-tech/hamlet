@@ -23,7 +23,7 @@ pub(super) struct Homebound;
 
 /// Stands a figure on the pier for each profile that waits, in the
 /// order of their ids, sends the figure of one that is let in to the
-/// Hall and takes down the figure of one that has left.
+/// Hall and despawns the figure of one that has left.
 pub(super) fn wait(
     mut commands: Commands,
     clock: Res<Clock>,
@@ -114,7 +114,7 @@ pub(super) fn wait(
     }
 }
 
-/// Takes down the figure of a profile that has reached the Hall.
+/// Despawns the figure of a profile that has reached the Hall.
 pub(super) fn arrive(
     mut commands: Commands,
     clock: Res<Clock>,

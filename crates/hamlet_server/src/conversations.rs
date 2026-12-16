@@ -321,7 +321,7 @@ pub(crate) fn errand(
         .optional()?)
 }
 
-/// Keeps the runtime's id for `id` and the versions it began with.
+/// Stores the runtime's id for `id` and the versions it began with.
 pub(crate) fn bound(
     db: &mut Db,
     id: ConversationId,
@@ -421,7 +421,7 @@ pub(crate) fn set_tools(
     Ok(())
 }
 
-/// Keeps that the runtime was told the tools `told`.
+/// Stores that the runtime was told the tools `told`.
 pub(crate) fn told_tools(
     db: &mut Db,
     id: ConversationId,

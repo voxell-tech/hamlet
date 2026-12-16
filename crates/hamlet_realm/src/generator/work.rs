@@ -126,8 +126,8 @@ impl Robot {
         footing(land, p)
     }
 
-    /// Forgets the chore it was at, so that it takes its work up
-    /// again from wherever it stands, at `haste` a second if given.
+    /// Clears the chore it was at, so that it resumes its work
+    /// from wherever it stands, at `haste` a second if given.
     pub(crate) fn put_down(&mut self, haste: Option<f32>) {
         self.job = None;
         self.playing = None;
@@ -294,7 +294,7 @@ fn settled(
     Job::new(want, began, way, to, motion)
 }
 
-/// Has each robot do its chore about its house, or puts it on the
+/// Has each robot do its chore about its house, or places it on the
 /// road it is walking.
 pub(super) fn work_robots(
     time: Res<Time>,
@@ -464,8 +464,8 @@ pub(super) fn work_robots(
                             lot.origin.xz(),
                             |p| footing(&land, p),
                         ) else {
-                            // With no dry way it is simply at its
-                            // door again.
+                            // With no dry way it is back at its
+                            // door.
                             at.translation = lot.porch;
                             at.rotation =
                                 Quat::from_rotation_y(lot.yaw);

@@ -168,7 +168,7 @@ pub(crate) fn split(
     Ok(Ok(()))
 }
 
-/// Keeps what the merge job did to the kept agent's branch.
+/// Stores what the merge job did to the kept agent's branch.
 pub(crate) fn merged(
     db: &mut Db,
     id: MergeId,
@@ -184,7 +184,7 @@ pub(crate) fn merged(
     Ok(())
 }
 
-/// Keeps the commit that undid the merge.
+/// Stores the commit that undid the merge.
 pub(crate) fn unmerged(
     db: &mut Db,
     id: MergeId,

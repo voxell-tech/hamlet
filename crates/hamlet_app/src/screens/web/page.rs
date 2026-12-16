@@ -226,7 +226,7 @@ fn docked(tree: &DockTree) -> Vec<(PanelId, bool)> {
         .collect()
 }
 
-/// Gives each Web panel with an address a page once its tab is in
+/// Opens a page for each Web panel with an address once its tab is in
 /// front, and closes the page
 /// and forgets the address of each panel neither the dock nor a desk
 /// holds any more. The Files panel's page is kept when it closes, put
@@ -436,9 +436,9 @@ fn keep_title(
     }
 }
 
-/// Opens the page a page asked for in a new window in a Web tab just
+/// Opens the page a page requested in a new window in a Web tab just
 /// after its own, in front unless it was opened behind. An agent's
-/// page has a session of its own, so the page it asks for loads in
+/// page has a session of its own, so the page it requests loads in
 /// its place.
 fn open_popup(popup: On<PopupRequested>, mut commands: Commands) {
     let (webview, url, foreground) =

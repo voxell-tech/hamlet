@@ -172,7 +172,7 @@ fn endpoint(endpoint: &protocol::SettingsViewEndpoints) -> AnyView {
 }
 
 /// A provider the server holds a sign-in or key for, over its plan's
-/// limits once it told them.
+/// limits once it reported them.
 fn configured(id: &str, name: &str) -> AnyView {
     source(
         id,

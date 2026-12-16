@@ -48,7 +48,7 @@ use crate::tools::builtin::Outcome;
 use crate::tools::catalogue::Society;
 use crate::tools::mcp;
 
-/// The most of a text a read gives, in bytes.
+/// The most of a text a read returns, in bytes.
 const MOST_READ: usize = 50 * 1024;
 
 /// `words`, cut at [`MOST_READ`].
@@ -604,10 +604,10 @@ impl Core<'_, '_> {
         authority::owner_for(db, by, here, chief)
     }
 
-    /// Makes the change of `call` and keeps its answer in the same
+    /// Makes the change of `call` and stores its answer in the same
     /// transaction, so a call replayed after a crash never changes
     /// anything twice.
-    /// Raises the wait for the MCP server `args` asks for.
+    /// Raises the wait for the MCP server `args` requests.
     fn request_mcp_server(
         &mut self,
         call: &Call<'_>,

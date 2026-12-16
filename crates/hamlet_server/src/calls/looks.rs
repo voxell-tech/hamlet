@@ -93,8 +93,8 @@ impl LookFindings<'_, '_> {
         Some(&self.of(call)?.3?.0)
     }
 
-    /// Keeps what a look of `call` found, once the input's commands
-    /// apply. Gives the agent whose worktree it wrote into, when it
+    /// Stores what a look of `call` found, once the input's commands
+    /// apply. Returns the agent whose worktree it wrote into, when it
     /// copied files.
     pub fn found(
         &mut self,

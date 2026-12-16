@@ -37,7 +37,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, (serve, take).chain());
 }
 
-/// Puts `html` on the clipboard, with `text` for what takes only
+/// Writes `html` to the clipboard, with `text` for what takes only
 /// words.
 #[derive(Event, Clone, Debug)]
 pub struct CopyRich {
@@ -45,7 +45,7 @@ pub struct CopyRich {
     pub html: String,
 }
 
-/// Asks for what is on the clipboard, for `asker`.
+/// Requests the clipboard's contents, for `asker`.
 #[derive(Event, Clone, Debug)]
 pub struct Paste {
     pub asker: Entity,
@@ -112,7 +112,7 @@ fn ask(paste: On<Paste>, mut asked: ResMut<Asked>) {
     asked.reads.push(paste.asker);
 }
 
-/// Makes each copy and read asked for, one after another, with no
+/// Performs each copy and read asked for, one after another, with no
 /// other system running.
 fn serve(world: &mut World) {
     let Asked { reads, copies } =

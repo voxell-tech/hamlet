@@ -59,7 +59,7 @@ pub(super) struct TownDrawn {
     pub(super) far_panes: Entity,
 }
 
-/// The things spawned for the society as last seen.
+/// The entities spawned for the society as last seen.
 #[derive(Resource, Default)]
 pub(super) struct Drawn {
     pub(super) towns: HashMap<TownId, TownDrawn>,

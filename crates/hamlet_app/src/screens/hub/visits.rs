@@ -98,7 +98,7 @@ fn here(world: &World, hub: Entity) -> Option<Visit> {
     })
 }
 
-/// Keeps the page left behind whenever a Hub turns to another.
+/// Records the page left behind whenever a Hub turns to another.
 fn record(world: &mut World) {
     let Some(mut hubs) =
         world.try_query_filtered::<Entity, With<Visits>>()

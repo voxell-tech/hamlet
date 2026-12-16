@@ -61,7 +61,7 @@ pub(crate) fn plugin(app: &mut App) {
         );
 }
 
-/// Tells the panels' highlights how many things wait for the chief.
+/// Sets the panels' highlights to how many waits the chief has.
 fn count_waits(
     waiting: Query<(), With<Waiting>>,
     mut attention: ResMut<Attention>,
@@ -176,7 +176,7 @@ pub fn register_numbered(world: &mut World) {
     }
 }
 
-/// Forgets the numbered panels the dock no longer holds, and keeps
+/// Removes the numbered panels the dock no longer holds, and retains
 /// one of each not in the dock, so the dock's add menu always offers
 /// one more: the first, else a free copy.
 fn prune_numbered(world: &mut World) {
@@ -260,7 +260,7 @@ fn register(world: &mut World, id: &str) {
 }
 
 /// Opens another of the numbered panel `first` where `target` says,
-/// and gives its id: one neither the dock nor a desk holds.
+/// and returns its id: one neither the dock nor a desk holds.
 pub(crate) fn open_numbered(
     world: &mut World,
     first: &str,
@@ -406,7 +406,7 @@ pub(crate) fn keep_wide(
     }
 }
 
-/// Puts back the kept view and lays out the desk shown.
+/// Restores the saved view and lays out the shown desk.
 pub(crate) fn seed(world: &mut World) {
     remember::restore(world);
     register_numbered(world);

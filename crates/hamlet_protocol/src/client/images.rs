@@ -141,7 +141,7 @@ impl ImageInput {
     }
 }
 
-/// How much of an image a read gives.
+/// How much of an image a read returns.
 #[derive(
     Clone,
     Copy,

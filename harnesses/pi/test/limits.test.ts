@@ -162,7 +162,7 @@ test("OpenRouter refusing the key is an error, not limits", async () => {
     ).rejects.toThrow(/HTTP 401/);
 });
 
-/** An access token as ChatGPT's sign-in gives one, for the account `account`. */
+/** An access token as ChatGPT's sign-in issues one, for the account `account`. */
 function token(account: string): string {
     const part = (value: unknown) =>
         Buffer.from(JSON.stringify(value)).toString("base64url");

@@ -329,7 +329,8 @@ impl Core<'_, '_> {
         Ok(sections)
     }
 
-    /// The confinement of the agents' commands, as a client is told.
+    /// The confinement of the agents' commands, as reported to a
+    /// client.
     pub(crate) fn confinement(&self) -> protocol::Confinement {
         let sandbox = &self.tools.sandbox;
         if self.remote.workspace.is_some() {

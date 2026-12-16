@@ -96,7 +96,7 @@ object_id!(
     BlobId
 );
 
-/// The id git gives `bytes` as a file.
+/// The id git computes for `bytes` as a file.
 pub fn blob_id(bytes: &[u8]) -> BlobId {
     BlobId(
         gix::objs::compute_hash(

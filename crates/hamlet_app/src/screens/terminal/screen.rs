@@ -610,8 +610,8 @@ fn draw_row(
     }
 }
 
-/// Gives each panel's terminal the columns and rows its canvas has
-/// room for, once the canvas has held that size a moment.
+/// Resizes each panel's terminal to the columns and rows its canvas
+/// has room for, once the canvas has held that size a moment.
 pub(crate) fn fit(world: &mut World) {
     let Some(settle) = world
         .get_resource::<bevy_fynix::Theme<HamletTheme>>()

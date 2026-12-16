@@ -113,7 +113,7 @@ impl Core<'_, '_> {
         Ok(open)
     }
 
-    /// Objects to the instruction of `call`'s turn, or gives the
+    /// Objects to the instruction of `call`'s turn, or returns the
     /// chief's ruling once there is one.
     pub(super) fn object(
         &mut self,

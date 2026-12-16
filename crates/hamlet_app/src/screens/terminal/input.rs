@@ -401,7 +401,7 @@ fn hover(
     }
 }
 
-/// Lets go of what a press held once the window loses the keys: the
+/// Releases what a press held once the window loses the keys: the
 /// release goes to another window then, so the program is told now,
 /// and a drag choosing cells ends where it was.
 fn let_go_on_blur(

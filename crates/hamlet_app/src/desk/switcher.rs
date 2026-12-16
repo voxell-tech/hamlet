@@ -662,7 +662,7 @@ fn tab_rect(world: &mut World, at: usize) -> Option<Rect> {
     rect_of(world, node)
 }
 
-/// Keeps what the tabs are built from up to date with the desks.
+/// Synchronizes what the tabs are built from with the desks.
 fn follow(
     desks: Res<Desks>,
     renaming: Res<Renaming>,
@@ -776,7 +776,7 @@ fn press_outside(
     }
 }
 
-/// Puts the keyboard in a new rename field.
+/// Focuses the keyboard on a new rename field.
 fn focus_field(
     fields: Query<&Children, Added<RenameField>>,
     texts: Query<(), With<EditableText>>,

@@ -197,7 +197,7 @@ pub struct SkySettings {
     pub door_lumens: f32,
     /// Reach of a door lantern's light.
     pub door_reach: f32,
-    /// Darkening where surfaces meet. It takes the place of MSAA,
+    /// Darkening where surfaces meet. It replaces MSAA,
     /// which the engine cannot combine with it.
     pub occlusion: bool,
     /// The engine's scattering sky in place of the plain haze.
@@ -851,8 +851,8 @@ pub(crate) fn spend(
     }
 }
 
-/// Puts the darkening where surfaces meet on the camera or takes it
-/// off.
+/// Inserts the darkening where surfaces meet on the camera or
+/// removes it.
 pub(crate) fn occlude(
     mut commands: Commands,
     set: Res<SkySettings>,
@@ -872,7 +872,7 @@ pub(crate) fn occlude(
     }
 }
 
-/// Puts the engine's sky behind the world or takes it away.
+/// Inserts the engine's sky behind the world or removes it.
 pub(crate) fn sky_dome(
     mut commands: Commands,
     set: Res<SkySettings>,
@@ -987,7 +987,7 @@ const FOG_MARGIN: f32 = 50.0;
 
 /// Fades the fill light out as the key light sinks through
 /// [`FILL_FADES`] while the volumetric fog is drawn, and puts it out
-/// once it gives no light, so that the fog can take the key light's.
+/// once it emits no light, so that the fog can take the key light's.
 pub(crate) fn dim_fill(
     sky: Res<Sky>,
     set: Res<VolumetricFogSettings>,
@@ -1086,7 +1086,7 @@ pub(crate) fn fit_fog(
     }
 }
 
-/// Keeps the volumetric fog about the camera as far as the sun's
+/// Centres the volumetric fog on the camera as far as the sun's
 /// shadows reach, thinning up from sea level, and lit as strongly
 /// however wide it is. Past the shadows the engine would light all of
 /// it, a bright wall with a hard edge.

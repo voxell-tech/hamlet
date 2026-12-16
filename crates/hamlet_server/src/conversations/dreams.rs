@@ -537,7 +537,7 @@ impl Core<'_, '_> {
         Ok(Ok(Dreamer::Agent { agent, ending }))
     }
 
-    /// Asks for the dream of `dreamer` whatever the settings say,
+    /// Requests the dream of `dreamer` whatever the settings say,
     /// after those of a profile's agents that learned what it lacks.
     /// Returns how each fares.
     pub(crate) fn ask_dreams(

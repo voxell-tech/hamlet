@@ -84,7 +84,8 @@ fn thumbnail(n: u8) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Gives each thumbnail asked for a picture, as the server would.
+/// Supplies a picture to each thumbnail requested, as the server
+/// would.
 fn answer(request: On<Download>, mut commands: Commands) {
     let n = request.image.as_bytes()[0];
     let n = (n as char).to_digit(16).unwrap_or(0) as u8;

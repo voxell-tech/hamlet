@@ -13,7 +13,7 @@ use crate::keeper::Act;
 use crate::play::{Play, Played};
 use crate::sky::Quality;
 
-/// The actions the world was told of.
+/// The actions the world received.
 #[derive(Resource, Default)]
 struct Log(Vec<Play>);
 

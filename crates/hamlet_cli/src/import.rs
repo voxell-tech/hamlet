@@ -212,7 +212,7 @@ fn named(
     Ok(picked)
 }
 
-/// Sends the conversations of `project` and asks for it to be
+/// Sends the conversations of `project` and requests that it be
 /// brought in; the server's words.
 async fn send(
     client: &mut Client,

@@ -179,7 +179,7 @@ struct Step {
     agent: Option<Entity>,
     /// A command or a tool's own name, set as code.
     code: bool,
-    /// The lines an edit adds and takes out.
+    /// The lines an edit adds and removes.
     counts: Option<Change>,
 }
 

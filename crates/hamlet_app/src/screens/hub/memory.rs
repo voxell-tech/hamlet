@@ -120,7 +120,7 @@ fn opened(
     }
 }
 
-/// What `read` gives of what `hub` has open.
+/// What `read` returns of what `hub` has open.
 fn opened_in<T: Default + Send + Sync + 'static>(
     hub: Entity,
     read: impl Fn(&Opened) -> T + Send + Sync + 'static,
@@ -130,7 +130,7 @@ fn opened_in<T: Default + Send + Sync + 'static>(
     })
 }
 
-/// What `read` gives of the papers `hub` shows.
+/// What `read` returns of the papers `hub` shows.
 fn papers_in<T: Default + Send + Sync + 'static>(
     hub: Entity,
     read: impl Fn(&Papers) -> T + Send + Sync + 'static,

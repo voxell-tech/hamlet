@@ -148,7 +148,8 @@ fn reflections_of(db: &mut Db, agent: AgentId) -> Result<i64> {
         .unwrap_or(0))
 }
 
-/// Tells the conversation `id` to reflect now, told `content`.
+/// Sends the conversation `id` a request to reflect now, with
+/// `content`.
 fn request(
     cx: &mut Change<'_>,
     id: ConversationId,
@@ -204,7 +205,7 @@ fn request(
     Ok(Some(request))
 }
 
-/// Keeps that the reflection `request` of `id` ended.
+/// Stores that the reflection `request` of `id` ended.
 pub(crate) fn ended(
     cx: &mut Change<'_>,
     id: ConversationId,

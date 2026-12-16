@@ -107,7 +107,7 @@ pub struct Shows {
     landing: u8,
 }
 
-/// Keeps where each Hub's chat list is as where its conversation was
+/// Stores where each Hub's chat list is as where its conversation was
 /// left.
 pub(super) fn remember_place(
     mut hubs: Query<(&Lines, &mut ChatPlaces)>,
@@ -135,7 +135,7 @@ pub(super) fn remember_place(
     }
 }
 
-/// Puts each Hub's chat list where its conversation was left.
+/// Restores each Hub's chat list to where its conversation was left.
 pub(super) fn restore_place(
     mut commands: Commands,
     hubs: Query<(&Convo, &Lines, &ChatPlaces)>,
@@ -510,7 +510,7 @@ pub(super) fn lasted(ms: u64) -> String {
     }
 }
 
-/// What `read` gives of the rows `hub`'s board `B` holds.
+/// What `read` returns of the rows `hub`'s board `B` holds.
 fn board<B: Board, T: Default + Send + Sync + 'static>(
     hub: Entity,
     read: impl Fn(&Lines) -> T + Send + Sync + 'static,
@@ -880,8 +880,8 @@ pub(crate) fn keep_merged(world: &mut World, chat: Entity) {
     }
 }
 
-/// Shuts the merged conversation open in `hub`, and lets its chat go
-/// once no Hub has it open.
+/// Closes the merged conversation open in `hub`, and releases its
+/// chat once no Hub has it open.
 pub(crate) fn close_merged(world: &mut World, hub: Entity) {
     let Some(mut open) = world.get_mut::<MergedLines>(hub) else {
         return;
@@ -1067,7 +1067,7 @@ pub struct Reading {
     page: Option<(protocol::RequestId, protocol::ChatRef)>,
 }
 
-/// Forgets the page a Hub was receiving once it shows another chat.
+/// Discards the page a Hub was receiving once it shows another chat.
 pub fn forget_page(mut hubs: Query<(Ref<Convo>, &mut Reading)>) {
     for (convo, mut reading) in &mut hubs {
         if convo.is_changed() {
@@ -1076,7 +1076,7 @@ pub fn forget_page(mut hubs: Query<(Ref<Convo>, &mut Reading)>) {
     }
 }
 
-/// Asks for the page before the rows `hub`'s chat shows.
+/// Requests the page before the rows `hub`'s chat shows.
 fn load_earlier(world: &mut World, hub: Entity) {
     if world.get::<Reading>(hub).is_none_or(|r| r.page.is_some()) {
         return;

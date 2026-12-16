@@ -116,7 +116,7 @@ pub(crate) fn allow(
     Ok(Admission::Allowed(selection))
 }
 
-/// Charges what the call `key` of `runtime` used, once. Gives the
+/// Charges what the call `key` of `runtime` used, once. Returns the
 /// conversation that made the call, when it was allowed.
 pub(crate) fn charge(
     db: &mut Db,

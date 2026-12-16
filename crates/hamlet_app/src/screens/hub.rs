@@ -97,8 +97,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Stands the profile whose page the following Hub shows on the
-/// stage before the Hall.
+/// Sets the profile whose page the following Hub shows as the one
+/// on the stage before the Hall.
 fn stage(
     hubs: Query<&Showing, With<Following>>,
     profiles: Query<&Profile>,

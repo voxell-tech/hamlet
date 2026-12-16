@@ -607,7 +607,7 @@ fn older(world: &World) -> Option<bool> {
     (shown.len() < models.len()).then_some(picking.more)
 }
 
-/// Gives `agent` the model `model` and focuses its efforts.
+/// Sets the model of `agent` to `model` and focuses its efforts.
 fn choose(world: &mut World, agent: Entity, model: &str) {
     let to = address(world, agent);
     let given = if model == now(world, agent).fallback {
@@ -656,7 +656,7 @@ fn focused_part(world: &mut World) -> Part {
     }
 }
 
-/// Asks for the focus in the part `by` places along from its own.
+/// Requests the focus in the part `by` places along from its own.
 fn step(world: &mut World, by: isize) {
     let from = focused_part(world);
     let at = PARTS.iter().position(|part| *part == from).unwrap_or(1);
@@ -702,7 +702,7 @@ fn leave_search(
     picking.focus = Some(Want::Part(to));
 }
 
-/// Gives the focus where it was asked for once that is shown.
+/// Sets the focus where it was requested once that is shown.
 fn take_focus(world: &mut World) {
     let Some(want) = world.resource::<Picking>().focus.clone() else {
         return;
@@ -860,7 +860,7 @@ fn rail() -> impl View {
     .within(row(()))
 }
 
-/// A star that adds `name` to the favourites, or takes it off.
+/// A star that adds `name` to the favourites, or removes it.
 fn star(name: String, at: Option<usize>) -> AnyView {
     let starred = at.is_some();
     let face = if starred {
@@ -1383,7 +1383,7 @@ mod tests {
         arrow(&mut app, window, KeyCode::ArrowLeft);
         assert_eq!(focus_in(&mut app), Some(Part::Rail));
         press(&mut app, "wren-large");
-        // The server gives her the model.
+        // The server sets her model.
         app.world_mut().get_mut::<Account>(ada).unwrap().model =
             "lantern::wren-large".into();
         app.update();

@@ -398,14 +398,14 @@ impl Clients {
         })
     }
 
-    /// Keeps `state`, composed whole now, as the state the clients
+    /// Stores `state`, composed whole now, as the state the clients
     /// were sent last.
     pub fn sent_whole(&mut self, state: protocol::State) {
         self.last_sent_state = Some(state);
         self.composed_at = Some(Instant::now());
     }
 
-    /// Starts carrying `stream`; gives the connection to spawn.
+    /// Starts carrying `stream`; returns the connection to spawn.
     pub fn accept(&mut self, stream: TcpStream) -> Connection {
         self.next_client_id += 1;
         connection::accept(

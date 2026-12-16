@@ -1,4 +1,5 @@
-//! Files dropped on the window, told to the chat they fell on.
+//! Files dropped on the window, sent to the chat they fell on as
+//! events.
 
 use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::HoverMap;
@@ -28,9 +29,9 @@ impl DropTargets<'_, '_> {
     }
 }
 
-/// Tells each file dropped on the window as [`FileDropped`] once the
+/// Emits each file dropped on the window as [`FileDropped`] once the
 /// pointer is seen on a [`FileDrop`]. One the pointer is not seen on
-/// within the wait is let lie.
+/// within the wait is discarded.
 pub(super) fn drops(
     time: Res<Time>,
     set: Res<PlaySettings>,
