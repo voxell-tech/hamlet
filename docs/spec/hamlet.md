@@ -158,10 +158,13 @@ A newcomer's agents work in their hamlet all the same. A chief can let any
 profile at the harbor in (`/welcome`), and send one back to it
 (`/turn-away`), which undoes either verdict of the Hand.
 
-**H47.** A chief can make a living agent of a hamlet an agent of another
-profile of its own that lives in the Hall (`/adopt <address> <profile#id>
-[reason]`), as if the agent had been added of it. Agents have no tool for
-it.
+**H47.** A chief, or an agent, can make a living agent of a hamlet an
+agent of another profile of the Hall, as if it had been added of it: a
+chief with `/adopt <address> <profile#id> [reason]`, into a profile of its
+own, and an agent of a hamlet, the Hand included, with the `adopt` tool,
+into a profile the agent's hamlet could add an agent of (H38). An agent
+adopts itself; a parent over an agent of its subtree, and the Hand over
+any, adopts it with `agent`.
 
 - **What it keeps.** Only what the agent learned: what its branch changed
   since the last `main` of its old profile it took in, or all its branch
@@ -178,9 +181,11 @@ it.
   the agent's branch.
 - **Refused** for another chief's profile, one archived, at the harbor or a
   blank agent's own, the Hand's, the profile the agent is of already, and
-  an agent ended, with a turn kept or running, or dreaming.
+  an agent ended, with a turn kept or running, or dreaming. An agent
+  adopting itself is in its own turn, which goes on in its worktree as
+  the new profile's, and its call is no block for itself.
 - Its house, robot and name stay as they were. The record keeps the
-  decision with its reason.
+  decision with its reason and who made it.
 
 **H39.** A chief can name, hold to, undo, copy and cut out parts of a
 profile's history:
@@ -628,7 +633,7 @@ only the tools in its own row:
 |---|---|
 | Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
 | Every agent of a hamlet | `propose_folder` (C20) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41) |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41) |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |
@@ -643,4 +648,5 @@ The offered tools follow the agent's current role when the tree or the
 realm changes. A tool called by the wrong role refuses in words. Offering
 `object` does not grant another objection, and `request_chief` refuses when
 no chief oversees the task (H10). A parent's review objects in its answer,
-not through a tool.
+not through a tool. `adopt` takes the caller itself, or an agent the caller
+is parent over, or any agent for the Hand; another call refuses (H47).

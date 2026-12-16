@@ -271,6 +271,25 @@ pub(crate) struct MakeProfile {
     pub reason: String,
 }
 
+/// Make an agent an agent of another profile of the Hall, as if it
+/// had been added of it, keeping only what it learned (H47). Without
+/// `agent` you adopt yourself; with `agent` only a parent over it,
+/// or the Hand, may adopt it. Its character becomes the profile's
+/// from its next turn, and what it learned joins the profile at its
+/// next dream.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct Adopt {
+    #[schemars(description = PROFILE)]
+    pub profile: String,
+    /// The agent to adopt; you yourself when left out.
+    #[serde(default)]
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
+    #[serde(default)]
+    #[schemars(description = REASON)]
+    pub reason: String,
+}
+
 /// End an agent under you; its worktree and branch are archived. It
 /// reflects and dreams once more to bring what it learned home to its
 /// profile, and you are notified of what it brought.
@@ -888,6 +907,7 @@ called!(
     ProposeFolder,
     CreateProfile,
     MakeProfile,
+    Adopt,
     AddAgent,
     EndAgent,
     MergeAgents,
@@ -1107,6 +1127,7 @@ mod tests {
             ["agent", "under"]
         );
         assert_eq!(fields(Society::AddAgent), ["under"]);
+        assert_eq!(fields(Society::Adopt), ["agent"]);
         assert_eq!(fields(Society::EraseAgent), ["agent"]);
         assert_eq!(fields(Society::RestoreAgent), ["agent"]);
         assert!(fields(Society::StartWorker).is_empty());

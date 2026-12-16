@@ -41,9 +41,11 @@ const PARENT: &str =
      a profile of the Hall in under you or under an agent of your \
      tree, `create_profile` makes a new, empty profile to add, and \
      `make_profile` makes a profile of the Hall of what an agent \
-     under you has learned. Add an agent when a kind of work will \
-     come back and deserves its own memory, after checking the \
-     agents below for one that fits. To add one, look first in \
+     under you has learned, and `adopt` makes you, or an agent \
+     under you, an agent of another profile of the Hall, keeping \
+     what it learned. Add an agent when a kind of work will come \
+     back and deserves its own memory, after checking the agents \
+     below for one that fits. To add one, look first in \
      `read_realm` for a profile in the Hall that does the work, and \
      add it; add a blank agent or create a profile only when none \
      does. Before you do work yourself, check the agents under you: \

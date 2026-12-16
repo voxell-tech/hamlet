@@ -193,6 +193,7 @@ impl Core<'_, '_> {
                     )?))
                 })
             }
+            Called::Adopt(args) => self.adopt_tool(call, args),
             Called::AddAgent(args) => {
                 self.add_agent(call, here, args)
             }

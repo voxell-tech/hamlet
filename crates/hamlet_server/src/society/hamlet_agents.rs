@@ -783,6 +783,43 @@ pub(crate) fn set_allowance(
     Ok(Ok(()))
 }
 
+/// The agent `caller` adopts with the `adopt` tool (H47): itself,
+/// or, for a parent over it or the Hand, the agent at `address`.
+pub(crate) fn adopt_target(
+    db: &mut Db,
+    caller: AgentId,
+    address: &str,
+    here: Option<&HamletId>,
+) -> Done<AgentId> {
+    if agents::get(db, caller)?.kind == AgentKind::Worker {
+        reject!(Rejection::Worker);
+    }
+    if address.trim().is_empty() {
+        return Ok(Ok(caller));
+    }
+    let target = done!(super::addresses::resolve_text(
+        db,
+        address,
+        here,
+        super::addresses::Reach::Living,
+    ));
+    if target == caller {
+        return Ok(Ok(caller));
+    }
+    if agents::get(db, target)?.kind != AgentKind::Hamlet {
+        let name = super::addresses::name_of(db, target)?;
+        reject!(Rejection::NotHamletAgent { name });
+    }
+    let actor = Actor::Agent(caller);
+    if !super::authority::is_hand(db, actor)?
+        && !tree::is_above(db, caller, target)?
+    {
+        let name = super::addresses::name_of(db, target)?;
+        reject!(Rejection::NotParent { name });
+    }
+    Ok(Ok(target))
+}
+
 /// Makes the living agent `id` an agent of the profile `profile` of
 /// the Hall, keeping only what it learned (H47). A blank agent's own
 /// profile is archived.
@@ -814,10 +851,25 @@ pub(crate) fn adopt(
     ) {
         reject!(Rejection::AtHarbor { name: to.label() });
     }
-    if !super::authority::may_keep(cx.db, cx.actor, profile)? {
+    // A chief adopts into a profile of its own; an agent or the Hand
+    // into one the agent's hamlet could add an agent of (H38).
+    let may = match cx.actor {
+        Actor::Agent(_) => super::authority::may_add(
+            cx.db,
+            cx.actor,
+            profile,
+            &agent.hamlet,
+        )?,
+        _ => super::authority::may_keep(cx.db, cx.actor, profile)?,
+    };
+    if !may {
         reject!(Rejection::ProfileNotOwn { name: to.label() });
     }
-    if crate::conversations::inputs::is_agent_busy(cx.db, id)? {
+    // An agent adopting itself is mid-turn by its own call: only
+    // another agent's turn holds its adoption back.
+    if cx.actor != Actor::Agent(id)
+        && crate::conversations::inputs::is_agent_busy(cx.db, id)?
+    {
         reject!(Rejection::TurnRunning {
             then: "adopt it".into()
         });

@@ -1,4 +1,5 @@
 use hamlet_git::{Author, Change as GitChange, MAIN, Repository};
+use hamlet_store::ids::Actor;
 
 use super::{CHARACTER, branch, run};
 use crate::realm::jobs::Job;
@@ -491,4 +492,78 @@ fn an_agent_adopted_from_a_hall_profile_leaves_its_memory_behind() {
     assert!(old.read(main, "memory/ada.md").unwrap().is_some());
     assert_eq!(old.tip(&branch(added.agent)).unwrap(), None);
     assert!(hall::get(realm.db(), ada).unwrap().is_living());
+}
+
+#[test]
+fn an_agent_that_adopts_itself_mid_turn_keeps_its_work() {
+    let mut realm = Realm::new();
+    let layout = realm.layout();
+    let lead = realm.found("docs", "ada");
+    let scribe = profile_with(
+        &mut realm,
+        "scribe",
+        "Neat.",
+        &[("memory/scribe.md", "of the scribe")],
+    );
+    realm.work();
+    let worktree = layout.worktree(&lead.hamlet, lead.agent);
+    // What the turn did before its call to adopt is on no branch yet.
+    std::fs::create_dir_all(worktree.join("memory")).unwrap();
+    std::fs::write(worktree.join("memory/before.md"), "before")
+        .unwrap();
+    // The call keeps its change; the graft runs before the turn
+    // hears the tool's answer.
+    realm
+        .by(Actor::Agent(lead.agent), |cx| {
+            hamlet_agents::adopt(cx, lead.agent, scribe, "fits")
+        })
+        .unwrap();
+    realm.work();
+    let repo = Repository::open(&layout.repository(scribe)).unwrap();
+    let main = repo.tip(MAIN).unwrap().unwrap();
+    let tip = repo.tip(&branch(lead.agent)).unwrap().unwrap();
+    assert_eq!(repo.merge_base(tip, main).unwrap(), Some(main));
+    for (path, text) in [
+        ("memory/before.md", "before"),
+        ("memory/scribe.md", "of the scribe"),
+    ] {
+        assert_eq!(
+            read(&worktree.join(path)).as_deref(),
+            Some(text),
+            "{path}"
+        );
+        assert_eq!(
+            repo.read(tip, path).unwrap().as_deref(),
+            Some(text.as_bytes()),
+            "{path}"
+        );
+    }
+    // The turn goes on in the new profile's worktree, and its end
+    // commits what it wrote there to the new profile's branch.
+    std::fs::write(worktree.join("memory/after.md"), "after")
+        .unwrap();
+    let at = realm.at;
+    run::run(
+        realm.db(),
+        &layout,
+        &Job::Commit { agent: lead.agent },
+        at,
+    )
+    .unwrap();
+    let tip = repo.tip(&branch(lead.agent)).unwrap().unwrap();
+    assert_eq!(
+        repo.read(tip, "memory/after.md").unwrap().as_deref(),
+        Some(&b"after"[..])
+    );
+    assert_eq!(
+        read(&worktree.join("memory/after.md")).as_deref(),
+        Some("after")
+    );
+    // The profile it left is archived with its branch kept.
+    assert!(
+        !hall::get(realm.db(), lead.profile).unwrap().is_living()
+    );
+    let old =
+        Repository::open(&layout.repository(lead.profile)).unwrap();
+    assert!(old.tip(&branch(lead.agent)).unwrap().is_some());
 }

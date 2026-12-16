@@ -103,8 +103,8 @@ _Avoid_: sleep, sync
 Making one agent of two. **Split** undoes it (`/restore`).
 
 **Adopt**:
-Making an agent an agent of another profile (`/adopt`), keeping only what
-it learned.
+Making an agent an agent of another profile (`/adopt`, the `adopt` tool),
+keeping only what it learned.
 _Avoid_: transfer, reassign
 
 ### Places
