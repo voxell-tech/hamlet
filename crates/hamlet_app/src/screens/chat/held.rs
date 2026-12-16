@@ -590,9 +590,9 @@ mod tests {
         assert_eq!(item, "queued:req-9");
         hamlet_client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
+            ServerMessage::Reply(Reply {
                 to,
-                kind: protocol::ReplyKind::Error,
+                kind: ReplyKind::Error,
                 text: "That message is not yours to take back."
                     .into(),
                 upload: None,
