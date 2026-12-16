@@ -131,6 +131,13 @@ pub enum Anchor {
 #[derive(Component)]
 pub struct Area;
 
+/// A cell of a table, whose words are never broken inside: the
+/// column is at least as wide as its longest word, and the chat's
+/// habit of breaking a word wider than the conversation does not
+/// reach into it.
+#[derive(Component)]
+pub struct WholeWords;
+
 /// The file a path written in a document names, if any, from the
 /// node the document is drawn under or the chat it is of, if any,
 /// and the path. The app

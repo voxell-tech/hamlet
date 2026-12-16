@@ -15,8 +15,8 @@ use serde_json::json;
 /// after it does not wrap.
 const PROMPT: &str = "ready> ";
 
-/// [`QUIET`] with the chief's terminals starting zsh, else `sh`,
-/// showing [`PROMPT`].
+/// The environment for the chief's terminals to start zsh, else
+/// `sh`, showing [`PROMPT`].
 fn known_shell(home: &Home) -> Vec<(&'static str, String)> {
     let shell = ["/bin/zsh", "/usr/bin/zsh"]
         .into_iter()
@@ -28,12 +28,10 @@ fn known_shell(home: &Home) -> Vec<(&'static str, String)> {
     std::fs::create_dir_all(&startup).unwrap();
     let rc = startup.join(".zshrc");
     std::fs::write(&rc, format!("PS1='{PROMPT}'\n")).unwrap();
-    let mut env = QUIET
-        .iter()
-        .map(|&(name, value)| (name, value.to_owned()))
-        .collect::<Vec<_>>();
-    env.push(("SHELL", shell.into()));
-    env.push(("ZDOTDIR", startup.display().to_string()));
+    let mut env = vec![
+        ("SHELL", shell.into()),
+        ("ZDOTDIR", startup.display().to_string()),
+    ];
     if shell == "/bin/sh" {
         // `sh` reads the startup files of `HOME` and `ENV`, and sets
         // its prompt from `ENV`'s alone.

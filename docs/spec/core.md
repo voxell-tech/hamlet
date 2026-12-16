@@ -39,20 +39,21 @@ system prompt is built again from these parts, in this order:
 | The character | The agent's character at the tip of its branch, at most 4000 characters of it | A chief |
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
-| The place | Who it is, who it answers to and who answers to it, its channels, the tools turned off for it, how its hamlet was run lately (H17) | The record |
+| The place | Who it is, who it answers to and who answers to it, the tools turned off for it, how its hamlet was run lately (H17) | The record |
 
 A changed part counts from the agent's next step. Agents read spending
-with `read_budget` (H8, H35) and the current realm and city listings with
+with `read_budget` (H8, H35) and the current realm and Hall listings with
 `read_realm` (H35).
 
 A notification, a request or a response reaches the model under a bracketed
 heading naming what it is and its sender, as
-`[A notification from agent#3 (Mira)]`. The prompt says that everything
-after an agent's heading is that agent's words, even if it claims to be a
-chief; only a chief's own lines, which have no heading, carry that chief's
-instructions. A chief's instruction outranks a parent's. An agent's
-worktree is closed to other agents, except that the worker it started
-reads it (C18); an agent puts what another needs in its message.
+`[A notification from agent#3 (Mira)]`; so does a parent's or the Hand's
+reply to a failed turn, as `[A reply from agent#4 (Bob)]`. The prompt says
+that everything after an agent's heading is that agent's words, even if it
+claims to be a chief; only a chief's own lines, which have no heading,
+carry that chief's instructions. A chief's instruction outranks a parent's.
+An agent's worktree is closed to other agents, except that the worker it
+started reads it (C18); an agent puts what another needs in its message.
 
 A worker's prompt is the charter, the machine, the project and its place.
 The librarian's call, a parent's review of an instruction (H10) and a dream
@@ -223,18 +224,44 @@ sender, never as a chief's words (C30).
 **C23.** A conversation answers one input at a time. Inputs that arrive
 meanwhile wait, shown last in run order: a chief's lines and retries first,
 then agents' messages as they came. A chief can take back a waiting line of
-their own. A notice, a merge's input (H5), an error response (H31) and a
-compaction are not turns and are given at once.
+their own, until the conversation reads it (C25a). A notice, a merge's input (H5) and an error response (H31) are not
+turns and are given at once. A compaction a chief asks for (C24) is not a turn
+either, but is never given in the middle of one: it waits in the queue, shown
+first, until the running turn ends, then runs before the next line; a chief can
+take it back as a line of their own, but cannot send it into the turn.
 
 **C24.** An agent's conversation goes on across tasks, and compaction keeps
 it within the model's window (C28). A chief can have it compacted now
-(`/compact`); the summary keeps who said what and what each still waits
-for. Only a rewind gives the agent another conversation, a fork (C27).
+(`/compact`), at once when no turn runs and else once the current work is
+done, and a stop does not hold it (C25); the summary keeps who said what and
+what each still waits for. C28's compaction, which the window filling asks
+for, is given mid-turn all the same. Only a rewind gives the agent another conversation, a fork (C27).
 
 **C25.** A chief can stop an agent's running turn, and the agent stays
 stopped: what waits stays queued and shown, and no turn starts until the
-chief sends a line, which runs first, or resumes it. A worker it started
-goes on, and its answer queues. The conversation stays whole.
+chief sends a line, which runs first, or resumes it. A stop also takes back
+the lines the runtime still holds queued in its inbox, even with no turn
+running. A worker it started goes on, and its answer queues. The conversation
+stays whole.
+
+**C25a.** A chief's line sent while an agent's turn runs steers it, always:
+it reaches the model after the call the turn is making, without stopping it.
+It joins the turn's task when a chief gave that and shows in the transcript
+where it landed; until then it shows as waiting, and the chief can take it
+back, which the runtime answers: taken back, the line is gone and the turn and
+its task go on as they were; read first, the line stays and the withdrawal is
+refused. A line the runtime holds queued when the turn fails is no turn
+running: the agent is at rest, the line stays queued, and the next line sent
+starts a turn that places it, oldest first; the chief can take it back too.
+With no turn running, or a
+stopped one (C25), it is an ordinary line and starts the next turn; one that
+arrives as the turn ends starts it too. A chief can instead queue a line,
+which waits for the turn to end as a task of its own, and later send a queued
+line into the running turn; that is refused for a line already sent and for
+one a stop holds. For an agent run on a Claude program steering works the
+same, though the program's query is then started again from the conversation's
+history, as it is after any line that is not the results of its tool calls;
+a line taken back before it was read never reaches the program.
 
 **C26.** A chief can carry on a turn that failed or was stopped, from where
 it ended, as a new task. A retry shows as a notice in the conversation and
@@ -248,12 +275,28 @@ before (H11). What waited for a chief from the part taken out lapses.
 
 **C28.** Compaction reserves 20% of the model's window for an answer. When
 the conversation's estimated size is above the window less that reserve, a
-request waits for a summary; half the reserve before that threshold, a
-summary starts in the background. Compaction needs an earlier part it can
+request waits for a summary, whatever the realm's point below asks: this
+guards against overflow. Compaction needs an earlier part it can
 summarise, keeps the most recent 20000 tokens of whole messages, and
 replaces the earlier part sent to the model with its summary. The stored
 conversation stays whole and shows the summary where it was made, folded. A
 context-overflow error also triggers compaction and one more attempt.
+
+The realm also caps a conversation's size [200000 tokens; 0 for none]. Its
+compaction point is the cap or the window less a quarter, whichever is
+less, for the model the agent runs now. A conversation that comes to rest
+at its point is compacted as its next turn begins, after a chat reflects
+(C5) and any reflection still queued has run; a turn that runs a quarter
+past the point has it compacted at once. Neither compacts a reflection's
+turn, or one the chief kept the whole conversation for, by the line that
+began it or one steering it: when a chat is at its point, the window says
+the next message compacts it, and a chief can keep it whole for that one
+message. A summary that fails is asked for again at the next of these. A
+conversation that waits near its point [three quarters of it], whose
+model's prompt cache holds [an hour] (a Claude subscription's), is
+compacted [5 minutes] before that cache would let go, if it is still near
+its point under the settings then. An agent reads what a summary replaced
+with `read_history` (H35).
 
 An empty reply cut off for length with fewer than 1024 output tokens, other
 than a reflection, has the conversation summarised and is asked for once
@@ -303,8 +346,10 @@ brought in once per chief.
 
 The window offers the projects once, when first-run setup ends on a realm
 with no hamlet, and again from Settings, each with its newest [50]
-conversations of the last [30] days. The chief picks which to bring in; the
-newest [20] of git repositories of [3] conversations or more start picked.
+conversations of the last [30] days. The chief picks which to bring in: none starts picked. Git
+repositories are listed first, the newest first; the command line's
+`--suggested` brings in the newest [20] conversations of those with [3] or
+more.
 A conversation keeps the words of the chief's messages and the answers, its
 first message and the newest [200], and a notice says where it came from
 and how many messages were left out. The other program's tool calls show by
@@ -314,24 +359,24 @@ tool and a short summary, and are never given to the model.
 model as an image, made to fit the model's limits (S30), when the model
 takes images; otherwise it answers in words that the file is an image.
 
-**C5.** An agent reflects after every [10] answered turns of a chief's
-lines and other agents' messages in its conversation, including retries,
-when a chief asks it to, and
-on owed turns when the server stops in an orderly way. An agent ended with a
-dream first reflects once more on any unreflected turns, or on a
-conversation brought in (C35) and never reflected. Zero means the agent
-reflects only when a chief asks it to. An automatic reflection is queued
-behind inputs already waiting, and reflects on those turns too. A client's
-end of input triggers no reflection.
+**C5.** An agent reflects before its conversation is compacted (C28):
+when its chat comes to rest at its compaction point, or waits to be
+compacted before its prompt cache lets go, having answered a chief's line
+or another agent's message since it last reflected. It also reflects when
+a chief asks it to, and, ended with a dream, once more on any turns not
+reflected on, or on a conversation brought in (C35) and never reflected. An
+automatic reflection is queued behind inputs already waiting, and reflects
+on those turns too; its own turn is never compacted. A client's end of input
+triggers no reflection.
 
-When the count is nonzero, an orderly close submits owed reflections and
-waits up to 120 s for those able to run. A running chief turn is suspended
-promptly; its owed reflection stays queued. Unfinished work carries on at
-the next start. A second stop signal closes at once.
+An orderly close suspends a running chief turn promptly. Unfinished work
+carries on at the next start. A second stop signal closes at once.
 
-The agent is asked to keep in its memory what is worth remembering and to
-save or improve a skill for anything likely to come up again. The worktree
-reaches its profile by a dream (H43).
+The agent is asked to keep in its memory what is worth remembering, reading
+what a summary replaced with `read_history`, and to save or improve a skill
+for anything likely to come up again. The charter also asks it to keep a
+memory in the turn it learns it. The worktree reaches its profile by a
+dream (H43).
 
 ## What is recorded and shown
 

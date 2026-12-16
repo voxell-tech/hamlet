@@ -184,6 +184,27 @@ line = 48
 width = 420.0
 lift = 30.0
 
+# What stirs in the realm, read from far: a marker over each house
+# of an agent at work, one waiting for the chief or one that failed,
+# and a count over each hamlet's common. Shown from `from`, in full
+# at `to`, in camera distance, where the balloons and the signs are
+# gone; the counts come after, as the names go.
+[beacons]
+from = 110.0
+to = 200.0
+count_from = 200.0
+count_to = 300.0
+dot = 10.0
+ring = 16.0
+ring_edge = 3.0
+glow = 14.0
+glow_share = 0.55
+working = "#7fd1b9"
+needs_you = "#f2b35a"
+failed = "#e0674f"
+paper = "#1b1510"
+ink = "#f2e7d0"
+
 [bubbles]
 width = 220.0
 size = 13.0
@@ -393,9 +414,10 @@ water_y = -0.42
 site_y = 4.4
 site_spacing = 60.0
 site_rings = 3
-island_step = 50.0
-channel = 45.0
-city_ring = 44.0
+terrace_out = 69.0
+terrace_radius = 26.0
+terrace_rise = 4.5
+terrace_slope = 14.0
 chunk = 32.0
 cell = 0.8
 plain_y = 4.6
@@ -423,17 +445,31 @@ wilds = 0.45
 heath = 0.55
 tree_cell = 4.2
 tree_origin = -352.0
-city_trees = 0.15
 
 [generator.town]
-radius = 27.0
-gate_radius = 29.0
-plots = 37
+radius = 27.5
+radius_step = 8.0
+gate_radius = 29.5
+ring = 6
+ring_out = 11.0
+clusters = 6
+cluster_slots = 5
+cluster_out = 19.0
+outer_out = 34.0
+row = 2
+row_first = 7.8
+row_step = 5.6
+row_width = 4.2
+cluster_reach = 6.4
+cluster_turn = 55.0
+pad_radius = 1.9
+pad_out = 3.7
+pad_lift = 0.12
+plot_jitter = 0.3
+door_jitter = 0.2
 plaza_radius = 5.4
 plaza_lift = 0.1
 hall_out = 5.2
-first_ring = 10.5
-plot_area = 46.0
 door_out = 2.3
 house_radius = 2.45
 road_clearance = 0.75

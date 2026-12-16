@@ -35,6 +35,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_handler::<FromClient<protocol::Close>, _>(close)
         .add_handler::<FromClient<protocol::Compact>, _>(compact)
         .add_handler::<FromClient<protocol::Withdraw>, _>(withdraw)
+        .add_handler::<FromClient<protocol::SteerNow>, _>(steer_now)
         .add_handler::<FromClient<protocol::Resume>, _>(resume)
         .add_handler::<FromClient<protocol::ImportProject>, _>(
             import_project,
@@ -159,6 +160,7 @@ fn write(
         ClientMessage::Close(m) => to(commands, client, m),
         ClientMessage::Compact(m) => to(commands, client, m),
         ClientMessage::Withdraw(m) => to(commands, client, m),
+        ClientMessage::SteerNow(m) => to(commands, client, m),
         ClientMessage::Resume(m) => to(commands, client, m),
         ClientMessage::ImportProject(m) => to(commands, client, m),
         ClientMessage::Retry(m) => to(commands, client, m),
@@ -380,8 +382,36 @@ fn withdraw(
             else {
                 return Ok(());
             };
-            let words = core.withdraw_line(agent, &withdraw.item)?;
-            core.answer(client, reply(&withdraw.id, words))?;
+            if let Some(words) = core.withdraw_line(
+                client,
+                &withdraw.id,
+                agent,
+                &withdraw.item,
+            )? {
+                core.answer(client, reply(&withdraw.id, words))?;
+            }
+            Ok(())
+        },
+    )
+}
+
+/// The chief's own queued line sent into the running turn now.
+fn steer_now(
+    mut received: ResMut<Messages<FromClient<protocol::SteerNow>>>,
+    mut core: Core,
+) -> Result {
+    received.drain().try_for_each(
+        |FromClient {
+             client,
+             request: steer,
+         }| {
+            let Some(agent) =
+                core.reached(client, &steer.id, steer.chat.with.0)?
+            else {
+                return Ok(());
+            };
+            let words = core.steer_line(agent, &steer.item)?;
+            core.answer(client, reply(&steer.id, words))?;
             Ok(())
         },
     )

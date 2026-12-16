@@ -29,7 +29,7 @@ use crate::society::dreams::{
     self, Asked, Dream, DreamKind, Outcome,
 };
 use crate::society::rejection::Rejection;
-use crate::society::{addresses, agents, city, hamlet_agents, hand};
+use crate::society::{addresses, agents, hall, hamlet_agents, hand};
 use crate::{knowledge, runtimes};
 
 /// The least time between two dreams of one agent.
@@ -134,6 +134,7 @@ fn learners(db: &mut Db, job: &Job) -> Result<Vec<AgentId>> {
         Job::Worktree { agent }
         | Job::Commit { agent }
         | Job::TakeIn { agent }
+        | Job::Adopt { agent, .. }
         | Job::EraseAgent { agent } => vec![*agent],
         Job::BringHome { agent } => {
             let profile = hamlet_agents::get(db, *agent)?.profile;
@@ -240,7 +241,7 @@ pub(crate) fn next(
                     ending: !found.is_living(),
                 })
             }
-            Asked::Profile(profile) => city::living(db, profile)?
+            Asked::Profile(profile) => hall::living(db, profile)?
                 .map(|_| Dreamer::Profile(profile)),
         };
         match dreamer {
@@ -303,7 +304,7 @@ fn due(
             }));
         }
     }
-    for profile in city::all(db)? {
+    for profile in hall::all(db)? {
         if !profile.is_living() || !profile.planted {
             continue;
         }
@@ -396,6 +397,7 @@ impl Core<'_, '_> {
                     task,
                     text: &text,
                     images: &[],
+                    steer: false,
                 },
             )?;
             Ok(())
@@ -518,7 +520,7 @@ impl Core<'_, '_> {
         let db = self.realm.store().connection();
         if target.starts_with("profile#") {
             let id = checked!(addresses::parse_profile(target));
-            return Ok(city::living(db, id)?
+            return Ok(hall::living(db, id)?
                 .map(|found| Dreamer::Profile(found.id))
                 .ok_or_else(|| Rejection::NoProfile {
                     address: target.into(),
@@ -577,7 +579,7 @@ impl Core<'_, '_> {
                     addresses::name_of(db, agent)?
                 }
                 Dreamer::Profile(profile) => {
-                    city::get(db, profile)?.label()
+                    hall::get(db, profile)?.label()
                 }
             };
             let of = if one {
@@ -657,7 +659,7 @@ impl Core<'_, '_> {
             return Ok(None);
         }
         let checkout = knowledge::dreams::checkout(&layout, id);
-        let label = city::get(db, profile)?.label();
+        let label = hall::get(db, profile)?.label();
         let instructions = match hamlet_agent {
             Some(hamlet_agent) => {
                 let worktree =

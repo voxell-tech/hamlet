@@ -7,6 +7,7 @@ pub mod images;
 pub mod imports;
 mod index;
 pub mod messages;
+pub mod names;
 pub mod outbox;
 pub mod realm;
 pub mod terminals;
@@ -46,6 +47,7 @@ impl Plugin for ClientPlugin {
             .init_resource::<realm::Closed>()
             .add_plugins((
                 index::plugin,
+                names::plugin,
                 messages::plugin,
                 chats::plugin,
                 connection::plugin,

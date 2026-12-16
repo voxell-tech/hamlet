@@ -29,6 +29,7 @@ use bevy_fynix::{
     Prop, ReducedMotion, ScopedExt, Signal, ViewExt, Visual, derived,
     each, resource, style,
 };
+use hamlet_client::chats::{Conversations, Entry, Transcript};
 use hamlet_client::messages::{Answer, Response, ServerFault};
 use hamlet_client::outbox::RequestId;
 use hamlet_client::realm::{
@@ -169,6 +170,8 @@ enum What {
         head: String,
         line: String,
     },
+    /// An agent's last work failed, until it works again.
+    Fault { agent: Entity },
     /// The Hand let a profile in or turned it away.
     Verdict {
         profile: ProfileId,
@@ -211,6 +214,18 @@ impl Toasts {
                 })
                 .unwrap_or(0);
             self.shown.remove(oldest);
+        }
+    }
+
+    /// Shows the failure of `agent`, once: a second failure before
+    /// the first is dismissed only keeps it.
+    fn gather_fault(&mut self, agent: Entity, now: f32) {
+        let told = self.shown.iter_mut().find(
+            |toast| matches!(toast.what, What::Fault { agent: shown } if shown == agent),
+        );
+        match told {
+            Some(toast) => toast.until = toast.until.max(now + STAYS),
+            None => self.push(What::Fault { agent }, now),
         }
     }
 
@@ -304,7 +319,9 @@ fn raise(
         (&Name, Option<&Shown>, &Kind, &Departure),
         Added<Left>,
     >,
-    failing: Query<(Entity, &Name, Option<&Shown>), Added<Faulted>>,
+    failing: Query<(Entity, Option<&Conversations>), Added<Faulted>>,
+    transcripts: Query<&Transcript>,
+    mut told: Local<HashMap<Entity, Option<String>>>,
     waiting: Query<(&Waiting, Option<&RaisedBy>)>,
     mut toasts: ResMut<Toasts>,
     mut primed: Local<bool>,
@@ -342,24 +359,71 @@ fn raise(
             );
         }
     }
-    for (agent, name, shown) in &failing {
-        let name = shown.map_or(name.as_str(), |shown| &shown.0);
+    for (agent, chats) in &failing {
+        // A flag that flickers on again for the same failure is not
+        // a new one.
+        let failure = newest_error(
+            chats
+                .into_iter()
+                .flat_map(Conversations::iter)
+                .filter_map(|chat| transcripts.get(chat).ok()),
+        )
+        .map(|(id, _)| id);
+        if told.insert(agent, failure.clone()) == Some(failure) {
+            continue;
+        }
         // A fault the chief is asked about is a wait already.
         let asked = waiting.iter().any(|(wait, by)| {
             by.is_some_and(|by| by.0 == agent)
                 && matches!(wait.detail, WaitDetail::Fault { .. })
         });
         if !asked {
-            toasts.push(
-                What::Notice {
-                    kind: StatusKind::Danger,
-                    head: "Something went wrong".into(),
-                    line: format!("{name} ran into an error."),
-                },
-                now,
-            );
+            toasts.gather_fault(agent, now);
         }
     }
+}
+
+/// The most letters of an error a toast shows.
+const REASON: usize = 220;
+
+/// `text` on one line, cut at `REASON` letters with an ellipsis.
+fn shortened(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match flat.chars().count() > REASON {
+        true => {
+            let cut = flat.chars().take(REASON).collect::<String>();
+            format!("{}...", cut.trim_end())
+        }
+        false => flat,
+    }
+}
+
+/// The text of the newest error in a chat with `agent`.
+fn fault_reason(world: &World, agent: Entity) -> Option<String> {
+    let chats = world.get::<Conversations>(agent)?;
+    newest_error(
+        chats
+            .iter()
+            .filter_map(|chat| world.get::<Transcript>(chat)),
+    )
+    .map(|(_, text)| text)
+}
+
+/// The id and text of the newest error among `transcripts`, by when
+/// it came: the last of them on a tie.
+fn newest_error<'a>(
+    transcripts: impl Iterator<Item = &'a Transcript>,
+) -> Option<(String, String)> {
+    transcripts
+        .flat_map(|transcript| transcript.items().iter())
+        .filter_map(|item| match &item.entry {
+            Entry::Error(text) if !text.trim().is_empty() => {
+                Some((item.at, item.id.clone(), text.clone()))
+            }
+            _ => None,
+        })
+        .max_by_key(|(at, ..)| *at)
+        .map(|(_, id, text)| (id, text))
 }
 
 /// The setup cause of `wait`, when it is a fault of one.
@@ -464,6 +528,7 @@ fn responded(
     time: Res<Time>,
     mut decreed: ResMut<Decreed>,
     mut toasts: ResMut<Toasts>,
+    names: Option<Res<hamlet_client::names::Names>>,
 ) {
     let Some(head) = decreed.0.remove(&response.to) else {
         return;
@@ -488,6 +553,8 @@ fn responded(
         }
         _ => return,
     };
+    // The server's words quote agents by address.
+    let line = names.map_or(line.clone(), |names| names.say(&line));
     toasts
         .push(What::Notice { kind, head, line }, time.elapsed_secs());
 }
@@ -505,6 +572,7 @@ fn keep(
     pile: Query<&Hovered, With<Pile>>,
     waiting: Query<(), With<Waiting>>,
     hubs: Query<(&Hub, &Showing, Option<&Sheet>, &ChatWaits)>,
+    faulted: Query<(), With<Faulted>>,
     tree: Option<Res<DockTree>>,
     mut toasts: ResMut<Toasts>,
 ) {
@@ -547,6 +615,7 @@ fn keep(
                     waiting.contains(*wait) && !in_full(*wait)
                 }
                 What::Setup { waits, .. } => !waits.is_empty(),
+                What::Fault { agent } => faulted.contains(*agent),
                 What::Notice { .. }
                 | What::Verdict { .. }
                 | What::Update(_) => true,
@@ -767,6 +836,44 @@ fn card(toast: &Toast) -> AnyView {
                 line.clone(),
                 column(()).boxed(),
             ),
+            What::Fault { agent } => {
+                let name = name_of(cx.world, *agent);
+                let reason = fault_reason(cx.world, *agent);
+                let line = match &reason {
+                    Some(reason) => format!(
+                        "{name} ran into an error: {}",
+                        shortened(reason)
+                    ),
+                    None => format!("{name} ran into an error."),
+                };
+                let answers = match reason {
+                    Some(reason) => buttons(vec![action(
+                        Glyph::Copy,
+                        "Copy",
+                        move |world| {
+                            if let Some(mut clipboard) =
+                                world.get_resource_mut::<Clipboard>()
+                                && let Err(e) =
+                                    clipboard.set_text(reason.clone())
+                            {
+                                bevy::log::warn!(
+                                    "could not copy the error: {e:?}"
+                                );
+                            }
+                        },
+                    )])
+                    .boxed(),
+                    None => column(()).boxed(),
+                };
+                (
+                    Glyph::Stop,
+                    Prop::from("Something went wrong".to_string()),
+                    String::new(),
+                    StatusKind::Danger,
+                    line,
+                    answers,
+                )
+            }
             What::Verdict {
                 profile,
                 name,
@@ -776,7 +883,7 @@ fn card(toast: &Toast) -> AnyView {
                 let (head, line, kind) = if *housed {
                     (
                         "The Hand let a profile in",
-                        format!("{name} has a house in the city."),
+                        format!("{name} moved into the Hall."),
                         StatusKind::Success,
                     )
                 } else {
@@ -1114,6 +1221,48 @@ mod tests {
 
     use super::*;
     use crate::testing::panel_app;
+
+    #[test]
+    fn an_error_is_read_from_the_newest_error_of_a_chat_and_cut() {
+        use hamlet_client::chats::{Item, TalksTo};
+        let mut world = World::new();
+        let agent = world.spawn_empty().id();
+        let error = |id: &str, text: &str| Item {
+            id: id.into(),
+            at: 0,
+            queued: false,
+            steering: false,
+            entry: Entry::Error(text.into()),
+        };
+        assert_eq!(fault_reason(&world, agent), None);
+        world.spawn((
+            TalksTo(agent),
+            Transcript::from_items(vec![
+                error("a", "old"),
+                error("b", "429 too\nmany"),
+            ]),
+        ));
+        assert_eq!(
+            fault_reason(&world, agent).as_deref(),
+            Some("429 too\nmany")
+        );
+        // The newest error of all the chats wins, not the first
+        // chat's.
+        world.spawn((
+            TalksTo(agent),
+            Transcript::from_items(vec![Item {
+                at: 5,
+                ..error("c", "newest")
+            }]),
+        ));
+        assert_eq!(
+            fault_reason(&world, agent).as_deref(),
+            Some("newest")
+        );
+        assert_eq!(shortened("429 too\nmany"), "429 too many");
+        let long = "x".repeat(400);
+        assert_eq!(shortened(&long).chars().count(), REASON + 3);
+    }
 
     fn app_with_a_wait() -> App {
         let mut app = panel_app();

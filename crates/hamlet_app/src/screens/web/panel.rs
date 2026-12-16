@@ -375,10 +375,9 @@ fn missing(state: &State) -> AnyView {
             Some("Try again"),
         ),
         State::Helperless => (
-            "The web engine is on this machine, but its helper, \
-             hamlet_web_helper, is not beside the window. Install \
-             Hamlet again, or build it with cargo build -p \
-             hamlet_app --features web."
+            "The web engine is on this machine, but its helper is \
+             missing. Install Hamlet again, or build it with cargo \
+             build -p hamlet_app --features web."
                 .to_owned(),
             None,
         ),

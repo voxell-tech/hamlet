@@ -2,37 +2,22 @@
 //! founding and moving a town.
 
 use bevy::prelude::*;
-use hamlet_protocol::client::{HouseAt, ProfileId};
 
 use super::{Society, Town, TownId};
-use crate::generator::land::{IslandId, Land, Unfit};
+use crate::generator::land::{Land, Unfit};
 use crate::generator::layout::{HALL_PLOT, plot};
 
-/// Something that stands on a round of ground of its own, and can
-/// be picked up and set down somewhere else.
+/// Something that stands on a round of ground of its own. Only a
+/// town can be picked up and set down somewhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ground {
     Town(TownId),
-    /// The chief's own place.
+    /// A chief's own place, the Hearth.
     Chief,
     /// The library, which is nobody's and everyone's.
     Library,
-    /// The house of a profile of the city.
-    House(ProfileId),
-    /// The Hand's tower, at the middle of the city. It stays where
-    /// it stands.
-    Tower,
-}
-
-impl Ground {
-    /// The island the place stands on: towns on the hamlet island,
-    /// everything else in the city.
-    pub fn island(self) -> IslandId {
-        match self {
-            Ground::Town(_) => IslandId::Hamlet,
-            _ => IslandId::City,
-        }
-    }
+    /// The terrace, with the Lighthouse and the Hall on it.
+    Terrace,
 }
 
 /// The ground held by a place that is not a town.
@@ -52,10 +37,7 @@ impl Society {
     ) -> Option<(Vec2, f32)> {
         match place {
             Ground::Town(id) => self.town(id).map(|town| {
-                (
-                    land.sites[town.site].at,
-                    land.set.town.keep_apart * 0.5,
-                )
+                (land.sites[town.site].at, land.claim(town.site))
             }),
             _ => self
                 .claims
@@ -115,9 +97,6 @@ impl Society {
         let Some((_, radius)) = self.stands(land, place) else {
             return Err(Unfit::Crowded);
         };
-        if land.island_at(to) != place.island() {
-            return Err(Unfit::Elsewhere);
-        }
         // The ground a town was founded on takes it back as it is.
         let home = match place {
             Ground::Town(id) => self
@@ -130,18 +109,6 @@ impl Society {
         }
         if self.is_crowded(land, place, to, radius, home) {
             return Err(Unfit::Crowded);
-        }
-        // A house keeps clear of the city's middle, as the server
-        // holds it to.
-        if let Ground::House(_) = place {
-            let from = to - land.island(IslandId::City).centre;
-            if !HouseAt::is_clear(
-                [],
-                f64::from(from.x),
-                f64::from(from.y),
-            ) {
-                return Err(Unfit::Crowded);
-            }
         }
         let Ground::Town(id) = place else {
             return Ok(());
@@ -183,15 +150,16 @@ impl Society {
         let room = land.set.town.keep_apart * 0.5;
         (0..land.sites.len()).find(|&s| {
             let site = &land.sites[s];
-            // Towns that never moved are as near as the land put
-            // them.
+            // Towns that never moved or grew are as near as the land
+            // put them.
             let taken = clear
                 && (self.claims.iter().any(|claim| {
                     claim.at.distance(site.home) < room + claim.radius
                 }) || self.towns.iter().any(|town| {
                     let other = &land.sites[town.site];
-                    other.has_moved()
-                        && other.at.distance(site.home) < room * 2.0
+                    let claim = land.claim(town.site);
+                    (other.has_moved() || claim > room)
+                        && other.at.distance(site.home) < room + claim
                 }));
             site.buildable
                 && !taken
@@ -256,31 +224,32 @@ impl Society {
                 .iter_mut()
                 .filter(|town| town.id == id)
                 .for_each(|town| town.site = next);
-            land.settle(&self.settled());
+            land.settle(&self.settled(land));
         }
         id
     }
 
-    /// The sites that have a town, in order.
-    pub fn settled(&self) -> Vec<usize> {
-        let mut settled =
-            self.towns.iter().map(|t| t.site).collect::<Vec<_>>();
-        settled.sort_unstable();
-        settled
+    /// The sites that have a town, each with the radius its town
+    /// builds within, in the order the towns were founded.
+    pub fn settled(&self, land: &Land) -> Vec<(usize, f32)> {
+        self.towns
+            .iter()
+            .map(|town| (town.site, self.radius(land, town)))
+            .collect()
     }
 
-    /// Founds a town on `site` and grows the hamlet island about it.
+    /// Founds a town on `site` and grows the island about it.
     fn found_on(&mut self, land: &mut Land, site: usize) -> TownId {
         let id = TownId(self.next_town);
         self.next_town += 1;
-        let lead = self.spawn_agent(id, HALL_PLOT);
+        let lead = self.spawn_agent(id, HALL_PLOT, None);
         let others =
             self.towns.iter().map(|t| t.lead).collect::<Vec<_>>();
         self.towns.push(Town { id, site, lead });
         for other in others {
             self.add_road(lead, other);
         }
-        land.settle(&self.settled());
+        land.settle(&self.settled(land));
         id
     }
 }

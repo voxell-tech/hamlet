@@ -46,8 +46,8 @@ use crate::core::{Core, ModelTools};
 use crate::realm::Realm;
 use crate::realm::layout::Layout;
 use crate::runtimes::Runtimes;
-use crate::society::oversight::Asked;
-use crate::society::oversight::gate::Reach;
+use crate::society::oversight::gate::{Added, Reach};
+use crate::society::oversight::{Asked, overview};
 use crate::society::rejection::Rejection;
 use crate::tools::builtin::{Outcome, Sight};
 
@@ -251,6 +251,15 @@ struct Listed {
     tool: String,
     /// The server says it only reads.
     read_only: bool,
+}
+
+impl Running {
+    /// Whether `listed` is offered with [`overview::REASON`] beside
+    /// its own arguments.
+    fn asks_reason(&self, listed: &Listed) -> bool {
+        self.server.acts(&listed.tool, listed.read_only)
+            && overview::takes_reason(&listed.spec.parameters)
+    }
 }
 
 impl Mcp {
@@ -516,11 +525,17 @@ impl Mcp {
 
     /// The tools offered.
     pub(crate) fn specs(&self) -> Vec<ToolSpec> {
-        self.running
-            .values()
-            .flat_map(|running| &running.tools)
-            .map(|listed| listed.spec.clone())
-            .collect()
+        let mut specs = Vec::new();
+        for running in self.running.values() {
+            for listed in &running.tools {
+                let mut spec = listed.spec.clone();
+                if running.asks_reason(listed) {
+                    overview::ask_reason(&mut spec.parameters);
+                }
+                specs.push(spec);
+            }
+        }
+        specs
     }
 
     /// What in the list failed, for the prompts of the agents that
@@ -558,13 +573,18 @@ impl Mcp {
         self.running.contains_key(name)
     }
 
-    /// What the tool `name` reaches, as the gate weighs it; none when
-    /// no MCP server offers it. A server's network is the chief's,
-    /// given when it was listed, so it holds no call.
-    pub(crate) fn reach_of(&self, name: &str) -> Option<Reach> {
-        self.owner(name).map(|(_, running, listed)| Reach {
-            net: false,
-            acts: running.server.acts(&listed.tool, listed.read_only),
+    /// The tool `name` as the gate weighs it; none when no MCP server
+    /// offers it. A server's network is the chief's, given when it
+    /// was listed, so it holds no call.
+    pub(crate) fn added(&self, name: &str) -> Option<Added> {
+        self.owner(name).map(|(_, running, listed)| Added {
+            reach: Reach {
+                net: false,
+                acts: running
+                    .server
+                    .acts(&listed.tool, listed.read_only),
+            },
+            asks_reason: running.asks_reason(listed),
         })
     }
 
@@ -585,6 +605,7 @@ impl Mcp {
             server: server.to_owned(),
             name: name.to_owned(),
             tool: listed.tool.clone(),
+            asks_reason: running.asks_reason(listed),
             parameters: serde_json::to_value(&listed.spec.parameters)
                 .unwrap_or_default(),
             timeout: running.server.timeout,
@@ -1068,6 +1089,9 @@ pub(crate) struct Route {
     name: String,
     /// Its name on the server.
     tool: String,
+    /// It is offered with [`overview::REASON`], which the server
+    /// knows nothing of.
+    asks_reason: bool,
     /// The JSON Schema of its arguments.
     parameters: Value,
     timeout: Duration,
@@ -1085,9 +1109,12 @@ impl Route {
     pub(crate) async fn run(
         self,
         secrets: &[String],
-        arguments: Map<String, Value>,
+        mut arguments: Map<String, Value>,
         sight: &Sight,
     ) -> Outcome {
+        if self.asks_reason {
+            arguments.remove(overview::REASON);
+        }
         let secrets = secrets
             .iter()
             .chain(&self.secrets)

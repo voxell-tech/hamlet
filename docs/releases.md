@@ -14,7 +14,8 @@ programs:
 Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
 `hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
 production `node_modules`, and licenses. The Windows and macOS releases
-also hold the web engine, `hamlet_web_helper` and the Files panel's IDE
+also hold the web engine, `hamlet_web_helper` (on macOS as helper apps)
+and the Files panel's IDE
 ([below](#the-web-engine-and-the-ide)); the Linux ones do not.
 
 The server finds sibling `pi/src/main.ts`, then the macOS bundle's
@@ -45,7 +46,13 @@ Linux releases have neither: web panels are not built on Linux.
   Windows, with `hamlet_web_helper.exe` and CEF's `CREDITS.html` as
   `LICENSE-cef.html`. On macOS CEF is
   `Hamlet.app/Contents/Frameworks/Chromium Embedded Framework.framework`
-  and the helper is in `Contents/MacOS`.
+  and the helper is five apps beside it in `Contents/Frameworks`:
+  `Hamlet Helper.app` and its `(GPU)`, `(Renderer)`, `(Plugin)` and
+  `(Alerts)` variants, each holding a copy of `hamlet_web_helper` named
+  as its app. Chromium finds the variants from the main one's path, and
+  starts no renderer from a plain program in `Contents/MacOS`. Each is
+  signed, with the helper's entitlements, before the framework's
+  signature is sealed into the app.
 - The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
   published there as the release `hamlet-ide-v1.109.5-2`. It is the
   folder `web-ide/` beside the programs on Windows and
@@ -147,17 +154,33 @@ version is newer. It keeps the downloaded file only if its SHA-256 and
 length match.
 
 Restart hands the file to `hamlet_launch --update <file>`, which stops
-the realm's server and puts the update in place:
+the realm's server and puts the update in place. The launcher and the
+installer are given no `HAMLET_SERVER` or `HAMLET_TOKEN` the window was
+opened on, which would make `hamlet stop` refuse, and Hamlet opens again
+on the realm's own server, started anew. On macOS and Linux the launcher
+then hands on to the launcher the update put at its own path, so the new
+build starts the server and opens the window; when that launcher cannot
+run, the old one opens Hamlet. On Windows the window passes its process
+as `--after <pid>` and the launcher waits for it to end, thirty seconds
+at most, before it stops the server:
 
 - macOS: the new app takes the old one's place once `codesign` finds it
   whole and, when the old app was signed by a developer, signed by the
   same team.
-- Windows: the installer runs silently.
+- Windows: the installer runs silently, with its log in
+  `%LOCALAPPDATA%\Hamlet\updates\setup.log`. Before it removes or
+  copies anything it runs `hamlet stop`, without `HAMLET_SERVER` and
+  `HAMLET_TOKEN` however it was started, asks every program of the
+  install folder that has a window to close it, and waits twenty
+  seconds for them all to end. When one still runs, it fails with the
+  old install whole. A failed silent update opens the copy that is
+  there again.
 - Linux: `pkexec` runs `apt-get install` or `dnf install`.
 
 When the update fails, a dialog says why and the copy that is there
-opens. An archive or a build from source cannot replace itself: its
-toast links to the release's page.
+opens. When the installer fails, the next start says that Hamlet did
+not update, and on Windows where the log is. An archive or a build from
+source cannot replace itself: its toast links to the release's page.
 
 Only a release looks: the workflow gives a published build the public
 key, from the repository variable `HAMLET_UPDATE_KEY`, and a build

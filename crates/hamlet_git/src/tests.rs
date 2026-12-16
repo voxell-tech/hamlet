@@ -348,6 +348,50 @@ fn a_fork_starts_from_a_version_of_another_profile() {
 }
 
 #[test]
+fn a_branch_starts_on_a_commit_with_changes_once() {
+    let dir = Scratch::new("git-start-on");
+    let repo = repository(&dir);
+    let main = repo
+        .commit(
+            MAIN,
+            &[write("CHARACTER.md", "b"), write("memory/a.md", "a")],
+            "made",
+            by(1),
+        )
+        .unwrap();
+    let tip = repo
+        .start_on(
+            "agents/7",
+            main,
+            &[
+                write("memory/n.md", "n"),
+                Change::Remove {
+                    path: "memory/a.md".into(),
+                },
+            ],
+            "grafted",
+            by(2),
+        )
+        .unwrap();
+    assert_eq!(repo.tip("agents/7").unwrap(), Some(tip));
+    assert_eq!(repo.merge_base(tip, main).unwrap(), Some(main));
+    assert_eq!(text(&repo, tip, "memory/n.md").as_deref(), Some("n"));
+    assert_eq!(text(&repo, tip, "memory/a.md"), None);
+    assert_eq!(
+        text(&repo, tip, "CHARACTER.md").as_deref(),
+        Some("b")
+    );
+    // Again, it is refused; with no changes, it sits on the commit.
+    assert!(
+        repo.start_on("agents/7", main, &[], "again", by(3))
+            .is_err()
+    );
+    let same =
+        repo.start_on("agents/8", main, &[], "none", by(3)).unwrap();
+    assert_eq!(same, main);
+}
+
+#[test]
 fn a_purge_leaves_nothing_of_the_path() {
     let dir = Scratch::new("git-purge");
     let path = dir.join("profile.git");

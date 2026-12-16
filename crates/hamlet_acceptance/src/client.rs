@@ -207,9 +207,11 @@ impl Client {
     ) -> RequestId {
         let id = RequestId::new();
         self.send(ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id.clone(),
             images: Vec::new(),
+            queue: false,
             to,
             text: text.into(),
         }))
@@ -282,9 +284,11 @@ impl Client {
         let text = text.to_owned();
         self.request(|id| {
             ClientMessage::Say(Say {
+                defer_compaction: false,
                 files: Vec::new(),
                 id,
                 images,
+                queue: false,
                 to,
                 text,
             })
@@ -302,9 +306,11 @@ impl Client {
         let text = text.to_owned();
         self.request(|id| {
             ClientMessage::Say(Say {
+                defer_compaction: false,
                 files,
                 id,
                 images: Vec::new(),
+                queue: false,
                 to,
                 text,
             })

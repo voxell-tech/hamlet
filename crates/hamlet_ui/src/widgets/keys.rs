@@ -51,7 +51,7 @@ impl Keys {
 
     const fn with(self, mods: Mods) -> Self {
         Self {
-            mods: self.mods.with(mods),
+            mods: self.mods.union(mods),
             ..self
         }
     }
@@ -86,7 +86,7 @@ impl From<Chord> for Keys {
 impl fmt::Display for Keys {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mac = cfg!(target_os = "macos");
-        let held = |bit: Mods| self.mods.has(bit);
+        let held = |bit: Mods| self.mods.contains(bit);
         if mac {
             // In the order a Mac's menus print them.
             for (bit, mark) in [

@@ -5,33 +5,31 @@ use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, percent, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
-    label, row, text_field,
+    BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
+    text_field,
 };
 use bevy_fynix::{
     Bevy, Binding, ScopedExt, ViewExt, ViewSeq, derived, every_frame,
     keyed,
 };
 use hamlet_client::realm::{
-    Account, Actions, Allowance, Bylaws, Channel, Kind, LivesIn,
-    ToolsOff, channels_of, name_of, shown_of,
+    Account, Allowance, Bylaws, Kind, LivesIn, ToolsOff, name_of,
+    shown_of,
 };
 use hamlet_protocol::client as protocol;
-use hamlet_realm::orders;
 use hamlet_ui::styles::{
-    Fills, ICON, Looks, Tipped, action, bare, hairline, lettered,
-    note, scroll_area, text_input,
+    Fills, Looks, action, bare, hairline, lettered, note,
+    scroll_area, text_input,
 };
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::hint::hinted;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::widgets::switch::switch;
 use hamlet_ui::{AnyView, View, with_cx};
 
 use super::memory;
 use super::thread::said;
-use crate::convo::talk_to;
 use crate::overview::heading_line;
 use crate::profile_tag::{ProfileTag, learned_mark, learned_words};
 
@@ -47,12 +45,11 @@ struct Facts {
     hand: bool,
     worker: bool,
     purpose: String,
-    /// The profile of the city it is of.
+    /// The profile of the Hall it is of.
     profile: Option<ProfileTag>,
     /// Its address, and what it is called in the world.
     address: String,
     called: String,
-    channels: Vec<(Entity, String)>,
     spent: String,
     /// Its allowance in dollars for its hamlet's budget period.
     allowance: Option<f64>,
@@ -60,18 +57,6 @@ struct Facts {
 }
 
 fn facts(world: &World, agent: Entity) -> Facts {
-    let mut channels = channels_of(world, agent)
-        .filter_map(|channel| world.get::<Channel>(channel))
-        .map(|channel| {
-            if channel.ends.0 == agent {
-                channel.ends.1
-            } else {
-                channel.ends.0
-            }
-        })
-        .map(|other| (other, shown_of(world, other)))
-        .collect::<Vec<_>>();
-    channels.sort_by(|a, b| a.1.cmp(&b.1));
     Facts {
         hand: world.get::<Kind>(agent).map(|kind| kind.0)
             == Some(protocol::AgentKind::Hand),
@@ -84,7 +69,6 @@ fn facts(world: &World, agent: Entity) -> Facts {
         profile: ProfileTag::of(world, agent),
         address: name_of(world, agent),
         called: shown_of(world, agent),
-        channels,
         spent: world
             .get::<Account>(agent)
             .map(|account| account.cost.clone())
@@ -229,14 +213,6 @@ fn tools(agent: Entity, facts: &Facts) -> AnyView {
     section(Glyph::Key, "Tools", None, column(rows).gap(6.0))
 }
 
-/// An agent's name that leads to its thread.
-fn link(entity: Entity, name: String) -> AnyView {
-    lettered(name)
-        .variant(Variant::Text)
-        .on_activate(move |world| talk_to(world, entity))
-        .boxed()
-}
-
 /// The name of the profile of `tag`, which leads to its page.
 fn profile_link(tag: &ProfileTag) -> AnyView {
     let profile = tag.profile;
@@ -274,7 +250,7 @@ fn about(facts: &Facts) -> Option<AnyView> {
         if let Some(tag) = &facts.profile {
             parts.push(setting(
                 "Profile",
-                "The profile of the city it is an agent of",
+                "The profile of the Hall it is an agent of",
                 profile_link(tag),
             ));
         }
@@ -308,69 +284,29 @@ fn about(facts: &Facts) -> Option<AnyView> {
     })
 }
 
-/// The agents it has a channel to, and a way to open another.
-fn channels(agent: Entity, facts: &Facts) -> AnyView {
-    let mut parts = Vec::new();
-    for (other, name) in facts.channels.iter().cloned() {
-        let cut = button(glyph(Glyph::Cross, ICON).tone(Tone::Faint))
-            .padding(UiRect::all(px(2.0)))
-            .rules(bevy_fynix::views::tint)
-            .tip("Close the channel")
-            .on_activate(move |world| {
-                orders::part(world, agent, other);
-            });
-        parts.push(
-            row((link(other, name), cut))
-                .gap(6.0)
-                .align(AlignItems::Center)
-                .boxed(),
-        );
-    }
-    parts.push(
-        row((action(Glyph::Plus, "Open a Channel", move |world| {
-            crate::world_menu::ask_channel(world, agent);
-        }),))
-        .boxed(),
-    );
-    section(Glyph::Signpost, "Channels", None, column(parts).gap(6.0))
-}
-
 /// The sections `build` makes of the agent's facts.
 fn facts_sections(
     agent: Entity,
-    build: fn(Entity, &Facts, bool) -> Vec<AnyView>,
+    build: fn(Entity, &Facts) -> Vec<AnyView>,
 ) -> impl View {
     keyed(
-        derived(move |world: &World| {
-            let channels = Actions::is_allowed(world, "channel")
-                || Actions::is_allowed(world, "unchannel");
-            (facts(world, agent), channels)
-        })
-        .when(every_frame()),
-        move |(facts, may_channel)| {
-            column(build(agent, facts, *may_channel)).gap(0.0).boxed()
-        },
+        derived(move |world: &World| facts(world, agent))
+            .when(every_frame()),
+        move |facts| column(build(agent, facts)).gap(0.0).boxed(),
     )
     .within(bare())
 }
 
 /// Who it is and what it may spend.
-fn head(_: Entity, facts: &Facts, _: bool) -> Vec<AnyView> {
+fn head(_: Entity, facts: &Facts) -> Vec<AnyView> {
     about(facts).into_iter().collect()
 }
 
-/// What it may do: its tools and its channels.
-fn powers(
-    agent: Entity,
-    facts: &Facts,
-    may_channel: bool,
-) -> Vec<AnyView> {
+/// What it may do: its tools.
+fn powers(agent: Entity, facts: &Facts) -> Vec<AnyView> {
     let mut parts = Vec::new();
     if !facts.hand && !facts.worker {
         parts.push(tools(agent, facts));
-    }
-    if may_channel && !facts.hand {
-        parts.push(channels(agent, facts));
     }
     parts
 }

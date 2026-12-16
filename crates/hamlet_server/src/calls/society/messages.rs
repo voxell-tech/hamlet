@@ -2,10 +2,11 @@
 
 use anyhow::Result;
 use diesel::prelude::*;
-use hamlet_store::ids::{Actor, AgentId};
+use hamlet_protocol::address::Address;
+use hamlet_store::ids::{Actor, AgentId, HamletId};
 use hamlet_store::schema::worker;
 
-use super::args::{Notify, Request, StartWorker};
+use super::args::{Notify, ReadAgents, Request, StartWorker};
 use super::{Call, Step, rejected, said, task_chief};
 use crate::attachments::inbox::INBOX;
 use crate::calls::looks::Look;
@@ -16,11 +17,12 @@ use crate::conversations::messages::{
 use crate::conversations::tasks::{self, Origin};
 use crate::conversations::{Kind, briefs, inputs};
 use crate::core::Core;
-use crate::realm::change::done;
-use crate::society::agents::{self, Effort, EndHow};
+use crate::realm::change::{Done, done};
+use crate::society::addresses::Reach;
+use crate::society::agents::{self, AgentKind, Effort, EndHow};
 use crate::society::rejection::Rejection;
 use crate::society::workers::{self, Start, Starter};
-use crate::society::{addresses, channels};
+use crate::society::{addresses, roster};
 use crate::tools::builtin::{Network, Outcome};
 use crate::tools::catalogue::Society;
 
@@ -57,6 +59,22 @@ impl Core<'_, '_> {
         )
     }
 
+    /// The agents or hamlets that `args` ask for, as a model reads
+    /// them.
+    pub(in crate::calls) fn read_agents(
+        &mut self,
+        call: &Call<'_>,
+        args: ReadAgents,
+    ) -> Done<String> {
+        let db = self.realm.store().connection();
+        roster::listing(
+            db,
+            call.conversation.agent,
+            args.scope,
+            &args.query,
+        )
+    }
+
     /// Sends a notification or a request, with the files under
     /// `paths`, to the agent at `address`.
     fn send(
@@ -77,9 +95,38 @@ impl Core<'_, '_> {
         let here = self.hamlet_of(sender)?;
         let receiver = match self.named(address, here.as_ref())? {
             Ok(receiver) => receiver,
-            Err(rejection) => return Ok(Step::of(Err(rejection))),
+            Err(rejection) => {
+                return Ok(Step::of(Err(self.ended_worker(
+                    address,
+                    here.as_ref(),
+                    rejection,
+                )?)));
+            }
         };
         self.deliver(call, kind, receiver, address, words, paths)
+    }
+
+    /// `rejection` for `address`, which says a worker that has ended
+    /// has.
+    fn ended_worker(
+        &mut self,
+        address: &str,
+        here: Option<&HamletId>,
+        rejection: Rejection,
+    ) -> Result<Rejection> {
+        let is_worker = matches!(
+            addresses::parse(address),
+            Ok(Address::Worker(_))
+        );
+        if !is_worker {
+            return Ok(rejection);
+        }
+        match self.named_within(address, here, Reach::Kept)? {
+            Ok(worker) => Ok(Rejection::WorkerEnded {
+                other: self.name(worker)?,
+            }),
+            Err(_) => Ok(rejection),
+        }
     }
 
     fn deliver(
@@ -100,10 +147,21 @@ impl Core<'_, '_> {
         }
         let other = self.name(receiver)?;
         let db = self.realm.store().connection();
-        if channels::way(db, sender, receiver)?.is_none() {
-            return Ok(Step::of(Err(Rejection::NoChannelTo {
-                other,
-            })));
+        // Any agent may send to any other (H30), but a worker answers
+        // once: only its starter may steer it, by a notification.
+        let mut steer = false;
+        if agents::get(db, receiver)?.kind == AgentKind::Worker {
+            if kind == MessageKind::Request {
+                return Ok(Step::of(Err(
+                    Rejection::WorkerAnswersOnce { other },
+                )));
+            }
+            if workers::get(db, receiver)?.starter != Some(sender) {
+                return Ok(Step::of(Err(Rejection::NotYourWorker {
+                    other,
+                })));
+            }
+            steer = true;
         }
         let task = self.task_of(call)?;
         if let Some(task) = task {
@@ -177,6 +235,7 @@ impl Core<'_, '_> {
                         task,
                         text: &words,
                         images: &images,
+                        steer,
                     },
                 )?))
             })?;

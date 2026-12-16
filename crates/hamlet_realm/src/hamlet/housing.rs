@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use hamlet_client::realm::{
     HamletId, Identity, Kind, Lead, Left, Lived, LivesIn, MergedInto,
-    Spot,
+    Parent, Spot,
 };
 use hamlet_protocol::client::AgentKind;
 
-use super::{Housed, Returning, Sited, Unhoused, Wing};
+use super::{Housed, Returning, Sited, Wing};
 use crate::generator::land::Land;
 use crate::generator::society::{AgentId, Outcome, Society};
 use crate::generator::{Passage, Robot};
@@ -20,35 +20,17 @@ use crate::keeper::Act;
 /// in, or a ruin. Returns the house, when there is a wing.
 fn archive(
     society: &mut Society,
+    land: &Land,
     gone: AgentId,
     host: Option<AgentId>,
 ) -> Option<AgentId> {
     let host = host.filter(|host| {
-        society.merge(*host, gone) == Outcome::Changed
+        society.merge(land, *host, gone) == Outcome::Changed
     });
     if host.is_none() {
-        society.remove_agent(gone);
+        society.remove_agent(land, gone);
     }
     host
-}
-
-/// Lets an agent that found no plot try again once its hamlet has
-/// one.
-pub(super) fn make_room(
-    mut commands: Commands,
-    land: Res<Land>,
-    society: Res<Society>,
-    hamlets: Query<&Sited>,
-    unhoused: Query<(Entity, &LivesIn), With<Unhoused>>,
-) {
-    for (agent, lives) in &unhoused {
-        let room = hamlets
-            .get(lives.0)
-            .is_ok_and(|sited| society.has_room(&land, sited.0));
-        if room {
-            commands.entity(agent).try_remove::<Unhoused>();
-        }
-    }
 }
 
 /// Founds each hamlet's town and gives every agent the world has
@@ -68,9 +50,11 @@ pub(super) fn house(
             Option<&MergedInto>,
             &Lived,
             &Kind,
+            Option<&Parent>,
         ),
-        (Without<Housed>, Without<Unhoused>),
+        Without<Housed>,
     >,
+    identities: Query<(Entity, &Identity)>,
     names: Query<&Name>,
 ) {
     if homeless.is_empty() {
@@ -87,11 +71,8 @@ pub(super) fn house(
                 // At the spot its chief set it down, or on the first
                 // free site.
                 let town = match spot.0 {
-                    Some((x, z)) => {
-                        let at =
-                            land.hamlet_centre() + Vec2::new(x, z);
-                        society.found_town_at(&mut land, at)
-                    }
+                    Some((x, z)) => society
+                        .found_town_at(&mut land, Vec2::new(x, z)),
                     None => society.found_town(&mut land),
                 };
                 commands.entity(hamlet).try_insert(Sited(town));
@@ -106,37 +87,44 @@ pub(super) fn house(
         // free at the time, as it did when the world last saw it.
         let new = homeless
             .iter()
-            .filter(|(.., kind)| kind.0 == AgentKind::Hamlet)
+            .filter(|(.., kind, _)| kind.0 == AgentKind::Hamlet)
             .filter(|(_, _, lives, ..)| lives.0 == hamlet)
             .collect::<Vec<_>>();
         let mut story = new
             .iter()
-            .flat_map(|(entity, id, _, left, into, lived, _)| {
+            .flat_map(|(entity, id, _, left, into, lived, _, up)| {
                 let came = (lived.since, id.0, false);
                 let went = left.then(|| {
                     let at = lived.until.unwrap_or(u64::MAX);
                     (at, id.0, true)
                 });
                 let host = into.map(|m| m.0);
+                let up = up.and_then(|up| {
+                    identities
+                        .iter()
+                        .find(|(_, id)| id.0 == up.0)
+                        .map(|(parent, _)| parent)
+                });
                 core::iter::once(came)
                     .chain(went)
-                    .map(move |when| (when, *entity, host))
+                    .map(move |when| (when, *entity, host, up))
             })
             .collect::<Vec<_>>();
         story.sort_by_key(|(when, ..)| *when);
-        for ((_, _, goes), entity, host) in story {
+        for ((_, _, goes), entity, host, up) in story {
             if !goes {
                 // The first to come, the lead it was founded with,
                 // is housed in the hall. A later lead trades houses
                 // with it, in `seat`.
                 let hall_free =
                     !homes.values().any(|home| *home == lead);
+                // In its parent's cluster, when its parent is housed
+                // already.
+                let up = up.and_then(|up| homes.get(&up)).copied();
                 let agent = if hall_free {
                     Some(lead)
-                } else if society.has_room(&land, town) {
-                    society.add_agent(&land, town)
                 } else {
-                    None
+                    society.add_child(&land, town, up)
                 };
                 match agent {
                     Some(agent) => {
@@ -149,11 +137,11 @@ pub(super) fn house(
                         let name = names
                             .get(entity)
                             .map_or("an agent", Name::as_str);
-                        warn!(
-                            "hamlet: no plot is left for {name}, \
-                             which has no house until one is free"
+                        warn_once!(
+                            "hamlet: every plot near {name}'s \
+                             parent is under water, so it has no \
+                             house"
                         );
-                        commands.entity(entity).try_insert(Unhoused);
                     }
                 }
                 continue;
@@ -165,7 +153,9 @@ pub(super) fn house(
             };
             let host =
                 host.and_then(|host| homes.get(&host)).copied();
-            if let Some(host) = archive(&mut society, gone, host) {
+            if let Some(host) =
+                archive(&mut society, &land, gone, host)
+            {
                 commands.entity(entity).try_insert(Wing(host));
             }
         }
@@ -197,6 +187,54 @@ pub(super) fn seat(
     }
 }
 
+/// Makes every housed agent answer in the society to the agent its
+/// `Parent` names: it, and those that answer to it, move to the new
+/// parent's cluster. Runs when a parent changes or an agent is
+/// housed, so one whose new parent had no house yet follows it once
+/// it has one. A move the tree refuses because another move has not
+/// been made yet, as when the new parent is still under the agent,
+/// is tried again after the others.
+pub(super) fn regroup(
+    mut society: ResMut<Society>,
+    land: Res<Land>,
+    agents: Query<(&Housed, &Parent), Without<Left>>,
+    changed: Query<(), Or<(Changed<Parent>, Added<Housed>)>>,
+    identities: Query<(&Identity, &Housed)>,
+) {
+    if changed.is_empty() {
+        return;
+    }
+    let homes = identities
+        .iter()
+        .map(|(id, housed)| (id.0, housed.0))
+        .collect::<HashMap<_, _>>();
+    let wanted = agents
+        .iter()
+        .filter_map(|(housed, parent)| {
+            Some((housed.0, *homes.get(&parent.0)?))
+        })
+        .collect::<Vec<_>>();
+    // Each pass makes the moves the tree takes. Every move sets its
+    // agent's parent for good, so the passes end.
+    loop {
+        let mut moved = false;
+        for &(agent, up) in &wanted {
+            let wrong = society
+                .agent(agent)
+                .is_some_and(|a| a.parent != Some(up));
+            if wrong
+                && society.reparent(&land, agent, up)
+                    == Outcome::Changed
+            {
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
 /// Sets each town down where the record says its chief put it. A
 /// place the ground cannot take is left out, and the town stays.
 pub(super) fn resite(
@@ -208,7 +246,7 @@ pub(super) fn resite(
         let Some((x, z)) = spot.0 else {
             continue;
         };
-        let to = land.hamlet_centre() + Vec2::new(x, z);
+        let to = Vec2::new(x, z);
         let stands = society
             .town(sited.0)
             .map(|town| land.sites[town.site].at);
@@ -230,6 +268,7 @@ pub(super) fn leave(
     left: On<Add<Left>>,
     mut commands: Commands,
     mut society: ResMut<Society>,
+    land: Res<Land>,
     agents: Query<(&Housed, Option<&MergedInto>)>,
     robots: Query<(Entity, &Robot), Without<Passage>>,
 ) {
@@ -240,7 +279,7 @@ pub(super) fn leave(
         .and_then(|m| agents.get(m.0).ok())
         .map(|(host, _)| host.0);
     let mut motions = vec![];
-    match archive(&mut society, gone.0, host) {
+    match archive(&mut society, &land, gone.0, host) {
         Some(host) => {
             commands.entity(left.entity).try_insert(Wing(host));
             motions.push((gone.0, Act::MergeInto));
@@ -269,16 +308,15 @@ pub(super) fn come_back(
     let Ok((agent, wing)) = agents.get(back.entity) else {
         return;
     };
-    match wing {
-        Some(wing) => {
-            society.split(&land, wing.0, agent.0);
-        }
-        None => {
-            society.restore(&land, agent.0);
-        }
-    }
-    // The agent itself may be going with its hamlet.
-    if let Ok(mut entity) = commands.get_entity(back.entity) {
+    let back_home = match wing {
+        Some(wing) => society.split(&land, wing.0, agent.0),
+        None => society.restore(&land, agent.0),
+    };
+    // A town with no plot left keeps the wing where it is. The agent
+    // itself may be going with its hamlet.
+    if back_home == Outcome::Changed
+        && let Ok(mut entity) = commands.get_entity(back.entity)
+    {
         entity.try_remove::<Wing>().try_insert(Returning);
     }
 }
@@ -289,11 +327,12 @@ pub(super) fn move_out(
     gone: On<Remove<Housed>>,
     agents: Query<&Housed>,
     mut society: ResMut<Society>,
+    land: Res<Land>,
 ) {
     if let Ok(agent) = agents.get(gone.entity)
         && society.agent(agent.0).is_some_and(|a| !a.archived)
     {
-        society.remove_agent(agent.0);
+        society.remove_agent(&land, agent.0);
     }
 }
 

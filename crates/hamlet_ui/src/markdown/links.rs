@@ -96,9 +96,24 @@ fn sans_place(word: &str) -> &str {
     path
 }
 
-/// True when `path` reads as a path: folders with a name in them, or
-/// one name with an ending.
-fn is_path(path: &str) -> bool {
+/// How surely a word must be a path to be taken for one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Paths {
+    /// Any word with a separator in it: for words drawn in a message,
+    /// where a link is made only to a file or folder that exists.
+    Any,
+    /// A word that is written as a path: for words typed in a field,
+    /// where nothing says whether the place exists, so `and/or` and
+    /// `text/images` stay words.
+    Written,
+}
+
+/// True when `path` reads as a path: with `Paths::Any`, folders with
+/// a name in them, or one name with an ending; with
+/// `Paths::Written`, one that starts at a root (`/`, `~`, `./`,
+/// `../` or a drive), has two or more separators, or ends in a name
+/// with an ending.
+fn is_path(path: &str, paths: Paths) -> bool {
     if path.len() > LONGEST || !path.chars().any(char::is_alphabetic)
     {
         return false;
@@ -119,7 +134,10 @@ fn is_path(path: &str) -> bool {
         return false;
     }
     if body.contains(['/', '\\']) {
-        return true;
+        return match paths {
+            Paths::Any => true,
+            Paths::Written => written(path, drive, body),
+        };
     }
     match body.rsplit_once('.') {
         Some((stem, ending)) => {
@@ -130,6 +148,26 @@ fn is_path(path: &str) -> bool {
         }
         None => false,
     }
+}
+
+/// Whether `body`, which has a separator, is written as a path: it
+/// starts at a root, has two separators, or its last name has an
+/// ending.
+fn written(path: &str, drive: bool, body: &str) -> bool {
+    let rooted = drive
+        || path.starts_with(['/', '\\', '~'])
+        || ["./", ".\\", "../", "..\\"]
+            .iter()
+            .any(|start| path.starts_with(start));
+    let separators = body.matches(['/', '\\']).count();
+    let last = body.rsplit(['/', '\\']).next().unwrap_or_default();
+    let ending =
+        last.rsplit_once('.').is_some_and(|(stem, ending)| {
+            !stem.is_empty()
+                && (1..=10).contains(&ending.len())
+                && ending.chars().any(char::is_alphabetic)
+        });
+    rooted || separators >= 2 || ending
 }
 
 /// The place `address` leads, as the address of a Markdown link. An
@@ -161,6 +199,7 @@ pub(super) fn address(
 fn word(
     word: &str,
     is_address: IsAddress,
+    paths: Paths,
 ) -> Option<(Range<usize>, Target)> {
     let start = word.len() - word.trim_start_matches(OPENS).len();
     let mut link = &word[start..];
@@ -184,7 +223,7 @@ fn word(
         .filter(|target| !is_plain_address(target));
     let target = web(link).or(named_agent).or_else(|| {
         let path = sans_place(link);
-        is_path(path).then(|| Target::Path(path.to_string()))
+        is_path(path, paths).then(|| Target::Path(path.to_string()))
     })?;
     Some((start..start + link.len(), target))
 }
@@ -202,7 +241,16 @@ pub(super) fn find(
     text: &str,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, Target)> {
-    scan(text, Plain::Never, is_address)
+    scan(text, Plain::Never, Paths::Written, is_address)
+}
+
+/// The links in `text` as it is drawn in a message, where a path is
+/// linked only if what it names exists.
+fn find_drawn(
+    text: &str,
+    is_address: IsAddress,
+) -> Vec<(Range<usize>, Target)> {
+    scan(text, Plain::Never, Paths::Any, is_address)
 }
 
 /// The addresses written in `text`, each with its part of the text,
@@ -211,7 +259,7 @@ pub fn agent_addresses(
     text: &str,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, String)> {
-    scan(text, Plain::Copied, is_address)
+    scan(text, Plain::Copied, Paths::Any, is_address)
         .into_iter()
         .filter_map(|(part, target)| match target {
             Target::Agent(address) => Some((part, address)),
@@ -225,6 +273,7 @@ pub fn agent_addresses(
 fn scan(
     text: &str,
     plain: Plain,
+    paths: Paths,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, Target)> {
     let mut found = Vec::new();
@@ -240,7 +289,7 @@ fn scan(
         let mut next = end;
         let opens = one.len() - one.trim_start_matches(OPENS).len();
         let link = match one.contains(MARKS) {
-            true => word(one, is_address),
+            true => word(one, is_address, paths),
             false if plain == Plain::Copied => {
                 agent(&one[opens..], is_address)
                     .map(|target| (opens..one.len(), target))
@@ -282,9 +331,9 @@ pub(super) fn linked(
             (None, true) => match whole_agent(&span.text, is_address)
             {
                 Some(target) => vec![(0..span.text.len(), target)],
-                None => find(&span.text, is_address),
+                None => find_drawn(&span.text, is_address),
             },
-            (None, false) => find(&span.text, is_address),
+            (None, false) => find_drawn(&span.text, is_address),
         };
         if found.is_empty() {
             all.push(span);
@@ -420,6 +469,40 @@ mod tests {
                  https:// 3.14 1/2 v0.19.1 i.e. and so on... a::b"
             ),
             []
+        );
+        // Two words with a slash between them are words, in a field
+        // where nothing says whether such a place exists.
+        assert_eq!(
+            links(
+                "(text/images) and/or read/write client/server \
+                 docs/spec"
+            ),
+            []
+        );
+        for real in [
+            "crates/hamlet_ui/src/markdown/links.rs",
+            "src/main.rs",
+            "~/.hamlet",
+            "./run",
+            "../notes",
+            "/etc/hosts",
+            "C:\\Users\\x",
+            "entry.rs",
+        ] {
+            assert_eq!(
+                links(real),
+                [(real, path(real))],
+                "{real} is a path"
+            );
+        }
+        // Drawn in a message, a one-slash folder is a candidate, kept
+        // only where it exists.
+        assert_eq!(
+            find_drawn("see docs/spec", is_address)
+                .into_iter()
+                .map(|(_, target)| target)
+                .collect::<Vec<_>>(),
+            [path("docs/spec")]
         );
         assert_eq!(address("file:///etc/passwd", is_address), None);
         assert_eq!(address("javascript:alert(1)", is_address), None);

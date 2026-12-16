@@ -43,6 +43,9 @@ pub(crate) const WITHDRAWN: &str =
 pub(crate) struct Kept {
     pub state: State,
     pub change: Option<String>,
+    /// The arguments of a held society call, as its wait showed
+    /// them.
+    pub resolved: Option<String>,
     pub input: Option<String>,
     pub conversation: ConversationId,
 }
@@ -96,6 +99,7 @@ pub(crate) fn kept(
             tool_call::block,
             tool_call::wait,
             tool_call::change,
+            tool_call::resolved,
         ))
         .first::<(
             ConversationId,
@@ -104,9 +108,18 @@ pub(crate) fn kept(
             Option<String>,
             Option<WaitId>,
             Option<String>,
+            Option<String>,
         )>(db)
         .optional()?;
-    let Some((conversation, input, net, block, held, change)) = row
+    let Some((
+        conversation,
+        input,
+        net,
+        block,
+        held,
+        change,
+        resolved,
+    )) = row
     else {
         return Ok(None);
     };
@@ -142,6 +155,7 @@ pub(crate) fn kept(
     Ok(Some(Kept {
         state,
         change,
+        resolved,
         input,
         conversation,
     }))
@@ -185,6 +199,20 @@ pub(crate) fn hold(
 ) -> Result<()> {
     diesel::update(tool_call::table.find((runtime, key)))
         .set((tool_call::wait.eq(on), tool_call::change.eq(change)))
+        .execute(db)?;
+    Ok(())
+}
+
+/// Keeps the arguments a held society call acts on: the ones it was
+/// made with, each agent they name by its `agent#<id>`.
+pub(crate) fn pin(
+    db: &mut Db,
+    runtime: &str,
+    key: &str,
+    resolved: &str,
+) -> Result<()> {
+    diesel::update(tool_call::table.find((runtime, key)))
+        .set(tool_call::resolved.eq(resolved))
         .execute(db)?;
     Ok(())
 }

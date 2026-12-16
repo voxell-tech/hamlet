@@ -1,18 +1,87 @@
 //! The line at the end of a stopped chat: inputs waiting, and Resume.
 
-use bevy::ecs::entity::Entity;
-use bevy::ecs::world::World;
-use bevy::ui::{AlignItems, Display, JustifyContent};
-use bevy_fynix::views::{FrameProps, row};
-use bevy_fynix::{derived, every_frame};
-use hamlet_client::chats::{Status, Transcript};
-use hamlet_client::messages::Resume;
-use hamlet_client::outbox::RequestId;
-use hamlet_ui::styles::{action, note};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{View, with_cx};
+use std::collections::HashMap;
 
+use bevy::app::App;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::observer::On;
+use bevy::ecs::resource::Resource;
+use bevy::ecs::system::{Commands, ResMut};
+use bevy::ecs::world::World;
+use bevy::ui::{
+    AlignItems, Display, JustifyContent, Overflow, UiRect, px,
+};
+use bevy_fynix::tokens::Tone;
+use bevy_fynix::views::{FrameProps, column, frame, label, row};
+use bevy_fynix::{ViewExt, derived, each, every_frame};
+use hamlet_client::chats::{Entry, Status, Transcript};
+use hamlet_client::messages::{Response, Resume, SteerNow, Withdraw};
+use hamlet_client::outbox::RequestId;
+use hamlet_protocol::client::{
+    Fault, Reply, ReplyKind, ServerMessage,
+};
+use hamlet_ui::styles::{action, note};
+use hamlet_ui::widgets::ellipsis::{cut, one_line};
+use hamlet_ui::widgets::icons::Glyph;
+use hamlet_ui::{AnyView, View, with_cx};
+
+use super::{reply, rewind};
 use crate::convo;
+
+/// The cancels sent whose answer has not come, by request: the chat
+/// and the line each is for.
+#[derive(Resource, Default)]
+pub(super) struct Withdrawing(HashMap<RequestId, (Entity, String)>);
+
+impl Withdrawing {
+    fn holds(&self, chat: Entity, id: &str) -> bool {
+        self.0.values().any(|(c, i)| *c == chat && i == id)
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<Withdrawing>()
+        .add_observer(
+            |withdraw: On<Withdraw>,
+             mut held: ResMut<Withdrawing>| {
+                held.0.insert(
+                    withdraw.request.clone(),
+                    (withdraw.chat, withdraw.item.clone()),
+                );
+            },
+        )
+        .add_observer(answered);
+}
+
+/// A cancel's answer: Ok, and the line is gone with the next update.
+/// An error leaves the line. One read first is in the transcript
+/// already, which is all there is to say; one still being sent is
+/// to be tried again.
+fn answered(
+    response: On<Response>,
+    mut held: ResMut<Withdrawing>,
+    mut commands: Commands,
+) {
+    if held.0.remove(&response.to).is_none() {
+        return;
+    }
+    let (ServerMessage::Reply(Reply {
+        kind: ReplyKind::Error,
+        text,
+        ..
+    })
+    | ServerMessage::Fault(Fault { text, .. })) = &response.message
+    else {
+        return;
+    };
+    if text.contains("still being sent") {
+        let text = text.clone();
+        commands.queue(move |world: &mut World| {
+            let hub = crate::hub::active(world);
+            super::tell(world, hub, &text);
+        });
+    }
+}
 
 /// How many inputs wait in `hub`'s chat, while a stop holds them.
 fn held(world: &World, hub: Entity) -> Option<usize> {
@@ -22,6 +91,202 @@ fn held(world: &World, hub: Entity) -> Option<usize> {
     }
     let transcript = world.get::<Transcript>(chat)?;
     Some(transcript.items().iter().filter(|item| item.queued).count())
+}
+
+/// What the note under a chief's line that waits says. A line sent
+/// while the agent's turn runs steers the turn: it is `steering`, and
+/// waits only for the runtime to place it. Any other waits for the
+/// turn to end.
+fn waiting_words(
+    world: &World,
+    chat: Entity,
+    id: &str,
+) -> &'static str {
+    if world
+        .get_resource::<Withdrawing>()
+        .is_some_and(|held| held.holds(chat, id))
+    {
+        return "Withdrawing";
+    }
+    let steering = world
+        .get::<Transcript>(chat)
+        .and_then(|transcript| transcript.item(id))
+        .is_some_and(|item| item.steering);
+    match steering {
+        true => "Joining the turn",
+        false => "Queued",
+    }
+}
+
+/// Whether the line `id`, which waits for the turn to end, can be
+/// sent into the turn now: not once it is being sent, nor while a
+/// stop holds it, nor when no turn runs for it to join.
+fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
+    let waits = world
+        .get::<Transcript>(chat)
+        .and_then(|transcript| transcript.item(id))
+        .is_some_and(|item| {
+            // Only a chief's line is sent into the turn: a queued
+            // notice, as a compaction or a retry, is not.
+            item.queued
+                && !item.steering
+                && matches!(item.entry, Entry::Chief { .. })
+        });
+    let status = world.get::<Status>(chat);
+    waits
+        && status
+            .is_some_and(|status| status.is_working() && !status.held)
+}
+
+/// The most letters of a waiting line the strip shows.
+const SHOWN: usize = 160;
+
+/// A line that waits outside the transcript.
+#[derive(Clone, PartialEq, Debug)]
+struct Waiting {
+    id: String,
+    /// What it says, on one line.
+    text: String,
+    /// Whether the chief may take it back: their own line, a
+    /// compaction, or a message another agent sent.
+    can_withdraw: bool,
+}
+
+/// The lines of `hub`'s chat that wait to be read, in the order the
+/// agent will read them.
+fn lines_of(world: &World, hub: Entity) -> Vec<Waiting> {
+    let Some(chat) = convo::of(world, hub).map(|c| c.chat) else {
+        return Vec::new();
+    };
+    world
+        .get::<Transcript>(chat)
+        .map_or_else(Vec::new, lines_in)
+}
+
+/// The lines of `transcript` that wait, in order.
+fn lines_in(transcript: &Transcript) -> Vec<Waiting> {
+    let mut lines = transcript
+        .items()
+        .iter()
+        .filter(|item| item.queued)
+        .map(|item| {
+            let (text, can_withdraw) = match &item.entry {
+                Entry::Chief { text, .. } => {
+                    (reply::own_words(text).1, true)
+                }
+                Entry::Agent { name, text, .. } => {
+                    (format!("{name}: {text}"), true)
+                }
+                // A compaction asked for during a turn waits too, and
+                // is taken back with a withdraw.
+                Entry::Notice(text)
+                    if item.id.starts_with("queued:compaction:") =>
+                {
+                    (text.clone(), true)
+                }
+                Entry::Notice(text) | Entry::Answered(text) => {
+                    (text.clone(), false)
+                }
+                _ => (String::new(), false),
+            };
+            (
+                item.steering,
+                Waiting {
+                    id: item.id.clone(),
+                    text: cut(&text, SHOWN),
+                    can_withdraw,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    // A steering line is read by the running turn first; queued lines
+    // run after it, so steering lines go above, arrival order kept.
+    lines.sort_by_key(|(steering, _)| !*steering);
+    lines.into_iter().map(|(_, line)| line).collect()
+}
+
+/// The lines that wait for the agent to read them, between the
+/// transcript and the field. A line joins the transcript where it is
+/// placed, and not before. Each can be cancelled until then.
+pub(super) fn strip(hub: Entity) -> impl View {
+    each(
+        derived(move |world: &World| lines_of(world, hub))
+            .when(every_frame()),
+        |line: &Waiting| line.id.clone(),
+        move |line| waiting(hub, line),
+    )
+    .within(column(()).gap(2.0))
+}
+
+/// One waiting line: what it says, how it waits, and its buttons.
+fn waiting(hub: Entity, line: &Waiting) -> AnyView {
+    let (id, text, can_withdraw) =
+        (line.id.clone(), line.text.clone(), line.can_withdraw);
+    with_cx(move |cx| {
+        let chat = convo::chat_of(cx.world, hub);
+        let (read, shown, press) =
+            (id.clone(), id.clone(), id.clone());
+        let words = derived(move |world: &World| {
+            waiting_words(world, chat, &read).to_string()
+        })
+        .when(every_frame());
+        let display =
+            derived(move |world: &World| {
+                match can_send_now(world, chat, &shown) {
+                    true => Display::Flex,
+                    false => Display::None,
+                }
+            })
+            .when(every_frame());
+        let now = action(Glyph::Send, "Send it now", move |world| {
+            // A rejection is left unsaid: the line is no longer
+            // queued, or is being sent already, and the button is not
+            // offered while a stop holds it.
+            world.trigger(SteerNow {
+                chat,
+                request: RequestId::new(),
+                item: press.clone(),
+            });
+        });
+        let now = row((now,)).display(display);
+        // A rejection of the cancel is left unsaid too: the line was
+        // placed first, and is in the transcript now.
+        let cancel = match can_withdraw {
+            true => rewind::withdraw(chat, id.clone()).boxed(),
+            false => frame().boxed(),
+        };
+        // Not offered again while its answer is awaited.
+        let cancelling = id.clone();
+        let cancel = row((cancel,)).display(
+            derived(move |world: &World| {
+                let held =
+                    world.get_resource::<Withdrawing>().is_some_and(
+                        |held| held.holds(chat, &cancelling),
+                    );
+                match held {
+                    true => Display::None,
+                    false => Display::Flex,
+                }
+            })
+            .when(every_frame()),
+        );
+        let theme = cx.theme();
+        row((
+            column((one_line(label(text.clone()).tone(Tone::Dim)),))
+                .grow(1.0)
+                .min_width(px(0.0))
+                .overflow(Overflow::clip()),
+            note(words),
+            now,
+            cancel,
+        ))
+        .gap(theme.space.gap)
+        .align(AlignItems::Center)
+        .padding(UiRect::axes(px(8.0), px(0.0)))
+        .fill(theme.palette.button_hover)
+        .radius(theme.space.round)
+    })
+    .boxed()
 }
 
 /// "Stopped · 3 waiting" and Resume, in `hub`.
@@ -57,4 +322,187 @@ pub(super) fn line(hub: Entity) -> impl View {
             .justify(JustifyContent::FlexEnd)
             .display(shown)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use hamlet_client::chats::{Entry, Item};
+
+    use super::*;
+
+    /// What a chief's line and its chat are like.
+    #[derive(Clone, Copy, Default)]
+    struct Case {
+        queued: bool,
+        steering: bool,
+        /// The agent works.
+        working: bool,
+        /// A stop holds the queue.
+        held: bool,
+    }
+
+    /// A chat of one chief's line, in `case`.
+    fn setup(case: Case) -> (World, Entity) {
+        let mut world = World::new();
+        let line = Item {
+            id: "line".into(),
+            at: 0,
+            queued: case.queued,
+            steering: case.steering,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: "go on".into(),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let chat = world
+            .spawn((
+                Transcript::from_items(vec![line]),
+                Status {
+                    pending: u64::from(case.working),
+                    held: case.held,
+                    ..Status::default()
+                },
+            ))
+            .id();
+        (world, chat)
+    }
+
+    #[test]
+    fn the_lines_that_wait_are_listed_in_order_and_placed_ones_are_not()
+     {
+        let line = |id: &str, queued: bool, steering: bool| Item {
+            id: id.into(),
+            at: 0,
+            queued,
+            steering,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: format!("said {id}"),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let transcript = Transcript::from_items(vec![
+            line("placed", false, false),
+            line("steer", true, true),
+            line("later", true, false),
+        ]);
+        let ids = lines_in(&transcript)
+            .into_iter()
+            .map(|line| (line.id, line.text, line.can_withdraw))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            [
+                ("steer".to_string(), "said steer".to_string(), true),
+                ("later".to_string(), "said later".to_string(), true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_message_another_agent_sent_can_be_withdrawn() {
+        let transcript = Transcript::from_items(vec![Item {
+            id: "queued:1".into(),
+            at: 0,
+            queued: true,
+            steering: false,
+            entry: Entry::Agent {
+                name: "Mira".into(),
+                from: None,
+                message: None,
+                text: "done".into(),
+            },
+        }]);
+        let lines = lines_in(&transcript);
+        assert_eq!(lines[0].text, "Mira: done");
+        assert!(lines[0].can_withdraw);
+    }
+
+    #[test]
+    fn steering_lines_are_listed_above_queued_ones_each_in_arrival_order()
+     {
+        let line = |id: &str, steering: bool| Item {
+            id: id.into(),
+            at: 0,
+            queued: true,
+            steering,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: id.into(),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let transcript = Transcript::from_items(vec![
+            line("queued-1", false),
+            line("steer-1", true),
+            line("queued-2", false),
+            line("steer-2", true),
+        ]);
+        let ids = lines_in(&transcript)
+            .into_iter()
+            .map(|line| line.id)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            ["steer-1", "steer-2", "queued-1", "queued-2"]
+        );
+    }
+
+    #[test]
+    fn a_line_being_sent_into_the_turn_says_so_and_one_that_waits_says_queued()
+     {
+        let waits = Case {
+            queued: true,
+            working: true,
+            ..Case::default()
+        };
+        let (world, chat) = setup(Case {
+            steering: true,
+            ..waits
+        });
+        assert_eq!(
+            waiting_words(&world, chat, "line"),
+            "Joining the turn"
+        );
+        let (world, chat) = setup(waits);
+        assert_eq!(waiting_words(&world, chat, "line"), "Queued");
+    }
+
+    #[test]
+    fn only_a_line_that_waits_for_a_running_turn_can_be_sent_now() {
+        let waits = Case {
+            queued: true,
+            working: true,
+            ..Case::default()
+        };
+        let can = |case| {
+            let (world, chat) = setup(case);
+            can_send_now(&world, chat, "line")
+        };
+        assert!(can(waits));
+        // Already being sent, or placed in the transcript.
+        assert!(!can(Case {
+            steering: true,
+            ..waits
+        }));
+        assert!(!can(Case {
+            queued: false,
+            ..waits
+        }));
+        // A stop holds it, or no turn runs.
+        assert!(!can(Case {
+            held: true,
+            ..waits
+        }));
+        assert!(!can(Case {
+            working: false,
+            ..waits
+        }));
+        let (world, chat) = setup(waits);
+        assert!(!can_send_now(&world, chat, "other"));
+    }
 }

@@ -2,14 +2,15 @@ use hamlet_store::ids::{Actor, AgentId, HamletId};
 
 use super::addresses::{self, Reach};
 use super::agents::{self, Effort, EndHow};
-use super::channels::{self, Agreed, Way};
 use super::hamlet_agents::{
     self, LastDream, NewAgent, ProfileChoice, Spec,
 };
 use super::hamlets::{self, Founding};
 use super::rejection::Rejection;
+use super::roster::{self, Scope};
+use super::ways::{self, Way};
 use super::workers::{self, Start, Starter};
-use super::{authority, chiefs, city, merges, tree};
+use super::{authority, chiefs, dreams, hall, merges, record, tree};
 use crate::conversations::{chats, models};
 use crate::realm::change::{Change, Done};
 use crate::realm::settings::{
@@ -59,12 +60,12 @@ fn new(name: &str) -> ProfileChoice {
     }
 }
 
-/// A new profile of the city named `name`, which, unlike a blank
+/// A new profile of the Hall named `name`, which, unlike a blank
 /// agent's, can have another agent added.
-fn of_city(realm: &mut Realm, name: &str) -> ProfileChoice {
+fn of_hall(realm: &mut Realm, name: &str) -> ProfileChoice {
     let chief = realm.chief;
     let profile = realm
-        .chief(|cx| city::make(cx, name, chief, "", None))
+        .chief(|cx| hall::make(cx, name, chief, "", None))
         .unwrap();
     ProfileChoice::Existing { profile, pin: None }
 }
@@ -88,19 +89,18 @@ fn find(
     text: &str,
     here: Option<&HamletId>,
 ) -> Result<AgentId, Rejection> {
-    let address = addresses::parse(text)?;
-    addresses::resolve(realm.db(), &address, here, Reach::Living)
+    addresses::resolve_text(realm.db(), text, here, Reach::Living)
         .unwrap()
 }
 
 #[test]
-fn an_agent_is_addressed_by_its_id_never_by_name() {
+fn an_agent_is_addressed_by_its_id_and_a_name_alone_is_no_address() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada");
     let docs = lead.hamlet.clone();
     // A hamlet's id is made for it: not its name.
     assert_ne!(docs.as_str(), "docs");
-    let scouting = of_city(&mut realm, "scout");
+    let scouting = of_hall(&mut realm, "scout");
     let scout = add(&mut realm, &docs, lead.agent, scouting).unwrap();
     let again = add(
         &mut realm,
@@ -167,14 +167,14 @@ fn a_profile_is_renamed_without_changing_its_address() {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada");
     realm
-        .chief(|cx| city::rename(cx, lead.profile, "Ada Lovelace"))
+        .chief(|cx| hall::rename(cx, lead.profile, "Ada Lovelace"))
         .unwrap();
     assert_eq!(
         name(&mut realm, lead.agent),
         format!("agent#{} (Ada Lovelace)", lead.agent)
     );
     assert!(matches!(
-        realm.chief(|cx| city::rename(cx, lead.profile, "a: b")),
+        realm.chief(|cx| hall::rename(cx, lead.profile, "a: b")),
         Err(Rejection::BadName { .. })
     ));
 }
@@ -303,14 +303,14 @@ fn a_removed_hamlet_comes_back_whole_only_while_its_profiles_live() {
         Err(Rejection::NoOne { .. })
     ));
     realm
-        .chief(|cx| city::archive(cx, scout.profile, "retired"))
+        .chief(|cx| hall::archive(cx, scout.profile, "retired"))
         .unwrap();
     assert!(matches!(
         realm.chief(|cx| hamlets::restore(cx, &docs, "again")),
         Err(Rejection::ProfileGone { .. })
     ));
     realm
-        .chief(|cx| city::restore(cx, scout.profile, "back"))
+        .chief(|cx| hall::restore(cx, scout.profile, "back"))
         .unwrap();
     realm
         .chief(|cx| hamlets::restore(cx, &docs, "again"))
@@ -382,7 +382,7 @@ fn a_profile_leaves_with_its_agents_and_comes_back_with_them() {
     let mut realm = Realm::new();
     let (docs, lead) = found(&mut realm, "docs", "ada");
     let site = realm.found("site", "bea").hamlet;
-    let scouting = of_city(&mut realm, "scout");
+    let scouting = of_hall(&mut realm, "scout");
     let scout = add(&mut realm, &docs, lead, scouting).unwrap();
     let site_lead = tree::lead(realm.db(), &site).unwrap();
     let there = add(
@@ -397,18 +397,18 @@ fn a_profile_leaves_with_its_agents_and_comes_back_with_them() {
     .unwrap();
     let ada = hamlet_agents::get(realm.db(), lead).unwrap().profile;
     assert_eq!(
-        realm.chief(|cx| city::archive(cx, ada, "retired")),
+        realm.chief(|cx| hall::archive(cx, ada, "retired")),
         Err(Rejection::EndingLead),
         "a lead's profile stays while it holds the office"
     );
     realm
-        .chief(|cx| city::archive(cx, scout.profile, "retired"))
+        .chief(|cx| hall::archive(cx, scout.profile, "retired"))
         .unwrap();
     assert!(
         !agents::get(realm.db(), there.agent).unwrap().is_living()
     );
     realm
-        .chief(|cx| city::restore(cx, scout.profile, "back"))
+        .chief(|cx| hall::restore(cx, scout.profile, "back"))
         .unwrap();
     assert!(
         agents::get(realm.db(), scout.agent).unwrap().is_living()
@@ -419,64 +419,408 @@ fn a_profile_leaves_with_its_agents_and_comes_back_with_them() {
 }
 
 #[test]
-fn channels_follow_the_tree_and_join_hamlets_once_both_leads_agree() {
+fn the_tree_stands_by_parents_children_the_hand_and_the_leads() {
+    let mut realm = Realm::new();
+    let (docs, ada) = found(&mut realm, "docs", "ada");
+    let (site, bea) = found(&mut realm, "site", "bea");
+    let scout =
+        add(&mut realm, &docs, ada, new("scout")).unwrap().agent;
+    let far = add(&mut realm, &site, bea, new("far")).unwrap().agent;
+    let hand = realm.hand;
+    let db = realm.db();
+    let mut of_ada = ways::ways(db, ada).unwrap();
+    of_ada.sort_by_key(|(agent, _)| *agent);
+    let mut expected = vec![
+        (hand, Way::Tree),
+        (scout, Way::Tree),
+        (bea, Way::Leads),
+    ];
+    expected.sort_by_key(|(agent, _)| *agent);
+    assert_eq!(of_ada, expected);
+    assert_eq!(
+        ways::ways(db, scout).unwrap(),
+        [(ada, Way::Tree)],
+        "a child stands by its parent alone"
+    );
+    let mut of_hand = ways::ways(db, hand).unwrap();
+    of_hand.sort_by_key(|(agent, _)| *agent);
+    assert_eq!(
+        of_hand.iter().map(|(agent, _)| *agent).collect::<Vec<_>>(),
+        [ada.min(bea), ada.max(bea)]
+    );
+    // Standing apart stops no one sending: it only marks the tree.
+    assert!(
+        !ways::ways(db, far)
+            .unwrap()
+            .iter()
+            .any(|(a, _)| *a == scout)
+    );
+}
+
+#[test]
+fn an_agent_is_also_named_by_its_hamlet_and_name_in_any_case() {
+    let mut realm = Realm::new();
+    let (docs, ada) = found(&mut realm, "docs", "ada");
+    let (site, bea) = found(&mut realm, "Site v1.2", "bea");
+    let scout =
+        add(&mut realm, &docs, ada, new("Scout")).unwrap().agent;
+    let far = add(&mut realm, &site, bea, new("Far")).unwrap().agent;
+    for text in ["docs.Scout", "DOCS.scout", " Docs.SCOUT "] {
+        assert_eq!(find(&mut realm, text, None), Ok(scout), "{text}");
+    }
+    // As shown with its words, as copied.
+    assert_eq!(
+        find(&mut realm, "docs.Scout (Scout)", None),
+        Ok(scout)
+    );
+    // Names may hold dots.
+    assert_eq!(find(&mut realm, "site v1.2.far", None), Ok(far));
+    // Other hamlets' agents too, from anywhere.
+    assert_eq!(find(&mut realm, "docs.ada", Some(&site)), Ok(ada));
+    // An address is never read as names.
+    assert_eq!(
+        find(&mut realm, &format!("agent#{scout}"), None),
+        Ok(scout)
+    );
+    assert_eq!(find(&mut realm, "hand", None), Ok(realm.hand));
+    assert_eq!(find(&mut realm, "lead", Some(&docs)), Ok(ada));
+    assert_eq!(
+        find(&mut realm, &format!("lead@{site}"), None),
+        Ok(bea)
+    );
+    assert!(matches!(
+        find(&mut realm, "lead@docs.scout", None),
+        Err(Rejection::BadAddress { .. })
+    ));
+    assert!(matches!(
+        find(&mut realm, "agent#9.9", None),
+        Err(Rejection::BadAddress { .. })
+    ));
+    // A name alone is no address.
+    assert!(matches!(
+        find(&mut realm, "scout", Some(&docs)),
+        Err(Rejection::BadAddress { .. })
+    ));
+}
+
+#[test]
+fn a_shown_name_that_fits_none_or_many_agents_lists_the_candidates() {
+    let mut realm = Realm::new();
+    let (docs, ada) = found(&mut realm, "docs", "ada");
+    let first =
+        add(&mut realm, &docs, ada, new("scout")).unwrap().agent;
+    let second =
+        add(&mut realm, &docs, ada, new("Scout")).unwrap().agent;
+    let Err(Rejection::ManyNamed {
+        address,
+        candidates,
+    }) = find(&mut realm, "docs.scout", None)
+    else {
+        panic!("two agents fit")
+    };
+    assert_eq!(address, "docs.scout");
+    for agent in [first, second] {
+        assert!(
+            candidates.contains(&format!("agent#{agent}")),
+            "{candidates}"
+        );
+    }
+    assert!(!candidates.contains(&format!("agent#{ada}")));
+    // Neither: the hamlet's agents are the likely ones.
+    let Err(Rejection::NoOneNamed { candidates, .. }) =
+        find(&mut realm, "docs.nobody", None)
+    else {
+        panic!("no agent fits")
+    };
+    for agent in [ada, first, second] {
+        assert!(candidates.contains(&format!("agent#{agent}")));
+    }
+    // A hamlet that is not known: the agents so named.
+    let Err(Rejection::NoOneNamed { candidates, .. }) =
+        find(&mut realm, "elsewhere.ada", None)
+    else {
+        panic!("no agent fits")
+    };
+    assert!(candidates.contains(&format!("agent#{ada}")));
+    assert!(matches!(
+        find(&mut realm, "elsewhere.nobody", None),
+        Err(Rejection::NoOneNamed { candidates, .. })
+            if candidates.is_empty()
+    ));
+    // An agent that ended no longer answers to its names.
+    realm.chief(|cx| end(cx, first)).unwrap();
+    realm.chief(|cx| end(cx, second)).unwrap();
+    assert!(matches!(
+        find(&mut realm, "docs.scout", None),
+        Err(Rejection::NoOneNamed { .. })
+    ));
+}
+
+/// What `agent` is shown of the agents in `scope` by `query`: the
+/// names of the entries, in order.
+fn found_by(
+    realm: &mut Realm,
+    agent: AgentId,
+    scope: Scope,
+    query: &str,
+) -> Result<Vec<String>, Rejection> {
+    let text =
+        roster::listing(realm.db(), agent, scope, query).unwrap()?;
+    let value =
+        serde_json::from_str::<serde_json::Value>(&text).unwrap();
+    let key = if scope == Scope::Hamlets {
+        "hamlets"
+    } else {
+        "agents"
+    };
+    Ok(value[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap().to_owned())
+        .collect())
+}
+
+/// docs: ada leads, scout is under ada and mill under scout; site:
+/// bea leads and far is under bea.
+struct Realm5 {
+    realm: Realm,
+    ada: AgentId,
+    scout: AgentId,
+    mill: AgentId,
+}
+
+fn realm_of_five() -> Realm5 {
     let mut realm = Realm::new();
     let (docs, ada) = found(&mut realm, "docs", "ada");
     let (site, bea) = found(&mut realm, "site", "bea");
     let scout =
         add(&mut realm, &docs, ada, new("scout")).unwrap().agent;
     let mill =
-        add(&mut realm, &docs, ada, new("mill")).unwrap().agent;
-    let far = add(&mut realm, &site, bea, new("far")).unwrap().agent;
-    let hand = realm.hand;
-    let db = realm.db();
-    assert_eq!(
-        channels::way(db, scout, ada).unwrap(),
-        Some(Way::Tree)
-    );
-    assert_eq!(
-        channels::way(db, hand, ada).unwrap(),
-        Some(Way::Tree)
-    );
-    assert_eq!(
-        channels::way(db, ada, bea).unwrap(),
-        Some(Way::Leads)
-    );
-    assert_eq!(channels::way(db, scout, mill).unwrap(), None);
-    assert_eq!(channels::way(db, hand, scout).unwrap(), None);
+        add(&mut realm, &docs, scout, new("mill")).unwrap().agent;
+    add(&mut realm, &site, bea, new("far")).unwrap();
+    Realm5 {
+        realm,
+        ada,
+        scout,
+        mill,
+    }
+}
 
-    let opened = realm
-        .by(Actor::Agent(ada), |cx| {
-            channels::open(cx, scout, mill, "pair", None)
-        })
-        .unwrap();
-    assert_eq!(
-        channels::way(realm.db(), mill, scout).unwrap(),
-        Some(Way::Channel(opened))
-    );
-    assert!(matches!(
-        realm.chief(|cx| channels::open(cx, scout, far, "x", None)),
-        Err(Rejection::OtherHamlet { .. })
-    ));
-    let first = realm
-        .by(Actor::Agent(ada), |cx| {
-            channels::agree(cx, ada, scout, far, "trade", None)
-        })
-        .unwrap();
-    assert_eq!(first, Agreed::Waiting);
-    assert_eq!(channels::way(realm.db(), scout, far).unwrap(), None);
-    let second = realm
-        .by(Actor::Agent(bea), |cx| {
-            channels::agree(cx, bea, scout, far, "trade", None)
-        })
-        .unwrap();
-    let Agreed::Opened(channel) = second else {
-        panic!("both agreed")
+#[test]
+fn agents_are_found_within_a_hamlet_a_subtree_and_the_parents() {
+    let Realm5 {
+        mut realm,
+        ada,
+        scout,
+        mill,
+        ..
+    } = realm_of_five();
+    let hand = realm.hand;
+    let mut find = |agent, scope| {
+        found_by(&mut realm, agent, scope, "").unwrap()
     };
+    // Its own hamlet: every agent of it, and none of another.
+    assert_eq!(find(scout, Scope::Hamlet), ["ada", "scout", "mill"]);
+    // Itself and everything under it.
+    assert_eq!(find(ada, Scope::Subtree), ["ada", "scout", "mill"]);
+    assert_eq!(find(scout, Scope::Subtree), ["scout", "mill"]);
+    assert_eq!(find(mill, Scope::Subtree), ["mill"]);
+    // Up to the Hand, the nearest first.
+    assert_eq!(find(mill, Scope::Parents), ["scout", "ada", "Hand"]);
+    assert_eq!(find(ada, Scope::Parents), ["Hand"]);
+    assert!(find(hand, Scope::Parents).is_empty());
+    // The Hand is over every agent, and is in no hamlet.
+    assert_eq!(find(hand, Scope::Subtree).len(), 6);
+    assert!(matches!(
+        found_by(&mut realm, hand, Scope::Hamlet, ""),
+        Err(Rejection::NoHamletHere)
+    ));
+}
+
+#[test]
+fn every_agent_is_found_by_all_and_every_hamlet_by_hamlets() {
+    let Realm5 {
+        mut realm,
+        scout,
+        mill,
+        ..
+    } = realm_of_five();
+    let all = found_by(&mut realm, mill, Scope::All, "").unwrap();
+    assert_eq!(all[0], "Hand");
+    assert_eq!(all.len(), 6);
+    let hamlets =
+        found_by(&mut realm, scout, Scope::Hamlets, "").unwrap();
+    assert_eq!(hamlets, ["docs", "site"]);
+    // A hamlet shows its lead and how many agents it holds, and
+    // none of what is the chiefs'.
+    let text =
+        roster::listing(realm.db(), scout, Scope::Hamlets, "site")
+            .unwrap()
+            .unwrap();
+    let site = &serde_json::from_str::<serde_json::Value>(&text)
+        .unwrap()["hamlets"][0];
+    assert_eq!(site["name"], "site");
+    assert!(site["lead"].as_str().unwrap().contains("(bea)"));
+    assert_eq!(site["agents"], 2);
+    let keys = site.as_object().unwrap().keys().cloned();
     assert_eq!(
-        channels::way(realm.db(), far, scout).unwrap(),
-        Some(Way::Channel(channel))
+        keys.collect::<std::collections::BTreeSet<_>>(),
+        ["agents", "id", "lead", "name", "purpose"]
+            .map(String::from)
+            .into()
     );
+    // An ended agent, and a removed hamlet's, are not found.
+    realm.chief(|cx| end(cx, mill)).unwrap();
+    assert_eq!(
+        found_by(&mut realm, scout, Scope::Hamlet, "").unwrap(),
+        ["ada", "scout"]
+    );
+}
+
+#[test]
+fn a_query_finds_by_the_hamlets_name_the_agents_or_both_nearest_first()
+ {
+    let Realm5 {
+        mut realm,
+        ada,
+        mill,
+        ..
+    } = realm_of_five();
+    let all = |realm: &mut Realm, query: &str| {
+        found_by(realm, ada, Scope::All, query).unwrap()
+    };
+    assert_eq!(all(&mut realm, "FAR"), ["far"]);
+    // Part of the hamlet's name, then part of the agent's.
+    assert_eq!(all(&mut realm, "site.f"), ["far"]);
+    assert_eq!(all(&mut realm, "docs.m"), ["mill"]);
+    assert!(all(&mut realm, "site.m").is_empty());
+    // Letters in order, and a name before an address.
+    assert_eq!(all(&mut realm, "scot"), ["scout"]);
+    assert_eq!(all(&mut realm, "a")[0], "ada");
+    assert!(
+        all(&mut realm, &format!("agent#{mill}"))
+            .contains(&"mill".to_owned())
+    );
+    assert!(all(&mut realm, "zzz").is_empty());
+    // The Hamlets scope reads a hamlet's name and its lead's.
+    assert_eq!(
+        found_by(&mut realm, ada, Scope::Hamlets, "bea").unwrap(),
+        ["site"]
+    );
+}
+
+#[test]
+fn what_a_listing_shows_is_the_name_the_place_and_the_purpose_only() {
+    let Realm5 {
+        mut realm,
+        scout,
+        mill,
+        ..
+    } = realm_of_five();
+    let text = roster::listing(realm.db(), scout, Scope::All, "")
+        .unwrap()
+        .unwrap();
+    let value =
+        serde_json::from_str::<serde_json::Value>(&text).unwrap();
+    let entry = |name: &str| {
+        value["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let one = entry("mill");
+    assert_eq!(one["address"], format!("agent#{mill}"));
+    assert_eq!(one["hamlet"], "docs");
+    assert_eq!(one["standing"], "your child");
+    assert_eq!(one["purpose"], "Help");
+    assert_eq!(one["typed"], "docs.mill");
+    assert!(one["parent"].as_str().unwrap().contains("(scout)"));
+    assert_eq!(entry("ada")["standing"], "your parent");
+    assert_eq!(entry("ada")["lead"], true);
+    assert_eq!(entry("scout")["standing"], "you");
+    assert_eq!(
+        entry("bea")["standing"],
+        "the lead of another hamlet"
+    );
+    assert_eq!(entry("far")["standing"], "in another hamlet");
+    assert_eq!(entry("Hand")["standing"], "the Hand");
+    // Nothing of an agent's memory, permissions, model or prompt.
+    let keys = entry("far")
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        keys,
+        [
+            "address", "hamlet", "hamletId", "lead", "name",
+            "parent", "purpose", "standing", "typed"
+        ]
+        .map(String::from)
+        .into()
+    );
+}
+
+#[test]
+fn what_a_realm_kept_of_channels_still_reads() {
+    use diesel::prelude::*;
+    use hamlet_store::schema::decision;
+
+    use super::limits::{Limits, RealmLimits};
+    use super::record::{self, DecisionKind};
+
+    let mut realm = Realm::new();
+    let (docs, ada) = found(&mut realm, "docs", "ada");
+    let scout =
+        add(&mut realm, &docs, ada, new("scout")).unwrap().agent;
+    // Decisions of channels kept before they went read as they did.
+    for (kind, words) in [
+        ("channel", "opened a channel from"),
+        ("unchannel", "closed a channel from"),
+        ("channel-agreed", "agreed a channel from"),
+        ("channel-refused", "refused a channel for"),
+    ] {
+        diesel::insert_into(decision::table)
+            .values((
+                decision::at.eq(1),
+                decision::hamlet.eq(&docs),
+                decision::actor.eq(Actor::Realm),
+                decision::kind.eq(kind),
+                decision::subject.eq(scout),
+                decision::reason.eq("share"),
+            ))
+            .execute(realm.db())
+            .unwrap();
+        let kept = record::of_hamlet(realm.db(), &docs, 1).unwrap();
+        let last = kept.last().unwrap();
+        assert_eq!(last.kind.to_string(), kind);
+        assert_eq!(last.kind.done(), words);
+    }
+    assert!(
+        record::lines(realm.db(), &docs, 1)
+            .unwrap()
+            .contains("refused a channel for")
+    );
+    assert!("channel".parse::<DecisionKind>().is_ok());
+    // Limits kept with a channel section and a switch for channels
+    // between hamlets load, and the rest is read as it was.
+    let hamlet: Limits = serde_json::from_str(
+        r#"{"channel": {"price": 10000, "most": 24, "growsOverDays": 7},
+            "reserved": {"add": true, "channels": true},
+            "toldDays": 3}"#,
+    )
+    .unwrap();
+    assert!(hamlet.reserved.add);
+    assert_eq!(hamlet.told_days, 3);
+    let own: RealmLimits =
+        serde_json::from_str(r#"{"channelsBetween": false}"#)
+            .unwrap();
+    assert_eq!(own, RealmLimits::default());
 }
 
 #[test]
@@ -519,28 +863,6 @@ fn a_worker_starts_no_worker_and_works_where_its_starter_does() {
 }
 
 #[test]
-fn houses_keep_apart_and_clear_of_the_middle() {
-    let mut realm = Realm::new();
-    let chief = realm.chief;
-    for name in ["ada", "bo", "cy", "di", "ed", "flo"] {
-        realm
-            .chief(|cx| city::make(cx, name, chief, "", None))
-            .unwrap();
-    }
-    let spots = city::all(realm.db())
-        .unwrap()
-        .into_iter()
-        .map(|s| (s.house_x.unwrap(), s.house_z.unwrap()))
-        .collect::<Vec<_>>();
-    for (at, (x, z)) in spots.iter().enumerate() {
-        assert!(x.hypot(*z) >= city::MIDDLE);
-        for (ox, oz) in &spots[at + 1..] {
-            assert!((x - ox).hypot(z - oz) >= city::APART);
-        }
-    }
-}
-
-#[test]
 fn a_profile_an_agent_makes_waits_at_the_harbor_until_let_in() {
     use crate::society::oversight::{self, WaitKind};
     let mut realm = Realm::new();
@@ -550,46 +872,33 @@ fn a_profile_an_agent_makes_waits_at_the_harbor_until_let_in() {
     let hand = realm.hand;
     let kept = realm
         .by(Actor::Agent(hand), |cx| {
-            city::make(cx, "kept", chief, "", None)
+            hall::make(cx, "kept", chief, "", None)
         })
         .unwrap();
     let arrival = |realm: &mut Realm, id| {
-        let found = city::get(realm.db(), id).unwrap();
-        (found.arrival, found.house_x.is_some())
+        hall::get(realm.db(), id).unwrap().arrival
     };
-    assert_eq!(
-        arrival(&mut realm, kept),
-        (city::Arrival::Housed, true)
-    );
+    assert_eq!(arrival(&mut realm, kept), hall::Arrival::Housed);
     let sam = realm
         .by(Actor::Agent(lead), |cx| {
-            city::make(cx, "sam", chief, "", None)
+            hall::make(cx, "sam", chief, "", None)
         })
         .unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Waiting, false)
-    );
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Waiting);
     let waits = |realm: &mut Realm| {
         oversight::open(realm.db()).unwrap().iter().any(|w| {
             w.kind == WaitKind::Newcomer && w.profile == Some(sam)
         })
     };
     assert!(waits(&mut realm));
-    realm.chief(|cx| city::welcome(cx, sam, "")).unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Housed, true)
-    );
+    realm.chief(|cx| hall::welcome(cx, sam, "")).unwrap();
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Housed);
     assert!(!waits(&mut realm));
     // A chief can send it back again.
     realm
-        .chief(|cx| city::turn_away(cx, sam, "not yet"))
+        .chief(|cx| hall::turn_away(cx, sam, "not yet"))
         .unwrap();
-    assert_eq!(
-        arrival(&mut realm, sam),
-        (city::Arrival::Turned, false)
-    );
+    assert_eq!(arrival(&mut realm, sam), hall::Arrival::Turned);
 }
 
 #[test]
@@ -824,4 +1133,378 @@ fn an_agent_starts_as_its_parent_is_but_never_with_full_access() {
         Access::Auto
     );
     assert!(!hamlet_agents::any_supervised(db, &docs).unwrap());
+}
+
+#[test]
+fn adopting_is_refused_where_it_cannot_be() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let chief = realm.chief;
+    let make = |realm: &mut Realm,
+                actor: Actor,
+                owner,
+                name: &str| {
+        let name = name.to_owned();
+        realm
+            .by(actor, |cx| hall::make(cx, &name, owner, "", None))
+            .unwrap()
+    };
+    let label = |realm: &mut Realm, id| {
+        hall::get(realm.db(), id).unwrap().label()
+    };
+    let mine = make(&mut realm, Actor::Chief(chief), chief, "mine");
+    let bo = add(&mut realm, &docs, lead, new("bo")).unwrap();
+    let adopt = |realm: &mut Realm, agent, profile| {
+        realm.chief(|cx| hamlet_agents::adopt(cx, agent, profile, ""))
+    };
+
+    // Another chief's profile.
+    let other = chiefs::ensure(realm.db(), "cy", 2).unwrap();
+    let theirs =
+        make(&mut realm, Actor::Chief(other), other, "theirs");
+    let name = label(&mut realm, theirs);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, theirs),
+        Err(Rejection::ProfileNotOwn { name })
+    );
+    // One at the harbor.
+    let waiting = make(&mut realm, Actor::Agent(lead), chief, "new");
+    let name = label(&mut realm, waiting);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, waiting),
+        Err(Rejection::AtHarbor { name })
+    );
+    // A blank agent's own.
+    let name = label(&mut realm, bo.profile);
+    let lead_profile =
+        hamlet_agents::get(realm.db(), lead).unwrap().profile;
+    assert_eq!(
+        adopt(&mut realm, lead, bo.profile),
+        Err(Rejection::Apart { name })
+    );
+    // An archived one.
+    let gone = make(&mut realm, Actor::Chief(chief), chief, "gone");
+    realm.chief(|cx| hall::archive(cx, gone, "old")).unwrap();
+    let name = label(&mut realm, gone);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, gone),
+        Err(Rejection::ProfileGone { name })
+    );
+    // Mid-turn.
+    let env = EffectiveSettings {
+        settings: Settings::default(),
+        overrides: Overrides {
+            faux: true,
+            ..Overrides::default()
+        },
+    };
+    realm
+        .chief(|cx| {
+            chats::say(
+                cx,
+                &env,
+                lead,
+                chief,
+                "r1",
+                "Count the files.",
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    assert_eq!(
+        adopt(&mut realm, lead, mine),
+        Err(Rejection::TurnRunning {
+            then: "adopt it".into()
+        })
+    );
+    // Dreaming.
+    realm
+        .chief(|cx| {
+            dreams::begin(
+                cx,
+                dreams::DreamKind::Agent,
+                bo.profile,
+                Some(bo.agent),
+                false,
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    let name = addresses::name_of(realm.db(), bo.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, bo.agent, mine),
+        Err(Rejection::Dreaming { name })
+    );
+    // Already of it, and ended.
+    let cys = of_hall(&mut realm, "cy");
+    let cy = add(&mut realm, &docs, lead, cys).unwrap();
+    let name = addresses::name_of(realm.db(), cy.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, cy.agent, cy.profile),
+        Err(Rejection::AlreadyOf {
+            agent: name,
+            profile: label(&mut realm, cy.profile),
+        })
+    );
+    realm.chief(|cx| end(cx, cy.agent)).unwrap();
+    assert!(matches!(
+        adopt(&mut realm, cy.agent, mine),
+        Err(Rejection::Left { .. })
+    ));
+    // Nothing was changed by any of them.
+    assert_eq!(
+        hamlet_agents::get(realm.db(), lead).unwrap().profile,
+        lead_profile
+    );
+    assert_eq!(
+        hamlet_agents::get(realm.db(), bo.agent).unwrap().profile,
+        bo.profile
+    );
+}
+
+/// The settings a test realm runs with.
+fn env() -> EffectiveSettings {
+    EffectiveSettings {
+        settings: Settings::default(),
+        overrides: Overrides {
+            faux: true,
+            ..Overrides::default()
+        },
+    }
+}
+
+/// A line of the chief's to `agent`, so its conversation has a turn
+/// kept.
+fn busy(realm: &mut Realm, agent: AgentId) {
+    let (env, chief) = (env(), realm.chief);
+    realm
+        .chief(|cx| {
+            chats::say(cx, &env, agent, chief, "r1", "Count.")?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+}
+
+#[test]
+fn an_agent_adopts_itself_into_a_hall_profile() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let writer = of_hall(&mut realm, "writer");
+    let ProfileChoice::Existing {
+        profile: writer, ..
+    } = writer
+    else {
+        panic!("a profile of the Hall");
+    };
+    let old = hamlet_agents::get(realm.db(), lead).unwrap().profile;
+    // The agent is in its own turn, and its own call is no block.
+    busy(&mut realm, lead);
+    let done = realm.by(Actor::Agent(lead), |cx| {
+        hamlet_agents::adopt(cx, lead, writer, "fits")
+    });
+    assert_eq!(done, Ok(()));
+    let db = realm.db();
+    let placed = hamlet_agents::get(db, lead).unwrap();
+    assert_eq!(placed.profile, writer);
+    assert_eq!(placed.pin, None);
+    assert_eq!(placed.base, None);
+    // A blank agent's own profile is archived.
+    assert!(!hall::get(db, old).unwrap().is_living());
+    // The record says the agent made the decision.
+    let who = addresses::name_of(db, lead).unwrap();
+    let lines = record::lines(db, &docs, 0).unwrap();
+    assert!(
+        lines.contains(&format!("- {who} changed the profile of")),
+        "{lines}"
+    );
+    assert!(lines.contains("fits"), "{lines}");
+    // The graft waits as a job.
+    let jobs = hamlet_store::job::due(db, i64::MAX).unwrap();
+    assert!(jobs.iter().any(|job| job.kind == "adopt"), "{jobs:?}");
+}
+
+#[test]
+fn adopting_through_the_tool_keeps_to_its_scope() {
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let bo = add(&mut realm, &docs, lead, new("bo")).unwrap();
+    let kit = add(&mut realm, &docs, lead, new("kit")).unwrap();
+    let (ops, eve) = found(&mut realm, "ops", "eve");
+    let cy = add(&mut realm, &ops, eve, new("cy")).unwrap();
+    let chief = realm.chief;
+    let mine = of_hall(&mut realm, "mine");
+    let ProfileChoice::Existing { profile: mine, .. } = mine else {
+        panic!("a profile of the Hall");
+    };
+    let hand = realm.hand;
+    let address = |realm: &mut Realm, agent| {
+        addresses::address_of(realm.db(), agent).unwrap()
+    };
+    let target = |realm: &mut Realm, caller, text: &str| {
+        hamlet_agents::adopt_target(realm.db(), caller, text, None)
+            .unwrap()
+    };
+
+    // Who adopts whom.
+    assert_eq!(target(&mut realm, bo.agent, ""), Ok(bo.agent));
+    let bo_at = address(&mut realm, bo.agent);
+    assert_eq!(target(&mut realm, bo.agent, &bo_at), Ok(bo.agent));
+    assert_eq!(target(&mut realm, lead, &bo_at), Ok(bo.agent));
+    let kit_at = address(&mut realm, kit.agent);
+    let kit_name = addresses::name_of(realm.db(), kit.agent).unwrap();
+    assert_eq!(
+        target(&mut realm, bo.agent, &kit_at),
+        Err(Rejection::NotParent { name: kit_name })
+    );
+    let cy_at = address(&mut realm, cy.agent);
+    let cy_name = addresses::name_of(realm.db(), cy.agent).unwrap();
+    assert_eq!(
+        target(&mut realm, lead, &cy_at),
+        Err(Rejection::NotParent { name: cy_name })
+    );
+    // The Hand adopts any agent of a hamlet.
+    assert_eq!(target(&mut realm, hand, &cy_at), Ok(cy.agent));
+    // A worker adopts none, nor is it adopted.
+    let worker = realm
+        .by(Actor::Agent(bo.agent), |cx| {
+            workers::start(
+                cx,
+                Start {
+                    starter: Starter::Agent(bo.agent),
+                    hamlet: Some(docs.clone()),
+                    brief: "Count.".into(),
+                    tools: Vec::new(),
+                    model: None,
+                    waits: false,
+                    call: None,
+                },
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        target(&mut realm, worker, ""),
+        Err(Rejection::Worker)
+    );
+    let worker_at = address(&mut realm, worker);
+    let worker_name = addresses::name_of(realm.db(), worker).unwrap();
+    assert_eq!(
+        target(&mut realm, bo.agent, &worker_at),
+        Err(Rejection::NotHamletAgent { name: worker_name })
+    );
+    // The Hand itself is no agent of a hamlet to adopt.
+    let name = addresses::name_of(realm.db(), hand).unwrap();
+    assert_eq!(target(&mut realm, hand, ""), Ok(hand));
+    assert_eq!(
+        realm.by(Actor::Agent(hand), |cx| {
+            hamlet_agents::adopt(cx, hand, mine, "")
+        }),
+        Err(Rejection::NotHamletAgent { name })
+    );
+
+    // What an agent may adopt into.
+    let adopt = |realm: &mut Realm, actor, agent, profile| {
+        realm.by(Actor::Agent(actor), |cx| {
+            hamlet_agents::adopt(cx, agent, profile, "")
+        })
+    };
+    let other = chiefs::ensure(realm.db(), "cy", 2).unwrap();
+    let theirs = realm
+        .by(Actor::Chief(other), |cx| {
+            hall::make(cx, "theirs", other, "", None)
+        })
+        .unwrap();
+    let label = |realm: &mut Realm, id| {
+        hall::get(realm.db(), id).unwrap().label()
+    };
+    let name = label(&mut realm, theirs);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, theirs),
+        Err(Rejection::ProfileNotOwn { name })
+    );
+    let waiting = realm
+        .by(Actor::Agent(lead), |cx| {
+            hall::make(cx, "new", chief, "", None)
+        })
+        .unwrap();
+    let name = label(&mut realm, waiting);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, waiting),
+        Err(Rejection::AtHarbor { name })
+    );
+    let name = label(&mut realm, kit.profile);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, kit.profile),
+        Err(Rejection::Apart { name })
+    );
+    let gone = realm
+        .chief(|cx| hall::make(cx, "gone", chief, "", None))
+        .unwrap();
+    realm.chief(|cx| hall::archive(cx, gone, "old")).unwrap();
+    let name = label(&mut realm, gone);
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, gone),
+        Err(Rejection::ProfileGone { name })
+    );
+    // Another agent mid-turn is no one to adopt.
+    busy(&mut realm, bo.agent);
+    assert_eq!(
+        adopt(&mut realm, lead, bo.agent, mine),
+        Err(Rejection::TurnRunning {
+            then: "adopt it".into()
+        })
+    );
+    // An agent mid-turn adopts itself all the same.
+    assert_eq!(adopt(&mut realm, bo.agent, bo.agent, mine), Ok(()));
+    let name = addresses::name_of(realm.db(), bo.agent).unwrap();
+    assert_eq!(
+        adopt(&mut realm, bo.agent, bo.agent, mine),
+        Err(Rejection::AlreadyOf {
+            agent: name,
+            profile: label(&mut realm, mine),
+        })
+    );
+}
+
+#[test]
+fn a_model_is_changed_by_whoever_reaches_the_agent_whoever_chose_it()
+{
+    let mut realm = Realm::new();
+    let (docs, lead) = found(&mut realm, "docs", "ada");
+    let cy = add(&mut realm, &docs, lead, new("cy")).unwrap().agent;
+    let hand = Actor::Agent(realm.hand);
+    let model_of = |realm: &mut Realm| {
+        hamlet_agents::get(realm.db(), cy).unwrap().model
+    };
+    // A chief chooses; its parent may change it.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "a"))
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::one"));
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            agents::set_model(cx, cy, Some("faux::two"), "b")
+        })
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::two"));
+    // The chief changes it back after the parent, and the Hand after
+    // the chief.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "c"))
+        .unwrap();
+    realm
+        .by(hand, |cx| {
+            agents::set_model(cx, cy, Some("faux::three"), "d")
+        })
+        .unwrap();
+    assert_eq!(model_of(&mut realm).as_deref(), Some("faux::three"));
+    // The parent changes what a chief chose after all.
+    realm
+        .chief(|cx| agents::set_model(cx, cy, Some("faux::one"), "e"))
+        .unwrap();
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            agents::set_model(cx, cy, None, "f")
+        })
+        .unwrap();
+    assert_ne!(model_of(&mut realm).as_deref(), Some("faux::one"));
 }

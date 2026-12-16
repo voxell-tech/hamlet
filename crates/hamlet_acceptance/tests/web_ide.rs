@@ -73,8 +73,7 @@ async fn the_web_ide_shows_every_folder_and_those_dropped_read_only()
     let (app, docs) =
         (app.display().to_string(), docs.display().to_string());
     let program = env!("CARGO_BIN_EXE_web_ide_stub");
-    let mut env = QUIET.to_vec();
-    env.push(("HAMLET_WEB_IDE", program));
+    let env = [("HAMLET_WEB_IDE", program)];
     let mut s = Session::start_in(home, Faux::new(), &env).await;
     let ada = s.found("shop", "ada", "run the shop").await;
     let shop = s.chief.hamlet_id("shop");
@@ -143,8 +142,7 @@ async fn the_web_ide_takes_the_window_s_colours_where_it_stands() {
     std::fs::create_dir_all(&app).unwrap();
     std::fs::create_dir_all(&docs).unwrap();
     let program = env!("CARGO_BIN_EXE_web_ide_stub");
-    let mut env = QUIET.to_vec();
-    env.push(("HAMLET_WEB_IDE", program));
+    let env = [("HAMLET_WEB_IDE", program)];
     let mut s = Session::start_in(home, Faux::new(), &env).await;
     let ada = s.found("shop", "ada", "run the shop").await;
     let shop = s.chief.hamlet_id("shop");

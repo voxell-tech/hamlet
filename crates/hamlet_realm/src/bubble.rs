@@ -398,7 +398,7 @@ fn bubbles(
             let top = lens.stands(robot, was).translation()
                 + Vec3::Y * (pick.robot_box.y + set.lift);
             (pinned || eye.distance(top) < set.far)
-                .then(|| camera.world_to_viewport(&view, top).ok())
+                .then(|| camera.world_to_panel(&view, top))
                 .flatten()
         });
         let Some(point) = point else {

@@ -137,6 +137,10 @@ pub struct Running {
     /// a server older than the field does not say.
     #[serde(default)]
     pub confinement: Option<crate::client::Confinement>,
+    /// The server's version; a server older than the field does not
+    /// say.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 impl Running {

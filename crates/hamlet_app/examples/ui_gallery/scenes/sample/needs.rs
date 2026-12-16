@@ -20,7 +20,12 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
     let mut wait = hamlet_testing::realm::wait("approval-network");
     wait.detail = protocol::WaitDetail::Approval {
         danger: protocol::WaitDanger::Network,
-        says: "wants network access to run".into(),
+        says: "wants to use the internet".into(),
+        reason: Some("Download last year's pear count.".into()),
+        risk: None,
+        effect: Some(
+            "If you allow it, it can reach any website.".into(),
+        ),
         always: Some(protocol::Lasting::Grant),
     };
     wait.about =
@@ -32,11 +37,29 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
     wait.detail = protocol::WaitDetail::Approval {
         danger: protocol::WaitDanger::Edit,
         says: "wants to edit".into(),
+        reason: None,
+        risk: None,
+        effect: None,
         always: Some(protocol::Lasting::Conversation),
     };
     wait.about = "src/almanac.rs\nReplace the pear count.".into();
     wait.subject = "src/almanac.rs".into();
     wait.change = Some(super::chat::change());
+    wait.since = since;
+    state.waits.push(wait);
+    let mut wait = hamlet_testing::realm::wait("approval-act");
+    wait.detail = protocol::WaitDetail::Approval {
+        danger: protocol::WaitDanger::Act,
+        says: "wants to use mail (send message)".into(),
+        reason: Some("Tell the growers the count is in.".into()),
+        risk: Some("May change something outside Hamlet".into()),
+        effect: None,
+        always: Some(protocol::Lasting::Conversation),
+    };
+    wait.about =
+        r#"mcp__mail__send_message {"to":"growers@almanac.example"}"#
+            .into();
+    wait.subject.clone_from(&wait.about);
     wait.since = since;
     state.waits.push(wait);
     let mut question = hamlet_testing::realm::wait("questions");

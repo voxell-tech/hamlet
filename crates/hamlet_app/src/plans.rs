@@ -5,7 +5,7 @@
 
 mod reading;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::app::{App, PreUpdate};
 use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
@@ -187,26 +187,31 @@ fn follow(
 }
 
 /// Raises a toast when a plan starts refusing, and when it runs low:
-/// each once a window, until it resets. What stood when the window
-/// began is not new.
+/// each once for a limit, until it resets. How a plan stood when it
+/// was first read is not new.
 fn warn(
     time: Res<Time>,
     plans: Res<Plans>,
     mut toasts: ResMut<Toasts>,
-    mut told: Local<HashSet<(String, String, i64)>>,
-    mut primed: Local<bool>,
+    // Each limit told of, and when it resets.
+    mut told: Local<HashMap<(String, Mood, String), i64>>,
+    mut known: Local<HashSet<String>>,
 ) {
     if !plans.is_changed() {
         return;
     }
+    let today = Timestamp::now().as_millisecond();
+    told.retain(|_, resets| today < *resets);
     let now = time.elapsed_secs();
     for plan in &plans.0 {
         let reading = &plan.reading;
+        let first = known.insert(plan.provider.clone());
+        // What it told is from before a reset.
+        if reading.due {
+            continue;
+        }
         let near =
             reading.nearest.and_then(|at| reading.rows.get(at));
-        let key = near.map_or((String::new(), 0), |row| {
-            (row.id.clone(), row.resets.unwrap_or(0))
-        });
         let (kind, head) = match reading.mood {
             Mood::Out => (
                 StatusKind::Danger,
@@ -227,15 +232,19 @@ fn warn(
         };
         // Running low and then used up are each told once.
         let key = (
-            format!("{}/{:?}", plan.provider, reading.mood),
-            key.0,
-            key.1,
+            plan.provider.clone(),
+            reading.mood,
+            near.map(|row| row.id.clone()).unwrap_or_default(),
         );
-        if told.insert(key) && *primed {
+        // A provider tells a reset a little differently each time, so
+        // the time is kept beside the limit and the latest one holds.
+        let resets =
+            near.and_then(|row| row.resets).unwrap_or(i64::MAX);
+        let before = told.insert(key, resets);
+        if before.is_none() && !first {
             toasts.note(kind, head, reading.sentence.clone(), now);
         }
     }
-    *primed = true;
 }
 
 /// Opens `provider`'s limits under it in Settings' endpoints.

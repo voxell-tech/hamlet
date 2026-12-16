@@ -58,17 +58,29 @@ pub enum WaitDanger {
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(tag = "kind", deny_unknown_fields)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a wire type; a box would show in every pattern"
-)]
 pub enum WaitDetail {
     #[serde(rename = "approval")]
     Approval {
         #[serde(deserialize_with = "Option::deserialize")]
         always: Option<Lasting>,
         danger: WaitDanger,
+        /// The words after the agent's name.
         says: String,
+        /// What the agent says the call is for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(deserialize_with = "crate::client::present")]
+        #[schemars(with = "String")]
+        reason: Option<String>,
+        /// What makes the call risky.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(deserialize_with = "crate::client::present")]
+        #[schemars(with = "String")]
+        risk: Option<String>,
+        /// What allowing it lets happen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(deserialize_with = "crate::client::present")]
+        #[schemars(with = "String")]
+        effect: Option<String>,
     },
     #[serde(rename = "fault")]
     Fault {
@@ -81,7 +93,7 @@ pub enum WaitDetail {
     #[serde(rename = "objection")]
     Objection {},
     /// A profile an agent made, waiting at the harbor to be let into
-    /// the city.
+    /// the Hall.
     #[serde(rename = "newcomer")]
     Newcomer { profile: ProfileId },
     /// An MCP server an agent asks a chief to add, as its entry would
@@ -180,7 +192,7 @@ pub enum Choice {
     Reply,
     #[serde(rename = "dismiss")]
     Dismiss,
-    /// Lets a newcomer into the city.
+    /// Lets a newcomer into the Hall.
     #[serde(rename = "welcome")]
     Welcome,
 }

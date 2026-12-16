@@ -148,6 +148,9 @@ pub fn plugin(app: &mut App) {
         Update,
         (
             finish_loading,
+            // Before the houses are built, so they stand on the
+            // ground their town's radius gives.
+            settle.run_if(resource_changed::<Society>),
             sync.run_if(
                 reshaped
                     .or_eager(resource_changed::<Land>)
@@ -160,7 +163,6 @@ pub fn plugin(app: &mut App) {
                     .or_else(resource_changed::<Sky>)
                     .or_else(resource_changed::<Quality>),
             ),
-            settle.run_if(resource_changed::<Society>),
             tell_leaves,
             float_pads.after(relief::PagesLaid),
             shift_houses,
@@ -209,10 +211,11 @@ pub struct GeneratorSettings {
     pub road: RoadSettings,
 }
 
-/// Tells the land which sites have towns, so that the hamlet island
-/// reaches about them.
+/// Tells the land which sites have towns and how far each has
+/// grown, so that the island reaches about them and the towns stand
+/// clear of one another.
 fn settle(society: Res<Society>, mut land: ResMut<Land>) {
-    let settled = society.settled();
+    let settled = society.settled(&land);
     if land.settled() != settled {
         land.settle(&settled);
     }

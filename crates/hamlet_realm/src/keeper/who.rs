@@ -98,6 +98,19 @@ impl Who {
         }
     }
 
+    /// The Hand's, a keeper in a navy knit cap on the Lighthouse's
+    /// gallery.
+    pub fn hand() -> Self {
+        Self {
+            seed: 2,
+            hat: Hat::Knit,
+            paint: Paint::Navy,
+            emblem: Emblem::Plus,
+            size: 0.8,
+            lead: false,
+        }
+    }
+
     /// An ordinary robot whose looks all follow from `seed`.
     pub fn agent(seed: u32) -> Self {
         let seed = seed.max(1);

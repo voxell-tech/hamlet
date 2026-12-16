@@ -11,7 +11,7 @@ use hamlet_store::ids::{
 };
 use hamlet_store::schema::chat;
 
-use super::inputs::{self, InputKind, Keep, State};
+use super::inputs::{self, InputKind, Keep, State, Status};
 use super::marks::Mark;
 use super::models;
 use super::tasks::{self, Origin};
@@ -118,10 +118,34 @@ pub(crate) fn say(
     request: &str,
     text: &str,
 ) -> Result<Said> {
-    say_with(cx, env, agent, chief, request, &Line::words(text))
+    say_with(
+        cx,
+        env,
+        agent,
+        chief,
+        request,
+        &Line::words(text),
+        Delivery::default(),
+    )
 }
 
-/// [`say`] for a line that carries images and files (C33).
+/// How a chief's line reaches its agent.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Delivery {
+    /// The line waits for the running turn to end, instead of
+    /// steering it.
+    pub queue: bool,
+    /// The line's turn keeps the whole conversation (C28).
+    pub defer_compaction: bool,
+}
+
+/// [`say`] for a line that carries images and files (C33), whose
+/// turn the chief may keep from compaction (C28). A line said while
+/// the agent's turn runs steers it (C25a): it reaches the model after
+/// the call the turn is making, and joins the turn's task when a
+/// chief gave it. A line that is `queue`d, said with no turn running,
+/// or to a stopped agent is a task of its own and waits for a turn,
+/// or starts one.
 pub(crate) fn say_with(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -129,17 +153,42 @@ pub(crate) fn say_with(
     chief: ChiefId,
     request: &str,
     line: &Line,
+    delivery: Delivery,
 ) -> Result<Said> {
+    let Delivery {
+        queue,
+        defer_compaction,
+    } = delivery;
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
     let name = chief_name(cx.db, chief)?;
-    let task = tasks::mint(
-        cx,
-        Origin::Chief,
-        agent,
-        Some(chief),
-        Some(text),
-    )?;
+    // A turn a chief stopped is ending: a line sent then is the next
+    // turn's, not a steer of it.
+    let stopping = {
+        let kept = conversations::get(cx.db, conversation)?;
+        kept.stopped || kept.cancelling
+    };
+    let running = if stopping || queue {
+        None
+    } else {
+        inputs::running_turn(cx.db, conversation)?
+    };
+    let steer = running.is_some();
+    let task = match running
+        .filter(|turn| {
+            turn.mark().is_ok_and(|mark| mark.is_chief_turn())
+        })
+        .and_then(|turn| turn.task)
+    {
+        Some(task) => task,
+        None => tasks::mint(
+            cx,
+            Origin::Chief,
+            agent,
+            Some(chief),
+            Some(text),
+        )?,
+    };
     let request = format!("chief:{request}");
     inputs::keep(
         cx,
@@ -155,12 +204,21 @@ pub(crate) fn say_with(
                 at: cx.at,
                 images: line.images.clone(),
                 files: line.files.clone(),
+                defer_compaction,
             },
-            steer: false,
+            steer,
             boundary: false,
         },
     )?;
     conversations::release(cx, conversation, Some(&request))?;
+    // A chief's line answers a fault that waited in this
+    // conversation.
+    crate::society::oversight::reply_faults(
+        cx,
+        conversation,
+        text,
+        Actor::Chief(chief),
+    )?;
     crate::society::hamlet_agents::take_purpose(cx, agent, text)?;
     cx.touched.agents.insert(agent);
     Ok(Said {
@@ -168,6 +226,67 @@ pub(crate) fn say_with(
         task,
         request,
     })
+}
+
+/// Keeps `by`'s reply `text`, answering a fault of `agent`, as a line
+/// of its own that the agent goes on from (H48). A chief's reply is a
+/// chief's line; a parent's or the Hand's opens with a heading that
+/// names it. Any hold, stop or cancel on the conversation is lifted
+/// so the reply runs.
+pub(crate) fn reply(
+    cx: &mut Change<'_>,
+    env: &EffectiveSettings,
+    agent: AgentId,
+    by: Actor,
+    text: &str,
+) -> Result<()> {
+    let request = format!("reply:{}", uuid::Uuid::new_v4());
+    let conversation = match by {
+        Actor::Chief(chief) => {
+            say(cx, env, agent, chief, &request, text)?.conversation
+        }
+        Actor::Agent(parent) => {
+            let conversation = current(cx, env, agent)?;
+            let author =
+                crate::society::addresses::name_of(cx.db, parent)?;
+            let mark = Mark::Reply {
+                from: parent,
+                author,
+                text: text.to_owned(),
+                at: cx.at,
+            };
+            let task = tasks::mint(
+                cx,
+                Origin::Notice,
+                agent,
+                None,
+                Some(text),
+            )?;
+            inputs::keep(
+                cx,
+                Keep {
+                    conversation,
+                    request: request.clone(),
+                    kind: InputKind::Chief,
+                    task: Some(task),
+                    content: mark.heading().unwrap_or_default(),
+                    mark,
+                    steer: false,
+                    boundary: false,
+                },
+            )?;
+            crate::society::hamlet_agents::take_purpose(
+                cx, agent, text,
+            )?;
+            conversation
+        }
+        Actor::Realm => return Ok(()),
+    };
+    conversations::set_stopped(cx.db, conversation, false)?;
+    conversations::set_cancelling(cx.db, conversation, false)?;
+    conversations::release(cx, conversation, Some(&request))?;
+    cx.touched.agents.insert(agent);
+    Ok(())
 }
 
 pub(crate) fn chief_name(
@@ -299,13 +418,25 @@ pub(crate) fn remodel(
     Ok(done)
 }
 
-/// Asks `agent`'s conversation to summarize its earlier part now.
+/// Asks `agent`'s conversation to summarize its earlier part once its
+/// turn ends, or now when none runs (C23). Returns whether it waits.
 pub(crate) fn compact(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
     agent: AgentId,
-) -> Result<()> {
+) -> Result<bool> {
     let conversation = current(cx, env, agent)?;
+    let waits = inputs::is_running(cx.db, conversation)?;
+    compact_conversation(cx, conversation)?;
+    cx.touched.agents.insert(agent);
+    Ok(waits)
+}
+
+/// Asks `conversation` to summarize its earlier part now.
+pub(crate) fn compact_conversation(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+) -> Result<()> {
     let mark = Mark::Compaction { at: cx.at };
     keep_mark(
         cx,
@@ -313,9 +444,7 @@ pub(crate) fn compact(
         InputKind::Compaction,
         COMPACT.into(),
         mark,
-    )?;
-    cx.touched.agents.insert(agent);
-    Ok(())
+    )
 }
 
 /// Gives `kept`'s conversation a digest of the conversation of
@@ -385,6 +514,9 @@ fn digest(
                 ),
                 _,
             ) => format!("{}: {}", from.author, from.text),
+            (Some(Mark::Reply { author, text, .. }), _) => {
+                format!("{author}: {text}")
+            }
             (_, ItemKind::Summary) => {
                 format!("Summary of what came before: {}", entry.text)
             }
@@ -412,8 +544,11 @@ fn digest(
     ))
 }
 
-/// Takes `chief`'s queued line `item` back out of `agent`'s queue.
-pub(crate) fn withdraw(
+/// Sends `chief`'s queued line `item` into `agent`'s running turn
+/// now, as a steer (C25a). With no turn running it is the next
+/// turn's, as it was. A line already sent, or one a stop holds, is
+/// refused.
+pub(crate) fn steer_now(
     cx: &mut Change<'_>,
     agent: AgentId,
     chief: ChiefId,
@@ -436,12 +571,86 @@ pub(crate) fn withdraw(
     if input.state != State::Kept || by != name {
         reject!(Rejection::NotQueued);
     }
+    let kept = conversations::get(cx.db, conversation)?;
+    if kept.held || kept.stopped || kept.cancelling {
+        reject!(Rejection::HeldByStop);
+    }
+    if input.steer {
+        reject!(Rejection::AlreadySteering);
+    }
+    inputs::steer(cx, conversation, request)?;
+    cx.touched.agents.insert(agent);
+    Ok(Ok(()))
+}
+
+/// How a queued line is taken back.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Withdrawal {
+    /// It never left the server and is dropped.
+    Dropped,
+    /// The runtime holds it in its inbox, to take back from there
+    /// before the conversation places it.
+    Ask {
+        conversation: ConversationId,
+        request: String,
+        submission: String,
+    },
+}
+
+/// Takes `chief`'s queued line `item` back out of `agent`'s queue, or
+/// says what to ask the runtime to take back a line it holds in its
+/// inbox (C25a). `sending` are the inputs sent whose admission was
+/// not heard, which cannot be taken back until it is.
+pub(crate) fn withdraw(
+    cx: &mut Change<'_>,
+    agent: AgentId,
+    chief: ChiefId,
+    item: &str,
+    sending: &[(ConversationId, String)],
+) -> Done<Withdrawal> {
+    let Some(conversation) = of(cx.db, agent)? else {
+        reject!(Rejection::NotQueued);
+    };
+    let Some(request) = item.strip_prefix(super::QUEUED) else {
+        reject!(Rejection::NotQueued);
+    };
+    let name = chief_name(cx.db, chief)?;
+    let Some(input) = inputs::find(cx.db, conversation, request)?
+    else {
+        reject!(Rejection::NotQueued);
+    };
+    // A compaction is no chief's own line, so any chief may take it
+    // back.
+    match input.mark()? {
+        Mark::Chief { chief: by, .. } if by == name => {}
+        Mark::Compaction { .. } => {}
+        _ => reject!(Rejection::NotQueued),
+    }
+    if sending.contains(&(conversation, request.to_owned())) {
+        reject!(Rejection::BeingSent);
+    }
+    match (input.state, input.status, &input.submission) {
+        (State::Kept, ..) => {}
+        // A line the runtime holds queued, not read yet: a steer, or
+        // one that waits behind the turn it did not steer.
+        (State::Admitted, Some(Status::Queued), Some(submission)) => {
+            return Ok(Ok(Withdrawal::Ask {
+                conversation,
+                request: request.to_owned(),
+                submission: submission.clone(),
+            }));
+        }
+        (State::Admitted, ..) if input.mark()?.is_chief_turn() => {
+            reject!(Rejection::AlreadyRead);
+        }
+        _ => reject!(Rejection::NotQueued),
+    }
     inputs::withdraw(cx, conversation, request)?;
     if let Some(task) = input.task {
         tasks::done(cx.db, task, cx.at)?;
     }
     cx.touched.agents.insert(agent);
-    Ok(Ok(()))
+    Ok(Ok(Withdrawal::Dropped))
 }
 
 /// Forks `agent`'s conversation at the entry before the chief's line
@@ -567,9 +776,10 @@ pub(crate) fn stop(
             continue;
         }
         // A runtime can run a turn before the server hears it took
-        // the input.
+        // the input; a line it still holds queued is taken back with
+        // the turn.
         if !working.contains(&kept.id)
-            && !inputs::is_running(cx.db, kept.id)?
+            && !inputs::sent(cx.db, kept.id)?
         {
             continue;
         }
@@ -580,10 +790,15 @@ pub(crate) fn stop(
         stopped += 1;
     }
     if let Some(chat) = of(cx.db, agent)?
-        && (stopped > 0 || inputs::is_busy(cx.db, chat)?)
+        && (stopped > 0
+            || inputs::is_busy(cx.db, chat)?
+            || inputs::sent(cx.db, chat)?)
     {
         conversations::hold(cx, chat)?;
-        let waiting = inputs::queued(cx.db, chat)?.len() as u64;
+        let waiting = inputs::queued(cx.db, chat)?
+            .iter()
+            .filter(|input| input.is_turn())
+            .count() as u64;
         let by = by(cx)?;
         event(cx, agent, ItemEvent::Stopped { by, waiting })?;
     }

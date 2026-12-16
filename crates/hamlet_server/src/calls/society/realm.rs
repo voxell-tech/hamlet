@@ -57,14 +57,22 @@ fn settings_set(
 ) -> serde_json::Result<EditSettingsSet> {
     let EditSettings {
         model,
+        agent_model,
+        worker_model,
         effort,
-        reflect_every,
+        context_cap,
         newcomers,
         character,
     } = args;
     let mut set = Map::new();
     if let Some(model) = model {
         set.insert("model".into(), model.into());
+    }
+    if let Some(model) = agent_model {
+        set.insert("agentModel".into(), model.into());
+    }
+    if let Some(model) = worker_model {
+        set.insert("workerModel".into(), model.into());
     }
     if let Some(effort) = effort {
         // `none` lets agents think as their model does.
@@ -74,8 +82,8 @@ fn settings_set(
         };
         set.insert("effort".into(), effort);
     }
-    if let Some(every) = reflect_every {
-        set.insert("reflectEvery".into(), every.into());
+    if let Some(cap) = context_cap {
+        set.insert("contextCap".into(), cap.into());
     }
     if let Some(newcomers) = newcomers {
         set.insert("newcomers".into(), newcomers.into());

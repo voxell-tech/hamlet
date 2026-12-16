@@ -187,6 +187,12 @@ pub fn folder() -> Option<PathBuf> {
     Some(cache.join("updates"))
 }
 
+/// The file a Windows installer logs an update to, which says why one
+/// did not install.
+pub fn setup_log() -> Option<PathBuf> {
+    Some(folder()?.join("setup.log"))
+}
+
 /// The note of the version an update was last put in place to.
 fn note() -> Option<PathBuf> {
     Some(folder()?.join("attempt"))

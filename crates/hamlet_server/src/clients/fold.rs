@@ -341,14 +341,16 @@ impl Fold {
             .items
             .iter()
             .filter(|i| i.queued)
-            .map(|i| i.id.clone())
+            .map(|i| (i.id.clone(), i.steering))
             .collect::<Vec<_>>();
-        let wanted =
-            queued.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        let wanted = queued
+            .iter()
+            .map(|i| (i.id.clone(), i.steering))
+            .collect::<Vec<_>>();
         if shown == wanted {
             return;
         }
-        for id in shown {
+        for (id, _) in shown {
             self.items.retain(|i| i.id != id);
             self.operations
                 .push(TranscriptOperation::Remove { item: id });
@@ -387,6 +389,7 @@ fn queued(
         let sent = mark.message();
         let item = |kind, text: String| Item {
             queued: true,
+            steering: input.steer,
             ..bare(
                 format!("{QUEUED}{}", input.request),
                 kind,
@@ -414,8 +417,18 @@ fn queued(
                 sent,
                 item(ItemKind::User, String::new()),
             ),
+            Mark::Reply {
+                from, author, text, ..
+            } => Item {
+                author: Some(author),
+                from: wire(from),
+                ..item(ItemKind::User, text)
+            },
             Mark::Retry { .. } => {
                 item(ItemKind::Notice, input.content.clone())
+            }
+            Mark::Compaction { .. } => {
+                item(ItemKind::Notice, "Compact".into())
             }
             _ => continue,
         });
@@ -437,6 +450,7 @@ fn bare(id: String, kind: ItemKind, text: String, at: u64) -> Item {
         kind,
         message: None,
         queued: false,
+        steering: false,
         rewindable: None,
         text,
         tool: None,
@@ -538,6 +552,13 @@ pub(crate) fn items_of(
             sent,
             item(ItemKind::User, String::new(), at),
         ),
+        Some(Mark::Reply {
+            from, author, text, ..
+        }) if entry.kind == runtime::ItemKind::User => Item {
+            author: Some(author),
+            from: wire(from),
+            ..item(ItemKind::User, text, at)
+        },
         Some(Mark::Merged { from, author, .. }) => Item {
             from: wire(from),
             ..item(ItemKind::Merged, author, at)

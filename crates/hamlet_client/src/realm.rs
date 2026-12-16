@@ -33,7 +33,6 @@ impl Default for RealmBylaws {
                 minutes: None,
                 period: protocol::Period::Day,
             },
-            channels_between: true,
         })
     }
 }
@@ -180,7 +179,7 @@ pub struct OwnEffort(pub hamlet_protocol::Effort);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Fast;
 
-/// A profile of the city, with its `Name`.
+/// A profile of the Hall, with its `Name`.
 #[derive(Component, Clone, Debug, PartialEq)]
 #[component(
     immutable,
@@ -323,10 +322,12 @@ impl Default for Settings {
     fn default() -> Self {
         Self(protocol::SettingsView {
             model: String::new(),
+            agent_model: String::new(),
+            worker_model: String::new(),
             character: String::new(),
             effort: None,
             newcomers: protocol::Newcomers::default(),
-            reflect_every: 0,
+            context_cap: 0,
             allow_net: false,
             endpoints: Vec::new(),
             mcp: protocol::McpView::default(),
@@ -563,6 +564,40 @@ pub fn id_of(
     Some(world.get::<Identity>(agent)?.0)
 }
 
+/// How near an agent is to another, the nearest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kin {
+    Hand,
+    /// The agent it answers to.
+    Parent,
+    /// An agent that answers to it.
+    Child,
+    /// Another of its hamlet.
+    Hamlet,
+    Other,
+}
+
+/// How near `other` is to `agent`.
+pub fn kin(world: &World, agent: Entity, other: Entity) -> Kin {
+    let id = |entity| world.get::<Identity>(entity).map(|id| id.0);
+    let up = |entity| world.get::<Parent>(entity).map(|up| up.0);
+    if hand(world) == Some(other) {
+        Kin::Hand
+    } else if up(agent).is_some() && up(agent) == id(other) {
+        Kin::Parent
+    } else if up(other).is_some() && up(other) == id(agent) {
+        Kin::Child
+    } else if world
+        .get::<LivesIn>(agent)
+        .zip(world.get::<LivesIn>(other))
+        .is_some_and(|(a, b)| a.0 == b.0)
+    {
+        Kin::Hamlet
+    } else {
+        Kin::Other
+    }
+}
+
 /// A hamlet by its protocol id.
 pub fn hamlet(world: &World, id: &str) -> Option<Entity> {
     world.get_resource::<Index>()?.hamlet(id)
@@ -581,8 +616,8 @@ pub fn profile(
     world.get_resource::<Index>()?.profile(id)
 }
 
-/// The city's profile `agent` is of, if any.
-pub fn city_profile(world: &World, agent: Entity) -> Option<Entity> {
+/// The Hall's profile `agent` is of, if any.
+pub fn hall_profile(world: &World, agent: Entity) -> Option<Entity> {
     let found = profile(world, world.get::<OfProfile>(agent)?.0)?;
     (world.get::<Profile>(found)?.0.arrival
         != protocol::Arrival::Apart)
@@ -1055,9 +1090,6 @@ fn society(world: &mut World, value: protocol::Hamlet, news: bool) {
             .map_or(0, |t| t.messages);
         let traffic = Traffic {
             level: match value.level {
-                protocol::ChannelLevel::Overgrown => {
-                    ChannelUse::Overgrown
-                }
                 protocol::ChannelLevel::Dirt => ChannelUse::Dirt,
                 protocol::ChannelLevel::Paved => ChannelUse::Paved,
                 protocol::ChannelLevel::Rail => ChannelUse::Rail,
@@ -1217,8 +1249,7 @@ pub struct Consulted {
     pub agent: Option<Entity>,
 }
 
-/// A hamlet's optional place on the hamlet island, measured from its
-/// middle.
+/// A hamlet's optional place on the island, measured from its middle.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Spot(pub Option<(f32, f32)>);
 
@@ -1226,13 +1257,39 @@ pub struct Spot(pub Option<(f32, f32)>);
 mod tests {
     use bevy_app::App;
     use hamlet_protocol::client as protocol;
-    use hamlet_testing::realm::{agent, channel, state};
+    use hamlet_testing::realm::{
+        agent, channel, hamlet as hamlet_of, state,
+    };
 
     use super::{
-        Lodging, channel_between, channels_of, named, profile,
-        shown_of,
+        Kin, Lodging, channel_between, channels_of, kin, named,
+        profile, shown_of,
     };
     use crate::{ClientPlugin, receive};
+
+    #[test]
+    fn agents_are_near_by_the_hand_their_parent_children_and_hamlet()
+    {
+        let mut app = App::new();
+        app.add_plugins(ClientPlugin { server: None });
+        let mut realm = state();
+        realm.hamlets.push(hamlet_of("far", 5));
+        for id in [3, 4] {
+            realm.agents.push(agent(id, "home", false));
+        }
+        realm.agents.push(agent(5, "far", true));
+        let world = app.world_mut();
+        receive(world, protocol::ServerMessage::State(realm));
+        let [hand, lead, one, two, far] =
+            ["hand", "agent#2", "agent#3", "agent#4", "agent#5"]
+                .map(|name| named(world, name).unwrap());
+        assert_eq!(kin(world, one, hand), Kin::Hand);
+        assert_eq!(kin(world, one, lead), Kin::Parent);
+        assert_eq!(kin(world, lead, one), Kin::Child);
+        assert_eq!(kin(world, one, two), Kin::Hamlet);
+        assert_eq!(kin(world, one, far), Kin::Other);
+        assert!(Kin::Hand < Kin::Parent && Kin::Child < Kin::Hamlet);
+    }
 
     #[test]
     fn an_agent_is_shown_by_its_name_else_its_profiles_name() {

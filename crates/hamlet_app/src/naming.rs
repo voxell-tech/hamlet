@@ -133,9 +133,13 @@ fn commit(world: &mut World, named: Entity, typed: &str) {
     }
 }
 
-/// `shown`, the name at the end of the path to `named`, or, while it
-/// is renamed, the field its new name is typed in.
-pub(crate) fn name_crumb(named: Entity, shown: String) -> AnyView {
+/// What `read` gives, the name at the end of the path to `named`,
+/// kept to it as it changes, or, while it is renamed, the field its
+/// new name is typed in.
+pub(crate) fn name_crumb(
+    named: Entity,
+    read: impl Fn(&World) -> String + Clone + Send + Sync + 'static,
+) -> AnyView {
     keyed(
         derived(move |world: &World| {
             world
@@ -145,10 +149,12 @@ pub(crate) fn name_crumb(named: Entity, shown: String) -> AnyView {
         .when(every_frame()),
         move |open| {
             if !*open {
-                let shown = shown.clone();
+                let read = read.clone();
                 return built(move |cx| {
-                    let crumb = crumb_here(shown.clone())
-                        .tagged(NameCrumb(named));
+                    let crumb = crumb_here(
+                        derived(read.clone()).when(every_frame()),
+                    )
+                    .tagged(NameCrumb(named));
                     if may_rename(cx.world, named) {
                         cx.build(crumb.tooltip(|| {
                             note("Double-click to rename")
@@ -159,22 +165,28 @@ pub(crate) fn name_crumb(named: Entity, shown: String) -> AnyView {
                 })
                 .boxed();
             }
-            let was = shown.clone();
-            text_field(Binding::new(
-                shown.clone(),
-                move |world, name: String| {
-                    if !in_field(world) {
-                        return;
-                    }
-                    world.resource_mut::<Naming>().0 = None;
-                    if name.trim() != was {
-                        commit(world, named, &name);
-                    }
-                },
-            ))
-            .min_width(px(FIELD))
-            .rules(text_input)
-            .tagged(NameField)
+            let read = read.clone();
+            built(move |cx| {
+                let shown = read(cx.world);
+                let was = shown.clone();
+                cx.build(
+                    text_field(Binding::new(
+                        shown,
+                        move |world, name: String| {
+                            if !in_field(world) {
+                                return;
+                            }
+                            world.resource_mut::<Naming>().0 = None;
+                            if name.trim() != was {
+                                commit(world, named, &name);
+                            }
+                        },
+                    ))
+                    .min_width(px(FIELD))
+                    .rules(text_input)
+                    .tagged(NameField),
+                )
+            })
             .boxed()
         },
     )

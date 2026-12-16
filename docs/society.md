@@ -1,36 +1,45 @@
 # The society and the realm
 
 Agents run on the server. The window receives the Hand, the profiles, the
-hamlets with their agents and channels, the library and the waits through the
+hamlets with their agents, the library and the waits through the
 client protocol; it reads no records from the realm's disk. The glossary is
 [`CONTEXT.md`](../CONTEXT.md), and what the society must do is in
 [`spec/hamlet.md`](spec/hamlet.md). Commands are in `clients/commands/`;
 `/help` lists them.
 
-## The Hand and the city
+## The Hand and the Hall
 
 The Hand is the realm's own agent, above every lead, with a worktree
 `hand/` and a profile no chief adds agents of. It has a tool for each of the
 chief's acts on the realm (H35) except sign-in, credentials, endpoints, the
-network, answering waits, grants and its own model. Its reserved acts wait
-for a chief (`Reserve::Hand` in `tools/catalogue.rs`).
+network, grants and its own model. Its reserved acts wait
+for a chief (`Reserve::Hand` in `tools/catalogue.rs`). It reads and answers
+the waits of every agent, as a parent does its subtree's, by the same rules
+(H48).
 
-The city holds the profiles. A profile is a git repository
+The Hall holds the profiles. A profile is a git repository
 (`profiles/<id>.git`) with a character, memory and skills. One a parent or
 the Hand makes belongs to the chief whose task the turn works on.
 
 A profile is its id: its address is `profile#<id>`. Its name is a label of
 one line, 1 to 40 characters with no colon, which may repeat; changing it is
-a decision of the chief's like `/name-hamlet`. Houses are set down on a
-spiral out from the city's middle (`society/city.rs`).
+a decision of the chief's like `/name-hamlet`. The Hall is
+`society/hall.rs`.
 
 A profile a chief or the Hand makes moves in at once. One a parent makes is a
 newcomer, which the `newcomers` setting lets in (H45): `open`, `chief` (the
 default) or `hand` (`calls/society/welcome.rs`). A newcomer waits at the
 harbor, its agents working all the while.
 
-`/make-profile` makes a profile of the city of what an agent has learned
-(`city::make_of_agent`). Each save of a profile's character or memory is a
+`/make-profile` makes a profile of the Hall of what an agent has learned
+(`hall::make_of_agent`). `/adopt`, and the `adopt` tool an agent or a
+parent uses, make an agent an agent of another profile of the Hall
+(`hamlet_agents::adopt`): an agent adopts itself, and a parent or the
+Hand adopts an agent under it, into a profile its hamlet could add an
+agent of. The `adopt` job starts its branch on that profile's `main` with
+only what it learned (`knowledge/adoption.rs`); an agent adopting itself
+mid-turn goes on in its new profile's worktree once the graft has re-rooted
+it. Each save of a profile's character or memory is a
 commit on `main`; the Hand's `edit_profile`, `tag`, `revert` and `purge` wait
 for the chief.
 
@@ -41,7 +50,7 @@ erasure; commands name a hamlet by it. Its name is a label that may repeat
 and holds no colon.
 
 A hamlet holds up to its tier of agents (`/tier`). `blank` adds an agent
-whose profile is not of the city: it has no house and never waits at the
+whose profile is not of the Hall: it never waits at the
 harbor (`Profile.arrival` is `apart`).
 
 An address names an agent by ids, never by a name: `hand`, `lead@<hamlet>`,
@@ -55,7 +64,7 @@ is committed to the branch, and the diff against `main` is what it learned.
 
 The agents of a hamlet form a tree under the lead. A parent has the lead's
 powers over its subtree (`set_model`, `set_tools`, `set_allowance`, adding,
-ending and merging agents, opening channels among them, and moving them
+ending and merging agents, and moving them
 within the subtree with `reparent_agent` or a chief's `/reparent`). It sends
 work to the agent under it that owns the area, and does work itself, or with
 a worker, only when none does.
@@ -65,13 +74,16 @@ or by a chief (`/worker`). It has the built-in tools its starter gave it and
 no society tools, and ends with its answer, which goes back to its starter.
 It runs its starter's model and effort unless `start_worker` names others.
 
-## Channels and messages
+## The tree and messages
 
-Tree channels join an agent to its parent and the agents under it, and the
-Hand to each lead. An agent opens a channel to another agent of its hamlet,
-and a parent or a chief one between two agents of a hamlet, which costs the hamlet and the task that opened it. Agents of
-different hamlets have a channel once both leads call `agree_channel`, while
-the realm's limits allow it.
+The tree joins an agent to its parent and the agents under it, the Hand to
+each lead, and each two leads to each other. It says who answers to whom
+and gates nothing: any agent may send to any living agent of a living
+hamlet, or to the Hand (H3, H30), by its address or, for an agent of a
+hamlet, by `<hamlet name>.<agent name>` as shown (`society/addresses.rs`).
+A worker takes no request; the agent that started it may `notify` it, which
+steers its running turn. `read_agents` finds whom a message may go to, by
+scope and by the words the window's `@` finds agents by.
 
 `notify` sends a notification and `request` a request, which expects a
 response. Neither waits: each is a turn of the receiver's one conversation,
@@ -105,7 +117,7 @@ agents in a hamlet within an hour, the next waits for a chief as a reserved
 act (`calls/deciding.rs`).
 
 `/merge <a> into <b>` makes one agent of two: the kept agent takes the
-absorbed one's channels, agents and inbox, and takes in what it learned.
+absorbed one's agents and inbox, and takes in what it learned.
 `/restore` undoes the merge's commit; `/erase` deletes an ended agent's
 worktree and branch for good. A message to an agent that has left is rejected
 with how it left. `/remove-hamlet` ends every agent of a hamlet and keeps
@@ -114,7 +126,9 @@ its worktrees until `/erase-hamlet`.
 ## Memory, reflection and dreams
 
 An agent keeps what it learned in its worktree's `memory/` and `skills/`, on
-its branch. Dreams move it to its profile's `main`; one dream runs at a time.
+its branch. It reflects before its conversation is compacted, not after a
+count of turns (C5, `conversations/compaction.rs`). Dreams move it to its
+profile's `main`; one dream runs at a time.
 A dream asked for (`/dream`, the Hand's `dream`, the window's menus) runs
 whatever the settings say. Asked dreams wait in `asked_dream`, ahead of an
 agent's last dream, ahead of scheduled ones (`conversations/dreams.rs`,
@@ -139,6 +153,21 @@ reserve, the Hand's acts on profiles, and MCP tools that may change
 something outside the realm. Answering allows once, for the
 agent's conversation, or always; `/grants` lists and `/revoke` takes back
 what was allowed for good.
+
+A parent, and the Hand, reads and answers the waits of its subtree too
+(H48): `read_waits` lists them and `answer_wait` rules on one. A parent
+dismisses a fault, or replies to it with words the agent goes on from, and
+replies to a question; it allows or denies an approval, and `always` for an
+edit, a command or a tool's acts lasts for the conversation alone, and
+never for the network or running unconfined. What a chief alone gives or
+answers, and the waits outside a parent's subtree, are refused in words
+(`calls/society/waits.rs`, `calls/answer.rs`).
+
+A failed turn of an agent's chat waits as a fault (`conversations/completion.rs`).
+Answering it with words sends them to the agent as a new line: a chief's
+as a chief's line, a parent's as `[A reply from ...]` (`chats::reply`),
+lifting any hold or stop so it runs. A chief's ordinary line to that agent
+is that answer too.
 
 ## Several hamlets
 

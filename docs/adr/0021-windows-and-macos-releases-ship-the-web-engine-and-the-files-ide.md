@@ -31,6 +31,13 @@ IDE's own command when a release is packaged.
   helper, as it does the rest of the app. On macOS it covers the IDE's
   programs too. On Windows they are not signed one by one: only the
   installer that carries them is.
+- On macOS the helper is not one program in `Contents/MacOS` but five
+  apps in `Contents/Frameworks`, `Hamlet Helper.app` and its `(GPU)`,
+  `(Renderer)`, `(Plugin)` and `(Alerts)` variants, each a copy of
+  `hamlet_web_helper`. Chromium derives the variants' paths from the app
+  of the subprocess path and, with a plain program, never starts a
+  renderer: the page stays blank. Each is signed with the helper's
+  entitlements before the framework and the app are.
 - The Chromium sandbox, the missing H.264 and the shared browser session
   of ADR 0016 stand.
 - `CEF_PATH`, `HAMLET_WEB_IDE` and `HAMLET_WEB_IDE_EXTENSIONS` still

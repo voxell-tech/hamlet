@@ -23,7 +23,7 @@ use bevy_fynix::{
 };
 use hamlet_client::messages::Compact;
 use hamlet_client::realm::{
-    Activity, Busy, HamletAgent, Kind, Left, LivesIn, Parent,
+    Activity, Busy, Doing, HamletAgent, Kind, Left, LivesIn, Parent,
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_desktop::choose::What;
@@ -128,6 +128,14 @@ fn called(world: &World, agent: Entity) -> String {
     shown_of(world, agent)
 }
 
+/// A name in the path that follows what it names, so a rename shows
+/// at once without the path being built again.
+fn live(
+    read: impl Fn(&World) -> String + Send + Sync + 'static,
+) -> Signal<String> {
+    derived(read).when(every_frame())
+}
+
 /// The steps above `agent` in the chain of command, in `hub`.
 fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     let hamlet = world.get::<LivesIn>(agent).map(|l| l.0);
@@ -138,10 +146,13 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     ];
     if let Some(hamlet) = hamlet {
         parts.push(
-            crumb(name_of(world, hamlet), move |world| {
-                look_at(world, hub, Thing::Common(hamlet));
-                show(world, hub, Showing::Hamlet(hamlet));
-            })
+            crumb(
+                live(move |world| name_of(world, hamlet)),
+                move |world| {
+                    look_at(world, hub, Thing::Common(hamlet));
+                    show(world, hub, Showing::Hamlet(hamlet));
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -165,9 +176,12 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     }
     for ancestor in parents {
         parts.push(
-            crumb(called(world, ancestor), move |world| {
-                super::talk_in(world, hub, ancestor);
-            })
+            crumb(
+                live(move |world| called(world, ancestor)),
+                move |world| {
+                    super::talk_in(world, hub, ancestor);
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -175,7 +189,8 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     parts
 }
 
-/// The path to `hub`'s thread, then the page `under` it, if any.
+/// The path to `hub`'s thread, then the page `under` it, or else the
+/// agent's state, which wraps with the path.
 fn path(
     hub: Entity,
     agent: Entity,
@@ -184,12 +199,16 @@ fn path(
     built(move |cx| {
         let world = &*cx.world;
         let mut parts = above(world, hub, agent);
-        let name = called(world, agent);
         parts.push(match under {
-            None => crate::naming::name_crumb(agent, name),
-            Some(_) => crumb(name, move |world| {
-                show(world, hub, Showing::Thread);
-            })
+            None => crate::naming::name_crumb(agent, move |world| {
+                called(world, agent)
+            }),
+            Some(_) => crumb(
+                live(move |world| called(world, agent)),
+                move |world| {
+                    show(world, hub, Showing::Thread);
+                },
+            )
             .boxed(),
         });
         if under.is_none()
@@ -213,12 +232,39 @@ fn path(
                 .boxed(),
             );
         }
-        if let Some(page) = under {
-            parts.push(crumb_slash().boxed());
-            parts.push(crumb_here(page).boxed());
+        match under {
+            Some(page) => {
+                parts.push(crumb_slash().boxed());
+                parts.push(crumb_here(page).boxed());
+            }
+            // The mark wraps with the part before it, never alone.
+            None => {
+                if let Some(last) = parts.pop() {
+                    parts.push(
+                        row(vec![last, state(agent).boxed()])
+                            .gap(cx.theme().space.gap)
+                            .align(AlignItems::Center)
+                            .min_width(px(0.0))
+                            .boxed(),
+                    );
+                }
+            }
         }
         cx.build(crumbs(parts))
     })
+}
+
+/// What `agent` works on, none while the server's activity is at
+/// rest: it is busy with a turn that has not begun, or with another
+/// conversation, and "At rest" would contradict its mark.
+fn doing_words(world: &World, agent: Entity) -> String {
+    world
+        .get::<Activity>(agent)
+        .filter(|activity| activity.doing != Doing::Unknown)
+        .map(|activity| {
+            hamlet_client::names::say(world, &activity.words)
+        })
+        .unwrap_or_default()
 }
 
 /// Its state, by its name, and what it works on while it works.
@@ -237,10 +283,7 @@ fn state(agent: Entity) -> impl View {
         if standing(world) != Standing::Works {
             return String::new();
         }
-        world
-            .get::<Activity>(agent)
-            .map(|activity| activity.words.clone())
-            .unwrap_or_default()
+        doing_words(world, agent)
     }))
     .tone(Tone::Dim);
     // The mark of what it learned that its profile lacks.
@@ -262,9 +305,24 @@ fn state(agent: Entity) -> impl View {
         },
     )
     .within(row(()).gap(0.0));
+    // The mark of a finished turn the chief has not read.
+    let unread = keyed(
+        derived(move |world: &World| {
+            crate::unread::is_unread(world, agent)
+        })
+        .when(every_frame()),
+        |&on| match on {
+            true => crate::unread::dot()
+                .tooltip(|| note(crate::unread::words()))
+                .boxed(),
+            false => frame().boxed(),
+        },
+    )
+    .within(row(()).gap(0.0));
     row((
         mark,
         learned,
+        unread,
         column((one_line(doing),)).min_width(px(0.0)),
     ))
     .gap(4.0)
@@ -328,14 +386,10 @@ fn header(hub: Entity, agent: Entity) -> impl View {
         let (gap, section) = (space.gap, space.section);
         cx.build(
             column((
-                row((
-                    path(hub, agent, None)
-                        .tooltip(move || note(address.clone())),
-                    state(agent),
-                ))
-                .gap(section)
-                .align(AlignItems::Center)
-                .min_width(px(0.0)),
+                // As wide as the header, so it wraps only when the
+                // header is too narrow for it.
+                path(hub, agent, None)
+                    .tooltip(move || note(address.clone())),
                 row((
                     column((tabs::strip(
                         &sheets_of(hub),
@@ -1200,6 +1254,28 @@ mod tests {
 
     use super::*;
     use crate::testing::{panel_app, press, words};
+
+    #[test]
+    fn a_busy_agent_never_says_it_is_at_rest() {
+        let mut app = hub_app();
+        let ada = crate::testing::seat_ada(&mut app);
+        let world = app.world_mut();
+        world.entity_mut(ada).insert((
+            Busy,
+            Activity {
+                doing: Doing::Unknown,
+                words: "At rest".into(),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(doing_words(world, ada), "");
+        world.entity_mut(ada).insert(Activity {
+            doing: Doing::Run,
+            words: "Running a command".into(),
+            ..Default::default()
+        });
+        assert_eq!(doing_words(world, ada), "Running a command");
+    }
 
     fn hub_app() -> App {
         let mut app = panel_app();

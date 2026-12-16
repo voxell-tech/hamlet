@@ -64,6 +64,7 @@ impl Plugin for GalleryPlugin {
             .init_resource::<hamlet_app::limits::Book>()
             .init_resource::<hamlet_app::models::Shelf>()
             .init_resource::<hamlet_app::models::Draft>()
+            .init_resource::<hamlet_app::models::Role>()
             .init_resource::<hamlet_app::mcp::McpPage>()
             .init_resource::<hamlet_app::limits::Part>()
             .init_resource::<menu::OpenMenu>()

@@ -34,6 +34,22 @@ const APPLICATION: i64 = 1_212_239_181;
 
 const SCHEMA: &str = include_str!("schema.sql");
 
+/// The columns added to the schema since its first release, as table,
+/// column and type. A database made without one gains it as it opens.
+const ADDED: [(&str, &str, &str); 3] = [
+    (
+        "tool_call",
+        "resolved",
+        "TEXT CHECK (resolved IS NULL OR json_valid(resolved))",
+    ),
+    (
+        "wait",
+        "overview",
+        "TEXT CHECK (overview IS NULL OR json_valid(overview))",
+    ),
+    ("wait", "by_agent", "INTEGER REFERENCES agent(id)"),
+];
+
 /// Stores a type as the text it converts into, read back by parsing
 /// it, as strum's `IntoStaticStr` and `EnumString` derive. The type
 /// derives `AsExpression` and `FromSqlRow` as `Text`.
@@ -126,6 +142,9 @@ impl Store {
         );
         let mut db = connect(path)?;
         check(&mut db)
+            .and_then(|()| add_columns(&mut db))
+            .and_then(|()| grants_by_actor(&mut db))
+            .and_then(|()| drop_channels(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
         Self::ready(db)
     }
@@ -270,6 +289,109 @@ fn connect(path: &Path) -> Result<Db> {
         .with_context(|| format!("opening {}", path.display()))?;
     db.batch_execute("PRAGMA busy_timeout = 5000;")?;
     Ok(db)
+}
+
+/// Adds each of [`ADDED`] that `db` was made without.
+fn add_columns(db: &mut Db) -> Result<()> {
+    if missing(db)?.is_empty() {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    // Another process may have added them since.
+    for (table, column, kind) in missing(&mut tx)? {
+        tx.batch_execute(&format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {kind};"
+        ))?;
+    }
+    Ok(tx.commit()?)
+}
+
+/// The columns of [`ADDED`] that `db` has not.
+fn missing(
+    db: &mut Db,
+) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
+    let mut missing = Vec::new();
+    for added @ (table, column, _) in ADDED {
+        let found = diesel::select(sql::<BigInt>(&format!(
+            "(SELECT count(*) FROM pragma_table_info('{table}') \
+             WHERE name = '{column}')"
+        )))
+        .get_result::<i64>(db)?;
+        if found == 0 {
+            missing.push(added);
+        }
+    }
+    Ok(missing)
+}
+
+/// Rebuilds the session grants so they keep the actor that gave them,
+/// a chief or a parent. An older realm's rows are kept as their
+/// chief's; a server from before this cannot read them afterwards.
+fn grants_by_actor(db: &mut Db) -> Result<()> {
+    let old = diesel::select(sql::<BigInt>(
+        "(SELECT count(*) FROM pragma_table_info('session_grant') \
+         WHERE name = 'chief')",
+    ))
+    .get_result::<i64>(db)?;
+    if old == 0 {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    tx.batch_execute(
+        "ALTER TABLE session_grant RENAME TO session_grant_chief;
+         ALTER TABLE session_tool_grant RENAME TO \
+         session_tool_grant_chief;
+         CREATE TABLE session_grant (
+             conversation INTEGER NOT NULL REFERENCES \
+         conversation(id),
+             by TEXT NOT NULL,
+             edit INTEGER NOT NULL DEFAULT 0 CHECK (edit IN (0, 1)),
+             command INTEGER NOT NULL DEFAULT 0 CHECK (command IN \
+         (0, 1)),
+             PRIMARY KEY (conversation, by)
+         ) STRICT, WITHOUT ROWID;
+         CREATE TABLE session_tool_grant (
+             conversation INTEGER NOT NULL REFERENCES \
+         conversation(id),
+             by TEXT NOT NULL,
+             tool TEXT NOT NULL,
+             PRIMARY KEY (conversation, by, tool)
+         ) STRICT, WITHOUT ROWID;
+         INSERT INTO session_grant (conversation, by, edit, command)
+             SELECT conversation, 'chief:' || chief, edit, command
+             FROM session_grant_chief;
+         INSERT INTO session_tool_grant (conversation, by, tool)
+             SELECT conversation, 'chief:' || chief, tool
+             FROM session_tool_grant_chief;
+         DROP TABLE session_grant_chief;
+         DROP TABLE session_tool_grant_chief;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Takes out of an older realm's database what the schema no longer
+/// holds, once: the channels, their agreements and charges, which
+/// no agent needs to send a message. A server from before this
+/// cannot read the database afterwards.
+fn drop_channels(db: &mut Db) -> Result<()> {
+    let old = diesel::select(sql::<BigInt>(
+        "(SELECT count(*) FROM sqlite_schema WHERE type = 'table' \
+         AND name = 'channel_charge')",
+    ))
+    .get_result::<i64>(db)?;
+    if old == 0 {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    tx.batch_execute(
+        "ALTER TABLE budget_reset DROP COLUMN channel_charge;
+         DROP TABLE channel_charge;
+         DROP TABLE agreement;
+         DROP TABLE channel;",
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Refuses `db` unless it is a realm's database of this schema's

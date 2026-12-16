@@ -242,9 +242,9 @@ pub enum Glyph {
     Tree,
     /// A face: who an agent is, its character.
     Face,
-    /// A tower: the Hand, from its tower in the city.
+    /// A tower: the Hand, from its Lighthouse.
     Tower,
-    /// A mortarboard: a profile, and the city they live in.
+    /// A mortarboard: a profile, and the Hall they live in.
     Profile,
     /// A key: a provider's API key.
     Key,
@@ -276,6 +276,8 @@ pub enum Glyph {
     ShieldCheck,
     /// A shield struck through: no sandbox.
     ShieldOff,
+    /// A shield with an exclamation mark: a risky request.
+    ShieldAlert,
     /// Two corners crossing: a part of what shows, cut out.
     Crop,
     /// Angle brackets around a slash: a page's code, as its
@@ -323,7 +325,7 @@ enum Shape {
 
 impl Glyph {
     /// Every icon.
-    pub const ALL: [Glyph; 89] = [
+    pub const ALL: [Glyph; 90] = [
         Glyph::Plus,
         Glyph::Cross,
         Glyph::Check,
@@ -404,6 +406,7 @@ impl Glyph {
         Glyph::Lock,
         Glyph::ShieldCheck,
         Glyph::ShieldOff,
+        Glyph::ShieldAlert,
         Glyph::Crop,
         Glyph::Code,
         Glyph::Tag,
@@ -948,6 +951,13 @@ impl Glyph {
                 Curve(3.0, 4.0, 2.5, 11.0, 8.0, 14.25),
                 Curve(13.0, 4.0, 13.5, 11.0, 8.0, 14.25),
                 Line(2.75, 2.5, 13.25, 13.5),
+            ],
+            Glyph::ShieldAlert => &[
+                Path(&[[3.0, 4.0], [8.0, 2.0], [13.0, 4.0]]),
+                Curve(3.0, 4.0, 2.5, 11.0, 8.0, 14.25),
+                Curve(13.0, 4.0, 13.5, 11.0, 8.0, 14.25),
+                Line(8.0, 5.25, 8.0, 8.25),
+                Dot(8.0, 10.75, 0.9),
             ],
             Glyph::Crop => &[
                 Path(&[[4.5, 1.5], [4.5, 11.5], [14.5, 11.5]]),

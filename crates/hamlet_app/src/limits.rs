@@ -247,37 +247,6 @@ fn whole(
     })
 }
 
-fn cost(
-    section: &'static str,
-    key: &'static str,
-    get: fn(&Limits) -> Option<f64>,
-) -> impl View {
-    control(section, key, move || {
-        number_field(Binding::new(
-            resource::<Book, _>(move |book| {
-                book.limits.as_ref().and_then(get).unwrap_or(0.0)
-            }),
-            move |world, value: f64| {
-                put(
-                    world,
-                    section,
-                    key,
-                    serde_json::json!(
-                        (value > 0.0 || section == "channel")
-                            .then_some(value)
-                    ),
-                );
-            },
-        ))
-        .range(0.0, 1_000_000.0)
-        .step(0.05)
-        .precision(2)
-        .width(px(110.0))
-        .rules(text_input)
-        .boxed()
-    })
-}
-
 /// A budget's switch for no limit and, under a limit, its dollars.
 fn spending<R: Resource>(
     says: (&'static str, &'static str),
@@ -446,32 +415,6 @@ fn parents() -> impl View {
             "Merge agents",
             switch("reserved", "merge", |l| l.reserved.merge).boxed(),
         ),
-        line(
-            "Open channels",
-            switch("reserved", "channels", |l| l.reserved.channels)
-                .boxed(),
-        ),
-        heading(Glyph::Signpost, "The tree and its channels"),
-        line(
-            "Most channels",
-            whole("channel", "most", |l| l.channel.most, 10_000)
-                .boxed(),
-        ),
-        line(
-            "Days a channel takes to grow",
-            whole(
-                "channel",
-                "growsOverDays",
-                |l| l.channel.grows_over_days,
-                3650,
-            )
-            .boxed(),
-        ),
-        line(
-            "Price of a channel, in dollars",
-            cost("channel", "price", |l| Some(l.channel.price))
-                .boxed(),
-        ),
         heading(Glyph::Clock, "What agents are told"),
         line(
             "Days of decisions each agent is told",
@@ -490,8 +433,7 @@ fn parents() -> impl View {
     ))
 }
 
-/// The realm's own limits: the Hand's budget and whether leads may
-/// agree channels between their hamlets.
+/// The realm's own limits: the Hand's budget.
 pub fn realm() -> AnyView {
     let period = control("budget", "period", || {
         keyed(
@@ -537,22 +479,10 @@ pub fn realm() -> AnyView {
             );
         },
     );
-    let channels = control("", "channelsBetween", || {
-        toggle(
-            resource::<RealmBylaws, _>(|limits| {
-                limits.0.channels_between
-            }),
-            |world, on| {
-                put_realm(world, "", "channelsBetween", on.into());
-            },
-        )
-        .boxed()
-    });
     group((
         heading(Glyph::Globe, "The realm"),
         line("The Hand's budget starts again every", period),
         spend,
-        line("Leads may agree channels between hamlets", channels),
     ))
     .boxed()
 }
@@ -715,7 +645,6 @@ impl Part {
                     (limits.reserved.add, "add an agent"),
                     (limits.reserved.end, "end an agent"),
                     (limits.reserved.merge, "merge"),
-                    (limits.reserved.channels, "link agents"),
                 ]
                 .into_iter()
                 .filter(|(kept, _)| *kept)
@@ -733,10 +662,7 @@ impl Part {
                         rest.join(", ")
                     ),
                 };
-                format!(
-                    "{asks}. Up to {} links between agents.",
-                    limits.channel.most
-                )
+                format!("{asks}.")
             }
         }
     }
@@ -747,8 +673,7 @@ impl Part {
             Part::Budget => "What the hamlet may spend in a period.",
             Part::Models => "Which models this hamlet may run.",
             Part::Parents => {
-                "What the parents may do without asking, and the \
-                 caps on agents and the links between them."
+                "What the parents may do without asking."
             }
         }
     }
@@ -906,10 +831,5 @@ mod tests {
         let sent = edits(&app);
         assert_eq!(sent[0]["whole"], expected);
         assert!(sent[0].get("set").is_none());
-        enter(&mut app, "Days a channel takes to grow", "4");
-        assert_eq!(
-            edits(&app)[1]["set"],
-            json!({"section": "channel", "key": "growsOverDays", "value": 4})
-        );
     }
 }

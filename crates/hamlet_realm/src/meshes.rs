@@ -291,6 +291,37 @@ impl Meshing {
         self.quad(i[0], i[1], i[2], i[3]);
     }
 
+    /// A flat quad given a thickness: the quad `p`, `thick` deep
+    /// behind it away from `toward`, closed all round, so that it
+    /// shows from either side.
+    pub fn slab(
+        &mut self,
+        p: [Vec3; 4],
+        toward: Vec3,
+        thick: f32,
+        c: Vec3,
+    ) {
+        let mut n =
+            (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+        if n.dot(toward) < 0.0 {
+            n = -n;
+        }
+        let back = p.map(|q| q - n * thick);
+        self.face(p, n, c);
+        self.face([back[3], back[2], back[1], back[0]], -n, c);
+        let middle =
+            (p[0] + p[1] + p[2] + p[3]) * 0.25 - n * thick * 0.5;
+        for k in 0..4 {
+            let j = (k + 1) % 4;
+            let edge = (p[k] + p[j]) * 0.5 - n * thick * 0.5;
+            self.face(
+                [p[k], p[j], back[j], back[k]],
+                edge - middle,
+                c,
+            );
+        }
+    }
+
     /// A box with every edge chamfered. Bevel faces share the flat
     /// faces' normals, so the edge shades as if rounded. `ao`
     /// darkens the bottom.

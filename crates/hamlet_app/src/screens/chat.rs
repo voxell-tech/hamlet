@@ -31,7 +31,8 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
-use bevy::input::InputSystems;
+use bevy::input::keyboard::{Key, KeyCode};
+use bevy::input::{ButtonInput, InputSystems};
 use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
@@ -46,9 +47,9 @@ use bevy_fynix::{
 use hamlet_client::chats::Chat;
 use hamlet_client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
-    Withdraw,
 };
 use hamlet_client::realm as agents;
+use hamlet_client::realm::Busy;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::hand::FileDrop;
 use hamlet_realm::orders::{Decree, Tell};
@@ -58,6 +59,7 @@ use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::hint::hinted;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::keys::Keys;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 pub(crate) use self::change::change_view;
@@ -100,7 +102,6 @@ pub fn plugin(app: &mut App) {
         .add_observer(remember_said)
         .add_observer(remember_rewind)
         .add_observer(remember_compact)
-        .add_observer(remember_withdraw)
         .add_observer(remember_resume)
         .add_observer(response)
         .add_observer(forget_chat)
@@ -113,6 +114,7 @@ pub fn plugin(app: &mut App) {
             attach::plugin,
             suggestions::plugin,
             rewind::plugin,
+            held::plugin,
             lines::plugin,
             reply::plugin,
         ))
@@ -336,13 +338,6 @@ fn remember_compact(
     requests.note(&compact.request, Said::Rejection);
 }
 
-fn remember_withdraw(
-    withdraw: On<Withdraw>,
-    mut requests: ResMut<Requests>,
-) {
-    requests.note(&withdraw.request, Said::Rejection);
-}
-
 fn remember_resume(
     resume: On<Resume>,
     mut requests: ResMut<Requests>,
@@ -372,6 +367,7 @@ fn response(
     if rejected || said == Said::Reply {
         let text = text.clone();
         commands.queue(move |world: &mut World| {
+            let text = hamlet_client::names::say(world, &text);
             let hub = from
                 .filter(|hub| world.get::<Draft>(*hub).is_some())
                 .or_else(|| crate::hub::active(world));
@@ -471,11 +467,15 @@ fn add_waiting(world: &mut World) {
 }
 
 /// Sends `text` and its attachments to `hub`'s chat, if it can.
+///
+/// With `queue` the line waits for the agent's running turn to end,
+/// where it would steer it.
 pub(crate) fn send(
     world: &mut World,
     hub: Entity,
     text: String,
     places: &attach::Places,
+    queue: bool,
 ) -> bool {
     let text = text.trim().to_string();
     let owner = attach::Owner::of(world, hub);
@@ -510,12 +510,15 @@ pub(crate) fn send(
     to_end(world, hub);
     crate::chief::spoke(world, hub, agent);
     let request = protocol::RequestId::new();
+    let defer_compaction = compacting::take_deferred(world, hub);
     world.trigger(ChiefMessage {
         request: request.clone(),
         to,
         text,
         images,
         files,
+        queue,
+        defer_compaction,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =
@@ -578,7 +581,27 @@ const UNLISTED: &str = "Only the commands listed as you type / run \
 const UNSENT: &str =
     "This agent cannot be reached, so the command was not sent.";
 
-/// Sends what is typed in `hub`'s field, as Enter does.
+/// The keys that send a line to wait for the agent's turn to end,
+/// where Enter alone steers the turn.
+fn queue_keys() -> Keys {
+    Keys::new(KeyCode::Enter).primary()
+}
+
+/// Whether the queue key's modifier is held: Command on a Mac,
+/// Control elsewhere.
+fn queue_held(world: &World) -> bool {
+    let key = if cfg!(target_os = "macos") {
+        Key::Super
+    } else {
+        Key::Control
+    };
+    world
+        .get_resource::<ButtonInput<Key>>()
+        .is_some_and(|held| held.pressed(key))
+}
+
+/// Sends what is typed in `hub`'s field, as Enter does, or to wait
+/// for the turn to end with the queue keys.
 pub(crate) fn send_typed(world: &mut World, hub: Entity) {
     let Some(plain) = field::typed(world, hub) else {
         return;
@@ -631,7 +654,8 @@ pub(crate) fn send_typed(world: &mut World, hub: Entity) {
         })
         .collect::<attach::Places>();
     let empty = text.is_empty() && places.is_empty();
-    let sent = send(world, hub, text, &places);
+    let queue = queue_held(world);
+    let sent = send(world, hub, text, &places, queue);
     if sent && shift > 0 {
         let chat = convo::chat_of(world, hub);
         reply::reply_in(world, hub, chat, None);
@@ -759,7 +783,17 @@ fn message_bar_in(
         if without_model(world, hub) {
             return "Set up a model to start".to_string();
         }
-        format!("Ask anything. {}", suggestions::hint(world))
+        // What Enter does once the agent works.
+        let keys = match convo::of(world, hub)
+            .is_some_and(|c| world.get::<Busy>(c.agent).is_some())
+        {
+            true => format!(
+                " Enter steers the turn, {} queues.",
+                queue_keys()
+            ),
+            false => String::new(),
+        };
+        format!("Ask anything.{keys} {}", suggestions::hint(world))
     })
     .when(every_frame());
     let field = row((hinted(
@@ -802,7 +836,9 @@ fn message_bar_in(
     .rules(card_look)
     .tagged(crate::world_menu::Hook::Composer);
     column((
+        held::strip(hub),
         compacting::line(hub),
+        compacting::due_line(hub),
         held::line(hub),
         card,
         // One line kept, so a notice does not lift the field.
@@ -983,6 +1019,7 @@ mod tests {
                 id: "message/é:7".into(),
                 at: 7,
                 queued: false,
+                steering: false,
                 entry: Entry::Assistant("Paper or digital?".into()),
             }]),
         );
@@ -1205,8 +1242,20 @@ mod tests {
         }
         let places = attach::Places::new();
         let hub = hub(&app);
-        send(app.world_mut(), hub, "/agent ada".into(), &places);
-        send(app.world_mut(), hub, "/hamlet home".into(), &places);
+        send(
+            app.world_mut(),
+            hub,
+            "/agent ada".into(),
+            &places,
+            false,
+        );
+        send(
+            app.world_mut(),
+            hub,
+            "/hamlet home".into(),
+            &places,
+            false,
+        );
         assert!(!app.world().resource::<Outbox>().iter().any(
             |message| matches!(
                 message,
@@ -1370,6 +1419,7 @@ mod tests {
                         id: format!("message/{at}"),
                         at: at as u64,
                         queued: false,
+                        steering: false,
                         // Each reply answers a line, so none is a
                         // step of the turn of the next.
                         entry: match at % 2 {
@@ -1482,6 +1532,7 @@ mod tests {
             event: None,
             from: None,
             queued: false,
+            steering: false,
             rewindable: None,
             tool: None,
             images: Vec::new(),

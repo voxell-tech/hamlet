@@ -2,9 +2,9 @@
 //! world and what it stands on, the bridge from the client's entities
 //! to it, the chief's mascot, the pointer and the library.
 
+pub mod beacon;
 pub mod bubble;
 pub mod chief;
-pub mod city;
 pub mod debug;
 pub mod generator;
 pub mod hamlet;
@@ -26,6 +26,7 @@ pub mod sky;
 pub mod sound;
 pub mod stage;
 pub mod stock;
+pub mod terrace;
 
 mod label;
 #[cfg(test)]
@@ -57,12 +58,13 @@ impl Plugin for RealmPlugin {
             (
                 pick::plugin,
                 needs::plugin,
+                beacon::plugin,
                 bubble::plugin,
                 hand::plugin,
                 orders::plugin,
                 chief::plugin,
                 library::plugin,
-                city::plugin,
+                terrace::plugin,
                 harbor::plugin,
                 moving::plugin,
                 lantern::plugin,

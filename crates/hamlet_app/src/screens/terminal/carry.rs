@@ -394,7 +394,7 @@ fn spawn_ghost(
             position_type: PositionType::Absolute,
             left: px(cursor.x - GRAB.x),
             top: px(cursor.y - GRAB.y),
-            height: px(theme.row()),
+            height: px(theme.row_height()),
             padding: UiRect::horizontal(px(theme.tab_padding())),
             align_items: AlignItems::Center,
             border_radius: BorderRadius::all(px(theme.radius())),

@@ -232,18 +232,20 @@ pub(in crate::generator) fn stream(
     // Ground a site came to or left is built anew, and so are the
     // trees about it.
     let mut changed = false;
-    if !land.sites.iter().map(|s| &s.at).eq(&loading.sites) {
-        let sites =
-            land.sites.iter().map(|s| s.at).collect::<Vec<_>>();
-        let hold = land.set.town.radius + 17.0;
+    let sites = land
+        .sites
+        .iter()
+        .map(|s| (s.at, s.radius))
+        .collect::<Vec<_>>();
+    if sites != loading.sites {
         for i in 0..sites.len().max(loading.sites.len()) {
             let (now, was) = (sites.get(i), loading.sites.get(i));
             if now == was {
                 continue;
             }
-            for at in [now, was].into_iter().flatten() {
-                loading.groves.redo(chunk, *at, hold);
-                loading.shelf.redo(chunk, *at, hold);
+            for &(at, radius) in [now, was].into_iter().flatten() {
+                loading.groves.redo(chunk, at, radius + 17.0);
+                loading.shelf.redo(chunk, at, radius + 17.0);
             }
         }
         loading.sites = sites;

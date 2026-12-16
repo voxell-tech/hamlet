@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use hamlet_vfx::ground::SoilUniform;
 
-use super::{Frame, HOLD_EASE, IslandId, LandData, Unfit};
+use super::{Frame, HOLD_EASE, LandData, Unfit};
 use crate::generator::noise::{fbm, key, perlin, unit};
 use crate::meshes::{lerp, smoothstep};
 
@@ -14,12 +14,10 @@ use crate::meshes::{lerp, smoothstep};
 const OPEN: f32 = 40.0;
 
 impl LandData {
-    /// `p` on the hamlet island, moved straight away from the
-    /// nearest river if nearer than `min`.
+    /// `p`, moved straight away from the nearest river if nearer
+    /// than `min`.
     pub(super) fn clear_of_river(&self, p: Vec2, min: f32) -> Vec2 {
-        let Some((k, u, off)) =
-            self.river_by(p - self.hamlet_centre())
-        else {
+        let Some((k, u, off)) = self.river_by(p) else {
             return p;
         };
         let min = min * self.river_slant(k, u);
@@ -66,9 +64,8 @@ impl LandData {
                 * perlin(Vec2::new(u * set.kinks.0, 9.1), seed)
     }
 
-    /// The river that runs near `p`, measured from the hamlet
-    /// island's middle, if one does: its number, the distance along
-    /// it, and how far to its side `p` lies.
+    /// The river that runs near `p`, if one does: its number, the
+    /// distance along it, and how far to its side `p` lies.
     fn river_by(&self, p: Vec2) -> Option<(i32, f32, f32)> {
         let (u, v) = self.river_frame(p);
         let set = &self.set.land;
@@ -86,17 +83,13 @@ impl LandData {
     }
 
     /// Distance from `p` to the middle line of the nearest river.
-    /// Very large where none runs near, or on the city island.
+    /// Very large where none runs near.
     pub(crate) fn river_dist(&self, p: Vec2) -> f32 {
         self.river_dist_in(&self.frame(p))
     }
 
-    /// [`LandData::river_dist`] for a point already framed. Only the
-    /// hamlet island has rivers.
+    /// [`LandData::river_dist`] for a point already framed.
     fn river_dist_in(&self, frame: &Frame) -> f32 {
-        if frame.isle != IslandId::Hamlet {
-            return f32::MAX;
-        }
         match self.river_by(frame.local) {
             Some((k, u, off)) => off.abs() / self.river_slant(k, u),
             None => f32::MAX,
@@ -109,21 +102,19 @@ impl LandData {
             .min(1.0)
     }
 
-    /// The hills of the hamlet island at `p`: how high the tallest
-    /// of them lifts the ground there.
+    /// The hills at `p`: how high the tallest of them lifts the
+    /// ground there.
     pub(crate) fn hill(&self, p: Vec2) -> f32 {
-        self.hill_in(p - self.hamlet_centre())
+        self.hill_in(p)
     }
 
-    /// The hills at `p`, measured from the hamlet island's middle.
-    /// Each hill is a stroke: a short line with a level top about it,
-    /// its sides falling away in a skirt as steep as the stroke's own
-    /// angle. Where two meet, the taller wins. One may stand in each
-    /// cell of a grid, beyond the plains about the middle and clear
-    /// of the towns.
+    /// The hills at `p`. Each hill is a stroke: a short line with a
+    /// level top about it, its sides falling away in a skirt as steep
+    /// as the stroke's own angle. Where two meet, the taller wins.
+    /// One may stand in each cell of a grid, beyond the plains about
+    /// the middle and clear of the towns.
     fn hill_in(&self, p: Vec2) -> f32 {
         let set = &self.set.land;
-        let centre = self.hamlet_centre();
         let (side, share) = set.mounds;
         let edge = p.length()
             + set.edge.1 * perlin(p * set.edge.0, self.seed + 50);
@@ -162,10 +153,9 @@ impl LandData {
                 let skirt =
                     lerp_by(set.mound_skirt, h(7)).to_radians();
                 let run = tall / skirt.tan().max(0.05);
-                if self.near_town(
-                    mid + centre,
-                    flat + run + half.length() + 8.0,
-                ) {
+                if self
+                    .near_town(mid, flat + run + half.length() + 8.0)
+                {
                     continue;
                 }
                 let along = segment_dist(p, mid - half, mid + half);
@@ -194,28 +184,19 @@ impl LandData {
     /// True when a town stands within `reach` of `p`.
     fn near_town(&self, p: Vec2, reach: f32) -> bool {
         let clear = reach + self.set.town.radius;
-        self.island(IslandId::Hamlet)
-            .shores
-            .iter()
-            .any(|at| at.distance(p) < clear)
+        self.shores().any(|at| at.distance(p) < clear)
     }
 
     /// The ground as it lies before any site levels it or a river
-    /// cuts it, `d` from the nearest river. The city island is
-    /// plains without hills.
+    /// cuts it, `d` from the nearest river.
     fn wild(&self, frame: &Frame, d: f32) -> f32 {
         let (seed, set) = (self.seed, &self.set.land);
         let p = frame.local;
         // Rolling plains, four octaves.
-        let h = set.plain_y
+        set.plain_y
             + set.hills.1 * fbm(p * set.hills.0, 4, seed + 20)
-            + set.grain.1 * perlin(p * set.grain.0, seed + 30);
-        match frame.isle {
-            IslandId::City => h,
-            IslandId::Hamlet => {
-                h + self.hill_in(p) * smoothstep(8.0, 40.0, d)
-            }
-        }
+            + set.grain.1 * perlin(p * set.grain.0, seed + 30)
+            + self.hill_in(p) * smoothstep(8.0, 40.0, d)
     }
 
     pub fn height(&self, p: Vec2) -> f32 {
@@ -246,37 +227,23 @@ impl LandData {
         }
     }
 
-    /// Which island `p` belongs to, and its place there. Each island
-    /// is the land within reach of its middle and of everything on
-    /// it, the reaches running smoothly together, and the two never
-    /// reach one another. A point belongs to the island it lies
-    /// nearer.
+    /// How far `p` lies inside the coast. The island is the land
+    /// within reach of its middle and of every town on it, the
+    /// reaches running smoothly together.
     pub(crate) fn frame(&self, p: Vec2) -> Frame {
         let set = &self.set.land;
-        let near = |id: IslandId| {
-            self.island(id)
-                .shores
-                .iter()
-                .map(|at| at.distance(p))
-                .fold(f32::MAX, |a, b| {
-                    smooth_min(a, b, set.island * 0.3)
-                })
-        };
-        let (city, hamlet) =
-            (near(IslandId::City), near(IslandId::Hamlet));
-        let (isle, near) = if city < hamlet {
-            (IslandId::City, city)
-        } else {
-            (IslandId::Hamlet, hamlet)
-        };
-        let local = p - self.island(isle).centre;
+        let near = self
+            .shores()
+            .map(|at| at.distance(p))
+            .fold(f32::MAX, |a, b| {
+                smooth_min(a, b, set.island * 0.3)
+            });
         Frame {
-            isle,
-            local,
+            local: p,
             inside: set.island
                 - near
                 - set.coast.1
-                    * perlin(local * set.coast.0, self.seed + 40),
+                    * perlin(p * set.coast.0, self.seed + 40),
         }
     }
 
@@ -345,7 +312,14 @@ impl LandData {
             self.set.land.site_y + 0.2 * (h - self.set.land.site_y),
             gentle,
         );
-        h = lerp(h, self.set.land.site_y, smoothstep(13.0, 8.0, ds));
+        // The middle lies flat however far its town has grown, so
+        // growing never moves the ground under a house.
+        let middle = self.middle_dist(p);
+        h = lerp(
+            h,
+            self.set.land.site_y,
+            smoothstep(13.0, 8.0, middle),
+        );
 
         let d = (d - wide).max(0.0);
         h = lerp(0.3, h, smoothstep(4.0, 22.0, d));
@@ -363,7 +337,10 @@ impl LandData {
                 ),
             );
         }
-        h
+        let terrace = &self.terrace;
+        let h = lerp(h, terrace.y, terrace.share(p, 0.0));
+        let cove = &self.cove;
+        lerp(h, h.min(cove.bed), cove.share(p))
     }
 
     pub fn normal(&self, p: Vec2) -> Vec3 {
@@ -404,6 +381,9 @@ impl LandData {
         let (town, water) = (&self.set.town, self.set.land.water_y);
         // A little nearer than the land's own sites keep, so that
         // the nearest of them suit.
+        if self.by_terrace(at) {
+            return Err(Unfit::Terrace);
+        }
         if self.river_dist(at) < town.radius + 2.5 {
             return Err(Unfit::Water);
         }
@@ -412,8 +392,7 @@ impl LandData {
         });
         for p in rim.chain([at]) {
             let frame = self.frame(p);
-            if frame.isle == IslandId::Hamlet && self.mound(p) > 0.03
-            {
+            if self.mound(p) > 0.03 {
                 return Err(Unfit::Steep);
             }
             if self.wild(&frame, self.river_dist_in(&frame))
@@ -426,11 +405,8 @@ impl LandData {
     }
 
     /// Distance out of the home plains, from 0 on them to 1 well
-    /// beyond. The city island has only plains.
+    /// beyond.
     fn afar(&self, frame: &Frame) -> f32 {
-        if frame.isle == IslandId::City {
-            return 0.0;
-        }
         let plains = self.set.land.plains;
         smoothstep(plains, plains + 500.0, frame.local.length())
     }

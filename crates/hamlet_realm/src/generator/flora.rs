@@ -11,7 +11,7 @@ use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use hamlet_vfx::leaves::{Stroke, tint};
 
-use super::land::{IslandId, Land};
+use super::land::Land;
 use super::noise::{key, unit};
 use crate::meshes::{Meshing, Rng, smoothstep};
 use crate::palette::Palette;
@@ -346,8 +346,7 @@ fn conifer(
 }
 
 /// The trees that stand between `lo` and `hi`, one in `every` of
-/// them, each grown to cover the ground of those left out. Each
-/// island scatters its own on a grid that moves with it.
+/// them, each grown to cover the ground of those left out.
 pub fn trees(
     land: &Land,
     lo: Vec2,
@@ -355,29 +354,22 @@ pub fn trees(
     every: u32,
 ) -> Vec<Tree> {
     let mut out = Vec::new();
-    for id in IslandId::BOTH {
-        let middle = land.island(id).centre;
-        if middle.clamp(lo, hi).distance(middle) < land.extent(id) {
-            scatter(land, id, (lo, hi), every, &mut out);
-        }
+    if Vec2::ZERO.clamp(lo, hi).length() < land.extent() {
+        scatter(land, (lo, hi), every, &mut out);
     }
     out
 }
 
-/// Adds the trees of island `id` that stand within `tile`.
+/// Adds the trees that stand within `tile`.
 fn scatter(
     land: &Land,
-    id: IslandId,
     (lo, hi): (Vec2, Vec2),
     every: u32,
     out: &mut Vec<Tree>,
 ) {
     let cell = land.set.land.tree_cell;
-    let origin = land.island(id).centre + land.set.land.tree_origin;
-    let salt = match id {
-        IslandId::Hamlet => 71,
-        IslandId::City => 74,
-    };
+    let origin = Vec2::splat(land.set.land.tree_origin);
+    let salt = 71;
     let first = ((lo - origin) / cell).floor() - 1.0;
     let last = ((hi - origin) / cell).floor();
     let grown = (every as f32).sqrt();
@@ -397,7 +389,6 @@ fn scatter(
             }
             if land.site_dist(p) < land.set.town.radius + 1.5
                 || land.is_held(p, 1.5)
-                || land.island_at(p) != id
             {
                 continue;
             }
@@ -410,13 +401,7 @@ fn scatter(
             // degrees they thin, and past about 33 there are none.
             let steep = 1.0 - land.normal(p).y;
             let footing = smoothstep(0.16, 0.06, steep);
-            // The city keeps only a share, so its houses stand open.
-            let share = match id {
-                IslandId::City => land.set.land.city_trees,
-                IslandId::Hamlet => 1.0,
-            };
-            let chance = share
-                * footing
+            let chance = footing
                 * if high > 0.5 {
                     0.75 * smoothstep(36.0, 24.0, y)
                 } else {

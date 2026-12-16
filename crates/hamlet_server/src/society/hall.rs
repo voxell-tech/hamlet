@@ -1,13 +1,11 @@
-//! The city: every profile of the realm, with its house (H45).
-
-use std::f64::consts::PI;
+//! The Hall: every profile of the realm (H45).
 
 use anyhow::{Context, Result};
 use diesel::deserialize::FromSqlRow;
 use diesel::expression::AsExpression;
 use diesel::prelude::*;
 use diesel::sql_types::Text;
-use hamlet_protocol::client::{Choice, HouseAt, Newcomers};
+use hamlet_protocol::client::{Choice, Newcomers};
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId, ChiefId, ProfileId};
 use hamlet_store::schema::{
@@ -30,12 +28,6 @@ use crate::realm::jobs::{self, Fork, Job};
 
 /// The most characters a character may have (C11, C13).
 pub(crate) const CHARACTER_MOST: usize = 4000;
-
-/// The round at the city's middle that its landmarks keep.
-pub(crate) const MIDDLE: f64 = HouseAt::MIDDLE;
-
-/// The least distance between the middles of two houses.
-pub(crate) const APART: f64 = HouseAt::APART;
 
 #[derive(
     Clone,
@@ -62,7 +54,7 @@ pub(crate) enum ProfileKind {
 }
 hamlet_store::named_text!(ProfileKind);
 
-/// Where a profile stands with the city.
+/// Where a profile stands with the Hall.
 #[derive(
     Clone,
     Copy,
@@ -82,13 +74,13 @@ hamlet_store::named_text!(ProfileKind);
 #[strum(serialize_all = "kebab-case")]
 #[diesel(sql_type = Text)]
 pub(crate) enum Arrival {
-    /// It lives in its house in the city.
+    /// It lives in the Hall.
     Housed,
     /// It waits at the harbor to be let in.
     Waiting,
     /// It was turned away, and waits at the harbor for a chief.
     Turned,
-    /// It is a blank agent's alone, and never of the city.
+    /// It is a blank agent's alone, and never of the Hall.
     Apart,
 }
 hamlet_store::named_text!(Arrival);
@@ -105,9 +97,6 @@ pub(crate) struct Profile {
     pub planted: bool,
     pub arrival: Arrival,
     pub arrival_by: Option<Actor>,
-    pub house_x: Option<f64>,
-    pub house_z: Option<f64>,
-    pub house_turn: Option<f64>,
     pub fork_of: Option<ProfileId>,
     pub fork_at: Option<String>,
     pub left_at: Option<i64>,
@@ -126,7 +115,7 @@ impl Profile {
         format!("{} ({})", profile_address(self.id), self.name)
     }
 
-    /// The rejection for a profile that left the city or is the
+    /// The rejection for a profile that left the Hall or is the
     /// Hand's.
     pub fn gone(&self) -> Option<Rejection> {
         (!self.is_living() || self.kind != ProfileKind::Profile)
@@ -134,7 +123,7 @@ impl Profile {
     }
 
     /// The rejection for a blank agent's profile, which is never of
-    /// the city.
+    /// the Hall.
     pub fn apart(&self) -> Option<Rejection> {
         (self.arrival == Arrival::Apart)
             .then(|| Rejection::Apart { name: self.label() })
@@ -156,7 +145,7 @@ pub(crate) fn make(
     Ok(Ok(id))
 }
 
-/// Makes a profile of the city of what `agent` learned (H45).
+/// Makes a profile of the Hall of what `agent` learned (H45).
 pub(crate) fn make_of_agent(
     cx: &mut Change<'_>,
     agent: AgentId,
@@ -206,7 +195,7 @@ pub(crate) fn make_of_agent(
     Ok(Ok(id))
 }
 
-/// Lets the new profile `id` into the city, or has it wait at the
+/// Lets the new profile `id` into the Hall, or has it wait at the
 /// harbor as the realm's settings say (H45).
 fn arrive(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
     match newcomer(cx)? {
@@ -239,17 +228,18 @@ fn arrive(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
                         questions: None,
                         setup: None,
                         server: None,
+                        overview: None,
                     },
                 )?;
             }
         }
-        None => house(cx, id)?,
+        None => let_in(cx, id)?,
     }
     cx.touched.profiles.insert(id);
     Ok(())
 }
 
-/// Makes the profile of a blank agent, apart from the city.
+/// Makes the profile of a blank agent, apart from the Hall.
 pub(crate) fn make_apart(
     cx: &mut Change<'_>,
     name: &str,
@@ -335,77 +325,19 @@ pub(crate) fn awaits_hand(
             == Newcomers::Hand)
 }
 
-/// Gives the profile `id` the next free spot in the city, its door
-/// toward the middle, and lets it in.
-fn house(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
-    let (x, z) = free_spot(cx.db)?;
+/// Lets the profile `id` into the Hall.
+fn let_in(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
     diesel::update(profile::table.find(id))
         .set((
             profile::arrival.eq(Arrival::Housed),
             profile::arrival_by.eq(cx.actor),
-            profile::house_x.eq(x),
-            profile::house_z.eq(z),
-            profile::house_turn.eq(facing_middle(x, z)),
         ))
         .execute(cx.db)?;
     cx.touched.profiles.insert(id);
     Ok(())
 }
 
-/// The turn about the vertical that faces a door at `x, z` toward the
-/// city's middle.
-fn facing_middle(x: f64, z: f64) -> f64 {
-    (-x).atan2(-z)
-}
-
-/// The spots of every house that stands in the city, a profile's that
-/// left included, but `but`'s own.
-fn houses(
-    db: &mut Db,
-    but: Option<ProfileId>,
-) -> Result<Vec<(f64, f64)>> {
-    let kept = profile::table
-        .filter(profile::erased.eq(false))
-        .filter(profile::arrival.eq(Arrival::Housed))
-        .select((profile::id, profile::house_x, profile::house_z))
-        .load::<(ProfileId, Option<f64>, Option<f64>)>(db)?;
-    Ok(kept
-        .into_iter()
-        .filter(|(id, ..)| Some(*id) != but)
-        .filter_map(|(_, x, z)| Some((x?, z?)))
-        .collect())
-}
-
-/// Whether a house at `x, z` keeps clear of the middle and of every
-/// house in `taken`.
-fn is_clear(taken: &[(f64, f64)], x: f64, z: f64) -> bool {
-    HouseAt::is_clear(taken.iter().copied(), x, z)
-}
-
-/// The first spot on a golden-angle spiral out from the middle that
-/// keeps clear of every house.
-pub(crate) fn free_spot(db: &mut Db) -> Result<(f64, f64)> {
-    let taken = houses(db, None)?;
-    let golden = PI * (3.0 - 5f64.sqrt());
-    let first = MIDDLE + APART * 0.5;
-    // Each spot holds about this much ground, so the spiral packs
-    // close without crowding.
-    let share = APART * APART * 1.1 / PI;
-    for k in 0..100_000_u32 {
-        let k = f64::from(k);
-        let radius = (first * first + k * share).sqrt();
-        let (x, z) = (
-            radius * (k * golden).cos(),
-            radius * (k * golden).sin(),
-        );
-        if is_clear(&taken, x, z) {
-            return Ok((x, z));
-        }
-    }
-    anyhow::bail!("the city has no free spot left")
-}
-
-/// Lets the newcomer `id` into the city at the next free spot.
+/// Lets the newcomer `id` into the Hall.
 pub(crate) fn welcome(
     cx: &mut Change<'_>,
     id: ProfileId,
@@ -422,7 +354,7 @@ pub(crate) fn welcome(
             name: profile.label()
         });
     }
-    house(cx, id)?;
+    let_in(cx, id)?;
     settle_newcomer(cx, id, Ruling::Welcome)?;
     record::keep(
         cx,
@@ -432,7 +364,7 @@ pub(crate) fn welcome(
 }
 
 /// Keeps the profile `id` at the harbor: a newcomer turned away, or
-/// one sent back out of its house.
+/// one sent back out of the Hall.
 pub(crate) fn turn_away(
     cx: &mut Change<'_>,
     id: ProfileId,
@@ -453,9 +385,6 @@ pub(crate) fn turn_away(
         .set((
             profile::arrival.eq(Arrival::Turned),
             profile::arrival_by.eq(cx.actor),
-            profile::house_x.eq(None::<f64>),
-            profile::house_z.eq(None::<f64>),
-            profile::house_turn.eq(None::<f64>),
         ))
         .execute(cx.db)?;
     settle_newcomer(cx, id, Ruling::Dismiss)?;
@@ -479,12 +408,9 @@ fn settle_newcomer(
         .filter(wait::profile.eq(id))
         .select(wait::id)
         .load(cx.db)?;
-    let chief = match cx.actor {
-        Actor::Chief(chief) => Some(chief),
-        _ => None,
-    };
+    let by = cx.actor;
     for wait in open {
-        oversight::settle(cx, wait, ruling, "", chief)?;
+        oversight::settle(cx, wait, ruling, "", by)?;
     }
     Ok(())
 }
@@ -567,7 +493,7 @@ pub(crate) fn rename(
     Ok(Ok(()))
 }
 
-/// Every profile of the city, living and archived, but none erased.
+/// Every profile of the Hall, living and archived, but none erased.
 pub(crate) fn all(db: &mut Db) -> Result<Vec<Profile>> {
     Ok(profile::table
         .filter(profile::kind.eq(ProfileKind::Profile))
@@ -575,56 +501,6 @@ pub(crate) fn all(db: &mut Db) -> Result<Vec<Profile>> {
         .order(profile::id)
         .select(Profile::as_select())
         .load(db)?)
-}
-
-/// Sets where the house of `id` stands in the city, and the way its
-/// door faces: toward the middle unless `turn` says.
-pub(crate) fn place(
-    cx: &mut Change<'_>,
-    id: ProfileId,
-    x: f64,
-    z: f64,
-    turn: Option<f64>,
-) -> Done<()> {
-    let profile = get(cx.db, id)?;
-    if let Some(rejection) =
-        profile.gone().or_else(|| profile.apart())
-    {
-        reject!(rejection);
-    }
-    if profile.arrival != Arrival::Housed {
-        reject!(Rejection::AtHarbor {
-            name: profile.label()
-        });
-    }
-    if !(x.is_finite()
-        && z.is_finite()
-        && turn.is_none_or(f64::is_finite))
-    {
-        reject!(Rejection::BadAddress {
-            address: format!("{x}, {z}")
-        });
-    }
-    let taken = houses(cx.db, Some(id))?;
-    if !is_clear(&taken, x, z) {
-        reject!(Rejection::Crowded {
-            name: profile.label()
-        });
-    }
-    diesel::update(profile::table.find(id))
-        .set((
-            profile::house_x.eq(x),
-            profile::house_z.eq(z),
-            profile::house_turn
-                .eq(turn.unwrap_or_else(|| facing_middle(x, z))),
-        ))
-        .execute(cx.db)?;
-    record::keep(
-        cx,
-        Decision::new(DecisionKind::HouseMoved, "").profile(id),
-    )?;
-    cx.touched.profiles.insert(id);
-    Ok(Ok(()))
 }
 
 /// Archives the profile `id`, ending its living agents first.

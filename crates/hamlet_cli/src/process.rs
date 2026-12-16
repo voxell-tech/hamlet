@@ -8,7 +8,7 @@
 
 pub mod server;
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::{
     fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
@@ -19,9 +19,10 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 use std::{env, fs};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use hamlet_protocol::client::Confinement;
 use hamlet_protocol::client::discovery::{self, Chosen, Running};
+use hamlet_update::Version;
 #[cfg(unix)]
 use rustix::io::Errno;
 #[cfg(unix)]
@@ -29,7 +30,7 @@ use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use tokio::process::Child;
 use tokio::time::{Instant, sleep, timeout};
 
-use crate::client::{self, ServerAddress};
+use crate::client::{self, Greeting, ServerAddress};
 use crate::tray;
 
 /// What `hamlet`, `hamlet stop` and `hamlet status` do with the
@@ -103,13 +104,49 @@ fn running(home: &Path) -> Result<Option<Running>> {
     Ok(Running::read(home)?)
 }
 
+async fn greeting(address: &ServerAddress) -> Option<Greeting> {
+    timeout(Duration::from_secs(2), client::greet(address))
+        .await
+        .ok()?
+        .ok()
+}
+
 async fn is_answering(address: &ServerAddress) -> bool {
-    timeout(Duration::from_secs(2), async {
-        let (mut connection, _) = client::connect(address).await?;
-        connection.close().await
-    })
-    .await
-    .is_ok_and(|result| result.is_ok())
+    greeting(address).await.is_some()
+}
+
+/// The home's server, which took the realm's token.
+struct Found {
+    record: Running,
+    address: ServerAddress,
+    build: Build,
+}
+
+/// A running server's build, beside this program's.
+#[derive(Debug, PartialEq, Eq)]
+enum Build {
+    Same,
+    /// An older one, or one of this version whose state this build
+    /// cannot read, as two builds from source are.
+    Older,
+    Newer(Version),
+}
+
+impl Build {
+    fn of(version: Option<&str>, greeting: Greeting) -> Self {
+        let ours = hamlet_update::current();
+        match version
+            .and_then(|version| version.parse::<Version>().ok())
+        {
+            Some(theirs) if theirs > ours => Self::Newer(theirs),
+            Some(theirs)
+                if theirs == ours && greeting == Greeting::Read =>
+            {
+                Self::Same
+            }
+            _ => Self::Older,
+        }
+    }
 }
 
 /// The one process `pid` names, never a process group.
@@ -130,7 +167,7 @@ fn signal(pid: u32, signal: Signal) -> Result<()> {
     let pid = process(pid).context("Invalid process ID")?;
     match kill_process(pid, signal) {
         Err(error) if error != Errno::SRCH => {
-            Err(std::io::Error::from(error).into())
+            Err(io::Error::from(error).into())
         }
         _ => Ok(()),
     }
@@ -272,9 +309,7 @@ async fn stop(pid: u32, home: &Path) -> Result<()> {
     kernel32::terminate(pid)?;
     wait_gone(pid, home, "it was terminated").await?;
     match fs::remove_file(home.join("server.json")) {
-        Err(error)
-            if error.kind() != std::io::ErrorKind::NotFound =>
-        {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
             Err(error.into())
         }
         _ => Ok(()),
@@ -289,6 +324,19 @@ async fn wait_gone(pid: u32, home: &Path, sent: &str) -> Result<()> {
             "Process {pid} is still stopping after 30 seconds. \
              Inspect {}; {sent}.",
             home.join("server.log").display()
+        );
+        sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
+}
+
+/// Waits, thirty seconds at most, for the process `pid` to end.
+pub async fn wait_ended(pid: u32) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while is_alive(pid) {
+        anyhow::ensure!(
+            Instant::now() < deadline,
+            "Process {pid} is still running after 30 seconds."
         );
         sleep(Duration::from_millis(100)).await;
     }
@@ -354,9 +402,7 @@ impl Stops {
     }
 }
 
-async fn inspect(
-    home: &Path,
-) -> Result<Option<(Running, ServerAddress)>> {
+async fn inspect(home: &Path) -> Result<Option<Found>> {
     let Some(record) = running(home)? else {
         return Ok(None);
     };
@@ -364,9 +410,14 @@ async fn inspect(
         return Ok(None);
     }
     if let Ok(address) = record.address(home)
-        && is_answering(&address).await
+        && let Some(greeting) = greeting(&address).await
     {
-        return Ok(Some((record, address)));
+        let build = Build::of(record.version.as_deref(), greeting);
+        return Ok(Some(Found {
+            record,
+            address,
+            build,
+        }));
     }
     if !is_alive(record.pid) {
         return Ok(None);
@@ -548,23 +599,37 @@ pub fn open_detached(address: &ServerAddress) -> Result<()> {
 pub fn open_window(
     address: &ServerAddress,
 ) -> Result<std::process::Child> {
-    let opened = (|| -> Result<std::process::Child> {
-        let mut command = window_command(
-            &find_binary("hamlet_app", "HAMLET_APP")?,
-            address,
-        );
-        session(&mut command);
-        Ok(command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?)
-    })();
-    opened.context(
-        "Cannot open a window. Build hamlet_app or set HAMLET_APP \
-         to its executable, then open again. No stop was requested; \
-         hamlet status reports the server.",
-    )
+    const SERVES: &str =
+        "No stop was requested; hamlet status reports the server.";
+    let app =
+        find_binary("hamlet_app", "HAMLET_APP").map_err(|error| {
+            anyhow!("Cannot open a window: {error} {SERVES}")
+        })?;
+    let mut command = window_command(&app, address);
+    session(&mut command);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            // Security software that blocks a program makes Windows
+            // deny starting it.
+            let advice = if cfg!(windows)
+                && error.kind() == io::ErrorKind::PermissionDenied
+            {
+                "Security software may be blocking it: allow \
+                 Hamlet's folder there, then open again."
+            } else {
+                "Reinstall Hamlet, or set HAMLET_APP to the window's \
+                 executable."
+            };
+            anyhow!(
+                "Cannot open a window: {} did not start: \
+                 {error}\n\n{advice} {SERVES}",
+                app.display()
+            )
+        })
 }
 
 fn exit_code(status: ExitStatus) -> i32 {
@@ -640,8 +705,8 @@ fn log_tail(home: &Path) -> String {
                     }
                 }
             }
-            Err(error)
-                if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            }
             Err(error) => return Err(error.into()),
         }
         secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
@@ -665,8 +730,8 @@ fn mkdir(home: &Path) -> Result<()> {
 }
 
 /// Starts a server for `home`, or finds the one another `hamlet`
-/// started meanwhile.
-async fn start(home: &Path) -> Result<(Running, ServerAddress)> {
+/// started meanwhile, whatever its build.
+async fn start(home: &Path) -> Result<Found> {
     mkdir(home)?;
     let mut log = fs::OpenOptions::new();
     log.create(true).append(true);
@@ -719,14 +784,43 @@ async fn start(home: &Path) -> Result<(Running, ServerAddress)> {
 pub async fn ensure() -> Result<ServerAddress> {
     match discovery::choose(nonempty)? {
         Chosen::At(address) => Ok(address),
-        Chosen::Home(home) => {
-            let address = match inspect(&home).await? {
-                Some((_, address)) => address,
-                None => start(&home).await?.1,
-            };
-            tray::open(&home);
-            Ok(address)
+        Chosen::Home(home) => ensure_in(&home).await,
+    }
+}
+
+/// The local home's server, started unless it serves, with its tray,
+/// whatever `HAMLET_SERVER` says: after an update, which stopped the
+/// home's server, the one the old window was open on is gone.
+pub async fn ensure_local() -> Result<ServerAddress> {
+    ensure_in(&home()?).await
+}
+
+async fn ensure_in(home: &Path) -> Result<ServerAddress> {
+    let address = serving(home).await?.address;
+    tray::open(home);
+    Ok(address)
+}
+
+/// The home's server for this program to open on, started when none
+/// serves and in an older build's place.
+async fn serving(home: &Path) -> Result<Found> {
+    let Some(found) = inspect(home).await? else {
+        return start(home).await;
+    };
+    match found.build {
+        Build::Same => Ok(found),
+        Build::Older => {
+            stop(found.record.pid, home).await?;
+            tray::gone(home).await;
+            start(home).await
         }
+        Build::Newer(version) => bail!(
+            "The server for {} is Hamlet {version}, newer than this \
+             Hamlet {}. Open Hamlet {version}, or stop its server \
+             first, from the tray or with hamlet stop.",
+            home.display(),
+            hamlet_update::current()
+        ),
     }
 }
 
@@ -735,8 +829,8 @@ pub async fn ensure() -> Result<ServerAddress> {
 /// leave.
 pub async fn stop_home() -> Result<()> {
     let home = home()?;
-    if let Some((record, _)) = inspect(&home).await? {
-        stop(record.pid, &home).await?;
+    if let Some(found) = inspect(&home).await? {
+        stop(found.record.pid, &home).await?;
     }
     tray::gone(&home).await;
     Ok(())
@@ -800,19 +894,22 @@ async fn local_service(
     action: ServiceAction,
     home: &Path,
 ) -> Result<i32> {
-    let found = inspect(home).await?;
-    let found = match (action, found) {
-        (ServiceAction::Start, None) => Some(start(home).await?),
-        (_, found) => found,
+    let found = match action {
+        ServiceAction::Start => Some(serving(home).await?),
+        ServiceAction::Stop | ServiceAction::Status => {
+            inspect(home).await?
+        }
     };
-    if let (ServiceAction::Start, Some((record, _))) =
-        (action, &found)
+    if let (ServiceAction::Start, Some(found)) = (action, &found)
         && let Some(Confinement::Unavailable { reason }) =
-            &record.confinement
+            &found.record.confinement
     {
         println!("The server's sandbox is unavailable: {reason}");
     }
-    let Some((record, address)) = found else {
+    let Some(Found {
+        record, address, ..
+    }) = found
+    else {
         let stale = running(home)?.is_some();
         if action == ServiceAction::Stop {
             if stale {
@@ -851,9 +948,7 @@ async fn local_service(
 fn canonical(path: &Path) -> Result<PathBuf> {
     match fs::canonicalize(path) {
         Ok(path) => Ok(path),
-        Err(error)
-            if error.kind() == std::io::ErrorKind::NotFound =>
-        {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let parent =
                 path.parent().context("No parent for home")?;
             Ok(canonical(parent)?
@@ -1229,10 +1324,42 @@ pub async fn develop(
 }
 
 /// Kills `child`, unless it has been waited for.
-fn end(child: &mut Child) -> std::io::Result<()> {
+fn end(child: &mut Child) -> io::Result<()> {
     if child.id().is_some() {
         child.start_kill()
     } else {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_is_this_build_only_by_its_version_and_its_state() {
+        let ours = hamlet_update::current();
+        let newer = Version::new(ours.major + 1, 0, 0);
+        let ours = ours.to_string();
+        assert_eq!(
+            Build::of(Some(&ours), Greeting::Read),
+            Build::Same
+        );
+        for (version, greeting) in [
+            (None, Greeting::Read),
+            (Some("not a version"), Greeting::Read),
+            (Some("0.0.0"), Greeting::Read),
+            (Some(ours.as_str()), Greeting::Unread),
+        ] {
+            assert_eq!(
+                Build::of(version, greeting),
+                Build::Older,
+                "{version:?} {greeting:?}"
+            );
+        }
+        assert_eq!(
+            Build::of(Some(&newer.to_string()), Greeting::Unread),
+            Build::Newer(newer)
+        );
     }
 }

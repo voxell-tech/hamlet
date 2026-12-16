@@ -43,7 +43,7 @@ fn event_words(event: &ItemEvent) -> String {
             format!("dreamed: {summary}")
         }
         ItemEvent::Profile { profile } => {
-            format!("became {profile}, a profile of the city")
+            format!("became {profile}, a profile of the Hall")
         }
         ItemEvent::Renamed { name } => format!("renamed to {name}"),
         ItemEvent::Fast { on: true } => "fast tier on".into(),
@@ -426,9 +426,11 @@ impl TerminalChat {
         let files = std::mem::take(&mut self.files);
         self.client
             .send(ClientMessage::Say(Say {
+                defer_compaction: false,
                 files,
                 id,
                 images,
+                queue: false,
                 to,
                 text,
             }))
@@ -727,9 +729,13 @@ impl Screen {
         };
         let (by, subject) = (&wait.by, clip(&wait.subject));
         let (kind, line) = match &wait.detail {
-            WaitDetail::Approval { says, .. } => {
-                ("approval", format!("{by} {says} `{subject}`"))
-            }
+            WaitDetail::Approval { says, reason, .. } => (
+                "approval",
+                match reason {
+                    Some(reason) => format!("{by} {says}: {reason}"),
+                    None => format!("{by} {says} `{subject}`"),
+                },
+            ),
             WaitDetail::Objection {} => ("objection", subject),
             WaitDetail::Question { .. } => {
                 ("question", format!("{by} asks: {subject}"))

@@ -30,7 +30,7 @@ CREATE TABLE document (
     chief INTEGER REFERENCES chief(id)
 ) STRICT, WITHOUT ROWID;
 
--- The city
+-- The Hall
 
 -- A profile, or the Hand's own knowledge. Its repository is
 -- profiles/<id>.git. Its name is a label that may repeat.
@@ -42,18 +42,13 @@ CREATE TABLE profile (
     since INTEGER NOT NULL,
     made_by TEXT NOT NULL,
     planted INTEGER NOT NULL DEFAULT 0 CHECK (planted IN (0, 1)),
-    -- Whether it lives in the city or waits at its harbor, or is a
-    -- blank agent's own and never of the city.
+    -- Whether it lives in the Hall or waits at its harbor, or is a
+    -- blank agent's own and never of the Hall.
     arrival TEXT NOT NULL DEFAULT 'housed'
         CHECK (arrival IN ('housed', 'waiting', 'turned', 'apart')),
     -- Who last let it in, kept it waiting or turned it away; none
     -- while it is as it was made.
     arrival_by TEXT,
-    -- Its house's spot from the city's middle and the way its door
-    -- faces, while it lives in the city.
-    house_x REAL,
-    house_z REAL,
-    house_turn REAL,
     fork_of INTEGER REFERENCES profile(id),
     fork_at TEXT,
     left_at INTEGER,
@@ -200,56 +195,6 @@ CREATE TABLE worker (
 ) STRICT;
 CREATE INDEX worker_starter ON worker(starter);
 
--- Channels
-
--- A channel opened between two agents of a hamlet, or agreed between
--- agents of two hamlets. Channels along the tree are not kept.
-CREATE TABLE channel (
-    id INTEGER PRIMARY KEY,
-    a INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    b INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    kind TEXT NOT NULL CHECK (kind IN ('opened', 'agreed')),
-    opened_at INTEGER NOT NULL,
-    opened_by TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    task INTEGER REFERENCES task(id),
-    inherited_from INTEGER REFERENCES channel(id),
-    closed_at INTEGER,
-    closed_by TEXT,
-    closed_reason TEXT,
-    CHECK (a < b)
-) STRICT;
-CREATE UNIQUE INDEX channel_open ON channel(a, b) WHERE closed_at IS NULL;
-CREATE INDEX channel_b ON channel(b);
-
--- One lead's agreement to a channel between hamlets. The channel is
--- opened when both leads agree.
-CREATE TABLE agreement (
-    id INTEGER PRIMARY KEY,
-    a INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    b INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    hamlet TEXT NOT NULL REFERENCES hamlet(id),
-    lead INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    at INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    task INTEGER REFERENCES task(id),
-    channel INTEGER REFERENCES channel(id),
-    CHECK (a < b)
-) STRICT;
-CREATE UNIQUE INDEX agreement_open ON agreement(a, b, hamlet)
-    WHERE channel IS NULL;
-
-CREATE TABLE channel_charge (
-    id INTEGER PRIMARY KEY,
-    channel INTEGER NOT NULL REFERENCES channel(id),
-    hamlet TEXT NOT NULL REFERENCES hamlet(id),
-    agent INTEGER REFERENCES agent(id),
-    task INTEGER REFERENCES task(id),
-    at INTEGER NOT NULL,
-    micros INTEGER NOT NULL CHECK (micros >= 0)
-) STRICT;
-CREATE INDEX channel_charge_hamlet ON channel_charge(hamlet, at);
-
 -- The record
 
 -- A decision of a chief, the Hand or a parent, kept with its reason
@@ -347,15 +292,13 @@ CREATE TABLE usage (
 ) STRICT, WITHOUT ROWID;
 
 -- A chief starting a budget's period again: a hamlet's, or the
--- realm's when empty. Spend after the last usage and channel charge it
--- names counts.
+-- realm's when empty. Spend after the last usage it names counts.
 CREATE TABLE budget_reset (
     id INTEGER PRIMARY KEY,
     hamlet TEXT REFERENCES hamlet(id),
     at INTEGER NOT NULL,
     chief INTEGER NOT NULL REFERENCES chief(id),
-    usage INTEGER NOT NULL,
-    channel_charge INTEGER NOT NULL
+    usage INTEGER NOT NULL
 ) STRICT;
 
 -- Conversations
@@ -494,8 +437,8 @@ CREATE TABLE answer_fault (
 
 -- The society
 
--- A notification or request one agent sent another along a channel
--- (H30), once per tool call.
+-- A notification or request one agent sent another (H30), once per
+-- tool call.
 CREATE TABLE message (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('notification', 'request')),
@@ -635,7 +578,12 @@ CREATE TABLE wait (
     how TEXT,
     text TEXT,
     chief INTEGER REFERENCES chief(id),
-    settled INTEGER
+    -- The agent that ruled on it, when a parent did.
+    by_agent INTEGER REFERENCES agent(id),
+    settled INTEGER,
+    -- The plain words of an approval: what is asked, the agent's
+    -- reason and the risk.
+    overview TEXT CHECK (overview IS NULL OR json_valid(overview))
 ) STRICT;
 CREATE INDEX wait_open ON wait(open, agent);
 
@@ -653,6 +601,10 @@ CREATE TABLE tool_call (
     how TEXT,
     text TEXT,
     change TEXT CHECK (change IS NULL OR json_valid(change)),
+    -- The arguments of a held society call, with each agent it names
+    -- by an alias such as `lead` given as its `agent#<id>`, so that
+    -- the call acts on the agent a chief approved.
+    resolved TEXT CHECK (resolved IS NULL OR json_valid(resolved)),
     PRIMARY KEY (runtime, key)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX tool_call_wait ON tool_call(wait);
@@ -666,22 +618,24 @@ CREATE TABLE turn_gate (
     refused TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(refused))
 ) STRICT;
 
--- Edits and commands a chief allowed for the rest of a conversation.
--- A rewind forks a conversation, which has no grant yet.
+-- Edits and commands allowed for the rest of a conversation, by the
+-- chief or the parent that allowed them. A rewind forks a conversation,
+-- which has no grant yet.
 CREATE TABLE session_grant (
     conversation INTEGER NOT NULL REFERENCES conversation(id),
-    chief INTEGER NOT NULL REFERENCES chief(id),
+    by TEXT NOT NULL,
     edit INTEGER NOT NULL DEFAULT 0 CHECK (edit IN (0, 1)),
     command INTEGER NOT NULL DEFAULT 0 CHECK (command IN (0, 1)),
-    PRIMARY KEY (conversation, chief)
+    PRIMARY KEY (conversation, by)
 ) STRICT, WITHOUT ROWID;
 
--- MCP tools whose acts a chief allowed for the rest of a conversation.
+-- MCP tools whose acts were allowed for the rest of a conversation, by
+-- the chief or the parent that allowed them.
 CREATE TABLE session_tool_grant (
     conversation INTEGER NOT NULL REFERENCES conversation(id),
-    chief INTEGER NOT NULL REFERENCES chief(id),
+    by TEXT NOT NULL,
     tool TEXT NOT NULL,
-    PRIMARY KEY (conversation, chief, tool)
+    PRIMARY KEY (conversation, by, tool)
 ) STRICT, WITHOUT ROWID;
 
 -- A lasting permission a chief gave an agent, until taken back or the

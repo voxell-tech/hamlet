@@ -22,7 +22,7 @@ use anyhow::Result;
 use rustix::process::Signal;
 use tokio::time::{Instant, sleep};
 
-use super::{inspect, is_answering, running};
+use super::{Found, inspect, is_answering, running};
 use crate::client::ServerAddress;
 
 /// How a held server fares.
@@ -67,9 +67,12 @@ impl Held {
             // handle names the server, not a process given its id
             // since, unless the held process has ended by then.
             match inspect(home).await {
-                Ok(Some((again, address)))
-                    if again.pid == record.pid
-                        && !process.has_ended(Duration::ZERO)? =>
+                Ok(Some(Found {
+                    record: again,
+                    address,
+                    ..
+                })) if again.pid == record.pid
+                    && !process.has_ended(Duration::ZERO)? =>
                 {
                     return Ok(Some(Self {
                         home: home.to_path_buf(),

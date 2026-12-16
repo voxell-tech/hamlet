@@ -109,6 +109,7 @@ fn put_draft(
     chat: Entity,
     pieces: Vec<Piece>,
 ) {
+    crate::drafted::keep(world, hub, chat, &pieces);
     let Some(mut unsent) = world.get_mut::<Unsent>(hub) else {
         return;
     };

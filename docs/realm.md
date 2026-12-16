@@ -11,7 +11,7 @@ for development. `Realm` is in `crates/hamlet_server/src/realm.rs` and
 | `realm.id` | The identity also recorded in `realm.sqlite` |
 | `harnesses/<instance>/` | That runtime's own store |
 | `credentials.json` | Installation ID, connection token and provider credentials |
-| `server.json` | Running server's URL, PID, start time and confinement, never its token |
+| `server.json` | Running server's URL, PID, start time, confinement and version, never its token |
 | `tray.lock` | Locked by the [tray](cli.md#the-tray) while it shows the realm |
 | `profiles/<id>.git/` | Each profile's repository, the Hand's included |
 | `hand/` | The Hand's worktree |
@@ -87,9 +87,11 @@ are rows of the `document` table. Characters and memory are files; the
 server opens them through directories it holds open, without following
 links.
 
-`HAMLET_MODEL`, `HAMLET_BASE_URL`, `HAMLET_REFLECT_EVERY` and
-`HAMLET_NET` override stored settings for this process; an agent's or
-hamlet's own model choice still stands over `HAMLET_MODEL`.
+`HAMLET_MODEL`, `HAMLET_BASE_URL` and `HAMLET_NET` override stored
+settings for this process; an agent's or hamlet's own model choice still
+stands over `HAMLET_MODEL`. A new agent of a hamlet is given the stored
+model of its office (`model` for a lead, else `agentModel`) as its own,
+so `HAMLET_MODEL` reaches only agents made without one.
 
 ## Starting and stopping
 

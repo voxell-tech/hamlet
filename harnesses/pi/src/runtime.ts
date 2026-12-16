@@ -26,6 +26,7 @@ import {
     type LiveState,
     ProviderDoc,
     type Registry,
+    type SubmissionId,
     type TaskId,
 } from "@earendil-works/pi-durable";
 import {
@@ -78,6 +79,14 @@ export const HARNESS = "pi-durable 1.2.0";
 /** The entries one page of a told conversation holds. */
 const PAGE = 200;
 
+/** What the harness's answer to an abort says to the server. */
+const HOW_WITHDRAWN = {
+    aborted: "withdrawn",
+    already_placed: "placed",
+    settled: "ended",
+    not_found: "unknown",
+} as const;
+
 const CAPABILITIES: Capability[] = [
     "operations",
     "attempts",
@@ -96,13 +105,17 @@ const SETTINGS = {
     compaction: compaction(DEFAULT_WINDOW),
 } satisfies HarnessSettings;
 
-/** When a conversation of a model with `window` tokens of context is compacted. */
+/**
+ * When pi compacts a conversation of a model with `window` tokens of context on its own: only where an answer
+ * would no longer fit, past the server's compaction point, so the server's reflection and a chief's choice to keep
+ * the conversation whole come first.
+ */
 function compaction(
     window: number,
 ): NonNullable<HarnessSettings["compaction"]> {
     return {
         reserveTokens: Math.round(window * ANSWER_SHARE),
-        backgroundTokens: Math.round(window * 0.1),
+        backgroundTokens: 0,
     };
 }
 
@@ -235,6 +248,8 @@ class Runtime {
     readonly #known = new Map<string, Known>();
     /** The `kept` of conversations whose earlier entries are being told, held until they are. */
     readonly #replaying = new Map<string, Outgoing[]>();
+    /** The submissions the server asked to take back, whose end is told by the answer. */
+    readonly #withdrawing = new Set<string>();
     readonly #bySession = new Map<string, Known>();
     /** What each conversation does, as last told to the server. */
     readonly #doing = new Map<string, Doing>();
@@ -446,6 +461,8 @@ class Runtime {
                     if (
                         !this.#known.has(conversation) ||
                         value.requestId === undefined ||
+                        // The answer to the withdrawal tells how it ended.
+                        this.#withdrawing.has(String(value.id)) ||
                         (value.status !== "done" &&
                             value.status !== "unanswered")
                     )
@@ -919,6 +936,35 @@ class Runtime {
                 void fault("before_cancelled").then(() =>
                     this.#channel.send({ type: "cancelled", re }),
                 );
+                return;
+            }
+            case "withdraw": {
+                const known = this.#known.get(request.conversation);
+                if (known === undefined) {
+                    this.#channel.send({
+                        type: "error",
+                        re,
+                        code: "unknown_conversation",
+                        message: `No conversation ${request.conversation} in this runtime.`,
+                    });
+                    return;
+                }
+                // Its end is not told as a settled input: the server learns it from the answer.
+                this.#withdrawing.add(request.submission);
+                try {
+                    const result = await this.#harness.abortSubmission(
+                        Number(request.submission) as SubmissionId,
+                        context,
+                        known.conversation,
+                    );
+                    this.#channel.send({
+                        type: "withdrawn",
+                        re,
+                        how: HOW_WITHDRAWN[result],
+                    });
+                } finally {
+                    this.#withdrawing.delete(request.submission);
+                }
                 return;
             }
             case "history": {

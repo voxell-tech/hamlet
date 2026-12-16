@@ -24,10 +24,11 @@ use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::widgets::switch::labelled_switch;
 use hamlet_ui::{AnyView, View, built, with_cx};
 
-use super::choice::home_default;
+use super::choice::home_defaults;
 use super::{
-    Asked, Draft, SHOWN, Shelf, catalogue, context_words, edit, mark,
-    provider_name, provider_of, read_models, title_of,
+    Asked, Defaults, Draft, Role, SHOWN, Shelf, catalogue,
+    context_words, edit, mark, more_models, newest, provider_name,
+    provider_of, read_models, title_of,
 };
 use crate::roll::{either, moved};
 
@@ -47,13 +48,7 @@ fn remove(world: &mut World, name: &str) {
         id,
         set: protocol::EditSettingsSet {
             endpoints: Some(endpoints),
-            model: None,
-            character: None,
-            effort: None,
-            newcomers: None,
-            reflect_every: None,
-            allow_net: None,
-            workspace: None,
+            ..protocol::EditSettingsSet::default()
         },
     });
 }
@@ -515,7 +510,7 @@ const PROVIDER_WIDE: f32 = 96.0;
 const MARK: f32 = 16.0;
 const MARK_GAP: f32 = 8.0;
 const CONTEXT_WIDE: f32 = 60.0;
-const END_WIDE: f32 = 64.0;
+const ROLE_WIDE: f32 = 48.0;
 
 /// The table's columns, `name` first.
 fn columns(
@@ -523,7 +518,7 @@ fn columns(
     provider: impl View + 'static,
     prices: (AnyView, AnyView),
     context: impl View + 'static,
-    end: impl View + 'static,
+    roles: [AnyView; 3],
 ) -> impl View {
     with_cx(move |cx| {
         let cell =
@@ -536,13 +531,17 @@ fn columns(
             };
         let (left, right) =
             (JustifyContent::FlexStart, JustifyContent::FlexEnd);
+        let [lead, agent, worker] = roles;
+        let middle = JustifyContent::Center;
         row((
             row((name,)).grow(1.0).min_width(px(0.0)),
             cell(provider.boxed(), PROVIDER_WIDE, left),
             cell(prices.0, PRICE_WIDE, right),
             cell(prices.1, PRICE_WIDE, right),
             cell(context.boxed(), CONTEXT_WIDE, right),
-            cell(end.boxed(), END_WIDE, JustifyContent::Center),
+            cell(lead, ROLE_WIDE, middle),
+            cell(agent, ROLE_WIDE, middle),
+            cell(worker, ROLE_WIDE, middle),
         ))
         .gap(cx.theme().space.gap)
         .align(AlignItems::Center)
@@ -557,13 +556,46 @@ fn header() -> AnyView {
         section("Provider"),
         (section("In $/M").boxed(), section("Out $/M").boxed()),
         section("Context"),
-        section("Default"),
+        [
+            section("Lead").boxed(),
+            section("Agent").boxed(),
+            section("Worker").boxed(),
+        ],
     )
     .boxed()
 }
 
+/// The radio that makes `model` the default of `role`: plain while it
+/// is chosen by what the realm holds, else a button, which on the
+/// role's own pick gives it up for the model it takes from another.
+fn role_radio(
+    role: Role,
+    model: &str,
+    defaults: &Defaults,
+) -> AnyView {
+    let chosen = defaults.chosen(role) == model;
+    if chosen && (role == Role::Lead || !defaults.is_given(role)) {
+        return radio(true).boxed();
+    }
+    let (tip, then) = match (chosen, role) {
+        (true, Role::Worker) => ("Use its starter's model", ""),
+        (true, _) => ("Use the lead's model", ""),
+        (false, Role::Lead) => ("Make default for leads", model),
+        (false, Role::Agent) => ("Make default for agents", model),
+        (false, Role::Worker) => ("Make default for workers", model),
+    };
+    let then = then.to_string();
+    views::button(radio(chosen))
+        .padding(UiRect::all(px(4.0)))
+        .rules(link_row)
+        .tagged(Variant::Text)
+        .tip(tip)
+        .on_activate(move |world| save_role(world, role, &then))
+        .boxed()
+}
+
 /// A model as a row of the table.
-fn entry(model: &protocol::Listed, default: &str) -> AnyView {
+fn entry(model: &protocol::Listed, defaults: &Defaults) -> AnyView {
     let name = model.name.clone();
     let id = model.name.clone();
     let words = row((
@@ -582,24 +614,14 @@ fn entry(model: &protocol::Listed, default: &str) -> AnyView {
     .rules(note_rules);
     let context =
         note(model.context.map_or("-".to_string(), context_words));
-    let chosen = model.name.clone();
-    let end = if model.name == default {
-        radio(true).boxed()
-    } else {
-        views::button(radio(false))
-            .padding(UiRect::all(px(4.0)))
-            .rules(link_row)
-            .tagged(Variant::Text)
-            .tip("Make default")
-            .on_activate(move |world| save_default(world, &chosen))
-            .boxed()
-    };
+    let roles = [Role::Lead, Role::Agent, Role::Worker]
+        .map(|role| role_radio(role, &model.name, defaults));
     let table = columns(
         words,
         provider,
         (price(&name, false), price(&name, true)),
         context,
-        end,
+        roles,
     );
     // The image limits sit under the name, past its mark.
     column((
@@ -639,35 +661,56 @@ fn turn(world: &mut World, by: isize, pages: usize) {
     draft.page = page;
 }
 
-/// Makes `model` the realm's default, which the Hand speaks with.
-fn save_default(world: &mut World, model: &str) {
+/// Makes `model` the default of `role`; none for an agent or a worker
+/// gives up its own. The lead's is the realm's, which the Hand speaks
+/// with, and is checked once saved.
+fn save_role(world: &mut World, role: Role, model: &str) {
     let id = world.resource_mut::<Outbox>().send(|id| {
+        let model = Some(model.to_string());
+        let set = match role {
+            Role::Lead => protocol::EditSettingsSet {
+                model,
+                ..protocol::EditSettingsSet::default()
+            },
+            Role::Agent => protocol::EditSettingsSet {
+                agent_model: model,
+                ..protocol::EditSettingsSet::default()
+            },
+            Role::Worker => protocol::EditSettingsSet {
+                worker_model: model,
+                ..protocol::EditSettingsSet::default()
+            },
+        };
         protocol::ClientMessage::Edit(protocol::Edit::Settings {
             id,
-            set: protocol::EditSettingsSet {
-                model: Some(model.into()),
-                endpoints: None,
-                character: None,
-                effort: None,
-                newcomers: None,
-                reflect_every: None,
-                allow_net: None,
-                workspace: None,
-            },
+            set,
         })
     });
-    world
-        .resource_mut::<Shelf>()
-        .requests
-        .insert(id, Asked::Default);
+    let asked = match role {
+        Role::Lead => Asked::Default,
+        Role::Agent | Role::Worker => Asked::Edit,
+    };
+    world.resource_mut::<Shelf>().requests.insert(id, asked);
 }
 
 pub fn shelf() -> AnyView {
     let shown = derived(|world: &World| {
         let shelf = world.resource::<Shelf>();
         let draft = world.resource::<Draft>();
+        let all = shelf
+            .models
+            .iter()
+            .map(|model| model.name.clone())
+            .collect::<Vec<_>>();
+        // A search runs over every generation.
+        let searching = !draft.narrow.trim().is_empty();
+        let newest = newest(world, &all, &[]);
+        let older = (!searching && newest.len() < all.len())
+            .then_some(draft.more);
         let (names, page, pages) = narrowed(
-            shelf.models.iter().map(|model| &model.name),
+            all.iter().filter(|name| {
+                searching || draft.more || newest.contains(*name)
+            }),
             &draft.narrow,
             draft.page,
         );
@@ -680,41 +723,56 @@ pub fn shelf() -> AnyView {
                 .collect::<Vec<_>>(),
             page,
             pages,
-            home_default(world),
+            home_defaults(world),
+            older,
         )
     })
     .when(either(
         either(moved::<Shelf>(), moved::<Draft>()),
         moved::<Settings>(),
     ));
-    let models = keyed(shown, |(models, page, pages, default)| {
-        if models.is_empty() {
-            return description(
-                "No models yet. Choose List Models to ask the \
-                 server.",
-            )
-            .boxed();
-        }
-        let mut rows = vec![header()];
-        rows.extend(models.iter().map(|model| entry(model, default)));
-        let (page, pages) = (*page, *pages);
-        if pages > 1 {
-            rows.push(
-                beside((
-                    action(Glyph::Back, "Previous", move |world| {
-                        turn(world, -1, pages);
-                    }),
-                    note(format!("Page {} of {pages}", page + 1)),
-                    action(Glyph::ToEnd, "Next", move |world| {
-                        turn(world, 1, pages);
-                    }),
-                ))
-                .boxed(),
+    let models =
+        keyed(shown, |(models, page, pages, defaults, older)| {
+            if models.is_empty() {
+                return description(
+                    "No models yet. Choose List Models to ask the \
+                     server.",
+                )
+                .boxed();
+            }
+            let mut rows = vec![header()];
+            rows.extend(
+                models.iter().map(|model| entry(model, defaults)),
             );
-        }
-        list(rows).boxed()
-    })
-    .within(bare());
+            let (page, pages) = (*page, *pages);
+            if pages > 1 {
+                rows.push(
+                    beside((
+                        action(
+                            Glyph::Back,
+                            "Previous",
+                            move |world| {
+                                turn(world, -1, pages);
+                            },
+                        ),
+                        note(format!("Page {} of {pages}", page + 1)),
+                        action(Glyph::ToEnd, "Next", move |world| {
+                            turn(world, 1, pages);
+                        }),
+                    ))
+                    .boxed(),
+                );
+            }
+            if let Some(more) = *older {
+                rows.push(more_models(more, |world, more| {
+                    let mut draft = world.resource_mut::<Draft>();
+                    draft.more = more;
+                    draft.page = 0;
+                }));
+            }
+            list(rows).boxed()
+        })
+        .within(bare());
     group((
         beside((
             action(Glyph::Restore, "Refresh", |world| {

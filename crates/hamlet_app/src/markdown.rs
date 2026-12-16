@@ -23,6 +23,7 @@ fn words<'a>(
     match &world.get::<Transcript>(chat)?.item(id)?.entry {
         Entry::Assistant(text)
         | Entry::Agent { text, .. }
+        | Entry::Reasoning(text)
         | Entry::Summary(text) => Some(text),
         _ => None,
     }
@@ -142,6 +143,7 @@ mod tests {
                         id: format!("{at}:user"),
                         at: 0,
                         queued: false,
+                        steering: false,
                         entry: Entry::Chief {
                             name: "a".into(),
                             text: "go".into(),
@@ -153,6 +155,7 @@ mod tests {
                         id: format!("{at}:reply"),
                         at: 0,
                         queued: false,
+                        steering: false,
                         entry: Entry::Assistant((*reply).into()),
                     },
                 ]
@@ -177,6 +180,26 @@ mod tests {
             .iter(world)
             .map(|(entity, span)| (entity, span.0.clone()))
             .collect()
+    }
+
+    #[test]
+    fn a_thought_is_read_as_blocks_once_the_turn_is_over() {
+        let mut app = app();
+        let chat = app
+            .world_mut()
+            .spawn(Transcript::from_items(vec![Item {
+                id: "0:0".into(),
+                at: 0,
+                queued: false,
+                steering: false,
+                entry: Entry::Reasoning(
+                    "I will greet the chief.".into(),
+                ),
+            }]))
+            .id();
+        let mut read = Read::default();
+        assert!(read.update(app.world(), chat, "0:0"));
+        assert!(!read.blocks.is_empty());
     }
 
     #[test]

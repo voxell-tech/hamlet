@@ -46,6 +46,12 @@ const CHIEF: &str = "chief";
 /// The file name of the engine's helper, `src/web_helper.rs`.
 const HELPER: &str = "hamlet_web_helper";
 
+/// The name of the main helper app a macOS bundle ships, and of its
+/// executable. Chromium finds the helper's other apps, such as
+/// `Hamlet Helper (Renderer).app`, by this name.
+#[cfg(target_os = "macos")]
+const HELPER_APP: &str = "Hamlet Helper";
+
 /// The least time between two frames of a page. Shorter than any
 /// frame of the window, so a page draws once for each of the
 /// window's frames and each of its frames shows for as long.
@@ -94,10 +100,16 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// The helper the engine starts for each page's processes: where
-/// `CEF_SUBPROCESS_PATH` says, else beside the window.
+/// `CEF_SUBPROCESS_PATH` says, else the helper app a macOS bundle
+/// ships, else the plain helper beside the window.
+///
+/// On macOS Chromium starts a page's renderer from `<helper>
+/// (Renderer).app`, beside the helper app it is given, so a plain
+/// executable never gets a renderer and its pages stay blank.
 pub(super) fn helper() -> PathBuf {
     std::env::var_os("CEF_SUBPROCESS_PATH")
         .map(PathBuf::from)
+        .or_else(bundled_helper)
         .or_else(|| {
             let window = std::env::current_exe().ok()?;
             Some(
@@ -108,6 +120,26 @@ pub(super) fn helper() -> PathBuf {
             )
         })
         .unwrap_or_else(|| PathBuf::from(HELPER))
+}
+
+/// The main helper app of a macOS bundle, in the app's `Frameworks`
+/// folder, once it is there.
+#[cfg(target_os = "macos")]
+fn bundled_helper() -> Option<PathBuf> {
+    let window = std::env::current_exe().ok()?;
+    let helper = window
+        .parent()?
+        .parent()?
+        .join("Frameworks")
+        .join(format!("{HELPER_APP}.app"))
+        .join("Contents/MacOS")
+        .join(HELPER_APP);
+    helper.exists().then_some(helper)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn bundled_helper() -> Option<PathBuf> {
+    None
 }
 
 /// Where the pages of the Web panels are opened, put in place and put

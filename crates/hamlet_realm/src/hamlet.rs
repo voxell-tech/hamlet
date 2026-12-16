@@ -2,7 +2,6 @@
 //! agent and channel entity takes its place in the society the
 //! generator draws.
 
-mod crossing;
 mod housing;
 mod pointing;
 mod roads;
@@ -16,7 +15,6 @@ use bevy::prelude::*;
 use crate::chief::Settling;
 use crate::generator::land::Land;
 use crate::generator::society::{AgentId, Pair, Society, TownId};
-use crate::harbor::Harbor;
 use crate::sky::CameraSettings;
 use crate::{RealmSystems, library};
 
@@ -37,17 +35,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                housing::make_room.run_if(
-                    any_with_component::<Unhoused>.and_then(
-                        resource_changed::<Society>
-                            .or_eager(resource_changed::<Land>),
-                    ),
-                ),
                 housing::house,
                 housing::seat,
-                crossing::board.run_if(resource_exists::<Harbor>),
-                (crossing::leave_home, crossing::cross)
-                    .run_if(any_with_component::<crossing::Voyage>),
+                housing::regroup,
                 housing::resite,
                 roads::lay,
                 state::show,
@@ -84,10 +74,6 @@ pub struct Sited(pub TownId);
 /// The agent of the society an agent entity is drawn as.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct Housed(pub AgentId);
-
-/// An agent whose hamlet had no plot left for it.
-#[derive(Component)]
-struct Unhoused;
 
 /// The house in the society that took this agent in as a wing.
 #[derive(Component, Clone, Copy)]

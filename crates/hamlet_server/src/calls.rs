@@ -7,6 +7,7 @@ mod held;
 pub(crate) mod looks;
 mod objections;
 mod permissions;
+mod pinning;
 pub(crate) mod place;
 pub(crate) mod reviews;
 pub(crate) mod society;
@@ -18,9 +19,9 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use bevy_ecs::entity::Entity;
 use hamlet_protocol::runtime::{self, ServerMessage};
-use hamlet_store::ids::{Actor, ConversationId};
+use hamlet_store::ids::Actor;
 use hamlet_store::marker::{Identity, Request};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use self::held::State;
 use self::looks::Look;
@@ -128,14 +129,6 @@ struct Call<'a> {
     arguments: &'a BTreeMap<String, Value>,
     /// Its request as its marker keeps it.
     request: Request,
-}
-
-impl Call<'_> {
-    fn args(&self) -> Value {
-        Value::Object(
-            self.arguments.clone().into_iter().collect::<Map<_, _>>(),
-        )
-    }
 }
 
 /// The gate's decision on a call.
@@ -325,6 +318,7 @@ impl Core<'_, '_> {
                     questions: Some(questions),
                     setup: None,
                     server: None,
+                    overview: None,
                 },
             )?;
             held::hold(cx.db, &runtime, &key, wait, None)
@@ -352,12 +346,4 @@ impl Core<'_, '_> {
         };
         Ok(matches!(input.mark()?, Mark::Chief { .. }))
     }
-}
-
-/// `conversation` when it is a chat session, whose edits and commands
-/// a chief may grant for its length.
-pub(crate) fn chat_session(
-    conversation: &Conversation,
-) -> Option<ConversationId> {
-    (conversation.kind == Kind::Chat).then_some(conversation.id)
 }

@@ -38,8 +38,9 @@ use bevy_fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
 };
 use bevy_fynix::{ViewExt, derived, every_frame, keyed};
-use hamlet_client::realm::{HamletId, Left, Seen};
+use hamlet_client::realm::{HamletId, Left, Profile, Seen};
 use hamlet_realm::pick::{Selected, Thing, bring_into_view, select};
+use hamlet_realm::terrace::Staged;
 use hamlet_ui::styles::{Fills, ICON, filling};
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::{Highlight, Updated};
@@ -91,8 +92,28 @@ pub fn plugin(app: &mut App) {
                 // Cheap when nothing changed, and it follows the
                 // following Hub wherever that moves.
                 keep_papers,
+                stage,
             ),
         );
+}
+
+/// Stands the profile whose page the following Hub shows on the
+/// stage before the Hall.
+fn stage(
+    hubs: Query<&Showing, With<Following>>,
+    profiles: Query<&Profile>,
+    staged: Option<ResMut<Staged>>,
+) {
+    let Some(mut staged) = staged else {
+        return;
+    };
+    let shown = hubs.iter().find_map(|showing| match showing {
+        Showing::Profile(profile) | Showing::History(profile) => {
+            profiles.get(*profile).ok()
+        }
+        _ => None,
+    });
+    staged.set_if_neq(Staged(shown.map(|profile| profile.0.id)));
 }
 
 /// A Hub, by the id of its dock window.
@@ -140,8 +161,10 @@ pub(crate) struct HiddenHamlets(
 /// The dock window of the Hub `id`.
 pub fn window(id: &str) -> DockWindowKind<HamletTheme> {
     let id = id.to_owned();
+    let tab = id.clone();
     DockWindowKind::new("Hub", move || panel(id.clone()).boxed())
         .icon(Glyph::Tree.image(ICON))
+        .subtitle(move || crate::unread::tab_mark(tab.clone()))
 }
 
 fn is_hub(id: &str) -> bool {
@@ -154,7 +177,7 @@ fn rank(id: &str) -> u32 {
 }
 
 /// The Hub of the panel `id`.
-fn hub_of(world: &World, id: &str) -> Option<Entity> {
+pub(crate) fn hub_of(world: &World, id: &str) -> Option<Entity> {
     let mut hubs = world.try_query::<(Entity, &Hub)>()?;
     hubs.iter(world)
         .find(|(_, hub)| hub.0 == id)
@@ -452,7 +475,7 @@ pub(crate) fn show(world: &mut World, hub: Entity, showing: Showing) {
     }
     let tab = match showing {
         Showing::Hamlet(_) => rail::Tab::Hamlets,
-        Showing::Profile(_) | Showing::History(_) => rail::Tab::City,
+        Showing::Profile(_) | Showing::History(_) => rail::Tab::Hall,
         _ => return,
     };
     rail::turn(world, hub, tab);
@@ -594,7 +617,13 @@ pub(crate) fn follow_selection(world: &mut World) {
             seat(world, hub, agent);
             Showing::Thread
         }
-        // The Hand's tower is the Hand's.
+        // The Hall opens on the rail's tab that lists its profiles.
+        Some(Thing::Hall) => {
+            show(world, hub, Showing::Realm);
+            rail::turn(world, hub, rail::Tab::Hall);
+            return;
+        }
+        // The Lighthouse is the Hand's.
         Some(Thing::Hand) => {
             let Some(hand) = hamlet_client::realm::hand(world) else {
                 return;

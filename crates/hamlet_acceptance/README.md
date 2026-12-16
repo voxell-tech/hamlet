@@ -34,8 +34,7 @@ A server that cannot be started fails its scenario. Nothing is skipped.
 
 The suite runs the command with `--port 0` and `--faux <file>`; scenarios
 using the loopback endpoint omit `--faux` and set `HAMLET_MODEL` and
-`HAMLET_BASE_URL`. `HAMLET_HOME` is a scratch folder and
-`HAMLET_REFLECT_EVERY=0` unless a scenario says otherwise. The server is
+`HAMLET_BASE_URL`. `HAMLET_HOME` is a scratch folder. The server is
 ready when `<realm folder>/server.json` names the process the suite
 started.
 

@@ -125,7 +125,7 @@ pub(super) fn readouts(
         let point = words
             .as_ref()
             .filter(|_| far < set.meter_read_far)
-            .and_then(|_| camera.world_to_viewport(&view, top).ok());
+            .and_then(|_| camera.world_to_panel(&view, top));
         let (Some(words), Some(point)) = (words, point) else {
             seen.set_if_neq(Visibility::Hidden);
             continue;

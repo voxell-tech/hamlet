@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use hamlet_acceptance::{Cli, Home};
 use hamlet_testing::{cli, openai};
-use rustix::process::{Pid, Signal, kill_process};
-use serde_json::Value;
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+use serde_json::{Value, json};
 
 struct Local(Home);
 
@@ -74,6 +74,28 @@ fn record(home: &Home) -> Value {
     .unwrap()
 }
 
+fn bare_env<'a>(
+    app: &'a Path,
+    capture: &'a Path,
+    view: &'a Path,
+    endpoint: &'a str,
+) -> [(&'static str, &'a str); 5] {
+    [
+        ("HAMLET_APP", app.to_str().unwrap()),
+        ("APP_CAPTURE", capture.to_str().unwrap()),
+        ("HAMLET_VIEW", view.to_str().unwrap()),
+        ("HAMLET_MODEL", "local::org/large"),
+        ("HAMLET_BASE_URL", endpoint),
+    ]
+}
+
+fn pid(record: &Value) -> Pid {
+    Pid::from_raw(
+        i32::try_from(record["pid"].as_i64().unwrap()).unwrap(),
+    )
+    .unwrap()
+}
+
 #[tokio::test]
 async fn bare_command_reuses_the_server_after_the_window_closes() {
     let endpoint = openai::Endpoint::start().await;
@@ -82,14 +104,7 @@ async fn bare_command_reuses_the_server_after_the_window_closes() {
     let app = app(home);
     let capture = home.side().join("capture");
     let view = home.side().join("view");
-    let env = [
-        ("HAMLET_APP", app.to_str().unwrap()),
-        ("APP_CAPTURE", capture.to_str().unwrap()),
-        ("HAMLET_VIEW", view.to_str().unwrap()),
-        ("HAMLET_MODEL", "local::org/large"),
-        ("HAMLET_BASE_URL", endpoint.url.as_str()),
-        ("HAMLET_REFLECT_EVERY", "0"),
-    ];
+    let env = bare_env(&app, &capture, &view, &endpoint.url);
     let started = Cli::run(home.path(), &[], "", &env).await;
     assert_eq!(started.code(), Some(0), "{started:?}");
     let first = record(home);
@@ -121,6 +136,39 @@ async fn bare_command_reuses_the_server_after_the_window_closes() {
 }
 
 #[tokio::test]
+async fn bare_command_replaces_an_older_server_and_leaves_a_newer_one()
+ {
+    let endpoint = openai::Endpoint::start().await;
+    let local = Local(Home::new());
+    let home = &local.0;
+    let app = app(home);
+    let capture = home.side().join("capture");
+    let view = home.side().join("view");
+    let env = bare_env(&app, &capture, &view, &endpoint.url);
+    let started = Cli::run(home.path(), &[], "", &env).await;
+    assert_eq!(started.code(), Some(0), "{started:?}");
+    let mut older = record(home);
+    older.as_object_mut().unwrap().remove("version");
+    std::fs::write(home.file("server.json"), older.to_string())
+        .unwrap();
+    let replaced = Cli::run(home.path(), &[], "", &env).await;
+    assert_eq!(replaced.code(), Some(0), "{replaced:?}");
+    let mut newer = record(home);
+    assert_ne!(newer["pid"], older["pid"]);
+    assert!(test_kill_process(pid(&older)).is_err());
+    newer["version"] = json!("99.0.0");
+    std::fs::write(home.file("server.json"), newer.to_string())
+        .unwrap();
+    let refused = Cli::run(home.path(), &[], "", &env).await;
+    assert_eq!(refused.code(), Some(1), "{refused:?}");
+    assert!(refused.err.contains("99.0.0"), "{refused:?}");
+    assert!(test_kill_process(pid(&newer)).is_ok());
+    let stopped = Cli::run(home.path(), &["stop"], "", &[]).await;
+    assert_eq!(stopped.code(), Some(0), "{stopped:?}");
+    assert!(!home.file("server.json").exists());
+}
+
+#[tokio::test]
 async fn dev_uses_binary_overrides_and_stops_the_server_at_ctrl_c() {
     let local = Local(Home::new());
     let home = &local.0;
@@ -146,7 +194,6 @@ async fn dev_uses_binary_overrides_and_stops_the_server_at_ctrl_c() {
             ("HAMLET_APP", app.to_str().unwrap()),
             ("HAMLET_SERVER_BIN", server.to_str().unwrap()),
             ("APP_CAPTURE", capture.to_str().unwrap()),
-            ("HAMLET_REFLECT_EVERY", "0"),
         ],
     );
     dev.err_shows("window closed; still serving").await;
@@ -215,7 +262,6 @@ async fn dev_launches_cargos_reported_server_and_window() {
             ("HAMLET_SERVER_BIN", ""),
             ("PATH", path.to_str().unwrap()),
             ("APP_CAPTURE", capture.to_str().unwrap()),
-            ("HAMLET_REFLECT_EVERY", "0"),
         ],
     );
     dev.err_shows("window closed; still serving").await;

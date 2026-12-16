@@ -33,6 +33,7 @@ use hamlet_client::messages::Response;
 use hamlet_client::realm::Kind;
 use hamlet_protocol::client as protocol;
 use hamlet_realm::hand::FileDrop;
+use hamlet_ui::markdown::WholeWords;
 use hamlet_ui::styles::{
     Fills, Looks, Tipped, command, lettered, note, quiet_text_button,
     small_rules,
@@ -429,10 +430,14 @@ pub(super) fn rows(
     let mut turn = None::<Turn>;
     // The entry a turn that begins with a step is known by.
     let mut before = None::<(usize, &chats::Item)>;
-    let mut queue = false;
     // A run of the same fault is one row, its last.
     let mut fault: Option<&str> = None;
     for (at, item) in items.iter().enumerate() {
+        // A line that waits to be read is outside the transcript,
+        // in the strip over the field, until it is placed.
+        if item.queued {
+            continue;
+        }
         if let Entry::Error(said) = &item.entry {
             if fault == Some(said.as_str()) {
                 rows.pop();
@@ -461,29 +466,20 @@ pub(super) fn rows(
             | Entry::Event(_) => Part::Line,
             Entry::Error(_) => Part::Fault,
         };
-        if item.queued {
-            if !queue {
-                queue = true;
-                end(turn.take(), &mut rows);
-            }
-        } else {
-            match (part, &mut turn) {
-                (Part::Step, _) => {
-                    let (from, first) = before.unwrap_or((at, item));
-                    turn.get_or_insert_with(|| {
-                        Turn::new(first, from)
-                    })
+        match (part, &mut turn) {
+            (Part::Step, _) => {
+                let (from, first) = before.unwrap_or((at, item));
+                turn.get_or_insert_with(|| Turn::new(first, from))
                     .take(item);
-                    continue;
-                }
-                (Part::Line, Some(going)) => {
-                    going.hold(item);
-                    continue;
-                }
-                (Part::Line | Part::Input | Part::Fault, _) => {
-                    if let Some(done) = turn.take() {
-                        done.close(chat, false, open, &mut rows);
-                    }
+                continue;
+            }
+            (Part::Line, Some(going)) => {
+                going.hold(item);
+                continue;
+            }
+            (Part::Line | Part::Input | Part::Fault, _) => {
+                if let Some(done) = turn.take() {
+                    done.close(chat, false, open, &mut rows);
                 }
             }
         }
@@ -492,16 +488,12 @@ pub(super) fn rows(
             true => Row::Card { chat, id },
             false => Row::Entry { chat, id },
         });
-        if !item.queued {
-            before = Some((at, item));
-            if matches!(part, Part::Input) {
-                turn = Some(Turn::new(item, at));
-            }
+        before = Some((at, item));
+        if matches!(part, Part::Input) {
+            turn = Some(Turn::new(item, at));
         }
     }
-    if !queue {
-        end(turn.take(), &mut rows);
-    }
+    end(turn.take(), &mut rows);
     rows
 }
 
@@ -1301,9 +1293,13 @@ fn chat_row(hub: Entity, slot: RowSlot) -> AnyView {
     .boxed()
 }
 
-/// Lets a word wider than the conversation break inside itself.
+/// Lets a word wider than the conversation break inside itself, but
+/// not one in the cell of a table, whose column is as wide as its
+/// longest word: broken, its minimum is one letter and the column is
+/// squeezed to it.
 pub fn break_long_words(
     scrolls: Query<(), With<ChatScroll>>,
+    whole: Query<(), With<WholeWords>>,
     parents: Query<&ChildOf>,
     mut texts: Query<(Entity, &mut TextLayout), Changed<TextLayout>>,
 ) {
@@ -1312,8 +1308,78 @@ pub fn break_long_words(
             && parents
                 .iter_ancestors(text)
                 .any(|above| scrolls.contains(above))
+            && !parents
+                .iter_ancestors(text)
+                .any(|above| whole.contains(above))
         {
             layout.linebreak = LineBreak::WordOrCharacter;
         }
+    }
+}
+
+#[cfg(test)]
+mod word_tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    #[test]
+    fn a_long_word_breaks_in_the_chat_but_not_in_a_table_cell() {
+        let mut world = World::new();
+        let scroll =
+            world.spawn(ChatScroll(Entity::PLACEHOLDER)).id();
+        let text = |world: &mut World, parent: Entity| {
+            world.spawn((TextLayout::default(), ChildOf(parent))).id()
+        };
+        let plain = text(&mut world, scroll);
+        let cell = world.spawn((WholeWords, ChildOf(scroll))).id();
+        let held = text(&mut world, cell);
+        world.run_system_once(break_long_words).unwrap();
+        let breaks = |world: &World, node| {
+            world.get::<TextLayout>(node).unwrap().linebreak
+        };
+        assert_eq!(breaks(&world, plain), LineBreak::WordOrCharacter);
+        assert_eq!(breaks(&world, held), LineBreak::WordBoundary);
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_that_waits_is_no_row_until_it_is_placed() {
+        let line = |id: &str, queued: bool| chats::Item {
+            id: id.into(),
+            at: 0,
+            queued,
+            steering: queued,
+            entry: Entry::Chief {
+                name: "chief".into(),
+                text: id.into(),
+                images: Vec::new(),
+                files: Vec::new(),
+            },
+        };
+        let chat = Entity::PLACEHOLDER;
+        let ids = |items: Vec<chats::Item>| {
+            rows(chat, &Transcript::from_items(items), &[])
+                .into_iter()
+                .filter_map(|row| match row {
+                    Row::Entry { id, .. } => Some(id),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(vec![line("first", false), line("steer", true)]),
+            ["first"]
+        );
+        // Placed, it is a row where the server put it, with no
+        // change to those before it.
+        assert_eq!(
+            ids(vec![line("first", false), line("steer", false)]),
+            ["first", "steer"]
+        );
     }
 }

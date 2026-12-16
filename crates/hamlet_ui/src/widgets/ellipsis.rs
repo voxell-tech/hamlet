@@ -53,6 +53,9 @@ pub enum Keep {
     /// text whose end tells it apart, as a path does. The cut falls
     /// in its last word where the words before it fit.
     Ends,
+    /// Its end alone, from a word on, with nothing in front of it:
+    /// for words that are written on, where the newest are wanted.
+    End,
 }
 
 /// `text` on one line, its first `most` letters, ending in an
@@ -106,6 +109,10 @@ struct Ellipsis {
     scale: f32,
     /// It wrote a cut whose layout is still to be made.
     laying: bool,
+    /// What was drawn once the text was cut to fit, which stays on
+    /// show while the layout of the next cut is made, so the words
+    /// go from one cut to the next with nothing between.
+    held: Vec<PositionedGlyph>,
 }
 
 impl Ellipsis {
@@ -124,13 +131,16 @@ impl Ellipsis {
         if whole <= room + 0.5 {
             return self.full.clone();
         }
+        if self.keep == Keep::End {
+            return self.last_words(whole, room);
+        }
         // Before the ellipsis is laid out, a guess wider than it.
         let room = room - self.dots.unwrap_or(tall);
         let within = |most: f32| {
             self.stops.iter().take_while(move |&&(_, x)| x <= most)
         };
         let (head, head_x) = match self.keep {
-            Keep::Start => within(room).last(),
+            Keep::Start | Keep::End => within(room).last(),
             // The words before the last whole where they leave it
             // room, else up to a space, else up to a letter.
             Keep::Ends => {
@@ -150,7 +160,7 @@ impl Ellipsis {
         .copied()
         .unwrap_or_default();
         match self.keep {
-            Keep::Start => {
+            Keep::Start | Keep::End => {
                 format!("{}{DOTS}", self.full[..head].trim_end())
             }
             Keep::Ends => {
@@ -167,6 +177,27 @@ impl Ellipsis {
                 )
             }
         }
+    }
+}
+
+impl Ellipsis {
+    /// The last words of `full` that fit `room`, starting at a word
+    /// where one does, without a mark that the start was left out.
+    fn last_words(&self, whole: f32, room: f32) -> String {
+        let from = whole - room;
+        let at = self
+            .stops
+            .iter()
+            .find(|&&(_, x)| x >= from)
+            .map_or(self.full.len(), |&(at, _)| at);
+        // A word cut in two starts at the next one, if there is one.
+        let start = match self.full[..at].ends_with(' ') {
+            true => at,
+            false => self.full[at..]
+                .find(' ')
+                .map_or(at, |space| at + space + 1),
+        };
+        self.full[start..].trim_start().to_owned()
     }
 }
 
@@ -249,6 +280,12 @@ fn fit(
                 rewritten = true;
             }
             ellipsis.reset(full);
+            // Glyphs of another font or scale are of no use.
+            if font.is_changed()
+                || info.scale_factor != ellipsis.scale
+            {
+                ellipsis.held.clear();
+            }
             ellipsis.scale = info.scale_factor;
         }
         // A layout made since is of the text last written, but not of
@@ -293,10 +330,19 @@ fn fit(
                 ellipsis.laying = true;
             }
         }
+        let held = ellipsis.laying && !ellipsis.held.is_empty();
+        if held {
+            // The layout is of another text than the one cut: the
+            // whole text, to measure it. Keep the last cut on show.
+            info.glyphs.clone_from(&ellipsis.held);
+        }
         // Until the cut is laid out, the old layout is clipped to the
         // room.
-        if room > 0.0 && info.size.x > room + 0.5 {
+        if room > 0.0 && (held || info.size.x > room + 0.5) {
             clip(&mut info.glyphs, room);
+        }
+        if !ellipsis.laying && room > 0.0 {
+            ellipsis.held.clone_from(&info.glyphs);
         }
     }
 }
@@ -336,6 +382,152 @@ mod tests {
             "grep -n row-0 ...rchard/1.md"
         );
         assert_eq!(ellipsis.fitted(400.0, 0.0), full);
+    }
+
+    #[test]
+    fn the_end_is_kept_from_a_word_with_no_mark() {
+        let full = "the model thinks about the newest words";
+        let ellipsis = Ellipsis {
+            keep: Keep::End,
+            full: full.to_string(),
+            stops: (1..=full.len())
+                .map(|at| (at, at as f32 * 10.0))
+                .collect(),
+            dots: Some(30.0),
+            ..Ellipsis::default()
+        };
+        // The cut falls in a word, so the text starts at the next
+        // one.
+        assert_eq!(ellipsis.fitted(170.0, 0.0), "the newest words");
+        assert_eq!(
+            ellipsis.fitted(250.0, 0.0),
+            "about the newest words"
+        );
+        assert_eq!(ellipsis.fitted(1000.0, 0.0), full);
+    }
+
+    #[test]
+    fn the_last_words_show_in_a_narrow_room_and_a_wide_one() {
+        use bevy::ecs::hierarchy::ChildOf;
+        use bevy::text::TextLayout;
+        use bevy::ui::px;
+
+        let said =
+            "I will look at the folder and then write the plan";
+        let mut app = crate::testing::ui_app(800, 1.0);
+        app.add_plugins(plugin);
+        let room = app
+            .world_mut()
+            .spawn(Node {
+                width: px(120.0),
+                ..Node::default()
+            })
+            .id();
+        let name = app
+            .world_mut()
+            .spawn((
+                Text::new(said),
+                TextLayout::default().with_no_wrap(),
+                Node {
+                    min_width: px(0.0),
+                    max_width: Val::Percent(100.0),
+                    ..Node::default()
+                },
+                Ellipsis {
+                    keep: Keep::End,
+                    ..Ellipsis::default()
+                },
+                ChildOf(room),
+            ))
+            .id();
+        let shown = |app: &mut App, width: f32| {
+            app.world_mut().get_mut::<Node>(room).unwrap().width =
+                px(width);
+            for _ in 0..5 {
+                app.update();
+            }
+            app.world().get::<Text>(name).unwrap().0.clone()
+        };
+        let narrow = shown(&mut app, 120.0);
+        assert!(said.ends_with(&narrow), "{narrow}");
+        assert!(narrow.len() < said.len());
+        assert!(!narrow.contains(DOTS) && !narrow.contains('…'));
+        assert_eq!(shown(&mut app, 2000.0), said);
+    }
+
+    /// What is drawn, as a comparable list.
+    fn drawn(app: &App, name: Entity) -> Vec<(u32, u32, u32)> {
+        app.world()
+            .get::<TextLayoutInfo>(name)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|glyph| {
+                (
+                    glyph.position.x.to_bits(),
+                    glyph.atlas_info.rect.min.x.to_bits(),
+                    glyph.atlas_info.rect.min.y.to_bits(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn words_written_on_go_from_one_cut_to_the_next_with_nothing_between()
+     {
+        use bevy::ecs::hierarchy::ChildOf;
+        use bevy::text::TextLayout;
+        use bevy::ui::px;
+
+        let mut app = crate::testing::ui_app(800, 1.0);
+        app.add_plugins(plugin);
+        let room = app
+            .world_mut()
+            .spawn(Node {
+                width: px(120.0),
+                ..Node::default()
+            })
+            .id();
+        let name = app
+            .world_mut()
+            .spawn((
+                Text::new("I will look at the folder and then write"),
+                TextLayout::default().with_no_wrap(),
+                Node {
+                    min_width: px(0.0),
+                    max_width: Val::Percent(100.0),
+                    ..Node::default()
+                },
+                Ellipsis {
+                    keep: Keep::End,
+                    ..Ellipsis::default()
+                },
+                ChildOf(room),
+            ))
+            .id();
+        for _ in 0..8 {
+            app.update();
+        }
+        let before = drawn(&app, name);
+        app.world_mut().get_mut::<Text>(name).unwrap().0 =
+            "I will look at the folder and then write the plan now"
+                .to_string();
+        let frames = (0..8)
+            .map(|_| {
+                app.update();
+                drawn(&app, name)
+            })
+            .collect::<Vec<_>>();
+        let after = frames.last().unwrap();
+        assert_ne!(&before, after);
+        // Each frame draws the cut before or the cut after, never the
+        // whole text clipped, which starts with its oldest words.
+        for (frame, glyphs) in frames.iter().enumerate() {
+            assert!(
+                glyphs == &before || glyphs == after,
+                "frame {frame} draws neither cut"
+            );
+        }
     }
 
     #[test]
