@@ -30,7 +30,10 @@ A message from another agent carries `author`, `from` and `message`
 (notification, request, response or error response) in place of
 `chief`. The model reads it under a bracketed heading, as
 `[A request from agent#3 (Mira); your final answer goes back to it as the response]`.
-An error response starts no turn.
+An error response starts no turn. A parent's or the Hand's reply to a
+failed turn is one such item, with `author` and `from` and no `message`:
+the bubble reads `Message from <author>` and the model reads it as
+`[A reply from <author>]` (H34, H48).
 
 **Queued lines.** An input waiting its turn is one of the last items,
 with `queued`, in run order: the chief's lines and retries first, then
@@ -111,7 +114,9 @@ name:
 
 Faults with a `setup` cause (no model, refused credentials) share one
 toast per cause and model (`toasts.rs`); a fault's words come from
-`conversations/failures.rs`.
+`conversations/failures.rs`. A fault wait offers Dismiss and Reply: Reply
+opens the chat for a line, and the chief's next line there answers the
+fault and the agent goes on from it (H34, H48).
 
 ## Links
 

@@ -78,7 +78,7 @@ pub(super) const OVERSIGHT: &[Command] = &[
     Command {
         name: "reply",
         usage: "/reply [#wait] <text>",
-        does: "Answer a question that waits",
+        does: "Answer a question that waits, or a fault, with words",
         run: |core, line| core.answer_line(line, &Choice::Reply),
     },
     Command {

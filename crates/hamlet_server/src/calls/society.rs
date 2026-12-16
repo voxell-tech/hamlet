@@ -7,6 +7,7 @@ pub(crate) mod library;
 mod messages;
 mod profiles;
 mod realm;
+pub(crate) mod waits;
 pub(crate) mod welcome;
 
 use std::collections::BTreeMap;
@@ -536,6 +537,10 @@ impl Core<'_, '_> {
                         format!("Your hamlet works on {folder} now.")
                     }))
                 })
+            }
+            Called::ReadWaits(_) => self.read_waits(call),
+            Called::AnswerWait(args) => {
+                self.answer_wait_tool(call, args)
             }
             Called::ReadAgents(args) => {
                 Ok(self.read_agents(call, args)?.map(cut))

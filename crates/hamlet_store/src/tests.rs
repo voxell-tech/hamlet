@@ -7,7 +7,9 @@ use diesel::sql_types::{BigInt, Text};
 use hamlet_testing::Scratch;
 use regex::Regex;
 
+use crate::ids::{Actor, ChiefId};
 use crate::marker::{self, Identity, Marked, Request};
+use crate::schema::{session_grant, session_tool_grant};
 use crate::{Store, Tx, job};
 
 /// The schema module, from the crate's root.
@@ -291,6 +293,64 @@ fn an_older_realm_loses_its_channels_once_and_goes_on() {
         let columns = columns_of(db, "budget_reset");
         assert!(columns.iter().all(|c| c.name != "channel_charge"));
         assert_eq!(opened.realm_id().unwrap(), "realm-1");
+    }
+}
+
+#[test]
+fn an_older_realms_session_grants_keep_their_chief() {
+    let dir = Scratch::new("store-grants");
+    let path = dir.join("realm.sqlite");
+    drop(store(&dir));
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    // What a realm held before a grant recorded a parent too.
+    db.batch_execute(
+        "DROP TABLE session_grant;
+         DROP TABLE session_tool_grant;
+         CREATE TABLE session_grant (
+             conversation INTEGER NOT NULL REFERENCES \
+         conversation(id),
+             chief INTEGER NOT NULL REFERENCES chief(id),
+             edit INTEGER NOT NULL DEFAULT 0 CHECK (edit IN (0, 1)),
+             command INTEGER NOT NULL DEFAULT 0 CHECK (command IN \
+         (0, 1)),
+             PRIMARY KEY (conversation, chief)
+         ) STRICT, WITHOUT ROWID;
+         CREATE TABLE session_tool_grant (
+             conversation INTEGER NOT NULL REFERENCES \
+         conversation(id),
+             chief INTEGER NOT NULL REFERENCES chief(id),
+             tool TEXT NOT NULL,
+             PRIMARY KEY (conversation, chief, tool)
+         ) STRICT, WITHOUT ROWID;
+         INSERT INTO chief (id, name, since) VALUES (7, 'cy', 1);
+         INSERT INTO agent (id, kind, since, harness)
+             VALUES (3, 'hand', 1, 'pi');
+         INSERT INTO runtime (id, harness) VALUES ('r', 'pi');
+         INSERT INTO conversation (id, agent, kind, runtime, model, \
+         made)
+             VALUES (4, 3, 'chat', 'r', '{}', 1);
+         INSERT INTO session_grant (conversation, chief, edit, \
+         command)
+             VALUES (4, 7, 1, 0);
+         INSERT INTO session_tool_grant (conversation, chief, tool)
+             VALUES (4, 7, 'mcp__x__y');",
+    )
+    .unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let mut opened = Store::open(&path).unwrap();
+        let db = opened.connection();
+        let grants = session_grant::table
+            .select((session_grant::by, session_grant::edit))
+            .load::<(Actor, bool)>(db)
+            .unwrap();
+        assert_eq!(grants, vec![(Actor::Chief(ChiefId(7)), true)]);
+        let tools = session_tool_grant::table
+            .select(session_tool_grant::by)
+            .load::<Actor>(db)
+            .unwrap();
+        assert_eq!(tools, vec![Actor::Chief(ChiefId(7))]);
     }
 }
 

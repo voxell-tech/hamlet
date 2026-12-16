@@ -491,7 +491,7 @@ fn fault(
             task: input.task,
             about: failure.words,
             change: None,
-            answers: vec![Choice::Dismiss],
+            answers: vec![Choice::Reply, Choice::Dismiss],
             questions: None,
             setup,
             server: None,

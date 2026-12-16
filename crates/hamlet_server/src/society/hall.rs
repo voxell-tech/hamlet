@@ -408,12 +408,9 @@ fn settle_newcomer(
         .filter(wait::profile.eq(id))
         .select(wait::id)
         .load(cx.db)?;
-    let chief = match cx.actor {
-        Actor::Chief(chief) => Some(chief),
-        _ => None,
-    };
+    let by = cx.actor;
     for wait in open {
-        oversight::settle(cx, wait, ruling, "", chief)?;
+        oversight::settle(cx, wait, ruling, "", by)?;
     }
     Ok(())
 }

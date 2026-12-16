@@ -71,7 +71,7 @@ async fn a_failed_turn_waits_for_a_chief_and_retry_carries_on() {
         .await;
     assert_eq!(fault.about, "its model failed: the model fell over");
     assert_eq!(fault.agent, Some(hand));
-    assert_eq!(fault.answers, [Choice::Dismiss]);
+    assert_eq!(fault.answers, [Choice::Reply, Choice::Dismiss]);
     s.chief
         .until("the error shown", |c| {
             kinds(c, &now).contains(&said(
@@ -84,17 +84,15 @@ async fn a_failed_turn_waits_for_a_chief_and_retry_carries_on() {
     assert_eq!(s.chief.command(hand, "/retry").await, "Carrying on.");
     s.chief.shows(&now, "Recovered.").await;
 
-    // An empty final answer fails its turn as well.
+    // An empty final answer fails its turn as well. The line that
+    // asked for it answered the first fault, in words.
     s.chief.tell(hand, "And again").await;
     s.chief
         .wait_for("the empty answer", |w| {
             w.about.contains("answered with nothing")
         })
         .await;
-
-    // Both faults stay until dismissed.
-    assert_eq!(s.chief.waits().len(), 2);
-    s.chief.command(hand, "/dismiss #1").await;
+    assert_eq!(s.chief.waits().len(), 1);
     s.chief.command(hand, "/dismiss").await;
     s.chief.until("no waits", |c| c.waits().is_empty()).await;
 }

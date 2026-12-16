@@ -52,6 +52,14 @@ pub(crate) enum Mark {
     /// A worker's task, from whoever started it.
     #[serde(rename = "hamlet.worker")]
     Worker { author: String, at: i64 },
+    /// A parent's or the Hand's reply to a failed turn.
+    #[serde(rename = "hamlet.reply")]
+    Reply {
+        from: AgentId,
+        author: String,
+        text: String,
+        at: i64,
+    },
     #[serde(rename = "hamlet.dream")]
     Dream { at: i64 },
     /// A chief's message in a conversation brought in from another
@@ -148,6 +156,11 @@ impl Mark {
 
     /// The words a model reads for a message from another agent.
     pub fn heading(&self) -> Option<String> {
+        if let Self::Reply { author, text, .. } = self {
+            return Some(format!(
+                "[A reply from {author}]\n\n{text}"
+            ));
+        }
         let (heading, from) = match self {
             Self::Notification(from) => (
                 format!("[A notification from {}]", from.author),
@@ -209,6 +222,7 @@ impl Mark {
                 Self::Notification(_)
                     | Self::Request(_)
                     | Self::Response(_)
+                    | Self::Reply { .. }
             )
     }
 
@@ -221,6 +235,7 @@ impl Mark {
             | Self::Notice { at, .. }
             | Self::Errand { at }
             | Self::Worker { at, .. }
+            | Self::Reply { at, .. }
             | Self::Dream { at }
             | Self::Earlier { at, .. }
             | Self::Step { at, .. }

@@ -14,7 +14,8 @@ use hamlet_protocol::client::{
 };
 use hamlet_store::Db;
 use hamlet_store::ids::{
-    AgentId, ChiefId, ConversationId, ProfileId, TaskId, WaitId,
+    Actor, AgentId, ChiefId, ConversationId, ProfileId, TaskId,
+    WaitId,
 };
 use hamlet_store::schema::wait;
 use serde::{Deserialize, Serialize};
@@ -212,6 +213,48 @@ impl Ruling {
     }
 }
 
+/// The choices a parent, or the Hand, may give `wait` (H48): a
+/// fault is dismissed or replied to, a question is answered, and an
+/// approval is allowed or denied, and allowed always only for an
+/// edit, a command or the acts of a tool, which lasts for the
+/// conversation alone. What is a chief's own has none: an objection,
+/// a newcomer, an MCP server, a folder proposed, a send over the cap
+/// and an act the chief's limits reserve.
+pub(crate) fn parent_choices(wait: &Wait) -> Vec<Choice> {
+    match (wait.kind, wait.danger) {
+        (WaitKind::Fault, _) => vec![Choice::Reply, Choice::Dismiss],
+        (WaitKind::Question, _) => vec![Choice::Reply],
+        (
+            WaitKind::Approval,
+            Some(Danger::Network | Danger::Unconfined),
+        ) => vec![Choice::Allow, Choice::Deny],
+        (
+            WaitKind::Approval,
+            Some(Danger::Edit | Danger::Command | Danger::Act),
+        ) => vec![Choice::Allow, Choice::Always, Choice::Deny],
+        _ => Vec::new(),
+    }
+}
+
+/// The choices `by` may give `wait`: a chief every one it allows, a
+/// parent or the Hand only those a parent may give.
+pub(crate) fn choices_for(
+    wait: &Wait,
+    by: Actor,
+) -> Result<Vec<Choice>> {
+    let answers = wait.answers()?;
+    Ok(match by {
+        Actor::Agent(_) => {
+            let may = parent_choices(wait);
+            answers
+                .into_iter()
+                .filter(|choice| may.contains(choice))
+                .collect()
+        }
+        _ => answers,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = wait)]
 pub(crate) struct Wait {
@@ -239,6 +282,8 @@ pub(crate) struct Wait {
     pub how: Option<Ruling>,
     pub text: Option<String>,
     pub chief: Option<ChiefId>,
+    /// The agent that ruled on it, when a parent did.
+    pub by_agent: Option<AgentId>,
     pub settled: Option<i64>,
 }
 
@@ -401,14 +446,22 @@ pub(crate) fn open(db: &mut Db) -> Result<Vec<Wait>> {
         .load(db)?)
 }
 
-/// Ends the open wait `id` as `ruling`, with a chief's words.
+/// Ends the open wait `id` as `ruling`, with `by`'s words.
 pub(crate) fn settle(
     cx: &mut Change<'_>,
     id: WaitId,
     ruling: Ruling,
     text: &str,
-    chief: Option<ChiefId>,
+    by: Actor,
 ) -> Result<bool> {
+    let chief = match by {
+        Actor::Chief(chief) => Some(chief),
+        _ => None,
+    };
+    let by_agent = match by {
+        Actor::Agent(agent) => Some(agent),
+        _ => None,
+    };
     let ended = diesel::update(
         wait::table.find(id).filter(wait::open.eq(true)),
     )
@@ -417,6 +470,7 @@ pub(crate) fn settle(
         wait::how.eq(ruling),
         wait::text.eq(text),
         wait::chief.eq(chief),
+        wait::by_agent.eq(by_agent),
         wait::settled.eq(cx.at),
     ))
     .execute(cx.db)?;
@@ -428,6 +482,26 @@ pub(crate) fn settle(
         cx.touched.agents.insert(agent);
     }
     Ok(ended == 1)
+}
+
+/// Ends every open fault wait of `conversation` as `Reply`, with the
+/// words of the line `by` sent that answers it (H48).
+pub(crate) fn reply_faults(
+    cx: &mut Change<'_>,
+    conversation: ConversationId,
+    text: &str,
+    by: Actor,
+) -> Result<()> {
+    let open = wait::table
+        .filter(wait::open.eq(true))
+        .filter(wait::kind.eq(WaitKind::Fault))
+        .filter(wait::conversation.eq(conversation))
+        .select(wait::id)
+        .load::<WaitId>(cx.db)?;
+    for id in open {
+        settle(cx, id, Ruling::Reply, text, by)?;
+    }
+    Ok(())
 }
 
 /// Ends every open wait `agent` raised, as `ruling` (H34).

@@ -18,6 +18,8 @@ pub(crate) enum Society {
     ReadRealm,
     ReadHistory,
     ReadAgents,
+    ReadWaits,
+    AnswerWait,
     Object,
     ProposeFolder,
     CreateProfile,
@@ -173,7 +175,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 68] = {
+pub(crate) const FACTS: [Facts; 70] = {
     use Offered::{Chats, Everyone, HamletAgents, Hand, Parents};
     use Society as S;
     [
@@ -190,6 +192,8 @@ pub(crate) const FACTS: [Facts; 68] = {
         facts(S::ReadRealm, "read_realm", Everyone),
         facts(S::ReadHistory, "read_history", Everyone),
         facts(S::ReadAgents, "read_agents", Everyone),
+        facts(S::ReadWaits, "read_waits", Parents),
+        facts(S::AnswerWait, "answer_wait", Parents),
         facts(S::Object, "object", Chats),
         facts(S::ProposeFolder, "propose_folder", HamletAgents)
             .doing(Doing::Await),

@@ -617,12 +617,43 @@ asking.
   for the answer. A chief oversees every turn of the one conversation of the
   Hand or an agent of a hamlet, a notification's, a request's and a
   response's included; elsewhere, as in a worker's, only the turn of a
-  chief's own line.
+  chief's own line. A parent of the agent may answer a question of its
+  subtree too (H48).
 
 **H34.** What waited for a chief, and how it ended, is kept. A wait lapses
 when a chief stops its turn, when the conversation is taken back past it, or
 when its agent leaves. What was waiting when the server stopped waits again
 when it opens; none of it was carried out.
+
+A failed turn of an agent's chat leaves a fault waiting. A chief, or a
+parent of the agent, puts it away with `dismiss`, or answers it with words
+that go to the agent's conversation as a new line it goes on from: a
+chief's words as a chief's line, a parent's as a reply under a heading that
+names it. Any hold, stop or cancel on the conversation is lifted so the
+reply runs. A chief's ordinary line to an agent whose conversation waits on
+a fault is that reply.
+
+**H48.** A parent, or the Hand, can read and answer the waits of its
+subtree (`read_waits`, `answer_wait`). A parent sees and answers the waits
+raised by the agents under it in its tree and by the workers they started,
+never its own; the Hand sees and answers every wait, the realm's included.
+
+Its answers are:
+
+- a fault: dismiss, or reply with words the agent goes on from (H34);
+- a question: reply, with words or picks;
+- an approval: allow or deny, and always only for an edit, a command or the
+  acts of one tool, which holds for that conversation alone; never always
+  for the network or for running unconfined, which only a chief gives for
+  good;
+- only a chief answers an objection, a newcomer, an MCP server, a folder
+  an agent proposes (C20), a send over the cap (H30) and an act the
+  chief's limits reserve (H22).
+
+A wait keeps the agent that ruled on it, a chief or a parent, and so does
+the grant it gave. A ruling a parent may not give is refused in words and
+leaves the wait open; a wait outside its subtree is not the parent's to
+answer.
 
 ## The tools of the society
 
@@ -633,7 +664,7 @@ only the tools in its own row:
 |---|---|
 | Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
 | Every agent of a hamlet | `propose_folder` (C20) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41) |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `read_waits` (H48), `answer_wait` (H48) |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |
@@ -647,6 +678,7 @@ to the Hand and leads.
 The offered tools follow the agent's current role when the tree or the
 realm changes. A tool called by the wrong role refuses in words. Offering
 `object` does not grant another objection, and `request_chief` refuses when
-no chief oversees the task (H10). A parent's review objects in its answer,
-not through a tool. `adopt` takes the caller itself, or an agent the caller
-is parent over, or any agent for the Hand; another call refuses (H47).
+no chief oversees the task (H10). `read_waits` and `answer_wait` refuse an
+agent with no one under it, and a ruling a parent may not give, or a wait
+outside its subtree (H48). A parent's review objects in its answer,
+not through a tool.
