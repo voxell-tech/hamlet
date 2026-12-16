@@ -129,11 +129,15 @@ fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
         .get::<Transcript>(chat)
         .and_then(|transcript| transcript.item(id))
         .is_some_and(|item| {
-            // Only a chief's line is sent into the turn: a queued
-            // notice, as a compaction or a retry, is not.
+            // A chief's line or another agent's message is sent into
+            // the turn: a queued notice, as a compaction or a retry,
+            // is not.
             item.queued
                 && !item.steering
-                && matches!(item.entry, Entry::Chief { .. })
+                && matches!(
+                    item.entry,
+                    Entry::Chief { .. } | Entry::Agent { .. }
+                )
         });
     let status = world.get::<Status>(chat);
     waits
@@ -605,5 +609,41 @@ mod tests {
         }));
         let (world, chat) = setup(waits);
         assert!(!can_send_now(&world, chat, "other"));
+    }
+
+    #[test]
+    fn a_message_from_another_agent_can_be_sent_now_but_a_notice_cannot()
+     {
+        let (mut world, chat) = setup(Case {
+            queued: true,
+            working: true,
+            ..Case::default()
+        });
+        let item = |entry| Item {
+            id: "line".into(),
+            at: 0,
+            queued: true,
+            steering: false,
+            entry,
+        };
+        let mut set = |entry| {
+            world
+                .entity_mut(chat)
+                .insert(Transcript::from_items(vec![item(entry)]));
+        };
+        set(Entry::Agent {
+            name: "Mira".into(),
+            from: None,
+            message: None,
+            text: "done".into(),
+        });
+        assert!(can_send_now(&world, chat, "line"));
+        let mut set = |entry| {
+            world
+                .entity_mut(chat)
+                .insert(Transcript::from_items(vec![item(entry)]));
+        };
+        set(Entry::Notice("compacting".into()));
+        assert!(!can_send_now(&world, chat, "line"));
     }
 }
