@@ -96,6 +96,9 @@ const FILTER_LIST: f32 = 320.0;
 const WORKER_ROW: f32 = 24.0;
 const WORKER_ICON: f32 = 12.0;
 
+/// The pencil of an unsent draft.
+const DRAFT_ICON: f32 = 12.0;
+
 /// The size of the time since a row last moved, at its end.
 const AGE_TEXT: f32 = 12.0;
 
@@ -648,6 +651,10 @@ pub(super) struct Line {
     pub fold: Option<(Group, bool)>,
     /// Whether it is a worker's, or its group's.
     pub worker: bool,
+    /// Whether it finished a turn the chief has not read.
+    pub unread: bool,
+    /// Whether a chat with it holds an unsent draft.
+    pub drafted: bool,
 }
 
 /// A group, its header and its rows.
@@ -682,6 +689,10 @@ struct Agent {
     /// What it is doing, while it works.
     doing: String,
     since: u64,
+    /// Whether it finished a turn the chief has not read.
+    unread: bool,
+    /// Whether a chat with it holds an unsent draft.
+    drafted: bool,
 }
 
 /// How long ago `then` was at `now`, short.
@@ -834,6 +845,10 @@ fn agents(world: &World) -> Vec<Agent> {
                     tag: ProfileTag::of(world, entity),
                     doing,
                     since: last.max(lived.since),
+                    unread: crate::unread::is_unread(world, entity),
+                    drafted: crate::drafted::is_drafted(
+                        world, entity,
+                    ),
                 }
             },
         )
@@ -1024,6 +1039,8 @@ fn workers_line(
         current: false,
         fold: Some((group, !open)),
         worker: true,
+        unread: false,
+        drafted: false,
     }
 }
 
@@ -1093,6 +1110,8 @@ fn agent_line(
         current: is_current(world, hub, target),
         fold: None,
         worker: agent.kind == protocol::AgentKind::Worker,
+        unread: agent.unread,
+        drafted: agent.drafted,
     }
 }
 
@@ -1170,6 +1189,8 @@ fn page_line(
         current: is_current(world, hub, target),
         fold: None,
         worker: false,
+        unread: false,
+        drafted: false,
     }
 }
 
@@ -1224,6 +1245,8 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
                 current: false,
                 fold: None,
                 worker: false,
+                unread: false,
+                drafted: false,
             });
             counts.push(1);
             continue;
@@ -1279,6 +1302,8 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
             fold: None,
             // What waits is never set lighter.
             worker: false,
+            unread: false,
+            drafted: false,
         });
         counts.push(1);
     }
@@ -2190,7 +2215,23 @@ fn expanded(
         column((one_line(label(line.name.clone()).tone(name_tone)),))
             .min_width(px(0.0))
             .overflow(Overflow::clip());
-    let mut words = vec![name.boxed(), frame().grow(1.0).boxed()];
+    let mut words = vec![name.boxed()];
+    if line.unread {
+        words.push(
+            crate::unread::dot()
+                .tooltip(|| note(crate::unread::words()))
+                .boxed(),
+        );
+    }
+    if line.drafted {
+        words.push(
+            glyph(Glyph::Rename, DRAFT_ICON)
+                .tone(Tone::Dim)
+                .tooltip(|| note("Unsent draft"))
+                .boxed(),
+        );
+    }
+    words.push(frame().grow(1.0).boxed());
     words.push(
         label(
             derived(move |world: &World| {
@@ -2500,6 +2541,8 @@ impl Stale {
 /// the realm's for every rail, a Hub's own for its rail alone.
 fn note_stale(
     seen: Option<Res<Seen>>,
+    read: Option<Res<crate::unread::Unread>>,
+    drafts: Option<Res<crate::drafted::Drafted>>,
     hidden: Res<super::HiddenHamlets>,
     hubs: Query<
         Entity,
@@ -2523,6 +2566,8 @@ fn note_stale(
     if unwatched
         || !transcripts.is_empty()
         || hidden.is_changed()
+        || changed(read.map(|read| read.is_changed()))
+        || changed(drafts.map(|drafts| drafts.is_changed()))
         || changed(seen.map(|seen| seen.is_changed()))
     {
         stale.all = true;
