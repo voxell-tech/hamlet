@@ -35,13 +35,18 @@ An error response starts no turn.
 **Queued lines.** An input waiting its turn is one of the last items,
 with `queued`, in run order: the chief's lines and retries first, then
 agents' messages. When taken up it is replaced in place (`add` with
-`replaces`). The chief takes one back with `withdraw`; a steering line
-only until its runtime places it, which the runtime answers.
+`replaces`). The chief takes one back with `withdraw`; a line the
+runtime holds in its inbox—steering, or queued behind the turn—only
+until its runtime places it, which the runtime answers. A turn that
+fails leaves the lines its runtime held queued waiting, not running:
+the agent is at rest, and the next line sent places the oldest of them
+first.
 
-**Stop holds the queue.** Stop ends the running turn and holds the queue
-until the chief sends a line, which runs first, or resumes it (`resume`,
-`/resume` in the terminal). `status` carries `held`. Workers go on, and
-their answers queue under the hold (`conversations/chats.rs`).
+**Stop holds the queue.** Stop ends the running turn, takes back the lines
+the runtime still holds queued, and holds the queue until the chief sends a
+line, which runs first, or resumes it (`resume`, `/resume` in the terminal).
+`status` carries `held`. Workers go on, and their answers queue under the
+hold (`conversations/chats.rs`).
 
 **Compaction and merges.** pi summarizes the earlier conversation when
 an answer would no longer fit (C28), or on `/compact`; the summary is a

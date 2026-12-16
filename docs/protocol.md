@@ -270,15 +270,20 @@ item's id (`chat`, `id`, `item`, as `withdraw` has them) sends it into
 the running turn as a steer, or leaves it the next turn's when none
 runs. It is refused for a line the runtime has been sent already and
 for one a stop holds.
-`withdraw` takes back a queued line at once. For a steering line the
-server asks the runtime to take it out of its inbox and answers the
-`withdraw` when the runtime does: with no error, the line is gone from
-the queue; with an error, the line was read first and stays in the
-transcript, or its runtime stopped meanwhile and the line may be tried
-again. A line read stops showing `steering` and `queued` in the same
-update that adds its entry (`replaces` its queued item).
+`withdraw` takes back a queued line at once. For a line the runtime
+holds in its inbox, steering or queued behind the turn, the server
+asks the runtime to take it out and answers the `withdraw` when the
+runtime does: with no error, the line is gone from the queue; with an
+error, the line was read first and stays in the transcript, or its
+runtime stopped meanwhile and the line may be tried again. A line read
+stops showing `steering` and `queued` in the same update that adds its
+entry (`replaces` its queued item). A line the runtime still holds
+queued when the turn ends in failure is no turn running: the agent is
+not `busy`, the line stays `queued`, and the next line sent starts a
+turn, which places it first.
 `stop` holds the queue until the chief's next `say`, which runs first,
-or `resume`; `status` carries `held` meanwhile. It also carries
+or `resume`; it also has the runtime take back the lines it still holds
+queued. `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
 the tokens the model's context held when last measured. A client finds
 the compaction point from `context`, the model's window and the

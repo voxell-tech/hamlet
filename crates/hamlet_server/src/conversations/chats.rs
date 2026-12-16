@@ -516,7 +516,7 @@ pub(crate) fn steer_now(
 pub(crate) enum Withdrawal {
     /// It never left the server and is dropped.
     Dropped,
-    /// It is a steer the runtime holds, to take back from there
+    /// The runtime holds it in its inbox, to take back from there
     /// before the conversation places it.
     Ask {
         conversation: ConversationId,
@@ -526,9 +526,9 @@ pub(crate) enum Withdrawal {
 }
 
 /// Takes `chief`'s queued line `item` back out of `agent`'s queue, or
-/// says what to ask the runtime to take back a steer it holds
-/// (C25a). `sending` are the inputs sent whose admission was not
-/// heard, which cannot be taken back until it is.
+/// says what to ask the runtime to take back a line it holds in its
+/// inbox (C25a). `sending` are the inputs sent whose admission was
+/// not heard, which cannot be taken back until it is.
 pub(crate) fn withdraw(
     cx: &mut Change<'_>,
     agent: AgentId,
@@ -559,10 +559,9 @@ pub(crate) fn withdraw(
     }
     match (input.state, input.status, &input.submission) {
         (State::Kept, ..) => {}
-        // A steer the runtime holds, not read yet.
-        (State::Admitted, Some(Status::Queued), Some(submission))
-            if input.steer =>
-        {
+        // A line the runtime holds queued, not read yet: a steer, or
+        // one that waits behind the turn it did not steer.
+        (State::Admitted, Some(Status::Queued), Some(submission)) => {
             return Ok(Ok(Withdrawal::Ask {
                 conversation,
                 request: request.to_owned(),
@@ -705,9 +704,10 @@ pub(crate) fn stop(
             continue;
         }
         // A runtime can run a turn before the server hears it took
-        // the input.
+        // the input; a line it still holds queued is taken back with
+        // the turn.
         if !working.contains(&kept.id)
-            && !inputs::is_running(cx.db, kept.id)?
+            && !inputs::sent(cx.db, kept.id)?
         {
             continue;
         }
@@ -718,7 +718,9 @@ pub(crate) fn stop(
         stopped += 1;
     }
     if let Some(chat) = of(cx.db, agent)?
-        && (stopped > 0 || inputs::is_busy(cx.db, chat)?)
+        && (stopped > 0
+            || inputs::is_busy(cx.db, chat)?
+            || inputs::sent(cx.db, chat)?)
     {
         conversations::hold(cx, chat)?;
         let waiting = inputs::queued(cx.db, chat)?

@@ -301,15 +301,25 @@ pub(crate) fn owed(
         .order(input::ordinal)
         .select(Input::as_select())
         .load::<Input>(db)?;
-    let open = rows
+    // A line the runtime holds in its inbox is waiting for the next
+    // boundary, not a turn running now: a turn that fails leaves it
+    // there. A runtime that begins again is told every admitted line
+    // whose end was not heard, a line it holds queued too, so it
+    // answers it again.
+    let admitted = rows
         .iter()
         .filter(|row| {
             row.is_turn()
                 && row.state == State::Admitted
                 && !row.is_ended()
         })
-        .cloned()
         .collect::<Vec<_>>();
+    let open = admitted
+        .iter()
+        .filter(|row| row.status != Some(Status::Queued))
+        .copied()
+        .collect::<Vec<_>>();
+    let reconcile = resend == Resend::Unended && !admitted.is_empty();
     let mut owed = rows
         .iter()
         .filter(|row| {
@@ -333,13 +343,13 @@ pub(crate) fn owed(
     // A compaction the chief asked for is given between turns, never
     // in the middle of one; a stop does not hold it (C23).
     let on_way = waiting.iter().find(|row| sent(&row.request));
-    if open.is_empty() && on_way.is_none() {
+    if !reconcile && open.is_empty() && on_way.is_none() {
         owed.extend(compactions.iter().map(|row| (*row).clone()));
     }
-    if !open.is_empty() {
-        if resend == Resend::Unended {
-            owed.extend(open);
-        }
+    if reconcile {
+        owed.extend(admitted.into_iter().cloned());
+    }
+    if reconcile || !open.is_empty() {
         // A line that steers does not wait for the turn to end: its
         // runtime places it after the call the turn is making.
         if !hold.held {
@@ -429,8 +439,8 @@ pub(crate) fn withdraw(
     Ok(())
 }
 
-/// Whether `conversation` runs a turn now: an input sent to its
-/// runtime with no end heard.
+/// Whether `conversation` runs a turn now: an input its runtime has
+/// placed with no end heard.
 pub(crate) fn is_running(
     db: &mut Db,
     conversation: ConversationId,
@@ -438,7 +448,11 @@ pub(crate) fn is_running(
     Ok(running(db, conversation)?.is_some())
 }
 
-/// The input of the turn `conversation` runs now, if any.
+/// The input of the turn `conversation` runs now, if any: one sent
+/// its runtime which is placed (or whose placement was not heard
+/// yet). A line its runtime holds queued waits for the next boundary
+/// and is no turn running, even when the turn it would have steered
+/// has ended.
 pub(crate) fn running(
     db: &mut Db,
     conversation: ConversationId,
@@ -448,9 +462,9 @@ pub(crate) fn running(
         .filter(input::state.eq(State::Admitted))
         .filter(input::kind.ne_all(NOT_TURNS))
         .filter(
-            input::status.is_null().or(input::status
-                .ne(Status::Done)
-                .and(input::status.ne(Status::Unanswered))),
+            input::status
+                .is_null()
+                .or(input::status.eq(Status::Placed)),
         )
         .order(input::ordinal)
         .select(Input::as_select())
@@ -464,6 +478,15 @@ pub(crate) fn running_turn(
     db: &mut Db,
     conversation: ConversationId,
 ) -> Result<Option<Input>> {
+    running(db, conversation)
+}
+
+/// Whether `conversation` has a turn input its runtime holds with no
+/// end heard: one running, or one it keeps queued in its inbox.
+pub(crate) fn sent(
+    db: &mut Db,
+    conversation: ConversationId,
+) -> Result<bool> {
     Ok(input::table
         .filter(input::conversation.eq(conversation))
         .filter(input::state.eq(State::Admitted))
@@ -473,10 +496,9 @@ pub(crate) fn running_turn(
                 .ne(Status::Done)
                 .and(input::status.ne(Status::Unanswered))),
         )
-        .order(input::ordinal)
-        .select(Input::as_select())
-        .first(db)
-        .optional()?)
+        .count()
+        .get_result::<i64>(db)?
+        > 0)
 }
 
 /// The inputs of the turn `conversation` runs now: the one that began
@@ -541,9 +563,9 @@ pub(crate) fn task_is_open(
         > 0)
 }
 
-/// Keeps that the runtime placed the line that steers, `request`,
-/// in the conversation, so it no longer waits. Returns whether it
-/// had not been placed before.
+/// Keeps that the runtime placed the line `request` in the
+/// conversation, so it no longer waits and its turn runs. Returns
+/// whether it had not been placed before.
 pub(crate) fn placed(
     db: &mut Db,
     conversation: ConversationId,
@@ -552,7 +574,6 @@ pub(crate) fn placed(
     Ok(diesel::update(
         input::table
             .find((conversation, request))
-            .filter(input::steer.eq(true))
             .filter(input::state.ne(State::Dropped))
             .filter(
                 input::status
@@ -671,7 +692,9 @@ pub(crate) fn is_agent_busy(
 }
 
 /// How many inputs to answer of `conversations` are neither dropped
-/// nor ended.
+/// nor ended: the turns kept or running now. A line the runtime holds
+/// queued is waiting for the next boundary, not a turn being worked
+/// on, so a turn that ended in failure does not keep its agent busy.
 fn open(
     db: &mut Db,
     conversations: &[ConversationId],
@@ -681,9 +704,9 @@ fn open(
         .filter(input::state.ne(State::Dropped))
         .filter(input::kind.ne_all(NOT_TURNS))
         .filter(
-            input::status.is_null().or(input::status
-                .ne(Status::Done)
-                .and(input::status.ne(Status::Unanswered))),
+            input::status
+                .is_null()
+                .or(input::status.eq(Status::Placed)),
         )
         .count()
         .get_result(db)?)
