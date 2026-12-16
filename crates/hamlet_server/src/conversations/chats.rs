@@ -704,9 +704,10 @@ pub(crate) fn stop(
             continue;
         }
         // A runtime can run a turn before the server hears it took
-        // the input.
+        // the input; a line it still holds queued is taken back with
+        // the turn.
         if !working.contains(&kept.id)
-            && !inputs::is_running(cx.db, kept.id)?
+            && !inputs::sent(cx.db, kept.id)?
         {
             continue;
         }
@@ -717,7 +718,9 @@ pub(crate) fn stop(
         stopped += 1;
     }
     if let Some(chat) = of(cx.db, agent)?
-        && (stopped > 0 || inputs::is_busy(cx.db, chat)?)
+        && (stopped > 0
+            || inputs::is_busy(cx.db, chat)?
+            || inputs::sent(cx.db, chat)?)
     {
         conversations::hold(cx, chat)?;
         let waiting = inputs::queued(cx.db, chat)?

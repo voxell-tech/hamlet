@@ -80,7 +80,8 @@ pub(crate) fn follow(
         _ => Last::Failed,
     };
     conversations::set_last(cx.db, conversation, last)?;
-    if stopped && !inputs::is_running(cx.db, conversation)? {
+    // The stop lasts while its runtime still holds a line of it.
+    if stopped && !inputs::sent(cx.db, conversation)? {
         conversations::set_stopped(cx.db, conversation, false)?;
     }
     // A line that steered the turn shares its task, which is answered

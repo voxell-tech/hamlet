@@ -481,6 +481,26 @@ pub(crate) fn running_turn(
     running(db, conversation)
 }
 
+/// Whether `conversation` has a turn input its runtime holds with no
+/// end heard: one running, or one it keeps queued in its inbox.
+pub(crate) fn sent(
+    db: &mut Db,
+    conversation: ConversationId,
+) -> Result<bool> {
+    Ok(input::table
+        .filter(input::conversation.eq(conversation))
+        .filter(input::state.eq(State::Admitted))
+        .filter(input::kind.ne_all(NOT_TURNS))
+        .filter(
+            input::status.is_null().or(input::status
+                .ne(Status::Done)
+                .and(input::status.ne(Status::Unanswered))),
+        )
+        .count()
+        .get_result::<i64>(db)?
+        > 0)
+}
+
 /// The inputs of the turn `conversation` runs now: the one that began
 /// it and the lines that steer it.
 pub(crate) fn in_turn(

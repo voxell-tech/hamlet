@@ -282,7 +282,8 @@ queued when the turn ends in failure is no turn running: the agent is
 not `busy`, the line stays `queued`, and the next line sent starts a
 turn, which places it first.
 `stop` holds the queue until the chief's next `say`, which runs first,
-or `resume`; `status` carries `held` meanwhile. It also carries
+or `resume`; it also has the runtime take back the lines it still holds
+queued. `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
 the tokens the model's context held when last measured. A client finds
 the compaction point from `context`, the model's window and the

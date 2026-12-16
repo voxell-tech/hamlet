@@ -229,8 +229,10 @@ for, is given mid-turn all the same. Only a rewind gives the agent another conve
 
 **C25.** A chief can stop an agent's running turn, and the agent stays
 stopped: what waits stays queued and shown, and no turn starts until the
-chief sends a line, which runs first, or resumes it. A worker it started
-goes on, and its answer queues. The conversation stays whole.
+chief sends a line, which runs first, or resumes it. A stop also takes back
+the lines the runtime still holds queued in its inbox, even with no turn
+running. A worker it started goes on, and its answer queues. The conversation
+stays whole.
 
 **C25a.** A chief's line sent while an agent's turn runs steers it, always:
 it reaches the model after the call the turn is making, without stopping it.
