@@ -305,9 +305,24 @@ fn state(agent: Entity) -> impl View {
         },
     )
     .within(row(()).gap(0.0));
+    // The mark of a finished turn the chief has not read.
+    let unread = keyed(
+        derived(move |world: &World| {
+            crate::unread::is_unread(world, agent)
+        })
+        .when(every_frame()),
+        |&on| match on {
+            true => crate::unread::dot()
+                .tooltip(|| note(crate::unread::words()))
+                .boxed(),
+            false => frame().boxed(),
+        },
+    )
+    .within(row(()).gap(0.0));
     row((
         mark,
         learned,
+        unread,
         column((one_line(doing),)).min_width(px(0.0)),
     ))
     .gap(4.0)
