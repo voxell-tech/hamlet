@@ -263,7 +263,7 @@ class Runtime {
         this.#channel = channel;
         this.#providers = available;
         this.#recovery = recoveryTask(harness, channel);
-        // Code mode: one script calls the conversation's tools, and only its output comes back to the model.
+        // C37: one script calls the conversation's tools, and only its output comes back to the model.
         // Nested calls go through the same tools, so the server decides each as it does any other call.
         this.#registry.install(
             createCodemodeExtension({
@@ -885,7 +885,7 @@ class Runtime {
                     .snapshot()
                     .tools()
                     .map(({ tool }) => tool);
-                // Code mode is the harness's own tool, so the server never names it; a conversation with any tool
+                // C37: code mode is the harness's own tool, so the server never names it; a conversation with any tool
                 // is offered it, and its scripts reach only the tools the conversation has.
                 const named = (names: readonly string[]) =>
                     registered.filter(

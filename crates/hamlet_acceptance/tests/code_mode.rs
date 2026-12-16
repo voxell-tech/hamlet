@@ -1,5 +1,5 @@
-//! Code mode: a script of the model calls the conversation's tools, and
-//! only what it returns comes back to the model.
+//! Code mode: a script of the model calls the conversation's tools,
+//! and only what it returns comes back to the model.
 
 use hamlet_acceptance::*;
 use hamlet_testing::openai::{Endpoint, Response};
@@ -16,9 +16,10 @@ fn words_of(text: &str) -> Response {
 async fn one_script_makes_several_tool_calls_and_the_model_sees_its_return()
  {
     let mut endpoint = Endpoint::start().await;
-    let code = "const [budget, realm] = await Promise.all([\
-                tools.read_budget({}), tools.read_realm({})]);\
-                return { both: budget.length > 0 && realm.length > 0 };";
+    let code = "const [budget, realm] = await \
+                Promise.all([tools.read_budget({}), \
+                tools.read_realm({})]);return { both: budget.length \
+                > 0 && realm.length > 0 };";
     endpoint.enqueue([
         Response {
             finish: "tool_calls".into(),
