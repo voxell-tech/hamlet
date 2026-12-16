@@ -49,7 +49,7 @@ impl Unsent {
 #[derive(Component)]
 pub(super) struct Holds(Entity);
 
-/// Puts each Hub's chat's draft in its field.
+/// Sets each Hub's chat's draft in its field.
 pub(super) fn swap_drafts(
     convos: Query<&Convo>,
     drafts: Query<&Unsent>,
@@ -85,7 +85,7 @@ pub(super) fn swap_drafts(
     }
 }
 
-/// Keeps `pieces` as `hub`'s draft of the chat in its field.
+/// Stores `pieces` as `hub`'s draft of the chat in its field.
 pub(super) fn keep_draft(
     world: &mut World,
     hub: Entity,
@@ -227,8 +227,8 @@ pub(super) fn reference(
     chip_of(world, address, words, key)
 }
 
-/// Puts `with` in place of the bytes `range` of the text of `hub`'s
-/// field, with the caret after it.
+/// Replaces the bytes `range` of the text of `hub`'s
+/// field with `with`, the caret after it.
 pub(super) fn replace(
     world: &mut World,
     hub: Entity,
@@ -278,7 +278,7 @@ pub(super) fn replace(
     });
 }
 
-/// Puts `pieces` in `hub`'s field and gives it the focus.
+/// Sets `pieces` in `hub`'s field and focuses it.
 pub(super) fn set(
     world: &mut World,
     hub: Entity,
@@ -288,7 +288,7 @@ pub(super) fn set(
     super::focus(world, hub);
 }
 
-/// Gives a Hub's field the focus when asked, once it is mounted.
+/// Focuses a Hub's field when requested, once it is mounted.
 pub fn refocus(
     mut drafts: Query<&mut Draft>,
     fields: Query<(Entity, &ChatField)>,

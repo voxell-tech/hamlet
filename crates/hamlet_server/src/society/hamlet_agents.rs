@@ -214,8 +214,8 @@ pub(crate) fn get(db: &mut Db, id: AgentId) -> Result<HamletAgent> {
 /// The most letters of a first message a purpose keeps.
 const PURPOSE_KEPT: usize = 200;
 
-/// Gives an agent with no purpose the first line of `text` as its
-/// purpose.
+/// Sets the first line of `text` as the purpose of an agent with
+/// none.
 pub(crate) fn take_purpose(
     cx: &mut Change<'_>,
     agent: AgentId,
@@ -755,7 +755,7 @@ pub(crate) fn tools_off(
         .load(db)?)
 }
 
-/// Gives the living agent `id` an allowance for its hamlet's period,
+/// Sets the living agent `id`'s allowance for its hamlet's period,
 /// or none.
 pub(crate) fn set_allowance(
     cx: &mut Change<'_>,
@@ -1007,7 +1007,7 @@ pub(crate) fn set_name(
     Ok(Ok(()))
 }
 
-/// Gives the living agent `id` a new purpose.
+/// Sets the living agent `id`'s purpose.
 pub(crate) fn set_purpose(
     cx: &mut Change<'_>,
     id: AgentId,
@@ -1034,7 +1034,7 @@ pub(crate) fn set_purpose(
     Ok(Ok(()))
 }
 
-/// Keeps the commit of `main`, or the pin, that the branch of `id`
+/// Stores the commit of `main`, or the pin, that the branch of `id`
 /// took in last.
 pub(crate) fn took_in(
     db: &mut Db,

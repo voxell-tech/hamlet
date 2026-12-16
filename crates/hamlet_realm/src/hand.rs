@@ -231,7 +231,7 @@ pub struct Hand {
 }
 
 /// A node, or any node in it, that takes the files dropped on it,
-/// which the hand tells as [`FileDropped`].
+/// which the hand emits as [`FileDropped`].
 #[derive(Component)]
 pub struct FileDrop;
 

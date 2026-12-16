@@ -143,7 +143,7 @@ pub(crate) fn offer(
         .get_result(cx.db)?)
 }
 
-/// Keeps the commit holding the offer's files.
+/// Stores the commit holding the offer's files.
 pub(crate) fn kept(
     db: &mut Db,
     id: OfferId,
@@ -155,7 +155,7 @@ pub(crate) fn kept(
     Ok(())
 }
 
-/// Keeps the librarian's verdict on the offer `id`, once.
+/// Stores the librarian's verdict on the offer `id`, once.
 pub(crate) fn judge(
     cx: &mut Change<'_>,
     id: OfferId,

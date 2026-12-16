@@ -48,8 +48,8 @@ pub(super) fn spawn_ears(
     commands.spawn((Ears, SpatialListener::new(set.ears)));
 }
 
-/// Puts the ears between the ground the camera looks at and the
-/// camera, turned as the camera is.
+/// Positions the listener between the ground the camera looks at and
+/// the camera, turned as the camera is.
 pub(super) fn place_ears(
     set: Res<SoundSettings>,
     camera: Single<&GlobalTransform, With<WorldCamera>>,

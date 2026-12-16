@@ -284,8 +284,8 @@ fn preview(
     }
 }
 
-/// Shows a closed hand while a tab is dragged, and puts back only the
-/// cursor this set once it is let go.
+/// Sets a closed hand while a tab is dragged, and restores only the
+/// cursor this set once it is released.
 fn grab(
     dragged: Res<TabDrag>,
     mut shown: ResMut<OverrideCursor>,

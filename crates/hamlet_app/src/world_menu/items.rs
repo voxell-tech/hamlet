@@ -177,7 +177,7 @@ fn focus(thing: Thing) -> AnyView {
     })
 }
 
-/// Pins `agent`'s command log to the Terminal list, or lets it go.
+/// Pins `agent`'s command log to the Terminal list, or unpins it.
 fn pin_bash(world: &World, agent: Entity) -> Option<AnyView> {
     let id = world.get::<Identity>(agent)?.0;
     let logged = world

@@ -1,7 +1,7 @@
 //! A local realm's server, held by a handle on its process from when
 //! it answers until that process ends. The handle names that process
-//! alone, so the end it tells is the server's, and an id the system
-//! gives another process afterwards fools nothing.
+//! alone, so the end it reports is the server's, and an id the system
+//! assigns another process afterwards fools nothing.
 
 #![cfg_attr(
     not(any(target_os = "linux", target_os = "android", windows)),
@@ -210,9 +210,9 @@ mod sys {
     }
 }
 
-/// A kqueue told of its process's exit. It tells it once, so the end
-/// is kept once read; the thread that signals the process reads it
-/// while another waits, hence the atomic.
+/// A kqueue notified of its process's exit. It tells it once, so the
+/// end is kept once read; the thread that signals the process reads
+/// it while another waits, hence the atomic.
 #[cfg(all(
     unix,
     not(any(target_os = "linux", target_os = "android"))
@@ -296,9 +296,9 @@ mod sys {
 
         /// Signals the process unless the kqueue tells its end. No
         /// call signals a process by anything but its id here, so an
-        /// id the system gives another process between that look and
-        /// the signal is not told apart; macOS hands ids out in turn,
-        /// so that needs every id used within that moment.
+        /// id the system assigns another process between that look
+        /// and the signal is not told apart; macOS assigns ids in
+        /// sequence, so that needs every id used within that moment.
         pub(super) fn signal(
             &self,
             signal: Signal,

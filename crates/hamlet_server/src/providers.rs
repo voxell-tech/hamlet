@@ -74,7 +74,7 @@ pub(crate) struct Providers {
     /// Requests not yet sent to a runtime.
     outgoing: Vec<ProviderRequest>,
     controls: Vec<ProviderControl>,
-    /// What each provider last told of its limits.
+    /// What each provider last reported of its limits.
     limits: Told,
     faux: bool,
 }
@@ -163,8 +163,8 @@ impl Providers {
         self.outgoing.clear();
     }
 
-    /// Forgets what `provider` told of its limits, and what the reads
-    /// of them under way tell, as when its sign-in changes.
+    /// Clears what `provider` reported of its limits, and what the
+    /// reads of them under way report, as when its sign-in changes.
     fn forget_limits(&mut self, provider: &str) {
         self.limits.forget(provider);
         for pending in self.pending.values_mut().filter(|p| {
@@ -203,7 +203,7 @@ impl Providers {
             .collect()
     }
 
-    /// The tokens `model`'s context holds, as its runtime is told.
+    /// The tokens `model`'s context holds, as its runtime reports.
     pub fn window(&self, model: &ModelRef) -> Option<u64> {
         self.listed(&model.provider, &model.id)
             .context_window
@@ -222,7 +222,7 @@ impl Providers {
             .unwrap_or_default()
     }
 
-    /// The images `model` takes, none when it takes none (S30).
+    /// The images `model` accepts, none when it accepts none (S30).
     pub fn images(
         &self,
         db: &mut Db,
@@ -501,8 +501,8 @@ impl Core<'_, '_> {
     }
 
     /// Asks each signed-in provider that keeps limits how much of
-    /// them is used, unless it told so within the last minute, and
-    /// answers `client` once each answered.
+    /// them is used, unless it reported so within the last minute,
+    /// and answers `client` once each answered.
     fn check_limits(
         &mut self,
         client: u64,
@@ -561,8 +561,9 @@ impl Core<'_, '_> {
         })
     }
 
-    /// Takes what a turn learnt of a provider's limits; a new refusal
-    /// reads all of them again, where the provider tells them.
+    /// Records what a turn learnt of a provider's limits; a new
+    /// refusal reads all of them again, where the provider reports
+    /// them.
     pub(crate) fn limits_seen(
         &mut self,
         seen: runtime::LimitsSeen,
@@ -617,7 +618,7 @@ impl Core<'_, '_> {
         self.send_providers()
     }
 
-    /// Takes a step of a client's sign-in: its start, its answer to
+    /// Applies a step of a client's sign-in: its start, its answer to
     /// what the provider put to it, or its cancel.
     pub(crate) fn login(
         &mut self,
@@ -773,7 +774,7 @@ impl Core<'_, '_> {
     }
 
     /// Signs out of `provider`, or removes its key: the credential
-    /// and what it told of its limits are forgotten at once, and a
+    /// and what it reported of its limits are cleared at once, and a
     /// runtime that keeps a login of its own, as Claude's program
     /// does, signs out too before the client is answered.
     fn login_forget(
@@ -950,9 +951,9 @@ impl Core<'_, '_> {
             return Ok(());
         }
         if pending.action == ProviderRequestAction::Limits {
-            // A provider that could not be read keeps what it told
-            // before; one that told nothing yet reads as unknown, so
-            // the chief sees that it was tried.
+            // A provider that could not be read retains what it
+            // reported before; one that reported nothing yet reads as
+            // unknown, so the chief sees that it was tried.
             match (&result.error, result.limits) {
                 _ if pending.forgotten => {}
                 (None, Some(limits)) => {
@@ -1195,8 +1196,8 @@ impl Core<'_, '_> {
             .collect())
     }
 
-    /// Takes the models `provider` lists into the catalogue, keeping
-    /// a chief's own prices where it lists none, and lets go of those
+    /// Merges the models `provider` lists into the catalogue, keeping
+    /// a chief's own prices where it lists none, and drops those
     /// it no longer lists.
     fn take_models(
         &mut self,
@@ -1393,16 +1394,16 @@ struct Card {
     efforts: Vec<Effort>,
     #[serde(default)]
     fast: bool,
-    /// The images it takes, none when it takes none; unset in a card
-    /// kept before models were queried about images, which then
-    /// takes the images its provider lists.
+    /// The images it accepts, none when it accepts none; unset in a
+    /// card kept before models were queried about images, which then
+    /// accepts the images its provider lists.
     #[serde(
         default,
         deserialize_with = "set",
         skip_serializing_if = "Option::is_none"
     )]
     images: Option<Option<ImageInput>>,
-    /// Set when a chief said what it takes of images, which a
+    /// Set when a chief said what it accepts of images, which a
     /// listing leaves alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     images_yours: bool,
@@ -1416,9 +1417,9 @@ struct Card {
 }
 
 impl Card {
-    /// Takes in what pi says of `model`: what it is called, the
+    /// Applies what pi reports of `model`: what it is called, the
     /// efforts it can be set to, its default among them, whether
-    /// its API has a fast tier, and what it takes of images.
+    /// its API has a fast tier, and what it accepts of images.
     fn learn(&mut self, model: &Listing) {
         model.name.trim().clone_into(&mut self.title);
         if !self.images_yours {
@@ -1452,7 +1453,7 @@ impl Card {
         );
     }
 
-    /// Takes in its provider's listing `model`. A price it lists
+    /// Applies its provider's listing of `model`. A price it lists
     /// replaces a chief's, with the images it lists (S30); with none,
     /// a chief's price stays.
     fn take(&mut self, model: &Listing) {
@@ -1637,7 +1638,7 @@ mod tests {
         assert!(card.takes(&sees).is_some());
         assert_eq!(card.takes(&blind), None);
 
-        // A card that says it takes none keeps saying it.
+        // A card that says it accepts none keeps saying it.
         let none = r#"{"context":null,"images":null,"name":"x::y",
             "note":"","price":null,"priced":"unknown"}"#;
         let card = serde_json::from_str::<Card>(none).unwrap();

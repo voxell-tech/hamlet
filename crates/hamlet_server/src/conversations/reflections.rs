@@ -204,7 +204,7 @@ fn request(
     Ok(Some(request))
 }
 
-/// Keeps that the reflection `request` of `id` ended.
+/// Stores that the reflection `request` of `id` ended.
 pub(crate) fn ended(
     cx: &mut Change<'_>,
     id: ConversationId,

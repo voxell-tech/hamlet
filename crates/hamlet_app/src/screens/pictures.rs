@@ -221,7 +221,7 @@ impl Pictures {
             .detach();
     }
 
-    /// Asks for the picture in `path`, read again if it changed.
+    /// Requests the picture in `path`, read again if it changed.
     fn ask(&mut self, path: &Path, bounds: Bounds) {
         let source = Source::File(path.to_path_buf());
         let Some(stamp) = stamp(path) else {
@@ -262,7 +262,8 @@ impl Pictures {
         }
     }
 
-    /// Keeps what was read of `source`, unless asked for again since.
+    /// Stores what was read of `source`, unless requested again
+    /// since.
     fn settle(
         &mut self,
         source: Source,
@@ -358,7 +359,7 @@ pub(crate) fn find(
     }
 }
 
-/// Asks for the picture `source` names, once; the web's waits for
+/// Requests the picture `source` names, once; the web's waits for
 /// [`fetch()`].
 pub(crate) fn want(world: &mut World, source: &Source) {
     match source {
@@ -396,7 +397,7 @@ fn sent(image: &ImageId, size: ImageSize) -> Source {
     }
 }
 
-/// Keeps an image the server sent as a picture.
+/// Stores an image the server sent as a picture.
 fn arrived_image(
     arrived: On<ImageArrived>,
     settings: Res<ChatSettings>,
@@ -417,7 +418,7 @@ fn arrived_image(
         .detach();
 }
 
-/// Gives up on an image the server did not give.
+/// Abandons an image the server did not send.
 fn missing_image(
     missing: On<ImageMissing>,
     mut pictures: ResMut<Pictures>,
@@ -467,7 +468,7 @@ fn arrived(pictures: Res<Pictures>) -> bool {
     !pictures.rx.is_empty()
 }
 
-/// Keeps the pictures that were read as images.
+/// Stores the pictures that were read as images.
 fn take(
     mut pictures: ResMut<Pictures>,
     mut images: ResMut<Assets<Image>>,

@@ -169,7 +169,7 @@ fn send_watch(outbox: &mut Outbox, terminal: String) {
     });
 }
 
-/// Stops watching `terminal` and lets go of its screen.
+/// Stops watching `terminal` and releases its screen.
 pub fn unwatch(world: &mut World, terminal: Entity) {
     if world.get::<Watched>(terminal).is_none() {
         return;
@@ -284,7 +284,7 @@ pub fn rename(
     }))
 }
 
-/// Puts every terminal of a whole state in, and takes out those it
+/// Inserts every terminal of a whole state, and removes those it
 /// lacks.
 pub(crate) fn state(world: &mut World, terminals: Vec<TerminalView>) {
     let kept = terminals

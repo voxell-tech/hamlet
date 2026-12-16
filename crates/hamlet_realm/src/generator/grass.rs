@@ -63,9 +63,9 @@ fn begin(
     commands.init_resource::<Trodden>();
 }
 
-/// Gives the grass the land's pages and colours as the ground has
-/// them, and the ground the grass's flowers to paint where the
-/// grass's own are too small to show.
+/// Sets the grass's pages and colours to the land's, as the ground
+/// has them, and sets the ground to paint the grass's flowers where
+/// the grass's own are too small to show.
 fn follow(
     grass: Option<ResMut<Grass>>,
     kit: Option<Res<Kit>>,

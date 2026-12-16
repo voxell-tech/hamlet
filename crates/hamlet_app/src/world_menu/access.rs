@@ -64,7 +64,7 @@ pub(crate) fn of(world: &World, agent: Entity) -> Access {
         .unwrap_or(Access::Supervised)
 }
 
-/// Gives `agent` the permissions `to`.
+/// Sets the permissions of `agent` to `to`.
 pub(crate) fn set(world: &mut World, agent: Entity, to: Access) {
     let address = model::address(world, agent);
     crate::chat::command(
@@ -86,7 +86,7 @@ fn above() -> Vec<PopoverPlacement> {
         .collect()
 }
 
-/// A level, pressed to give it to the agent.
+/// A level, pressed to set it on the agent.
 fn level(agent: Entity, access: Access, now: Access) -> AnyView {
     let chosen = access == now;
     let tone = if access == Access::Full {

@@ -343,7 +343,7 @@ fn errand_ended(
     )
 }
 
-/// Keeps how a parent's review of the instruction `owner` names
+/// Stores how a parent's review of the instruction `owner` names
 /// ended, raising its objection for the chief to rule on.
 fn reviewed(
     cx: &mut Change<'_>,

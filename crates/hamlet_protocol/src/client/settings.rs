@@ -158,8 +158,8 @@ pub struct ProviderView {
     pub configured: bool,
     pub id: String,
     pub label: String,
-    /// What the provider last told of its limits; none before it was
-    /// asked, and for a provider that keeps none.
+    /// What the provider last reported of its limits; none before it
+    /// was asked, and for a provider that keeps none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "ProviderLimits")]
@@ -168,13 +168,15 @@ pub struct ProviderView {
     pub name: String,
 }
 
-/// How much of a provider's plan or key is used, as it last told it.
+/// How much of a provider's plan or key is used, as it last reported
+/// it.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
 pub struct ProviderLimits {
-    /// When the provider told it, in milliseconds since the epoch.
+    /// When the provider reported it, in milliseconds since the
+    /// epoch.
     pub checked: i64,
     /// The plan's name, where the provider tells it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,7 +205,7 @@ pub enum LimitsState {
     /// It answers and says a limit is near.
     #[serde(rename = "warning")]
     Warning,
-    /// It refused, for a limit, when the limits were told.
+    /// It refused, for a limit, when the limits were reported.
     #[serde(rename = "refused")]
     Refused,
     /// It tells nothing of its limits.

@@ -41,7 +41,7 @@ async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
     let now = chat(bob);
     s.chief.open(&now).await;
 
-    // A line the parent passes is simply done.
+    // A line the parent passes is done.
     s.chief.tell(bob, "Plain line.").await;
     s.chief.shows(&now, "Plain done.").await;
     assert!(s.chief.waits().is_empty());

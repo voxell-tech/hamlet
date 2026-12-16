@@ -22,7 +22,7 @@ use crate::theme::Themed;
 const HINT_LAYER: i32 = 190;
 const GHOST_LAYER: i32 = 200;
 
-/// The time a thing that comes in has been on screen.
+/// The time a node that comes in has been on screen.
 #[derive(Component, Default)]
 pub(super) struct Appearing(f32);
 

@@ -380,7 +380,7 @@ fn filesystem(policy: &Policy, tmp: &str) -> FilesystemPolicy {
 
 /// The socket macOS resolves names through. A read-only root denies
 /// connecting to any socket in it, which a grant nested in the root
-/// gives back.
+/// restores.
 #[cfg(target_os = "macos")]
 const NAMES: [&str; 1] = ["/private/var/run/mDNSResponder"];
 
@@ -389,7 +389,7 @@ const NAMES: [&str; 0] = [];
 
 /// The devices a command writes while it can read all of the machine.
 /// A read-only root takes writes from the devices in it, which a
-/// grant nested in the root gives back (macOS only: Linux mounts its
+/// grant nested in the root restores (macOS only: Linux mounts its
 /// own, see `machine`).
 #[cfg(target_os = "macos")]
 const DEVICES: [&str; 5] = [

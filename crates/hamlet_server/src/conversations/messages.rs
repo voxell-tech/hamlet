@@ -85,7 +85,8 @@ pub(crate) struct Send<'a> {
     pub steer: bool,
 }
 
-/// Keeps `send` once per call: its row and its input to the receiver.
+/// Stores `send` once per call: its row and its input to the
+/// receiver.
 pub(crate) fn send(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -232,8 +233,8 @@ pub(crate) fn awaited(
         .load(db)?)
 }
 
-/// Gives the sender the response to the request whose input `request`
-/// of `conversation` ended, once.
+/// Delivers to the sender the response to the request whose input
+/// `request` of `conversation` ended, once.
 pub(crate) fn responded(
     cx: &mut Change<'_>,
     conversation: ConversationId,
@@ -318,8 +319,8 @@ pub(crate) struct Carry<'a> {
     pub author: Option<&'a str>,
 }
 
-/// Gives the words of `carry` to its call if it still waits, else as
-/// a response to the caller's conversation.
+/// Delivers the words of `carry` to its call if it still waits, else
+/// as a response to the caller's conversation.
 pub(crate) fn carry(
     cx: &mut Change<'_>,
     carry: Carry<'_>,

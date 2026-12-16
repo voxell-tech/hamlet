@@ -445,7 +445,7 @@ fn spawn_hint(
         .id()
 }
 
-/// Puts `node` over `rect`.
+/// Positions `node` over `rect`.
 fn place(node: &mut Node, rect: Rect) {
     node.left = px(rect.min.x);
     node.top = px(rect.min.y);

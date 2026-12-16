@@ -242,12 +242,12 @@ fn tints(pal: &Palette) -> Tints {
     }
 }
 
-/// Gives the effects the palette's colours when it changes.
+/// Sets the effects' colours from the palette when it changes.
 fn tint_effects(pal: Res<Palette>, mut effects: ResMut<Tints>) {
     effects.set_if_neq(tints(&pal));
 }
 
-/// Gives the effects the share of particles the quality allows.
+/// Sets the effects' particle density to what the quality allows.
 fn thin_effects(quality: Res<Quality>, mut density: ResMut<Density>) {
     if density.0 != quality.density() {
         density.0 = quality.density();

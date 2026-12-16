@@ -662,7 +662,7 @@ class Runtime {
         );
     }
 
-    /** Handles `request` after the earlier requests of its conversation. */
+    /** Processes `request` after the earlier requests of its conversation. */
     #serve(request: ServerRequest): void {
         if (request.type === "provider_control") {
             this.#signins.get(request.scope)?.control(request);

@@ -507,7 +507,7 @@ pub struct Waves;
 /// second.
 const TURN: f32 = 2.0;
 
-/// Tells the water the time, and keeps frames coming while water is
+/// Sets the water's time, and requests frames while water is
 /// in view.
 pub(crate) fn flow(
     now: Res<Now>,

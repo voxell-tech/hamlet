@@ -630,7 +630,7 @@ class Reply {
             });
     }
 
-    /** Takes one event of the streamed message. */
+    /** Processes one event of the streamed message. */
     event(event: StreamEvent): void {
         switch (event.type) {
             case "message_start":
@@ -667,7 +667,7 @@ class Reply {
         }
     }
 
-    /** Takes a message Claude Code delivered whole, without streaming it. */
+    /** Processes a message Claude Code delivered whole, without streaming it. */
     whole(message: SDKAssistantMessage["message"]): void {
         for (const block of message.content) {
             const index = -1 - this.#message.content.length;
@@ -969,7 +969,7 @@ class Input implements AsyncIterable<SDKUserMessage> {
 
 /**
  * The Claude plan's limits, asked of the Claude program: the call is the SDK's `/usage`, which the SDK names
- * experimental, so a program that lacks it, or answers with something else, gives none.
+ * experimental, so a program that lacks it, or answers with something else, returns none.
  */
 export async function limits(
     claude: Program,

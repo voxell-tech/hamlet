@@ -1,5 +1,5 @@
 //! Commands and file operations confined to a policy (S12, C18), and
-//! the secrets taken out of what they give back (C32).
+//! the secrets removed from what they return (C32).
 
 mod child;
 mod env;

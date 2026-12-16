@@ -446,7 +446,7 @@ fn drawn(
     Some(out)
 }
 
-/// A signal check that fires when what a history is drawn from
+/// A signal check that is true when what a history is drawn from
 /// changed, or a minute passed.
 fn moved(
     hub: Entity,

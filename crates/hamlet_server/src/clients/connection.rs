@@ -208,7 +208,7 @@ async fn talk(
 ) -> Result<()> {
     let waiting = Arc::new(Semaphore::new(WAITING));
     // Sends the server `text` with its place among the waiting
-    // messages, or gives the code to close with when there is none.
+    // messages, or returns the code to close with when there is none.
     let message = |text: String| {
         let weight = text.len().max(LIGHTEST);
         let place = u32::try_from(weight).ok().and_then(|weight| {

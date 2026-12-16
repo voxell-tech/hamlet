@@ -479,7 +479,7 @@ struct Blade {
 
 impl Built {
     /// Lays `blade` curving up and out, narrowing to its tip, and
-    /// gives back where its tip is.
+    /// returns where its tip is.
     fn blade(&mut self, blade: Blade) -> Vec3 {
         /// How far up each pair of points across a blade lies; its
         /// tip is one point.

@@ -133,7 +133,7 @@ pub(super) fn tool_run(
 }
 
 impl Core<'_, '_> {
-    /// Keeps the outcome of a tool run that ended and answers each
+    /// Stores the outcome of a tool run that ended and answers each
     /// runtime that made it.
     pub(crate) fn ran(&mut self, ran: Ran) -> Result<()> {
         let Some((entity, mut found)) = self

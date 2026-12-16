@@ -245,7 +245,7 @@ or a model.
 **A picture of the web is never fetched by itself.** A model wrote the
 address, and a fetch tells that server whatever the address carries. An
 agent fed bad instructions could put a secret in the address and have the
-chief's machine send it just by showing the chat. So only the chief's
+chief's machine send it by showing the chat alone. So only the chief's
 press of Show Picture fetches. The fetch is bounded in time, size and
 redirects, takes only an answer that is an image, and keeps the picture
 in memory only.

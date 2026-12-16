@@ -237,8 +237,8 @@ pub fn apply_clip(mut nodes: Query<&mut Node, Added<ClipInside>>) {
     }
 }
 
-/// A row whose things go on to a line below when it is too narrow for
-/// them.
+/// A row whose children go on to a line below when it is too narrow
+/// for them.
 #[derive(Component)]
 pub struct Wraps;
 
@@ -246,7 +246,7 @@ pub struct Wraps;
 pub fn apply_wrap(mut rows: Query<&mut Node, Added<Wraps>>) {
     for mut row in &mut rows {
         row.flex_wrap = FlexWrap::Wrap;
-        // The lines are as far apart as the things in one.
+        // The lines are as far apart as the children in one.
         row.row_gap = row.column_gap;
     }
 }
@@ -440,7 +440,7 @@ fn forget_press<E: EntityEvent>(
     }
 }
 
-/// Hands over the text of the field being typed in when anything
+/// Commits the text of the field being typed in when anything
 /// outside it is pressed, before the press does its work, whether or
 /// not the press moves the focus.
 fn take_typed_on_press(
@@ -491,7 +491,7 @@ fn take_typed_on_press(
     });
 }
 
-/// Lays a node out or takes it out of the layout, written only on a
+/// Lays a node out or removes it from the layout, written only on a
 /// difference.
 pub fn show(
     node: &mut bevy::ecs::change_detection::Mut<Node>,

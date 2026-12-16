@@ -39,7 +39,7 @@ export interface Host {
     input(conversation: ConversationId): Promise<string | undefined>;
     /** Whether the server bound `conversation`. */
     knows(conversation: string): boolean;
-    /** Keeps `task` as the model call in flight of `conversation`, which a stopped call ends. */
+    /** Stores `task` as the model call in flight of `conversation`, which a stopped call ends. */
     generating(conversation: string, task: TaskId): void;
 }
 

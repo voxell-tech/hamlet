@@ -80,7 +80,7 @@ const ERROR_LINE: usize = 1024;
 /// ends.
 const ERROR_LINES: usize = 20;
 
-/// What a session says of its server.
+/// What a session reports of its server.
 pub(crate) enum Status {
     /// The server is running and lists these tools.
     Up {
@@ -213,7 +213,7 @@ async fn keep(launch: Launch, inputs: InputSender) {
     }
 }
 
-/// One session: the server started and served until it ends. Gives
+/// One session: the server started and served until it ends. Returns
 /// why it ended, and the last lines of its error output.
 async fn session(
     launch: &Launch,
@@ -408,7 +408,7 @@ struct Ran<'a> {
 
 impl Ran<'_> {
     /// Speaks with the server over `transport`, and keeps what it
-    /// lists offered until it ends. Gives why it ended.
+    /// lists offered until it ends. Returns why it ended.
     async fn serve<T, E, A>(mut self, transport: T) -> Stop
     where
         T: IntoTransport<RoleClient, E, A> + Send + 'static,

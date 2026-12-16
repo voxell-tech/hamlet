@@ -147,7 +147,7 @@ pub(crate) enum Asked {
     Profile(ProfileId),
 }
 
-/// Keeps a dream of `asked` asked for, unless one waits already.
+/// Stores a dream of `asked` asked for, unless one waits already.
 pub(crate) fn ask(db: &mut Db, asked: Asked, at: i64) -> Result<()> {
     let (agent, profile) = match asked {
         Asked::Agent(agent) => (Some(agent), None),
@@ -187,7 +187,7 @@ pub(crate) fn asked(db: &mut Db) -> Result<Vec<Asked>> {
         .collect())
 }
 
-/// Lets go of the dream of `asked` that waits, if one does.
+/// Removes the dream of `asked` that waits, if one does.
 pub(crate) fn forget(db: &mut Db, asked: Asked) -> Result<()> {
     match asked {
         Asked::Agent(agent) => {
@@ -208,7 +208,7 @@ pub(crate) fn forget(db: &mut Db, asked: Asked) -> Result<()> {
     Ok(())
 }
 
-/// Keeps a dream begun, which answers the one of it asked for.
+/// Stores a dream begun, which answers the one of it asked for.
 pub(crate) fn begin(
     cx: &mut Change<'_>,
     kind: DreamKind,
@@ -233,7 +233,7 @@ pub(crate) fn begin(
         .get_result(cx.db)?)
 }
 
-/// Keeps the conversation and task a dream runs in.
+/// Stores the conversation and task a dream runs in.
 pub(crate) fn runs_in(
     db: &mut Db,
     id: DreamId,
@@ -249,7 +249,7 @@ pub(crate) fn runs_in(
     Ok(())
 }
 
-/// Keeps how a dream ended and the commits it made.
+/// Stores how a dream ended and the commits it made.
 pub(crate) fn end(
     db: &mut Db,
     id: DreamId,

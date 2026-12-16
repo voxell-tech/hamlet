@@ -191,7 +191,7 @@ fn search() -> impl View {
             .width(percent(100.0))
             .rules(text_input)
             .tagged(Find),
-        // The placeholder lets the pointer through to the field.
+        // The placeholder passes the pointer through to the field.
         column((label("Search agents")
             .tone(Tone::Faint)
             .wrap(false),))
@@ -382,7 +382,7 @@ fn agent_row(
     .boxed()
 }
 
-/// Pins the bash of the agent of `key`, or lets it go.
+/// Pins the bash of the agent of `key`, or releases it.
 pub fn pin(world: &mut World, key: &str) {
     let mut pins = world.resource_mut::<Pins>();
     if !pins.0.remove(key) {

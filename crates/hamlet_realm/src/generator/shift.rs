@@ -107,7 +107,7 @@ impl Part {
     }
 
     /// Seconds from the change's start to this part's end, with
-    /// `props` things popping up in the yard.
+    /// `props` items popping up in the yard.
     fn length(self, set: &HouseMotion, props: usize) -> f32 {
         match self {
             Self::Rise => set.time_in(props),

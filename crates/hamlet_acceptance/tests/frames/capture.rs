@@ -61,7 +61,7 @@ impl Capture {
     }
 
     /// Sends `value`, with a fresh id unless it is a hello or a
-    /// close; gives that id.
+    /// close; returns that id.
     pub async fn send(
         &mut self,
         mut value: Value,

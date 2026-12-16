@@ -67,7 +67,7 @@ impl Fold {
 
     /// Puts the items of `entries`, which come just before those
     /// folded, first, with their calls ended by the results already
-    /// folded, and gives their count.
+    /// folded, and returns their count.
     pub fn earlier(
         &mut self,
         entries: &[runtime::Item],

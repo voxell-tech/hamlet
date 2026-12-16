@@ -2,7 +2,7 @@
 import { getPiUserAgent } from "@earendil-works/pi-ai/utils/pi-user-agent";
 import type { Limits, LimitWindow } from "./protocol.ts";
 
-/** Takes what a turn learnt of `provider`'s limits. */
+/** Records what a turn learnt of `provider`'s limits. */
 type Listener = (provider: string, limits: Limits) => void;
 
 const listeners = new Set<Listener>();

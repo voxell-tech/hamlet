@@ -175,9 +175,8 @@ pub(super) fn setup(
     });
 }
 
-/// Gives the lily pads and the boats the water's waves, so they ride
-/// them, and tells the pads how far into the night it is, so they
-/// glow.
+/// Sets the water's waves on the lily pads and the boats, so they
+/// ride them, and sets the pads' night level, so they glow.
 pub(super) fn float_pads(
     kit: Res<Kit>,
     waters: Res<Assets<WaterMaterial>>,

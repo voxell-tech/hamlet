@@ -139,7 +139,7 @@ pub(super) enum Pick {
     Chip { shown: String, sent: String },
     /// Puts these words in its place.
     Words(String),
-    /// Takes it out and attaches this file or folder.
+    /// Removes it and attaches this file or folder.
     Attach(PathBuf),
 }
 

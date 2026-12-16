@@ -352,7 +352,7 @@ fn file(view: &Path) -> PathBuf {
     view.join("view.toml")
 }
 
-/// Puts back the kept View choices and the kept desks.
+/// Restores the kept View choices and the kept desks.
 pub fn restore(world: &mut World) {
     let Some(view) = world.resource::<Remembered>().0.clone() else {
         return;
@@ -394,7 +394,7 @@ pub fn restore(world: &mut World) {
     world.insert_resource(web::Titles(view.web_titles));
 }
 
-/// Puts back the kept appearance and zoom.
+/// Restores the kept appearance and zoom.
 pub(crate) fn restore_appearance(
     remembered: Res<Remembered>,
     mut appearance: ResMut<Appearance>,
@@ -410,7 +410,7 @@ pub(crate) fn restore_appearance(
 #[derive(Resource, Default)]
 pub(crate) struct Kept(Option<Chosen>);
 
-/// Notes what is selected by its lasting names, for [`keep`].
+/// Records what is selected by its lasting names, for [`keep`].
 pub(crate) fn note_selected(
     selected: Res<Selected>,
     names: Query<&Name>,

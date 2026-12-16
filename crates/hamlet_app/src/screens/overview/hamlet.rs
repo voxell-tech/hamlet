@@ -44,7 +44,7 @@ use crate::hub::Showing;
 use crate::roll::{either, moved};
 use crate::{profile_tag, words, world_menu};
 
-/// Gives the chief's command `text` to the hamlet `id`.
+/// Sends the chief's command `text` to the hamlet `id`.
 fn decree(world: &mut World, id: &str, text: String) {
     world.trigger(Decree {
         hamlet: Some(id.to_string()),

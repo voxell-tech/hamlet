@@ -102,8 +102,9 @@ pub(crate) fn may_rename(world: &World, named: Entity) -> bool {
     self::named(world, named).is_some()
 }
 
-/// Gives `named` the name `typed`. An agent or a worker left with no
-/// name goes by its own again; a hamlet or a profile needs one.
+/// Sets the name of `named` to `typed`. An agent or a worker left
+/// with no name goes by its own again; a hamlet or a profile needs
+/// one.
 fn commit(world: &mut World, named: Entity, typed: &str) {
     let typed = typed.trim();
     match self::named(world, named) {
@@ -133,7 +134,7 @@ fn commit(world: &mut World, named: Entity, typed: &str) {
     }
 }
 
-/// What `read` gives, the name at the end of the path to `named`,
+/// What `read` returns, the name at the end of the path to `named`,
 /// kept to it as it changes, or, while it is renamed, the field its
 /// new name is typed in.
 pub(crate) fn name_crumb(

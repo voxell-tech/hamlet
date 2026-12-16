@@ -340,7 +340,8 @@ fn field<R: Resource<Mutability = Mutable>>(
     .rules(hamlet_ui::styles::text_input)
 }
 
-/// Stops what `agent` is doing now, and gives the id of the request.
+/// Stops what `agent` is doing now, and returns the id of the
+/// request.
 pub(crate) fn stop(world: &mut World, agent: Entity) -> RequestId {
     let request = RequestId::new();
     world.trigger(Veto {

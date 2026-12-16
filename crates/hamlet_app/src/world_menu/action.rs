@@ -42,7 +42,7 @@ pub(crate) enum Action {
     Close(String),
     /// Deletes what is archived of an agent that left, for good.
     Erase(Entity),
-    /// Takes a skill out of the library.
+    /// Removes a skill from the library.
     Unshelve(String),
     /// Makes this agent the lead of its hamlet.
     Lead(Entity),

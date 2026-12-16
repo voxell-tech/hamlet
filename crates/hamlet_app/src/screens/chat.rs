@@ -182,14 +182,14 @@ pub struct Draft {
     notice: String,
 }
 
-/// Asks for the focus to go to `hub`'s field.
+/// Requests focus for `hub`'s field.
 pub(crate) fn focus(world: &mut World, hub: Entity) {
     if let Some(mut draft) = world.get_mut::<Draft>(hub) {
         draft.focus = true;
     }
 }
 
-/// Says `text` under `hub`'s field.
+/// Shows `text` under `hub`'s field.
 fn tell(world: &mut World, hub: Option<Entity>, text: &str) {
     if let Some(mut draft) =
         hub.and_then(|hub| world.get_mut::<Draft>(hub))
@@ -264,7 +264,7 @@ fn fault(fault: On<ServerFault>, mut commands: Commands) {
 struct Requests(HashMap<protocol::RequestId, (Said, Option<Entity>)>);
 
 impl Requests {
-    /// Keeps what of `id`'s reply shows, under the field of the Hub
+    /// Stores what of `id`'s reply shows, under the field of the Hub
     /// the chief works in when it comes, unless [`asked_in`] names
     /// the Hub it was made in.
     fn note(&mut self, id: &protocol::RequestId, said: Said) {
@@ -272,7 +272,7 @@ impl Requests {
     }
 }
 
-/// Says the reply to the request `id` under `hub`'s field, not that
+/// Shows the reply to the request `id` under `hub`'s field, not that
 /// of the Hub the chief has gone to since.
 pub(super) fn asked_in(
     world: &mut World,
@@ -293,7 +293,7 @@ enum Said {
     Reply,
 }
 
-/// Says the rejection of the request `id` under `hub`'s field.
+/// Shows the rejection of the request `id` under `hub`'s field.
 pub(super) fn rejected(
     world: &mut World,
     hub: Entity,
@@ -305,7 +305,7 @@ pub(super) fn rejected(
         .insert(id, (Said::Rejection, Some(hub)));
 }
 
-/// Says the reply to the request `id` under `hub`'s field.
+/// Shows the reply to the request `id` under `hub`'s field.
 pub(super) fn replied(
     world: &mut World,
     hub: Entity,
@@ -379,7 +379,7 @@ fn response(
     }
 }
 
-/// Puts `words` in `hub`'s field as quoted lines, after what is
+/// Inserts `words` in `hub`'s field as quoted lines, after what is
 /// typed.
 pub(crate) fn quote_in_field(
     world: &mut World,
@@ -403,13 +403,13 @@ pub(crate) fn quote_in_field(
     focus(world, hub);
 }
 
-/// What waits to be put in a Hub's field until it shows one.
+/// What waits to be inserted in a Hub's field until it shows one.
 #[derive(Resource, Default)]
 struct ToAdd(Vec<(Entity, String, Vec<Vec<u8>>)>);
 
-/// Puts `words` in `hub`'s field after what is typed, and `pictures`
-/// after them, as the chief's own, for the chief to send: once the
-/// Hub shows its field, when it does not yet.
+/// Inserts `words` in `hub`'s field after what is typed, and
+/// `pictures` after them, as the chief's own, for the chief to send:
+/// once the Hub shows its field, when it does not yet.
 pub(crate) fn add_to_field(
     world: &mut World,
     hub: Entity,
@@ -446,7 +446,7 @@ pub(crate) fn add_to_field(
     focus(world, hub);
 }
 
-/// Puts what waited in each Hub's field, once it shows one.
+/// Inserts what waited in each Hub's field, once it shows one.
 fn add_waiting(world: &mut World) {
     if world.resource::<ToAdd>().0.is_empty() {
         return;
@@ -909,7 +909,7 @@ mod tests {
         app
     }
 
-    /// Puts `text` in the field of the chat and gives it the focus.
+    /// Inserts `text` in the field of the chat and focuses it.
     fn type_in(app: &mut App, text: &str) -> Entity {
         let world = app.world_mut();
         let input = world

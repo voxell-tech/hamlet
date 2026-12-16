@@ -266,7 +266,7 @@ pub struct Selected(pub Option<Thing>);
 #[derive(Resource, Default, PartialEq)]
 pub struct Also(pub Option<Thing>);
 
-/// Selects `thing`, or nothing, and lets go of any second choice.
+/// Selects `thing`, or nothing, and clears any second choice.
 pub fn select(world: &mut World, thing: Option<Thing>) {
     world.resource_mut::<Selected>().0 = thing;
     world.resource_mut::<Also>().0 = None;

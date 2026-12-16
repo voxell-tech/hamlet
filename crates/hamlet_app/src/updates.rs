@@ -106,7 +106,7 @@ struct Look {
     asked: bool,
 }
 
-/// Puts back the kept channel, says when the last update did not
+/// Restores the kept channel, says when the last update did not
 /// take, and starts looking.
 fn begin(
     mut commands: Commands,
@@ -237,7 +237,7 @@ async fn look(
     }))
 }
 
-/// Keeps and toasts what the looks found: an offer unless it was
+/// Stores and toasts what the looks found: an offer unless it was
 /// declined, and for a look the chief asked for, also that Hamlet is
 /// up to date or why it could not look.
 fn hear(
@@ -368,7 +368,7 @@ pub(crate) fn decline(world: &mut World, version: Version) {
     }
 }
 
-/// The update the window hands over as it closes.
+/// The update the window passes on as it closes.
 #[derive(Resource)]
 struct Restarting {
     version: Version,
@@ -376,7 +376,7 @@ struct Restarting {
 }
 
 /// Closes the window and, once its editor saves are confirmed or the
-/// chief closes with copies, hands the update in `file` to the
+/// chief closes with copies, passes the update in `file` to the
 /// launcher beside it, which stops the server, puts it in place and
 /// opens Hamlet again.
 pub(crate) fn restart(
@@ -388,7 +388,7 @@ pub(crate) fn restart(
     crate::saving::close_then(world, Some(hand));
 }
 
-/// Hands the update over, or keeps the window open with the reason
+/// Passes the update on, or keeps the window open with the reason
 /// it could not.
 fn hand(world: &mut World) -> bool {
     let Some(Restarting { version, file }) =

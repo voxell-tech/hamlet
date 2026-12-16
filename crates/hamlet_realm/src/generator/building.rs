@@ -308,7 +308,7 @@ impl Builds {
         self.commons.push((entity, task));
     }
 
-    /// Hands over what has finished, at most `most` things.
+    /// Returns what has finished, at most `most` items.
     pub fn finished(&mut self, most: usize) -> Finished {
         let mut out = Finished::default();
         let mut left = most;

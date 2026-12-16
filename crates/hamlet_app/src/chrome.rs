@@ -290,7 +290,7 @@ pub(crate) fn grab(
     {
         return;
     }
-    // The press has been dealt with by the innermost handle.
+    // The innermost handle has handled the press.
     press.propagate(false);
     let now = time.elapsed_secs();
     if last.is_some_and(|at| now - at < set.double) {
@@ -400,7 +400,7 @@ pub(crate) fn resize_by_edge(
                 window.start_drag_resize(at);
             }
         }
-        // Only a cursor this set is put back.
+        // Only a cursor this set is restored.
         None if *ours => {
             shown.0 = None;
             *ours = false;

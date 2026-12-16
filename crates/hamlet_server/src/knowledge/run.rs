@@ -128,7 +128,7 @@ pub(crate) fn run(
     }
 }
 
-/// Shelves the skill of `offer` once, and takes it out of the
+/// Shelves the skill of `offer` once, and removes it from the
 /// offerer's worktree while it is as offered.
 fn shelve(
     db: &mut Db,

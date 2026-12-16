@@ -34,7 +34,7 @@ pub(crate) fn plugin(app: &mut App) {
 /// holds loads again.
 const SETTLE: Duration = Duration::from_millis(200);
 
-/// Watches `folder`, sending `inputs` the message `made` gives once
+/// Watches `folder`, sending `inputs` the message `made` returns once
 /// the changes of the paths `wanted` takes settle. The watch ends
 /// when the watcher drops.
 fn watch<M: Message>(

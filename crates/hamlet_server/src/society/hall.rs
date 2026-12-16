@@ -257,7 +257,7 @@ pub(crate) fn make_apart(
     Ok(Ok(id))
 }
 
-/// Keeps a new profile named `name` and the job that plants its
+/// Stores a new profile named `name` and the job that plants its
 /// repository, as [`make`] says.
 fn insert(
     cx: &mut Change<'_>,
@@ -363,7 +363,7 @@ pub(crate) fn welcome(
     Ok(Ok(()))
 }
 
-/// Keeps the profile `id` at the harbor: a newcomer turned away, or
+/// Stores the profile `id` at the harbor: a newcomer turned away, or
 /// one sent back out of the Hall.
 pub(crate) fn turn_away(
     cx: &mut Change<'_>,
@@ -466,7 +466,7 @@ pub(crate) fn living(
     }))
 }
 
-/// Gives the living profile `id` a new name (C10).
+/// Renames the living profile `id` (C10).
 pub(crate) fn rename(
     cx: &mut Change<'_>,
     id: ProfileId,

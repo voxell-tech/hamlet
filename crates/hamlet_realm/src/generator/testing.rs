@@ -49,8 +49,8 @@ pub(crate) fn settled_land(seed: u32) -> Land {
     land
 }
 
-/// Gives a world with nothing to draw on the shared materials and a
-/// kit of empty meshes.
+/// Inserts the shared materials and a kit of empty meshes into a
+/// world with nothing to draw.
 pub(super) fn kit(world: &mut World) {
     crate::stock::stock(world);
     let stock = world.resource::<Stock>().clone();

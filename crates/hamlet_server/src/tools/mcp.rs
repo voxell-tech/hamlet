@@ -1103,9 +1103,9 @@ pub(crate) struct Route {
 }
 
 impl Route {
-    /// Calls the tool with `arguments`, and gives its result without
-    /// `secrets` or the server's own, with the images the model of
-    /// `sight` takes.
+    /// Calls the tool with `arguments`, and returns its result
+    /// without `secrets` or the server's own, with the images the
+    /// model of `sight` takes.
     pub(crate) async fn run(
         self,
         secrets: &[String],

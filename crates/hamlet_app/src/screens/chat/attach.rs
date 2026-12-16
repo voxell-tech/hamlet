@@ -342,12 +342,12 @@ impl Attached {
         )
     }
 
-    /// Lets the images and files of `owner`'s draft go.
+    /// Releases the images and files of `owner`'s draft.
     pub(super) fn clear(&mut self, owner: Owner) {
         self.release(|of| of == owner);
     }
 
-    /// Lets the images and files of the drafts `mine` picks go.
+    /// Releases the images and files of the drafts `mine` selects.
     fn release(&mut self, mine: impl Fn(Owner) -> bool) {
         self.list.retain(|image| !mine(image.owner));
         let mut unfinished = Vec::new();
@@ -500,8 +500,8 @@ impl Attached {
         })
     }
 
-    /// Notes the chips of `owner`'s field and lets go of those taken
-    /// out.
+    /// Records the chips of `owner`'s field and releases those
+    /// removed out.
     fn follow(&mut self, owner: Owner, seen: &HashSet<u64>) {
         let mut gone = Vec::new();
         self.list.retain_mut(|image| {
@@ -573,7 +573,7 @@ pub(super) fn reconcile(
     }
 }
 
-/// Lets go of what the drafts of a Hub that is gone carry.
+/// Releases what the drafts of a Hub that is gone carry.
 fn hub_gone(
     gone: On<Remove<crate::hub::Hub>>,
     mut attached: ResMut<Attached>,
@@ -582,7 +582,7 @@ fn hub_gone(
     attached.release(|owner| owner.hub == hub);
 }
 
-/// Takes the attachment `key` and its chip off the line.
+/// Removes the attachment `key` and its chip from the line.
 fn remove(world: &mut World, key: u64) {
     let mut fields =
         world.query_filtered::<&mut RichField, With<ChatField>>();
@@ -608,7 +608,7 @@ fn chip_atom(key: u64, name: &str) -> Atom {
     })
 }
 
-/// Puts the chip of the attachment `key` at the caret of `hub`'s
+/// Inserts the chip of the attachment `key` at the caret of `hub`'s
 /// field, or at the end of the draft of its chat while no field is
 /// shown, so the chip and the attachment stay together.
 fn put_chip(world: &mut World, hub: Entity, key: u64) {
@@ -863,7 +863,7 @@ fn files_rejected(
     }
 }
 
-/// Tells the client to stop sending the parcels that were let go.
+/// Tells the client to stop sending the parcels that were released.
 fn forgotten(mut attached: ResMut<Attached>, mut commands: Commands) {
     for key in std::mem::take(&mut attached.forget) {
         commands.trigger(FilesForget { key });
@@ -972,7 +972,7 @@ fn chosen(chosen: On<Chosen>, mut commands: Commands) {
     });
 }
 
-/// Asks for the clipboard's files and images on the paste key.
+/// Requests the clipboard's files and images on the paste key.
 fn paste(
     key: On<FocusedInput<KeyboardInput>>,
     keys: Res<ButtonInput<KeyCode>>,

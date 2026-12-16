@@ -108,8 +108,8 @@ impl Session {
     }
 
     /// Founds the hamlet named `hamlet` under the profile called
-    /// `profile`, made if the Hall has none, keeps its id in
-    /// [`NAMES`] and gives the lead's id.
+    /// `profile`, made if the Hall has none, stores its id in
+    /// [`NAMES`] and returns the lead's id.
     pub async fn found(
         &mut self,
         hamlet: &str,
@@ -130,8 +130,8 @@ impl Session {
         self.named(hamlet).await
     }
 
-    /// Waits for the hamlet named `hamlet`, keeps its id in
-    /// [`NAMES`] for the faux script, and gives its lead's id.
+    /// Waits for the hamlet named `hamlet`, stores its id in
+    /// [`NAMES`] for the faux script, and returns its lead's id.
     pub async fn named(&mut self, hamlet: &str) -> AgentId {
         self.chief
             .until(&format!("{hamlet} in the realm"), |c| {
@@ -156,7 +156,7 @@ impl Session {
     }
 
     /// Has `parent` add an agent of the profile called `profile`,
-    /// made if the Hall has none, and gives the new agent's id.
+    /// made if the Hall has none, and returns the new agent's id.
     pub async fn add_agent(
         &mut self,
         parent: AgentId,
@@ -167,7 +167,7 @@ impl Session {
     }
 
     /// Has `parent` add an agent of the profile called `profile`
-    /// under the agent at `under`, and gives the new agent's id.
+    /// under the agent at `under`, and returns the new agent's id.
     pub async fn add_agent_under(
         &mut self,
         parent: AgentId,

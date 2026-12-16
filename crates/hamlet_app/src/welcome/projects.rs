@@ -120,8 +120,8 @@ fn keys(project: &Project) -> impl Iterator<Item = String> + '_ {
     project.conversations.iter().map(key)
 }
 
-/// Drops the picks of conversations a new list does not hold, so the
-/// count and Bring In never speak of what is not there.
+/// Removes the picks of conversations a new list does not hold, so
+/// the count and Bring In never speak of what is not there.
 fn forget_gone(
     imports: Res<Imports>,
     mut projects: ResMut<Projects>,

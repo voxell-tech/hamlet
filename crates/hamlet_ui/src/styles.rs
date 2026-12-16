@@ -934,7 +934,7 @@ pub fn look(
     }
 }
 
-/// Gives a button its [`look`] and its effects from one
+/// Sets a button's [`look`] and its effects from one
 /// [`Variant`].
 pub trait Looks: View + Sized {
     fn variant(self, variant: Variant) -> impl View {
@@ -944,8 +944,8 @@ pub trait Looks: View + Sized {
 
 impl<V: View> Looks for V {}
 
-/// Gives a view a tooltip of `words`, which a screen reader also
-/// says it is: the one name of a button that shows only an icon.
+/// Sets a tooltip of `words` on a view, which a screen reader also
+/// reads as: the one name of a button that shows only an icon.
 pub trait Tipped: View + Sized {
     fn tip(self, words: &'static str) -> impl View {
         self.tagged(Spoken::new(words)).tooltip(move || note(words))

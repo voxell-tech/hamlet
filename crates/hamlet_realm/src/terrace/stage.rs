@@ -265,7 +265,7 @@ pub(super) fn light(
     }
 }
 
-/// Takes down a hologram that has gone back into the Hall.
+/// Despawns a hologram that has gone back into the Hall.
 pub(super) fn leave(
     mut commands: Commands,
     clock: Res<Clock>,

@@ -223,7 +223,7 @@ impl Core<'_, '_> {
         .and_then(|input| input.task))
     }
 
-    /// Puts the questions of `call` to the chief, or gives the
+    /// Puts the questions of `call` to the chief, or returns the
     /// chief's answer once there is one. `Err` is the runtime's
     /// answer while it waits or when it may put no more questions.
     fn request_chief(

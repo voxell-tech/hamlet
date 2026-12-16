@@ -1,6 +1,6 @@
 //! Marks of light on the ground: a ring or a rune drawn as a decal
 //! (`mark.wesl`), so that it falls on the ground and never on the
-//! things that stand there. The camera that draws it needs a depth
+//! objects that stand there. The camera that draws it needs a depth
 //! prepass.
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
@@ -169,7 +169,7 @@ pub fn heights(side: usize, at: impl Fn(Vec2) -> f32) -> Image {
     )
 }
 
-/// The things every mark shares: the box it is drawn through and the
+/// The values every mark shares: the box it is drawn through and the
 /// heights of level ground.
 #[derive(Resource, Clone, Default)]
 pub struct Marks {

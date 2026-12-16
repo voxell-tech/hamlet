@@ -109,7 +109,7 @@ pub(crate) fn begin(
     )
 }
 
-/// Keeps `chief`'s line `text` for `agent` as a task of its own.
+/// Stores `chief`'s line `text` for `agent` as a task of its own.
 pub(crate) fn say(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -228,11 +228,11 @@ pub(crate) fn say_with(
     })
 }
 
-/// Keeps `by`'s reply `text`, answering a fault of `agent`, as a line
-/// of its own that the agent goes on from (H48). A chief's reply is a
-/// chief's line; a parent's or the Hand's opens with a heading that
-/// names it. Any hold, stop or cancel on the conversation is lifted
-/// so the reply runs.
+/// Stores `by`'s reply `text`, answering a fault of `agent`, as a
+/// line of its own that the agent goes on from (H48). A chief's reply
+/// is a chief's line; a parent's or the Hand's opens with a heading
+/// that names it. Any hold, stop or cancel on the conversation is
+/// lifted so the reply runs.
 pub(crate) fn reply(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -298,7 +298,7 @@ pub(crate) fn chief_name(
         .name)
 }
 
-/// Keeps an input of `kind` with no task in `conversation`.
+/// Stores an input of `kind` with no task in `conversation`.
 fn keep_mark(
     cx: &mut Change<'_>,
     conversation: ConversationId,
@@ -447,8 +447,8 @@ pub(crate) fn compact_conversation(
     )
 }
 
-/// Gives `kept`'s conversation a digest of the conversation of
-/// `absorbed`, merged into it.
+/// Adds a digest of the conversation of `absorbed`, merged into it,
+/// to `kept`'s conversation.
 pub(crate) fn merged(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,

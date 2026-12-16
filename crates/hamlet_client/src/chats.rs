@@ -291,7 +291,7 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
     }
 }
 
-/// Takes in `chat`'s status; `sent.pending` counts the queued alone.
+/// Applies `chat`'s status; `sent.pending` counts the queued alone.
 fn status(
     world: &mut World,
     chat: Entity,

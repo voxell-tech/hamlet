@@ -244,7 +244,7 @@ fn wave(
     }
 }
 
-/// Keeps frames coming while a flag that waves is in view.
+/// Requests frames while a flag that waves is in view.
 fn keep_waving(
     now: Res<Now>,
     set: Res<FlagSettings>,

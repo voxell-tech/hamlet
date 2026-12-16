@@ -60,7 +60,7 @@ $ProgressPreference = 'SilentlyContinue'
 ";
 
 /// Run after a PowerShell script, which on its own exits 1 for any
-/// failure: the last native command's exit code, as bash gives.
+/// failure: the last native command's exit code, as bash reports.
 const EPILOGUE: &str = r"
 if ($?) { exit 0 }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

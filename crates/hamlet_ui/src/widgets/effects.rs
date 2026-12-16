@@ -175,7 +175,7 @@ pub struct EffectSettings {
     /// under the pointer, and the strength a press adds.
     pub underglow: f32,
     pub underglow_press: f32,
-    /// Seconds a thing takes to come in, and the share of its size
+    /// Seconds a node takes to come in, and the share of its size
     /// it starts from.
     pub enter_duration: f32,
     pub enter_scale: f32,

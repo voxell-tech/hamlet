@@ -218,7 +218,7 @@ pub(super) fn ask(world: &mut World, hub: Entity, act: Act) {
     });
 }
 
-/// Lets go of what `hub`'s form asks.
+/// Resets the form of `hub`, discarding what it asks.
 fn drop_form(world: &mut World, hub: Entity) {
     world.entity_mut(hub).insert(Form::default());
 }

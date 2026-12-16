@@ -140,7 +140,7 @@ enum Event {
     Probed(Condition),
 }
 
-/// What hands the tray's loop an [`Event`] from another thread.
+/// What sends the tray's loop an [`Event`] from another thread.
 trait Wake: Clone + Send + Sync + 'static {
     fn wake(&self, event: Event);
 }

@@ -83,7 +83,8 @@ async fn start_login(
     }
 }
 
-/// Answers the login's prompt with `value`, and gives its last step.
+/// Answers the login's prompt with `value`, and returns its last
+/// step.
 async fn finish_login(
     c: &mut Client,
     login: &str,

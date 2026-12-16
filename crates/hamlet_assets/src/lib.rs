@@ -121,7 +121,7 @@ impl File {
     }
 }
 
-/// Registers `T`'s TOML loader and puts each of `files` in the
+/// Registers `T`'s TOML loader and inserts each of `files` in the
 /// embedded registry, so each loads by [`File::path`] and a saved one
 /// is read again under `hot-reload`. False without an asset server.
 pub fn embed<T: Asset + DeserializeOwned>(
@@ -155,7 +155,7 @@ pub trait Tuning: Asset + DeserializeOwned + Clone {
         })
     }
 
-    /// Puts every section that differs from `was` into the world.
+    /// Writes every section that differs from `was` into the world.
     /// A section nobody saved a change to is left as the app has it.
     fn apply(&self, was: &Self, world: &mut World);
 }
@@ -185,7 +185,7 @@ pub fn follow<R: Resource + Clone + PartialEq>(
     }
 }
 
-/// Loads `T`'s file as an asset and keeps the world in step with it.
+/// Loads `T`'s file as an asset and keeps the world in sync with it.
 /// Without an asset server the designed values stand.
 pub struct TuningPlugin<T>(PhantomData<fn() -> T>);
 

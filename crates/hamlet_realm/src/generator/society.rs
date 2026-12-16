@@ -615,7 +615,7 @@ impl Society {
         }
     }
 
-    /// Takes a town out of the world with everyone in it, its hall
+    /// Removes a town from the world with everyone in it, its hall
     /// and the roads to it. Its site is free to be founded on again.
     pub(crate) fn remove_town(&mut self, id: TownId) -> Outcome {
         if self.town(id).is_none() {

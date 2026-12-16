@@ -1,4 +1,4 @@
-//! Add to chat: what the Files panel's page hands the window, a
+//! Add to chat: what the Files panel's page sends the window, a
 //! file's lines or a box drawn on what a viewer shows, each with the
 //! chief's note if they wrote one, put in the chat's field for the
 //! chief to send.
@@ -27,7 +27,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_observer(handed);
 }
 
-/// What the page hands over.
+/// What the page sends.
 #[derive(Deserialize, Debug)]
 struct Handed {
     #[serde(rename = "hamletContext")]
@@ -66,7 +66,7 @@ enum Ask {
     },
 }
 
-/// Adds what the Files panel's page handed over to the chat.
+/// Adds what the Files panel's page sent to the chat.
 fn handed(
     emitted: On<Receive<serde_json::Value>>,
     mut commands: Commands,

@@ -173,7 +173,7 @@ impl Meshing {
         }
     }
 
-    /// Gives the vertices from `from` on `alpha` as their colours'
+    /// Sets the vertices from `from` on to `alpha` as their colours'
     /// alpha, for a material that reads it as a mark of its own.
     /// Every vertex not marked has 1.
     pub fn mark(&mut self, from: usize, alpha: f32) {

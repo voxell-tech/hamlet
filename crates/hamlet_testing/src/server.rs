@@ -189,7 +189,7 @@ impl Server {
         Ok(server)
     }
 
-    /// Connects, says hello with the token and gives the first
+    /// Connects, says hello with the token and returns the first
     /// state.
     pub async fn connect(&self) -> (Socket, Value) {
         let (mut socket, _) =
@@ -216,7 +216,7 @@ impl Server {
         (socket, state)
     }
 
-    /// Kills the server at once, as a crash would, and gives how it
+    /// Kills the server at once, as a crash would, and returns how it
     /// ended.
     pub fn kill(&mut self) -> ExitStatus {
         // An error says it had ended already.
@@ -224,7 +224,8 @@ impl Server {
         self.child.wait().unwrap()
     }
 
-    /// Asks the server to stop with SIGTERM, and gives its exit code.
+    /// Asks the server to stop with SIGTERM, and returns its exit
+    /// code.
     pub async fn stop(&mut self) -> Option<i32> {
         self.terminate();
         self.ended().await
@@ -240,7 +241,7 @@ impl Server {
         self.signal(Signal::INT);
     }
 
-    /// Waits for the server to end, and gives its exit code.
+    /// Waits for the server to end, and returns its exit code.
     pub async fn ended(&mut self) -> Option<i32> {
         tokio::time::timeout(END, async {
             loop {
@@ -276,7 +277,7 @@ impl Drop for Server {
     }
 }
 
-/// Sends `requests` on `socket` and gives the answer to each, in
+/// Sends `requests` on `socket` and returns the answer to each, in
 /// the order they came.
 pub async fn answers(
     socket: &mut Socket,
@@ -306,7 +307,7 @@ pub async fn answers(
     answers
 }
 
-/// Sends `message` on `socket` with a new id, and gives the id.
+/// Sends `message` on `socket` with a new id, and returns the id.
 pub async fn send(socket: &mut Socket, mut message: Value) -> String {
     let id = RequestId::new().to_string();
     message["id"] = id.clone().into();
@@ -317,7 +318,7 @@ pub async fn send(socket: &mut Socket, mut message: Value) -> String {
     id
 }
 
-/// Reads `socket` until a message passes `check`, and gives it. A
+/// Reads `socket` until a message passes `check`, and returns it. A
 /// check that asserts sees every message before it.
 pub async fn until(
     socket: &mut Socket,
