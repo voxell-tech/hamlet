@@ -680,15 +680,35 @@ pub(crate) fn is_busy(
     Ok(open(db, &[conversation])? > 0)
 }
 
+/// Whether `agent` has a turn running or on its way. What a stop
+/// holds in a conversation waits for a chief, not for a turn, so it
+/// does not make the agent busy.
 pub(crate) fn is_agent_busy(
     db: &mut Db,
     agent: AgentId,
 ) -> Result<bool> {
-    let ids = conversation::table
+    let rows = conversation::table
         .filter(conversation::agent.eq(agent))
-        .select(conversation::id)
-        .load::<ConversationId>(db)?;
-    Ok(open(db, &ids)? > 0)
+        .select((conversation::id, conversation::held))
+        .load::<(ConversationId, bool)>(db)?;
+    let held = rows
+        .iter()
+        .filter(|(_, held)| *held)
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>();
+    let ids = rows.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+    let waiting = if held.is_empty() {
+        0
+    } else {
+        input::table
+            .filter(input::conversation.eq_any(&held))
+            .filter(input::state.eq(State::Kept))
+            .filter(input::kind.ne_all(NOT_TURNS))
+            .filter(input::status.is_null())
+            .count()
+            .get_result::<i64>(db)?
+    };
+    Ok(open(db, &ids)? > waiting)
 }
 
 /// How many inputs to answer of `conversations` are neither dropped

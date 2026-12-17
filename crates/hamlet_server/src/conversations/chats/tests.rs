@@ -1634,3 +1634,39 @@ fn a_notification_stored_as_the_realm_keeps_it_is_taken_back() {
         .unwrap();
     assert_eq!(kept, 1);
 }
+
+#[test]
+fn lines_a_stop_holds_do_not_make_the_agent_busy() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    let conversation = running.conversation;
+    let _queued = queue_to(&mut realm, lead, "r2");
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+    realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
+    // The running turn ends on its stop; the queued line is held.
+    inputs::settled(
+        realm.db(),
+        conversation,
+        &running.request,
+        Status::Unanswered,
+        Some("aborted"),
+        None,
+    )
+    .unwrap();
+    assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
+    // It waits for a chief, and runs again once resumed.
+    realm.chief(|cx| Ok(Ok(resume(cx, lead)?))).unwrap();
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+}
+
+#[test]
+fn a_turn_a_stop_has_not_ended_still_makes_the_agent_busy() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let running = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &running);
+    realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+}
