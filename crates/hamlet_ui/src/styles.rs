@@ -332,9 +332,6 @@ pub fn rail_item(
     name: impl Into<Prop<String>>,
     state: RailRow,
 ) -> impl View {
-    let chosen = state == RailRow::Chosen;
-    let dimmed = state == RailRow::Dimmed;
-    let tone = if chosen { Tone::Accent } else { Tone::Faint };
     menu_item(
         row((face, one_line(label(name))))
             .gap(8.0)
@@ -342,41 +339,48 @@ pub fn rail_item(
             .width(percent(100.0)),
     )
     .padding(UiRect::horizontal(px(8.0)))
-    .rules(
-        style::<HamletTheme>()
-            .label(move |l, t| {
-                l.size(t.text.small).bold(true).opacity(if dimmed {
-                    t.hint_opacity()
-                } else {
-                    1.0
-                })
+    .rules(rail_rules(state))
+}
+
+/// The shared look and interaction of a provider rail's row.
+pub fn rail_rules(
+    state: RailRow,
+) -> impl FnOnce(&mut Cx<'_>) + Send + Sync + 'static {
+    let chosen = state == RailRow::Chosen;
+    let dimmed = state == RailRow::Dimmed;
+    let tone = if chosen { Tone::Accent } else { Tone::Faint };
+    style::<HamletTheme>()
+        .label(move |l, t| {
+            l.size(t.text.small).bold(true).opacity(if dimmed {
+                t.hint_opacity()
+            } else {
+                1.0
             })
-            .icon(move |i, t| {
-                i.opacity(if dimmed { t.hint_opacity() } else { 1.0 })
-            })
-            .tone(tone)
-            .frame(move |f, t| {
-                let f = f.radius(t.space.round);
-                if chosen {
-                    f.fill(t.palette.selected)
-                } else {
-                    f
-                }
-            })
-            .hovered(move |s| {
-                if chosen {
-                    s.tone(Tone::Accent)
-                } else {
-                    s.fill(|t| t.palette.button_hover)
-                        .tone(Tone::Body)
-                }
-            })
-            .when::<Focused>(|s| {
+        })
+        .icon(move |i, t| {
+            i.opacity(if dimmed { t.hint_opacity() } else { 1.0 })
+        })
+        .tone(tone)
+        .frame(move |f, t| {
+            let f = f.radius(t.space.round);
+            if chosen {
+                f.fill(t.palette.selected)
+            } else {
+                f
+            }
+        })
+        .hovered(move |s| {
+            if chosen {
+                s.tone(Tone::Accent)
+            } else {
                 s.fill(|t| t.palette.button_hover).tone(Tone::Body)
-            })
-            .transition(HamletTheme::interact)
-            .bundle(),
-    )
+            }
+        })
+        .when::<Focused>(|s| {
+            s.fill(|t| t.palette.button_hover).tone(Tone::Body)
+        })
+        .transition(HamletTheme::interact)
+        .bundle()
 }
 
 /// `children` one under another, as far apart as the parts of a
