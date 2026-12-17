@@ -60,17 +60,16 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// A cancel's answer: Ok, and the line is gone with the next update.
-/// An error leaves the line. One read first is in the transcript
-/// already, which is all there is to say; one still being sent is
-/// to be tried again.
+/// An error leaves the line and is told in the chat, so a refusal
+/// never looks like a button that does nothing.
 fn answered(
     response: On<Response>,
     mut held: ResMut<Withdrawing>,
     mut commands: Commands,
 ) {
-    if held.0.remove(&response.to).is_none() {
+    let Some((chat, _)) = held.0.remove(&response.to) else {
         return;
-    }
+    };
     let (ServerMessage::Reply(Reply {
         kind: ReplyKind::Error,
         text,
@@ -80,13 +79,16 @@ fn answered(
     else {
         return;
     };
-    if text.contains("still being sent") {
-        let text = text.clone();
-        commands.queue(move |world: &mut World| {
-            let hub = crate::hub::active(world);
-            super::tell(world, hub, &text);
-        });
-    }
+    let text = text.clone();
+    commands.queue(move |world: &mut World| {
+        let hub = world
+            .query::<(Entity, &convo::Convo)>()
+            .iter(world)
+            .find_map(|(hub, convo)| {
+                (convo.chat == chat).then_some(hub)
+            });
+        super::tell(world, hub, &text);
+    });
 }
 
 /// How many inputs wait in `hub`'s chat, while a stop holds them.
@@ -445,6 +447,7 @@ pub(super) fn line(hub: Entity) -> impl View {
 #[cfg(test)]
 mod tests {
     use hamlet_client::chats::{Entry, Item};
+    use hamlet_ui::styles::ICON;
 
     use super::*;
 
@@ -537,6 +540,92 @@ mod tests {
         let lines = lines_in(&transcript);
         assert_eq!(lines[0].text, "done");
         assert!(lines[0].can_withdraw);
+    }
+
+    /// The cross of the strip of a hub whose chat holds a message
+    /// another agent sent, id `queued:req-9`: pressed, it asks the
+    /// server to withdraw exactly that id, and a refusal is told.
+    #[test]
+    fn the_cross_withdraws_an_agents_message_and_a_refusal_is_told() {
+        use hamlet_client::outbox::Outbox;
+        use hamlet_protocol::client as protocol;
+
+        use crate::screens::chat::Draft;
+        use crate::testing::{convo, hub, panel_app};
+
+        let mut app = panel_app();
+        app.add_plugins(plugin);
+        let hub = hub(&mut app);
+        let chat = convo(&app).chat;
+        app.world_mut().entity_mut(chat).insert(
+            Transcript::from_items(vec![Item {
+                id: "queued:req-9".into(),
+                at: 0,
+                queued: true,
+                steering: false,
+                entry: Entry::Agent {
+                    name: "Mira".into(),
+                    from: None,
+                    message: None,
+                    text: "done".into(),
+                },
+            }]),
+        );
+        app.update();
+        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
+            app.world_mut(),
+            strip(hub),
+        );
+        app.update();
+        let world = app.world_mut();
+        let mut cross = world
+            .query::<(Entity, &bevy::ui::widget::ImageNode)>()
+            .iter(world)
+            .find(|(_, image)| {
+                image.image == Glyph::Cross.image(ICON)
+            })
+            .expect("the strip has a cross")
+            .0;
+        while world.get::<bevy::ui_widgets::Button>(cross).is_none() {
+            cross = world
+                .get::<bevy::ecs::hierarchy::ChildOf>(cross)
+                .unwrap()
+                .parent();
+        }
+        world.trigger(bevy::ui_widgets::Activate { entity: cross });
+        app.update();
+        let (to, item) = app
+            .world()
+            .resource::<Outbox>()
+            .iter()
+            .find_map(|message| match message {
+                protocol::ClientMessage::Withdraw(w) => {
+                    Some((w.id.clone(), w.item.clone()))
+                }
+                _ => None,
+            })
+            .expect("a withdraw was sent");
+        assert_eq!(item, "queued:req-9");
+        hamlet_client::receive(
+            app.world_mut(),
+            ServerMessage::Reply(Reply {
+                to,
+                kind: ReplyKind::Error,
+                text: "That message is not yours to take back."
+                    .into(),
+                upload: None,
+                image: None,
+                images: Vec::new(),
+                file: None,
+                files: Vec::new(),
+            }),
+        );
+        app.update();
+        let draft = app.world().get::<Draft>(hub).unwrap();
+        assert_eq!(
+            draft.notice,
+            "That message is not yours to take back."
+        );
     }
 
     #[test]
