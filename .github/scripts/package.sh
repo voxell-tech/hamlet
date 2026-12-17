@@ -350,10 +350,10 @@ PLIST
       helper_app "${helper_names[$i]}" "${helper_ids[$i]}"
     done
 
-    # The usage descriptions are for the web panels: macOS ends an app
-    # that asks for Bluetooth, the camera, the microphone or the location
-    # without one, and sites ask for them, as a sign-in's passkey asks
-    # for Bluetooth.
+    # The usage descriptions: macOS ends an app that asks for Bluetooth,
+    # the camera, the microphone or the location without one. Sites in the
+    # web panels ask for them, as a sign-in's passkey asks for Bluetooth,
+    # and the window's dictation listens to the microphone.
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -371,7 +371,7 @@ PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key><string>A website in Hamlet wants to use Bluetooth, such as for a passkey on your phone.</string>
   <key>NSCameraUsageDescription</key><string>A website in Hamlet wants to use your camera.</string>
-  <key>NSMicrophoneUsageDescription</key><string>A website in Hamlet wants to use your microphone.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Hamlet listens to your microphone to turn your speech into text when you dictate, and a website in Hamlet may want to use it too.</string>
   <key>NSLocationUsageDescription</key><string>A website in Hamlet wants to know your location.</string>
 </dict>
 </plist>
@@ -390,6 +390,17 @@ PLIST
 <dict>
   <key>com.apple.security.cs.allow-jit</key><true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+</dict>
+</plist>
+ENTITLEMENTS
+      # The window listens to the microphone for dictation, which the
+      # hardened runtime allows only with this entitlement.
+      cat > "$scratch/app.entitlements" <<ENTITLEMENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict>
 </plist>
 ENTITLEMENTS
@@ -438,9 +449,10 @@ ENTITLEMENTS
         sign --entitlements "$scratch/helper.entitlements" \
           "$app/Contents/Frameworks/$helper.app"
       done
-      for binary in hamlet hamlet_server hamlet_app hamlet_tray; do
+      for binary in hamlet hamlet_server hamlet_tray; do
         sign "$bin/$binary"
       done
+      sign --entitlements "$scratch/app.entitlements" "$bin/hamlet_app"
       sign "$app"
     else
       # Signed for this machine only. Without a developer's signature

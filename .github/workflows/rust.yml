@@ -70,6 +70,8 @@ jobs:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo xtask clippy
+      # The window's dictation, which only macOS builds.
+      - run: cargo clippy --locked -p hamlet_app --all-targets --features dictation -- -D warnings
 
   deny:
     runs-on: ubuntu-latest
