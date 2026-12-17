@@ -42,8 +42,18 @@ fn next_due(mut core: Core) -> Option<Instant> {
     let at = watches::next_due(core.realm.store().connection())
         .ok()
         .flatten()?;
-    let wait = u64::try_from(at - clock::now()).unwrap_or(0);
-    Some(Instant::now() + Duration::from_millis(wait))
+    let ahead = at - clock::now();
+    let now = Instant::now();
+    // One already due is in the past, so the runner finds it due
+    // when it looks again; "now" would be later than that look.
+    Some(match u64::try_from(ahead) {
+        Ok(ahead) => now + Duration::from_millis(ahead),
+        Err(_) => now
+            .checked_sub(Duration::from_millis(
+                ahead.unsigned_abs() + 1,
+            ))
+            .unwrap_or(now),
+    })
 }
 
 /// Ends the watches whose time ran out and polls the ones whose
