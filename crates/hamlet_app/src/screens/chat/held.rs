@@ -64,9 +64,9 @@ fn answered(
     mut held: ResMut<Withdrawing>,
     mut commands: Commands,
 ) {
-    if held.0.remove(&response.to).is_none() {
+    let Some((chat, _)) = held.0.remove(&response.to) else {
         return;
-    }
+    };
     let (ServerMessage::Reply(Reply {
         kind: ReplyKind::Error,
         text,
@@ -78,7 +78,12 @@ fn answered(
     };
     let text = text.clone();
     commands.queue(move |world: &mut World| {
-        let hub = crate::hub::active(world);
+        let hub = world
+            .query::<(Entity, &convo::Convo)>()
+            .iter(world)
+            .find_map(|(hub, convo)| {
+                (convo.chat == chat).then_some(hub)
+            });
         super::tell(world, hub, &text);
     });
 }
