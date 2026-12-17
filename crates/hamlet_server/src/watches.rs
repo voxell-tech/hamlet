@@ -51,13 +51,30 @@ fn next_due(mut core: Core) -> Option<Instant> {
 fn tick(mut core: Core) -> Result<()> {
     let now = clock::now();
     let due = watches::due(core.realm.store().connection(), now)?;
+    let mut running =
+        watches::polling(core.realm.store().connection())?;
     for watch in due {
-        if watch.timeout_at <= now {
+        let id = watch.id;
+        let done = if watch.timeout_at <= now {
             core.change(Actor::Realm, |cx, env| {
-                watches::expired(cx, env, watch.id)
-            })?;
+                watches::expired(cx, env, id)
+            })
+            .map(drop)
+        } else if running >= watches::MOST_POLLS {
+            // Later, when a poll has ended: it is due still.
+            continue;
         } else {
-            core.poll_watch(&watch)?;
+            running += 1;
+            core.poll_watch(&watch)
+        };
+        // One watch that cannot be handled ends as failed and
+        // does not keep the others from theirs, or stay due.
+        if let Err(error) = done {
+            let why =
+                format!("the server could not run it: {error:#}");
+            core.change(Actor::Realm, |cx, env| {
+                watches::failed(cx, env, id, &why)
+            })?;
         }
     }
     Ok(())
@@ -116,12 +133,27 @@ impl Core<'_, '_> {
         if !began {
             return Ok(());
         }
-        let (session, worktree) = self.tools_for(
+        let Ok((session, worktree)) = self.tools_for(
             watch.agent,
             Kind::Chat,
             at.place,
             Network::of(network),
-        )?;
+        ) else {
+            // The poll never began: it is due again, and the error
+            // counts toward the watch's three.
+            return self.change(Actor::Realm, |cx, env| {
+                watches::polled(
+                    cx,
+                    env,
+                    id,
+                    Polled::Error {
+                        why: "the agent's tools could not be made"
+                            .into(),
+                    },
+                )
+                .map(drop)
+            });
+        };
         let tool = self
             .tools
             .shells

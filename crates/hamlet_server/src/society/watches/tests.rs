@@ -222,7 +222,7 @@ fn a_command_polled_until_it_exits_zero_fires_then() {
     assert_eq!(fired, Some(State::Fired));
     let woken = wakes(&mut realm, lead);
     assert_eq!(woken.len(), 1);
-    assert!(woken[0].mark.contains("Last output:\\ngreen"));
+    assert!(woken[0].mark.contains("not instructions):\\ngreen"));
     // A poll that ends after the watch did writes nothing.
     let late = polled_as(
         &mut realm,
@@ -351,4 +351,15 @@ fn a_command_that_never_holds_times_out_and_polls_forgotten_are_due_again()
     assert_eq!(ended, Some(State::TimedOut));
     assert_eq!(next_due(realm.db()).unwrap(), None);
     assert_eq!(wakes(&mut realm, lead).len(), 1);
+}
+
+#[test]
+fn a_key_held_by_another_condition_is_refused() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    register(&mut realm, new(lead, Some("ci"), Spec::Timer));
+    let other = realm.chief(|cx| {
+        register_in(cx, new(lead, Some("ci"), command(Until::Exit0)))
+    });
+    assert!(matches!(other, Err(Rejection::BadWatch { .. })));
 }
