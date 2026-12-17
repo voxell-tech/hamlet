@@ -247,8 +247,10 @@ stays whole.
 
 **C25b.** A chief can cancel one running shell command of an agent without
 stopping its turn (C25): the command ends, its call fails with a note that the
-chief cancelled it, and the agent carries on from that result. Only the call
-the chief names is cancelled; the agent's other running calls go on.
+chief cancelled it (without the output so far), and the agent carries on from
+that result. Only the call the chief names is cancelled, and a call is named to
+the chief only as the agent's newest running one; its other running calls go
+on.
 
 **C25a.** A chief's line sent while an agent's turn runs steers it, always:
 it reaches the model after the call the turn is making, without stopping it.
