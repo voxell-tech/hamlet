@@ -42,7 +42,7 @@ the same (see [releases](releases.md#the-launcher) and
 | `hamlet status` | Reports whether it runs |
 | `hamlet server [--port <n>] [--faux <script.json>]` | Starts a server on a realm; a faux script answers offline for tests and demos |
 | `hamlet chat [--to <hand\|agent#<id>\|lead@<hamlet>>] [--attach <path>]...` | Chats in the terminal; each `--attach` goes with the first line |
-| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
+| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web] [--dictation]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels; `--dictation` builds one that dictates into the composer |
 | `hamlet window` | Opens a window connected to a running server |
 | `hamlet import [--file <export>] [--all] [--sessions]` | Lists projects other programs worked on; `--file` reads a ChatGPT or Claude export |
 | `hamlet import [--file <export>] [--all] --suggested \| <project or conversation id>...` | Brings in projects, each as a hamlet with an agent per conversation, or one conversation by id (C35) |

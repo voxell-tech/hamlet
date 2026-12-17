@@ -1157,6 +1157,8 @@ pub struct Built {
     /// The window has Web panels, and the web engine's helper is
     /// built beside it.
     pub web: bool,
+    /// The window dictates into the composer.
+    pub dictation: bool,
 }
 
 /// Serves a scratch home from the checkout's server and opens the
@@ -1167,7 +1169,11 @@ pub async fn develop(
     chosen: Option<&str>,
     built: Built,
 ) -> Result<i32> {
-    let Built { hot, web } = built;
+    let Built {
+        hot,
+        web,
+        dictation,
+    } = built;
     let home = dev_home(chosen)?;
     let server =
         dev_binary("hamlet_server", "HAMLET_SERVER_BIN", &[], &[])
@@ -1178,6 +1184,9 @@ pub async fn develop(
     }
     if web {
         features.push("hamlet_app/web");
+    }
+    if dictation {
+        features.push("hamlet_app/dictation");
     }
     let mut beside = vec!["hamlet_tray"];
     if web {

@@ -18,7 +18,7 @@ const USAGE: &str =
        hamlet status
        hamlet server [--port <n>] [--faux <script.json>]
        hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] \
-     [--hot] [--web]
+     [--hot] [--web] [--dictation]
        hamlet window
        hamlet chat [--to <hand|agent#<id>|lead@<hamlet>>] [--attach \
      <path>]...
@@ -47,7 +47,8 @@ Closing a window stops no agent. hamlet stop stops the local server.
 dev builds the checkout's server and window and serves a scratch \
      realm; Ctrl-C stops both. --hot builds a window that reloads \
      saved shaders and tuning files. --web builds a window with Web \
-     panels, on macOS.
+     panels, on macOS. --dictation builds a window that dictates \
+     into the composer.
 server serves in the foreground; Ctrl-C stops it.
 import lists the projects Claude Code, Codex and pi worked on in the \
      last 30 days, or those of a ChatGPT or Claude export, and \
@@ -133,6 +134,7 @@ fn parse(args: &[String]) -> Result<Command> {
             let mut home = None;
             let mut hot = false;
             let mut web = false;
+            let mut dictation = false;
             let mut to = hamlet_protocol::HAND.to_owned();
             let mut attach = Vec::new();
             let mut flags = rest.iter();
@@ -144,6 +146,10 @@ fn parse(args: &[String]) -> Result<Command> {
                 }
                 if flag == "--web" && name == "dev" {
                     web = true;
+                    continue;
+                }
+                if flag == "--dictation" && name == "dev" {
+                    dictation = true;
                     continue;
                 }
                 let needs = match flag {
@@ -196,7 +202,11 @@ fn parse(args: &[String]) -> Result<Command> {
                     port,
                     faux,
                     home,
-                    built: Built { hot, web },
+                    built: Built {
+                        hot,
+                        web,
+                        dictation,
+                    },
                 },
                 _ => Command::Chat { to, attach },
             })
