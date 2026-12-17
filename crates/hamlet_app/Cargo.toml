@@ -55,6 +55,9 @@ unicode-segmentation.workspace = true
 url.workspace = true
 vt100.workspace = true
 
+# Dictation in the composer: whisper.cpp builds with cmake.
+hamlet_dictation = { path = "../hamlet_dictation", optional = true }
+
 # The Web panels' Chromium (ADR 0016). `debug` reads CEF from where
 # the window says rather than from inside an app bundle.
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
@@ -74,6 +77,10 @@ hot-reload = ["hamlet_assets/hot-reload"]
 # CEF at `CEF_PATH`, and cmake and ninja on the path; running it, CEF
 # at `CEF_PATH`, shipped with the window, or fetched by the window.
 web = ["dep:bevy_cef", "dep:bevy_cef_core", "dep:cef", "dep:download-cef"]
+# Dictation: a button in the composer that types what the microphone
+# hears, through a whisper model downloaded on first use. Building it
+# needs cmake and a C++ compiler for whisper.cpp.
+dictation = ["dep:hamlet_dictation"]
 
 [[example]]
 name = "style_test"

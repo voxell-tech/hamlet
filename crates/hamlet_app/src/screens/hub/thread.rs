@@ -67,6 +67,7 @@ fn sheets_of(
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, mark_open_chips)
         .add_systems(PostUpdate, crowd.after(UiSystems::Layout));
+    crate::dictation::keys(app, super::visits::KEYS);
 }
 
 /// What a Hub's thread page shows.
@@ -957,20 +958,24 @@ fn chips(hub: Entity, agent: Entity) -> impl View {
         )
         .within(bare().shrink(0.0));
         cx.under(bar, |cx| {
+            let mut parts = vec![
+                model_or_setup(agent).boxed(),
+                row((mode_chip(agent, bar),)).shrink(0.0).boxed(),
+                frame().grow(1.0).boxed(),
+                tools.boxed(),
+            ];
+            parts.extend(crate::dictation::button(hub));
+            parts.push(context_ring(hub, agent).boxed());
+            parts.push(
+                row((send_or_stop(hub, agent),)).shrink(0.0).boxed(),
+            );
             cx.build(
-                row((
-                    model_or_setup(agent),
-                    row((mode_chip(agent, bar),)).shrink(0.0),
-                    frame().grow(1.0),
-                    tools,
-                    context_ring(hub, agent),
-                    row((send_or_stop(hub, agent),)).shrink(0.0),
-                ))
-                .gap(gap)
-                .align(AlignItems::Center)
-                .width(percent(100.0))
-                .min_width(px(0.0))
-                .overflow(Overflow::clip_x()),
+                row(parts)
+                    .gap(gap)
+                    .align(AlignItems::Center)
+                    .width(percent(100.0))
+                    .min_width(px(0.0))
+                    .overflow(Overflow::clip_x()),
             )
         });
         bar

@@ -178,6 +178,60 @@ pub(super) fn give_draft(
     }
 }
 
+/// The words before a dictated text: a space unless `before`, what
+/// ends the field's text, is white space or nothing.
+#[cfg(feature = "dictation")]
+pub(super) fn lead(before: Option<char>) -> &'static str {
+    match before {
+        Some(last) if !last.is_whitespace() => " ",
+        Some(_) | None => "",
+    }
+}
+
+/// Types `text` at the caret of `hub`'s field while it holds
+/// `chat`, as the chief's own typing; otherwise adds it to the end of
+/// `chat`'s draft, mounted or not. Whether it was typed in the field.
+#[cfg(feature = "dictation")]
+pub(super) fn dictate(
+    world: &mut World,
+    hub: Entity,
+    chat: Entity,
+    text: &str,
+) -> bool {
+    let mut fields =
+        world.query::<(&ChatField, &mut RichField, Option<&Holds>)>();
+    let typed = fields
+        .iter_mut(world)
+        .find(|(of, _, holds)| {
+            of.0 == hub && holds.is_some_and(|holds| holds.0 == chat)
+        })
+        .map(|(_, mut field, _)| {
+            let before = field.caret().and_then(|at| {
+                field.plain().text[..at].chars().next_back()
+            });
+            field.insert_text(format!("{}{text}", lead(before)));
+        });
+    if typed.is_some() {
+        return true;
+    }
+    let mut pieces = draft_of(world, hub, chat);
+    let before = match pieces.last() {
+        Some(Piece::Text(text)) => text.chars().next_back(),
+        // A chip ends in a word, as far as the space goes.
+        Some(Piece::Atom(_)) => Some('\u{FFFC}'),
+        None => None,
+    };
+    pieces.push(Piece::Text(format!("{}{text}", lead(before))));
+    put_draft(world, hub, chat, pieces);
+    false
+}
+
+/// Whether `hub` shows a field.
+#[cfg(feature = "dictation")]
+pub(super) fn is_mounted(world: &mut World, hub: Entity) -> bool {
+    with_field(world, hub, |_| ()).is_some()
+}
+
 /// Runs `edit` on `hub`'s field.
 pub(super) fn with_field<R>(
     world: &mut World,

@@ -9,6 +9,7 @@ mod clock;
 mod convo;
 pub mod cursor;
 pub mod desk;
+mod dictation;
 mod dock;
 mod folder;
 mod forms;
@@ -129,6 +130,7 @@ impl Plugin for UiPlugin {
                 drafted::plugin,
                 unread::plugin,
                 updates::plugin,
+                dictation::plugin,
             ),
             (
                 world_view::plugin,

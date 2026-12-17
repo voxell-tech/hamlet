@@ -4929,6 +4929,7 @@ dependencies = [
  "hamlet_assets",
  "hamlet_client",
  "hamlet_desktop",
+ "hamlet_dictation",
  "hamlet_import",
  "hamlet_protocol",
  "hamlet_realm",
