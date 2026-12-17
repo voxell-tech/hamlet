@@ -369,8 +369,10 @@ fn commands_of(
 #[tokio::test]
 async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
 {
-    let dir = std::env::temp_dir()
-        .join(format!("hamlet-cancel-{}", std::process::id()));
+    // The agents' commands run in the hamlet's folder, the one place
+    // their sandbox lets them write that this test can read.
+    let mut home = Home::new();
+    let dir = home.side().join("work");
     std::fs::create_dir_all(&dir).unwrap();
     let one = dir.join("one");
     let two = dir.join("two");
@@ -395,7 +397,13 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
                 words("Bob done."),
             ],
         );
-    let mut s = session(faux).await;
+    let server = serve(&mut home, &faux).await;
+    let chief = Client::join(&server).await;
+    let mut s = Session {
+        home,
+        server,
+        chief,
+    };
     let ada = s.found("docs", "ada", "keep the docs").await;
     let bob = s.found("docs", "bob", "keep the notes").await;
     let now = chat(ada);
@@ -468,7 +476,6 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
         })
         .await;
     assert!(!alive(&pid_one) && !alive(&pid_two));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
