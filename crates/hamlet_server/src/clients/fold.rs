@@ -411,6 +411,7 @@ fn queued(
                 ..item(ItemKind::User, text)
             },
             Mark::Notification(from)
+            | Mark::Watch(from)
             | Mark::Request(from)
             | Mark::Response(from) => sent_by(
                 from,
@@ -544,6 +545,7 @@ pub(crate) fn items_of(
         }
         Some(
             Mark::Notification(message)
+            | Mark::Watch(message)
             | Mark::Request(message)
             | Mark::Response(message)
             | Mark::ErrorResponse(message),

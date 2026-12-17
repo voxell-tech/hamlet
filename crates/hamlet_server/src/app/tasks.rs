@@ -62,6 +62,9 @@ fn take_in_finished(
                         core.answer(client, message)?;
                     }
                 }
+                BackgroundResult::Polled { watch, polled } => {
+                    core.watch_polled(watch, polled)?;
+                }
                 BackgroundResult::Looked { call, found, again } => {
                     if let Some(receiver) =
                         core.looks.found(call, found)
@@ -96,6 +99,11 @@ pub(crate) enum BackgroundResult {
     Moving {
         progress: SettingsViewWorkspaceMove,
         answer: Option<(u64, ServerMessage)>,
+    },
+    /// A poll of a watch's command ended.
+    Polled {
+        watch: hamlet_store::ids::WatchId,
+        polled: crate::society::watches::Polled,
     },
     /// A look's finding for a call. The runtime's request for the
     /// call runs again, `again`, and finds it.

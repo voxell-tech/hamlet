@@ -390,7 +390,7 @@ impl Shells {
     }
 
     /// The dialect of the first shell offered.
-    pub(super) fn dialect(&self) -> Option<Dialect> {
+    pub(crate) fn dialect(&self) -> Option<Dialect> {
         self.0.first().map(|shell| shell.dialect)
     }
 }

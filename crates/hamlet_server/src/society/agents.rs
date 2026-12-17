@@ -347,6 +347,7 @@ pub(crate) fn end(
     ))
     .execute(cx.db)?;
     super::oversight::lapse(cx, id, super::oversight::Ruling::Ended)?;
+    super::watches::cancel_all(cx, id)?;
     cx.touched.agents.insert(id);
     Ok(())
 }

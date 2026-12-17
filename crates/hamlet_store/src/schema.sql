@@ -245,7 +245,7 @@ CREATE TABLE task (
     id INTEGER PRIMARY KEY,
     origin TEXT NOT NULL CHECK (origin IN
         ('chief', 'retry', 'reflection', 'errand', 'dream', 'worker',
-         'notice')),
+         'notice', 'watch')),
     agent INTEGER NOT NULL REFERENCES agent(id),
     chief INTEGER REFERENCES chief(id),
     payer TEXT REFERENCES hamlet(id),
@@ -385,7 +385,7 @@ CREATE TABLE input (
     kind TEXT NOT NULL CHECK (kind IN
         ('chief', 'retry', 'reflection', 'notice', 'notification',
          'request', 'response', 'error-response', 'errand', 'worker',
-         'dream', 'compaction', 'merged')),
+         'dream', 'compaction', 'merged', 'watch')),
     task INTEGER REFERENCES task(id),
     content TEXT NOT NULL,
     mark TEXT NOT NULL CHECK (json_valid(mark)),
@@ -460,6 +460,37 @@ CREATE TABLE message (
 ) STRICT;
 CREATE INDEX message_pair ON message(sender, receiver, at);
 CREATE INDEX message_receiver ON message(receiver, at);
+
+-- A condition an agent asked the server to watch while its turn is
+-- over, and the one wake it owes the agent's conversation when the
+-- condition holds, fails or runs out of time. `spec` is the adapter's
+-- own words (`timer` or `command`); `next_due` is when it is next
+-- polled or, for a timer, when it fires. Times are milliseconds.
+CREATE TABLE watch (
+    id INTEGER PRIMARY KEY,
+    agent INTEGER NOT NULL REFERENCES agent(id),
+    key TEXT,
+    note TEXT NOT NULL,
+    spec TEXT NOT NULL CHECK (json_valid(spec)),
+    made_at INTEGER NOT NULL,
+    timeout_at INTEGER NOT NULL,
+    next_due INTEGER NOT NULL,
+    polls INTEGER NOT NULL DEFAULT 0 CHECK (polls >= 0),
+    -- Polls that failed in a row.
+    errors INTEGER NOT NULL DEFAULT 0 CHECK (errors >= 0),
+    -- A poll is running off the loop.
+    polling INTEGER NOT NULL DEFAULT 0 CHECK (polling IN (0, 1)),
+    -- What the last poll printed, its end, for `change` and the wake.
+    last TEXT,
+    state TEXT NOT NULL CHECK (state IN
+        ('active', 'fired', 'failed', 'timed-out', 'cancelled')),
+    outcome TEXT,
+    ended_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX watch_key ON watch(agent, key)
+    WHERE state = 'active' AND key IS NOT NULL;
+CREATE INDEX watch_due ON watch(next_due) WHERE state = 'active';
+CREATE INDEX watch_agent ON watch(agent, id);
 
 -- An objection to a chief's instruction (H10), one per task: by the
 -- instructed agent, or by its parent's review.

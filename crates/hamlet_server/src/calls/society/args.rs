@@ -148,6 +148,64 @@ pub(crate) struct RequestLibrarian {
     pub text: String,
 }
 
+/// Register a durable watch and end your turn: you are woken in this
+/// conversation, once, when the condition holds, the watch fails, or
+/// its timeout passes. It survives a server restart. A `timer` watch
+/// fires after `after_s` seconds. A `command` watch runs `command`
+/// every `interval_s` seconds in your workplace, under your own
+/// permissions (a chief may be asked, as for the shell), until
+/// `until` holds. Registering again with the same `key`, or with no
+/// key and the same words, returns the active watch.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct Watch {
+    /// `timer` or `command`.
+    #[schemars(extend("enum" = ["timer", "command"]))]
+    pub kind: String,
+    /// What you are waiting for, in a sentence; you are woken with
+    /// it.
+    pub note: String,
+    /// A name that makes registering again a no-op while the watch
+    /// is active.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A timer's delay in seconds.
+    #[serde(default)]
+    pub after_s: Option<u64>,
+    /// A command watch's shell command, polled every `interval_s`.
+    #[serde(default)]
+    pub command: Option<String>,
+    /// Seconds between polls: at least 5, 30 when left out.
+    #[serde(default)]
+    pub interval_s: Option<u64>,
+    /// When a command watch fires: `exit0` (the command exits 0,
+    /// the default), `match` (its output matches `pattern`) or
+    /// `change` (its output differs from the first poll's).
+    #[serde(default)]
+    #[schemars(extend("enum" = ["exit0", "match", "change"]))]
+    pub until: Option<String>,
+    /// A regular expression, for `until` `match`.
+    #[serde(default)]
+    pub pattern: Option<String>,
+    /// Seconds before a command watch gives up and wakes you as
+    /// timed out: at most a week, an hour when left out.
+    #[serde(default)]
+    pub timeout_s: Option<u64>,
+    /// Whether the command may reach the network.
+    #[serde(default)]
+    pub network: bool,
+}
+
+/// Read your active watches and the last few that ended.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadWatches {}
+
+/// Cancel one of your active watches; you are not woken for it.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CancelWatch {
+    /// The watch's id, as `watch#7` or `7`.
+    pub id: String,
+}
+
 /// Read what you may spend: your hamlet's or the realm's spend this
 /// period against its budget, your own, your allowance and your
 /// task's cap. A call over any of them is rejected.
@@ -933,6 +991,9 @@ called!(
     SubmitSkill,
     RequestLibrarian,
     RequestMcpServer,
+    Watch,
+    ReadWatches,
+    CancelWatch,
     ReadBudget,
     ReadRealm,
     ReadHistory,

@@ -660,6 +660,33 @@ the grant it gave. A ruling a parent may not give is refused in words and
 leaves the wait open; a wait outside its subtree is not the parent's to
 answer.
 
+## Watches
+
+**H49.** An agent may end its turn and have the server wake its
+conversation later, once, with `watch`:
+
+- A watch is a condition, a timeout and a note, kept in the realm. It
+  is checked by an adapter: `timer` (fires after a delay) or `command`
+  (a shell command polled at an interval, until it exits 0, its output
+  matches, or its output changes).
+- It ends in one state: fired, failed, timed out or cancelled. Its end
+  and its wake, a turn-starting input of the agent's current
+  conversation, are one change, so a watch wakes its agent at most
+  once; a cancelled watch wakes nobody.
+- It survives a restart: an active watch is due again, and one whose
+  deadline passed meanwhile ends timed out.
+- A repeated registration with the same key (or, with none, the same
+  note and condition) returns the active watch.
+- A command watch is the agent's own command: the gate rules on it as
+  on the shell when it is registered, and it runs in the agent's
+  workplace under the agent's permissions. A poll refuses to run, and
+  the watch fails, when the agent's commands need a chief's answer and
+  none approved this one, or the network it asked for is closed.
+- An agent has at most 20 active watches; polls are at least 5 seconds
+  apart; a watch waits at most a week. An ended agent's watches are
+  cancelled. A stop or hold on the conversation holds the wake with the
+  rest of its queue.
+
 ## The tools of the society
 
 **H35.** The society's own tools are offered by role. A one-off call has
@@ -667,7 +694,7 @@ only the tools in its own row:
 
 | Who | Tools |
 |---|---|
-| Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28) |
+| Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28), `watch`, `read_watches`, `cancel_watch` (H49) |
 | Every agent of a hamlet | `propose_folder` (C20) |
 | A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `read_waits` (H48), `answer_wait` (H48) |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |

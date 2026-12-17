@@ -39,6 +39,9 @@ pub(crate) enum Mark {
     Notice { text: String, at: i64 },
     #[serde(rename = "hamlet.notification")]
     Notification(From),
+    /// A watch of the agent's own ended, which wakes it.
+    #[serde(rename = "hamlet.watch")]
+    Watch(From),
     #[serde(rename = "hamlet.request")]
     Request(From),
     #[serde(rename = "hamlet.response")]
@@ -166,6 +169,10 @@ impl Mark {
                 format!("[A notification from {}]", from.author),
                 from,
             ),
+            Self::Watch(from) => (
+                format!("[A watch of yours ended: {}]", from.author),
+                from,
+            ),
             Self::Request(from) => (
                 format!(
                     "[A request from {}; your final answer goes \
@@ -189,7 +196,9 @@ impl Mark {
     /// What it is, when it is a message from another agent.
     pub fn message(&self) -> Option<ItemMessage> {
         Some(match self {
-            Self::Notification(_) => ItemMessage::Notification,
+            Self::Notification(_) | Self::Watch(_) => {
+                ItemMessage::Notification
+            }
             Self::Request(_) => ItemMessage::Request,
             Self::Response(_) => ItemMessage::Response,
             Self::ErrorResponse(_) => ItemMessage::ErrorResponse,
@@ -220,6 +229,7 @@ impl Mark {
             || matches!(
                 self,
                 Self::Notification(_)
+                    | Self::Watch(_)
                     | Self::Request(_)
                     | Self::Response(_)
                     | Self::Reply { .. }
@@ -243,6 +253,7 @@ impl Mark {
             | Self::Merged { at, .. }
             | Self::Event { at, .. } => *at,
             Self::Notification(from)
+            | Self::Watch(from)
             | Self::Request(from)
             | Self::Response(from)
             | Self::ErrorResponse(from) => from.at,

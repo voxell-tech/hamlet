@@ -413,6 +413,14 @@ pub(crate) enum Rejection {
          for its response, or send something new."
     )]
     SameMessage { other: String },
+    #[error("You have {most} watches active; cancel one first.")]
+    TooManyWatches { most: i64 },
+    #[error("You have no watch `{id}`.")]
+    NoWatch { id: String },
+    #[error("Watch `{id}` ended already: it {how}.")]
+    WatchEnded { id: String, how: String },
+    #[error("A watch cannot be made: {why}")]
+    BadWatch { why: String },
     #[error("That is not one of your lines in this conversation.")]
     NotYourLine,
     #[error("Choose a remote workspace in the settings first.")]

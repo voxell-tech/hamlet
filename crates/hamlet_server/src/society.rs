@@ -26,5 +26,6 @@ pub(crate) mod spend;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tree;
+pub(crate) mod watches;
 pub(crate) mod ways;
 pub(crate) mod workers;

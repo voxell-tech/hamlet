@@ -120,6 +120,15 @@ pub(crate) fn call_of(
             net: crate::web::reaches_network(web, args),
         };
     }
+    // A command watch runs the agent's own command again and again,
+    // so the gate weighs it as that command (W2).
+    if tool == "watch" && text("kind") == "command" {
+        return Call::Shell {
+            dialect: Dialect::Bash,
+            command: text("command"),
+            net: args.get("network") == Some(&Value::Bool(true)),
+        };
+    }
     if let Some(dialect) = Dialect::of_tool(tool) {
         return Call::Shell {
             dialect,

@@ -143,6 +143,7 @@ and serves the realm again.
 | `knowledge/` | What agents know, on disk: the jobs on their own thread, edits, papers, merges, dreams, library, promotion and versions |
 | `runtimes/` | The harness runtime processes, their lines, and what each is sent |
 | `conversations/` | Conversations, inputs and turns, prompts, chats, dreams, imports and what follows an input's end |
+| `watches.rs`, `society/watches.rs` | Watches an agent registers and the wake they owe its conversation ([`watches.md`](watches.md)) |
 | `calls/` | What a runtime asks during a turn: permissions, execution once per key, tool runs, and the society's tools |
 | `clients/` | Connections, request handlers, the state and its changes, transcripts, documents and the chief's `/` commands |
 | `attachments/` | Images and files on a chief's line, and the inbox (C33, S29, H30) |

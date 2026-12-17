@@ -101,6 +101,12 @@ response is delivered even past the message cap. Messages between hamlets
 are paid by the sender's hamlet. See [`chat.md`](chat.md) for the queue and
 a stop.
 
+## Watches
+
+An agent that waits for a time or a command's result registers a watch
+(`watch`) and ends its turn; the server wakes its conversation once
+(H49, [`watches.md`](watches.md)).
+
 ## Ending, merging and restoring
 
 `/end` stops an agent's turns, lapses its waits, takes back its grants,

@@ -50,6 +50,8 @@ pub(crate) enum InputKind {
     Compaction,
     /// What an agent merged into this one said and did.
     Merged,
+    /// A watch the agent registered ended: its wake.
+    Watch,
 }
 hamlet_store::named_text!(InputKind);
 

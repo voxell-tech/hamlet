@@ -8,6 +8,7 @@ mod messages;
 mod profiles;
 mod realm;
 pub(crate) mod waits;
+mod watches;
 pub(crate) mod welcome;
 
 use std::collections::BTreeMap;
@@ -544,6 +545,11 @@ impl Core<'_, '_> {
             }
             Called::ReadAgents(args) => {
                 Ok(self.read_agents(call, args)?.map(cut))
+            }
+            Called::Watch(args) => self.watch(call, args),
+            Called::ReadWatches(_) => self.read_watches(call),
+            Called::CancelWatch(args) => {
+                self.cancel_watch(call, args)
             }
             Called::ReadBudget(_) => {
                 let db = self.realm.store().connection();
