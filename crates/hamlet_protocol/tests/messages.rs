@@ -654,6 +654,14 @@ fn terminal_output_and_requests_keep_their_shape() {
         }),
         json!({"type": "terminal", "op": "input", "data": "ls\r", "terminal": "t-1"}),
     );
+    client(
+        ClientMessage::Terminal(Terminal::Cancel {
+            call: "call-1".into(),
+            id: id(),
+            terminal: "t-1".into(),
+        }),
+        json!({"type": "terminal", "op": "cancel", "call": "call-1", "id": ID, "terminal": "t-1"}),
+    );
 }
 
 #[test]

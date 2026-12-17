@@ -317,6 +317,69 @@ async fn a_running_command_shows_as_running_until_it_ends() {
 }
 
 #[tokio::test]
+async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
+{
+    let faux = Faux::new().agent(
+        2,
+        [
+            call("bash", json!({"command": "sleep 60; echo slept"})),
+            words("Done."),
+        ],
+    );
+    let mut s = session(faux).await;
+    let ada = s.found("docs", "ada", "keep the docs").await;
+    let now = chat(ada);
+    s.chief.open(&now).await;
+    s.chief.tell(ada, "Wait a bit.").await;
+    s.chief
+        .until("the command running", |c| {
+            c.realm().terminals.iter().any(|t| {
+                t.agent == Some(ada) && t.running && t.call.is_some()
+            })
+        })
+        .await;
+    let (id, call) = s
+        .chief
+        .realm()
+        .terminals
+        .iter()
+        .find(|t| t.agent == Some(ada))
+        .map(|t| (t.id.clone(), t.call.clone().unwrap()))
+        .unwrap();
+    let answer = s
+        .chief
+        .request(|request| {
+            ClientMessage::Terminal(Terminal::Cancel {
+                call: call.clone(),
+                id: request,
+                terminal: id.clone(),
+            })
+        })
+        .await;
+    assert_eq!(answer.kind, ReplyKind::Notice, "{answer:?}");
+    // The agent's turn is not stopped: it answers after the failure.
+    s.chief.shows(&now, "Done.").await;
+    s.chief
+        .until("the command ended", |c| {
+            c.realm().terminals.iter().any(|t| {
+                t.agent == Some(ada) && !t.running && t.call.is_none()
+            })
+        })
+        .await;
+    let again = s
+        .chief
+        .request(|request| {
+            ClientMessage::Terminal(Terminal::Cancel {
+                call: call.clone(),
+                id: request,
+                terminal: id.clone(),
+            })
+        })
+        .await;
+    assert_eq!(again.kind, ReplyKind::Error, "{again:?}");
+}
+
+#[tokio::test]
 async fn a_worker_s_commands_close_when_it_answers() {
     let faux = Faux::new()
         .agent(

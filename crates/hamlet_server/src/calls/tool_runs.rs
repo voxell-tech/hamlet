@@ -133,6 +133,39 @@ pub(super) fn tool_run(
 }
 
 impl Core<'_, '_> {
+    /// Ends the run of shell call `key` of `agent`, answering its
+    /// runtime with a failure. Whether there was such a run.
+    pub(crate) fn cancel_run(
+        &mut self,
+        agent: hamlet_store::ids::AgentId,
+        key: &str,
+    ) -> Result<bool> {
+        let db = self.realm.store().connection();
+        let mut found = None;
+        for (_, running) in &self.runs {
+            if running.call.key == key
+                && crate::conversations::get(
+                    db,
+                    running.conversation,
+                )?
+                .agent
+                    == agent
+            {
+                found = Some(running.call.clone());
+            }
+        }
+        let Some(call) = found else {
+            return Ok(false);
+        };
+        self.ran(Ran {
+            call,
+            outcome: Outcome::failed(
+                "The chief cancelled this command before it ended.",
+            ),
+        })?;
+        Ok(true)
+    }
+
     /// Stores the outcome of a tool run that ended and answers each
     /// runtime that made it.
     pub(crate) fn ran(&mut self, ran: Ran) -> Result<()> {

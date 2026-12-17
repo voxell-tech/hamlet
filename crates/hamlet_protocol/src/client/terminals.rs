@@ -15,6 +15,10 @@ pub const TERMINAL_SIZE: u16 = 1000;
 )]
 #[serde(deny_unknown_fields)]
 pub struct TerminalView {
+    /// The key of the shell call its agent ran last that is still
+    /// running: the one `cancel` ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
     /// The agent whose commands it shows. None for the chief's
     /// shell.
     #[serde(deserialize_with = "Option::deserialize")]
@@ -110,6 +114,16 @@ pub enum Terminal {
     /// Ends a terminal's processes and removes it.
     #[serde(rename = "close")]
     Close { id: RequestId, terminal: String },
+    /// Ends one running shell call of an agent's commands terminal,
+    /// `call` as its view names it. The call fails with a note that
+    /// the chief cancelled it, and the agent's turn goes on.
+    #[serde(rename = "cancel")]
+    Cancel {
+        #[schemars(length(min = 1))]
+        call: String,
+        id: RequestId,
+        terminal: String,
+    },
     /// Names a terminal, its name then shown over the title its
     /// programs set.
     #[serde(rename = "rename")]

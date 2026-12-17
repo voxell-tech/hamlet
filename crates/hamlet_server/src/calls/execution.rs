@@ -265,7 +265,12 @@ impl Core<'_, '_> {
                     .get("command")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                Some(self.commands_terminal(agent, &at, command)?)
+                Some(self.commands_terminal(
+                    agent,
+                    &at,
+                    &call.call.key,
+                    command,
+                )?)
             }
             None => None,
         };
@@ -283,6 +288,7 @@ impl Core<'_, '_> {
         let arguments =
             call.arguments.clone().into_iter().collect::<Map<_, _>>();
         let name = call.tool.to_owned();
+        let ended = call.call.key.clone();
         let running = tool_run(
             &self.inputs,
             call.call.clone(),
@@ -315,7 +321,7 @@ impl Core<'_, '_> {
                         .as_ref()
                         .and_then(|details| details.get("exitCode"))
                         .and_then(Value::as_i64);
-                    shown.ended_run(code);
+                    shown.ended_run(&ended, code);
                 }
                 if once
                     && let Some(worktree) = &worktree
