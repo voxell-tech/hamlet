@@ -268,7 +268,7 @@ impl Core<'_, '_> {
                 Some(self.commands_terminal(
                     agent,
                     &at,
-                    &call.call.key,
+                    &call.call.run_id(),
                     command,
                 )?)
             }
@@ -288,8 +288,16 @@ impl Core<'_, '_> {
         let arguments =
             call.arguments.clone().into_iter().collect::<Map<_, _>>();
         let name = call.tool.to_owned();
-        let ended = call.call.key.clone();
-        let running = tool_run(
+        let ended = call.call.run_id();
+        let cancel = std::sync::Arc::new(tokio::sync::Notify::new());
+        let cancelled = cancel.clone();
+        // However the run ends, aborted included, its terminal stops
+        // showing it running (C25b).
+        let guard = shown.clone().map(|feed| RunEnd {
+            feed,
+            call: ended.clone(),
+        });
+        let (mut running, unstarted) = tool_run(
             &self.inputs,
             call.call.clone(),
             call.conversation.id,
@@ -312,9 +320,22 @@ impl Core<'_, '_> {
                         ),
                     );
                 }
-                let mut outcome = session
-                    .run(&secrets, &name, &arguments, shown.as_ref())
-                    .await;
+                let _guard = guard;
+                // The chief's cancel (C25b) drops the run, which
+                // kills its command, and goes on to the steps below:
+                // what the command printed so far is not kept.
+                let mut outcome = tokio::select! {
+                    outcome = session.run(
+                        &secrets,
+                        &name,
+                        &arguments,
+                        shown.as_ref(),
+                    ) => outcome,
+                    () = cancelled.notified() => Outcome::failed(
+                        "The chief cancelled this command before it \
+                         ended.",
+                    ),
+                };
                 if let Some(shown) = &shown {
                     let code = outcome
                         .details
@@ -342,7 +363,8 @@ impl Core<'_, '_> {
                 outcome
             },
         );
-        self.commands.spawn(running);
+        running.cancel = Some(cancel);
+        self.commands.spawn((running, unstarted));
         Ok(None)
     }
 
@@ -481,4 +503,17 @@ fn character_rejection(
              chief changes. Keep what you learn in memory/ instead."
         )
     })
+}
+
+/// Ends a shell call's show in its commands terminal when its run is
+/// dropped without ending, as a stopped turn drops it (C25b).
+struct RunEnd {
+    feed: crate::terminals::Feed,
+    call: String,
+}
+
+impl Drop for RunEnd {
+    fn drop(&mut self) {
+        self.feed.ended_run(&self.call, None);
+    }
 }

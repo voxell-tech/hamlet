@@ -107,7 +107,8 @@ fn answer_request(
     Ok(())
 }
 
-/// Ends shell call `call` of the commands terminal `terminal`.
+/// Cancels shell call `call` of the commands terminal `terminal`
+/// (C25b).
 fn cancel_call(
     core: &mut Core<'_, '_>,
     terminal: &str,
@@ -128,15 +129,16 @@ fn cancel_call(
         i64::try_from(agent.0).map_err(|e| e.to_string())?,
     );
     match core.cancel_run(agent, call) {
-        Ok(true) => {
+        Ok(true) => Ok("Cancelled.".into()),
+        Ok(false) => {
+            // A call no run holds is not running: clear it.
             if let Some(feed) =
                 core.terminals.feed(terminal, &core.inputs)
             {
                 feed.ended_run(call, None);
             }
-            Ok("Cancelled.".into())
+            Err("That command has already ended.".into())
         }
-        Ok(false) => Err("That command has already ended.".into()),
         Err(error) => Err(format!("{error:#}")),
     }
 }

@@ -147,11 +147,16 @@ is never sent, and a `null` value in `put` keeps the one the entry has.
 the chief's own shell (their login shell; PowerShell on Windows), with
 no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
 bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
-`cancel` carries the `terminal` of an agent's commands and the `call` that
-terminal's `TerminalView.call` names (the key of its newest shell call that
-still runs). It ends that one call, which fails for its agent with a note that
-the chief cancelled it, and the agent's turn goes on; it is answered with a
-notice, or an error when the call already ended.
+`cancel` carries the `terminal` of an agent's commands and a `call`, an
+opaque name of at most 512 characters that the server issues in
+`TerminalView.call`: the agent's newest shell call that still runs. The
+server cancels only the run of that agent that the name matches, so a call of
+another agent or conversation is never touched. The call fails for its agent
+with a note that the chief cancelled it, without the output it had printed,
+and the agent's turn goes on; its other running calls go on too, and the view
+names the next newest once this one ends. After any remote worktree comes
+home, the terminal prints `[stopped]`. `cancel` is answered with a notice, or
+with an error when no such call runs.
 
 ### Questions and answers
 

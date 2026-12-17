@@ -156,18 +156,23 @@ impl Feed {
     /// Notes `command` as the last its terminal ran.
     pub(crate) fn command(&self, call: &str, command: &str) {
         let command = command.trim();
+        let mut screen = lock(&self.screen);
         if !command.is_empty() {
-            let mut screen = lock(&self.screen);
             screen.last = Some(command.chars().take(LAST).collect());
-            screen.calls.push(call.to_owned());
-            screen.running = true;
         }
+        screen.calls.push(call.to_owned());
+        screen.running = true;
     }
 
     /// Prints the end of a command that ran, on a line of its own.
     pub(crate) fn ended_run(&self, call: &str, code: Option<i64>) {
         {
             let mut screen = lock(&self.screen);
+            // Ending twice, as a cancelled run's drop does, shows
+            // once.
+            if !screen.calls.iter().any(|kept| kept == call) {
+                return;
+            }
             screen.calls.retain(|kept| kept != call);
             screen.running = !screen.calls.is_empty();
         }

@@ -59,6 +59,9 @@ pub(crate) struct ToolRun {
     request: Request,
     /// The run's task, once started.
     abort: Option<AbortHandle>,
+    /// Wakes the run to end itself at the chief's cancel (C25b), so
+    /// what it does after its command still happens.
+    pub(super) cancel: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
 /// The work of a run not started yet: it starts once the input that
@@ -128,22 +131,23 @@ pub(super) fn tool_run(
         conversation,
         request,
         abort: None,
+        cancel: None,
     };
     (running, UnstartedToolRun(Mutex::new(Some(Box::pin(work)))))
 }
 
 impl Core<'_, '_> {
-    /// Ends the run of shell call `key` of `agent`, answering its
-    /// runtime with a failure. Whether there was such a run.
+    /// Cancels the run `id` names (C25b) of `agent`: it ends its
+    /// command and fails with a note, and its turn goes on. Whether
+    /// such a run was going.
     pub(crate) fn cancel_run(
         &mut self,
         agent: hamlet_store::ids::AgentId,
-        key: &str,
+        id: &str,
     ) -> Result<bool> {
         let db = self.realm.store().connection();
-        let mut found = None;
         for (_, running) in &self.runs {
-            if running.call.key == key
+            if running.call.run_id() == id
                 && crate::conversations::get(
                     db,
                     running.conversation,
@@ -151,19 +155,16 @@ impl Core<'_, '_> {
                 .agent
                     == agent
             {
-                found = Some(running.call.clone());
+                return Ok(match &running.cancel {
+                    Some(cancel) => {
+                        cancel.notify_one();
+                        true
+                    }
+                    None => false,
+                });
             }
         }
-        let Some(call) = found else {
-            return Ok(false);
-        };
-        self.ran(Ran {
-            call,
-            outcome: Outcome::failed(
-                "The chief cancelled this command before it ended.",
-            ),
-        })?;
-        Ok(true)
+        Ok(false)
     }
 
     /// Stores the outcome of a tool run that ended and answers each

@@ -316,67 +316,159 @@ async fn a_running_command_shows_as_running_until_it_ends() {
         .await;
 }
 
+/// Whether process `pid` is alive.
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", pid])
+        .output()
+        .is_ok_and(|out| out.status.success())
+}
+
+/// The process id a command wrote to `file`, once it has.
+async fn pid_in(file: &Path) -> String {
+    for _ in 0..100 {
+        if let Ok(text) = std::fs::read_to_string(file)
+            && !text.trim().is_empty()
+        {
+            return text.trim().to_owned();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no pid in {}", file.display());
+}
+
+/// Cancels `call` of `terminal`.
+async fn cancel(
+    chief: &mut Client,
+    terminal: &str,
+    call: &str,
+) -> Reply {
+    chief
+        .request(|request| {
+            ClientMessage::Terminal(Terminal::Cancel {
+                call: call.into(),
+                id: request,
+                terminal: terminal.into(),
+            })
+        })
+        .await
+}
+
+/// The commands terminal of `agent`.
+fn commands_of(
+    chief: &Client,
+    agent: AgentId,
+) -> Option<TerminalView> {
+    chief
+        .realm()
+        .terminals
+        .into_iter()
+        .find(|t| t.agent == Some(agent))
+}
+
 #[tokio::test]
 async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
 {
-    let faux = Faux::new().agent(
-        2,
-        [
-            call("bash", json!({"command": "sleep 60; echo slept"})),
-            words("Done."),
-        ],
-    );
+    let dir = std::env::temp_dir()
+        .join(format!("hamlet-cancel-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let one = dir.join("one");
+    let two = dir.join("two");
+    let sleeping = |file: &Path| {
+        format!("echo $$ > {}; exec sleep 60", file.display())
+    };
+    let faux = Faux::new()
+        .agent(
+            2,
+            [
+                calls([
+                    ("bash", json!({"command": sleeping(&one)})),
+                    ("bash", json!({"command": sleeping(&two)})),
+                ]),
+                words("Done."),
+            ],
+        )
+        .agent(
+            3,
+            [
+                call("bash", json!({"command": "sleep 60"})),
+                words("Bob done."),
+            ],
+        );
     let mut s = session(faux).await;
     let ada = s.found("docs", "ada", "keep the docs").await;
+    let bob = s.found("docs", "bob", "keep the notes").await;
     let now = chat(ada);
     s.chief.open(&now).await;
     s.chief.tell(ada, "Wait a bit.").await;
+    s.chief.tell(bob, "Wait too.").await;
+    let (pid_one, pid_two) = (pid_in(&one).await, pid_in(&two).await);
     s.chief
-        .until("the command running", |c| {
-            c.realm().terminals.iter().any(|t| {
-                t.agent == Some(ada) && t.running && t.call.is_some()
+        .until("both agents' commands running", |c| {
+            [ada, bob].iter().all(|a| {
+                commands_of(c, *a)
+                    .is_some_and(|t| t.running && t.call.is_some())
             })
         })
         .await;
-    let (id, call) = s
-        .chief
-        .realm()
-        .terminals
-        .iter()
-        .find(|t| t.agent == Some(ada))
-        .map(|t| (t.id.clone(), t.call.clone().unwrap()))
-        .unwrap();
-    let answer = s
-        .chief
-        .request(|request| {
-            ClientMessage::Terminal(Terminal::Cancel {
-                call: call.clone(),
-                id: request,
-                terminal: id.clone(),
-            })
-        })
-        .await;
+    let ours = commands_of(&s.chief, ada).unwrap();
+    let theirs = commands_of(&s.chief, bob).unwrap();
+    let first = ours.call.clone().unwrap();
+
+    // Another agent's terminal does not take this agent's call, and
+    // a name that is no call is refused.
+    let wrong = cancel(&mut s.chief, &theirs.id, &first).await;
+    assert_eq!(wrong.kind, ReplyKind::Error, "{wrong:?}");
+    let unknown = cancel(&mut s.chief, &ours.id, "0::nothing").await;
+    assert_eq!(unknown.kind, ReplyKind::Error, "{unknown:?}");
+    assert!(alive(&pid_one) && alive(&pid_two));
+
+    // The named call ends alone: its process dies, the other call
+    // and the other agent's command go on, and the terminal shows it.
+    let answer = cancel(&mut s.chief, &ours.id, &first).await;
     assert_eq!(answer.kind, ReplyKind::Notice, "{answer:?}");
-    // The agent's turn is not stopped: it answers after the failure.
+    s.chief
+        .until("the other call named", |c| {
+            commands_of(c, ada).is_some_and(|t| {
+                t.running && t.call.is_some() && t.call != ours.call
+            })
+        })
+        .await;
+    assert_eq!(
+        [alive(&pid_one), alive(&pid_two)]
+            .iter()
+            .filter(|up| **up)
+            .count(),
+        1,
+        "exactly one of the two processes survives"
+    );
+    watch(&mut s.chief, &ours.id).await;
+    s.chief
+        .until("the stopped mark", |c| {
+            printed(c, &ours.id).contains("[stopped]")
+        })
+        .await;
+    assert!(commands_of(&s.chief, bob).unwrap().running);
+
+    // A call that ended is refused, saying so.
+    let again = cancel(&mut s.chief, &ours.id, &first).await;
+    assert_eq!(again.kind, ReplyKind::Error, "{again:?}");
+    assert!(again.text.contains("already ended"), "{again:?}");
+
+    // The turn was never stopped: once the last call is cancelled
+    // too, the agent answers after seeing the cancellations.
+    let rest = commands_of(&s.chief, ada).unwrap().call.unwrap();
+    let last = cancel(&mut s.chief, &ours.id, &rest).await;
+    assert_eq!(last.kind, ReplyKind::Notice, "{last:?}");
     s.chief.shows(&now, "Done.").await;
     s.chief
-        .until("the command ended", |c| {
-            c.realm().terminals.iter().any(|t| {
-                t.agent == Some(ada) && !t.running && t.call.is_none()
-            })
+        .until("the commands ended", |c| {
+            commands_of(c, ada)
+                .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    let again = s
-        .chief
-        .request(|request| {
-            ClientMessage::Terminal(Terminal::Cancel {
-                call: call.clone(),
-                id: request,
-                terminal: id.clone(),
-            })
-        })
-        .await;
-    assert_eq!(again.kind, ReplyKind::Error, "{again:?}");
+    assert!(!alive(&pid_one) && !alive(&pid_two));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]

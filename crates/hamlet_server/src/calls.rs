@@ -62,6 +62,18 @@ pub(crate) struct CallId {
 }
 
 impl CallId {
+    /// The call as a commands terminal names it for a chief's cancel
+    /// (C25b): the runtime and key, the runtime's length first so no
+    /// two calls share a name.
+    pub(crate) fn run_id(&self) -> String {
+        format!(
+            "{}:{}:{}",
+            self.runtime.len(),
+            self.runtime,
+            self.key
+        )
+    }
+
     fn identity(&self) -> Identity<'_> {
         Identity {
             source: &self.runtime,
