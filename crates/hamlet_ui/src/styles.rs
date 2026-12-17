@@ -1169,6 +1169,7 @@ pub fn close_button(
     act: impl Fn(&mut World) + Send + Sync + 'static,
 ) -> impl View {
     tinted_icon(Glyph::Cross.image(ICON))
+        .shrink(0.0)
         .hover(Tone::Critical)
         .tagged(Spoken::new("Close"))
         .on_activate(act)

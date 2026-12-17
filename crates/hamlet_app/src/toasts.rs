@@ -945,7 +945,8 @@ fn card(toast: &Toast) -> AnyView {
             note(from),
         ))
         .gap(6.0)
-        .align(AlignItems::Center);
+        .align(AlignItems::Center)
+        .min_width(px(0.0));
         let top = row((
             opening(what.clone(), head),
             note(resource::<Toasts, _>(move |toasts| {
@@ -1038,9 +1039,10 @@ fn behind(toasts: &Toasts, id: u64) -> String {
 
 /// A toast's `content`, pressed to open what it is about.
 fn opening(what: What, content: impl View) -> impl View {
-    button(row((content,)))
+    button(row((content,)).min_width(px(0.0)))
         .grow(1.0)
         .min_width(px(0.0))
+        .overflow(Overflow::clip())
         .rules(opener)
         .on_activate(move |world| {
             if let What::Wait(wait) = &what {
