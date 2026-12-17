@@ -434,6 +434,7 @@ pub(super) fn line(hub: Entity) -> impl View {
 #[cfg(test)]
 mod tests {
     use hamlet_client::chats::{Entry, Item};
+    use hamlet_ui::styles::ICON;
 
     use super::*;
 
@@ -568,8 +569,7 @@ mod tests {
             .query::<(Entity, &bevy::ui::widget::ImageNode)>()
             .iter(world)
             .find(|(_, image)| {
-                image.image
-                    == Glyph::Cross.image(hamlet_ui::styles::ICON)
+                image.image == Glyph::Cross.image(ICON)
             })
             .expect("the strip has a cross")
             .0;
