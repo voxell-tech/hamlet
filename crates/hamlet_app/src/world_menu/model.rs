@@ -18,7 +18,7 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::math::Rect;
 use bevy::text::EditableText;
-use bevy::ui::{AlignItems, UiRect, percent, px};
+use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use bevy::ui_widgets::popover::{
     PopoverAlign, PopoverPlacement, PopoverSide,
 };
@@ -40,8 +40,8 @@ use hamlet_client::realm::{
 };
 use hamlet_protocol::{Effort, client as protocol};
 use hamlet_ui::styles::{
-    ICON, RailRow, description, hairline, note, radio, rail_item,
-    small_rules, upright,
+    ICON, RailRow, description, hairline, note, radio, rail_rules,
+    scroll_area, small_rules, upright,
 };
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::ellipsis::one_line;
@@ -60,7 +60,7 @@ use crate::models::{
 };
 
 /// The width of the providers down the side.
-const RAIL: f32 = 108.0;
+const RAIL: f32 = 40.0;
 
 /// The least width of the search and its models.
 const LIST: f32 = 230.0;
@@ -797,8 +797,14 @@ fn rail() -> impl View {
                 } else {
                     RailRow::Plain
                 };
-                let item = rail_item(face, name, state).on_activate(
-                    move |world| {
+                let said = name.clone();
+                let item = menu_item(face)
+                    .width(percent(100.0))
+                    .justify(JustifyContent::Center)
+                    .padding(UiRect::vertical(px(4.0)))
+                    .rules(rail_rules(state))
+                    .tooltip(move || note(said.clone()))
+                    .on_activate(move |world| {
                         let mut picking =
                             world.resource_mut::<Picking>();
                         picking.side = side.clone();
@@ -807,8 +813,7 @@ fn rail() -> impl View {
                         world
                             .resource_mut::<LastSide>()
                             .set_if_neq(LastSide(side.kept()));
-                    },
-                );
+                    });
                 if chosen {
                     item.tagged(Chosen).boxed()
                 } else {
@@ -846,9 +851,9 @@ fn rail() -> impl View {
                 ));
             }
             row((
-                column(tabs)
-                    .gap(2.0)
+                column((scroll_area((column(tabs).gap(2.0),)),))
                     .width(px(RAIL))
+                    .min_height(px(0.0))
                     .tagged(Part::Rail),
                 upright(),
             ))
@@ -1014,7 +1019,7 @@ fn models(agent: Entity, search: String) -> impl View {
     .within(column(()).width(percent(100.0)));
     column((
         column((search,)).tagged(Part::Search),
-        hamlet_ui::styles::scroll_area((list,)),
+        scroll_area((list,)),
     ))
     .gap(8.0)
     .width(px(LIST))
@@ -1223,10 +1228,14 @@ pub(super) fn picker(agent: Entity) -> impl View {
                 rail(),
                 models(agent, search),
                 upright(),
-                column((reasoning(agent), tier(agent)))
-                    .gap(GAP)
-                    .width(px(LEVELS))
-                    .shrink(0.0),
+                column((scroll_area((column((
+                    reasoning(agent),
+                    tier(agent),
+                ))
+                .gap(GAP),)),))
+                .width(px(LEVELS))
+                .min_height(px(0.0))
+                .shrink(0.0),
             ))
             .gap(GAP)
             .align(AlignItems::Stretch)
