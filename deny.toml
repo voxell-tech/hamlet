@@ -44,6 +44,10 @@ exceptions = [
     # The tray's StatusNotifierItem on Linux, given to the public
     # domain.
     { allow = ["Unlicense"], crate = "ksni" },
+    # whisper.cpp's Rust bindings, for dictation, given to the public
+    # domain.
+    { allow = ["Unlicense"], crate = "whisper-rs" },
+    { allow = ["Unlicense"], crate = "whisper-rs-sys" },
 ]
 
 [bans]
