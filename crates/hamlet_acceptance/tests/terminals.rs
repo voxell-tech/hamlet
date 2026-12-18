@@ -318,10 +318,20 @@ async fn a_running_command_shows_as_running_until_it_ends() {
 
 /// Whether process `pid` is alive.
 fn alive(pid: &str) -> bool {
-    std::process::Command::new("kill")
-        .args(["-0", pid])
-        .output()
-        .is_ok_and(|out| out.status.success())
+    pid.parse::<u32>()
+        .is_ok_and(hamlet_testing::signals::is_alive)
+}
+
+/// Waits until process `pid` is gone, as a killed one that its parent
+/// has not yet reaped lingers a moment.
+async fn gone(pid: &str) {
+    for _ in 0..100 {
+        if !alive(pid) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("process {pid} still runs");
 }
 
 /// The process id a command wrote to `file`, once it has.
@@ -448,7 +458,8 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
                 .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    assert!(!alive(&pid_one) && alive(&pid_two));
+    gone(&pid_one).await;
+    assert!(alive(&pid_two));
     watch(&mut s.chief, &ours.id).await;
     s.chief
         .until("the stopped mark", |c| {
@@ -474,7 +485,7 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
                 .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    assert!(!alive(&pid_two));
+    gone(&pid_two).await;
 }
 
 #[tokio::test]
