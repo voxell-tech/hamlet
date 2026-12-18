@@ -224,8 +224,8 @@ checked where the message is taken in.
 
 **S32.** A `full` device asks for an invitation for a level: a code of
 eight characters from an alphabet without look-alikes that lives five
-minutes, works once for that level, and is burned with all others for a
-minute by ten wrong tries. A new device sends it in `pair` as its first
+minutes, works once for that level; ten wrong tries in a row burn every
+open code. A new device sends it in `pair` as its first
 message with the name it wants and is given its token once. A name another
 device has is refused with the next free one suggested. The invitation
 carries a list of addresses and the pin of the server's public key, never
@@ -240,8 +240,7 @@ open connections of its device close at once. Pairing and revoking are
 decisions of the record. A device's last time seen is kept at most a
 minute late.
 
-**S34.** The server notes the device each chief line came from. An agent
-reads the chief's name, with the device's in parentheses
-(`nixon (iPhone 2)`) while the realm has more than one living device; the
-log keeps the device's id. The client has no field to claim a device.
+**S34.** The server notes the device each chief line came from, apart from the
+chief's name, and the log keeps the device's id. The client has no field to
+claim a device.
 

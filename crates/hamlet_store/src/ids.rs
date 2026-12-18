@@ -74,6 +74,10 @@ integer_id!(
     WaitId
 );
 integer_id!(
+    /// A row of `device`.
+    DeviceId
+);
+integer_id!(
     /// A row of `watch`.
     WatchId
 );

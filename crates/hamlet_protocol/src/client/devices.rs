@@ -95,7 +95,7 @@ pub struct Pair {
     #[schemars(length(min = 1, max = 32))]
     pub code: String,
     /// What the chief calls this device, such as `iPhone`.
-    #[schemars(length(min = 1, max = 64))]
+    #[schemars(length(min = 1, max = 40))]
     pub name: String,
     pub v: Version,
 }
@@ -114,7 +114,7 @@ pub enum DeviceRequest {
         level: DeviceLevel,
         /// A name to show on the pairing screen as the one expected.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schemars(length(min = 1, max = 64))]
+        #[schemars(length(min = 1, max = 40))]
         name: Option<String>,
     },
     /// Revokes a device: its token stops working and its open
@@ -126,7 +126,7 @@ pub enum DeviceRequest {
     Rename {
         device: DeviceId,
         id: RequestId,
-        #[schemars(length(min = 1, max = 64))]
+        #[schemars(length(min = 1, max = 40))]
         name: String,
     },
 }

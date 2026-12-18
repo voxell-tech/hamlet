@@ -131,13 +131,15 @@ pub(crate) fn say(
 }
 
 /// How a chief's line reaches its agent.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Delivery {
     /// The line waits for the running turn to end, instead of
     /// steering it.
     pub queue: bool,
     /// The line's turn keeps the whole conversation (C28).
     pub defer_compaction: bool,
+    /// The device the line came from (S34).
+    pub device: Option<super::marks::Stamp>,
 }
 
 /// [`say`] for a line that carries images and files (C33), whose
@@ -159,6 +161,7 @@ pub(crate) fn say_with(
     let Delivery {
         queue,
         defer_compaction,
+        device,
     } = delivery;
     let conversation = current(cx, env, agent)?;
     let text = line.text.as_str();
@@ -206,6 +209,7 @@ pub(crate) fn say_with(
                 images: line.images.clone(),
                 files: line.files.clone(),
                 defer_compaction,
+                device,
             },
             steer,
             boundary: false,

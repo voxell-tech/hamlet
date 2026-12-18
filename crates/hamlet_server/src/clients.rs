@@ -5,10 +5,13 @@
 pub(crate) mod check;
 pub(crate) mod commands;
 pub(crate) mod connection;
+mod devices;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
 mod history;
+pub(crate) mod levels;
+pub(crate) mod pairing;
 pub(crate) mod requests;
 pub(crate) mod state;
 
@@ -167,6 +170,35 @@ impl Connections<'_, '_> {
             client,
             Box::new(message),
         ));
+    }
+
+    /// The devices that have a connection now.
+    pub fn online_devices(
+        &self,
+    ) -> std::collections::BTreeSet<hamlet_store::ids::DeviceId> {
+        self.connection_entities
+            .iter()
+            .filter(|(_, found)| found.welcomed && !found.refused)
+            .filter_map(|(_, found)| found.device)
+            .collect()
+    }
+
+    /// Closes every connection of `device` with `code`.
+    pub fn close_device(
+        &mut self,
+        device: hamlet_store::ids::DeviceId,
+        text: &str,
+        code: u16,
+    ) {
+        let clients = self
+            .connection_entities
+            .iter()
+            .filter(|(_, found)| found.device == Some(device))
+            .map(|(_, found)| found.id)
+            .collect::<Vec<_>>();
+        for client in clients {
+            self.refuse(client, text, code);
+        }
     }
 
     /// Queues a refusal of `client` in `text`, closing it with
@@ -375,6 +407,8 @@ pub(crate) struct Clients {
     pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
+    /// The invitations waiting to be used.
+    pub pairings: pairing::Pairings,
     pub repositories: state::RepositoryViews,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
@@ -393,6 +427,7 @@ impl Clients {
             composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
+            pairings: pairing::Pairings::default(),
             repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
@@ -588,6 +623,20 @@ pub(crate) fn changes(
             out.push(Update::TerminalGone {
                 id: gone.id.clone(),
             });
+        }
+    }
+    for device in &new.devices {
+        if old.devices.iter().find(|d| d.id == device.id)
+            != Some(device)
+        {
+            out.push(Update::Device {
+                device: device.clone(),
+            });
+        }
+    }
+    for gone in &old.devices {
+        if !new.devices.iter().any(|d| d.id == gone.id) {
+            out.push(Update::DeviceGone { id: gone.id });
         }
     }
     if old.grants != new.grants {

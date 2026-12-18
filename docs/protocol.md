@@ -66,8 +66,7 @@ paired.
 A `full` device sends `device` with `kind: "invite"` and a `level`, and
 gets an `invitation`: a code of eight characters from an alphabet
 without look-alikes (`0 O 1 I L`), good for five minutes and one use,
-for the level it was asked for. Ten wrong codes burn all codes at once
-for a minute. The invitation also has `addresses`, a list of URLs where
+for the level it was asked for. Ten wrong codes in a row burn every open code. The invitation also has `addresses`, a list of URLs where
 the server may be reached, best first, and a `pin`, the SHA-256 of the
 server's public key in lowercase hex. A device pins the key, never an
 address, so an address (a relay, another network) can be added to the
@@ -99,9 +98,8 @@ only chat.") and the connection stays open.
 | `chat` | also `say` of a line that is not a `/` command, `put-image`, `put-image-part`, `put-file`, `put-file-part`, `stop`, `resume`, `rewind`, `compact`, `withdraw`, `steer-now`, `retry` |
 | `full` | everything else: `/` commands, `answer`, `edit`, `login`, `check`, `mcp`, `move-worktrees`, `import-project`, `terminal`, `web-ide`, `device` |
 
-The server stamps each chief line with the device it came from: the
-chief's name is what an agent reads, with the device's in parentheses
-(`nixon (iPhone 2)`) once the realm has more than one living device.
+The server stamps each chief line with the device it came from, apart
+from the chief's name, which the client cannot set.
 
 ## Shared shapes
 

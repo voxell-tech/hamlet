@@ -14,6 +14,7 @@ use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client::ServerMessage;
+use hamlet_store::ids::DeviceId;
 use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::sync::{
@@ -30,6 +31,7 @@ use super::check::fault;
 use super::handlers::ClientEvent;
 use crate::app::input::InputSender;
 use crate::realm::credentials::Credentials;
+use crate::society::devices::Level;
 
 const LARGEST: usize = 1_048_576;
 pub(crate) const GRACE: Duration = Duration::from_secs(1);
@@ -83,6 +85,12 @@ pub(crate) struct Connection {
     behind: Arc<Notify>,
     pub(crate) welcomed: bool,
     pub(crate) refused: bool,
+    /// The device this connection is, once it said hello or paired.
+    pub(crate) device: Option<DeviceId>,
+    /// How far its device may go.
+    pub(crate) level: Level,
+    /// When its device was last noted seen, in unix milliseconds.
+    pub(crate) seen: i64,
 }
 
 /// Something a connection is sending in parts, such as an image or a
@@ -131,6 +139,9 @@ pub(crate) fn open(id: u64) -> (Connection, mpsc::Receiver<Out>) {
         behind: Arc::new(Notify::new()),
         welcomed: false,
         refused: false,
+        device: None,
+        level: Level::View,
+        seen: 0,
     };
     (opened, receive)
 }

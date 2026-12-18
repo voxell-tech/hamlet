@@ -9,6 +9,7 @@ pub(crate) mod addresses;
 pub(crate) mod agents;
 pub(crate) mod authority;
 pub(crate) mod chiefs;
+pub(crate) mod devices;
 pub(crate) mod dreams;
 pub(crate) mod hall;
 pub(crate) mod hamlet_agents;
