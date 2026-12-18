@@ -23,7 +23,7 @@ use bevy_fynix::{
 };
 use hamlet_client::messages::Compact;
 use hamlet_client::realm::{
-    Activity, Busy, Doing, HamletAgent, Kind, Left, LivesIn, Parent,
+    Activity, Busy, Doing, HamletAgent, Kind, LivesIn, Parent,
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_desktop::choose::What;
@@ -32,9 +32,9 @@ use hamlet_realm::pick::Thing;
 use hamlet_ui::kinds::card;
 use hamlet_ui::styles::{
     Fills, ICON, Looks, Tipped, action, bare, card_name, choice,
-    crumb, crumb_here, crumb_slash, crumbs, filling, hairline,
-    icon_button, more_button, note, note_rules, page_head,
-    scroll_area, status_icon, title, transparent,
+    crumb, crumb_here, crumb_slash, crumbs, filling, hairline, note,
+    note_rules, page_head, scroll_area, status_icon, title,
+    transparent,
 };
 use hamlet_ui::theme::{HamletTheme, Themed};
 use hamlet_ui::widgets::edges::faded;
@@ -331,57 +331,8 @@ fn state(agent: Entity) -> impl View {
     .min_width(px(0.0))
 }
 
-/// The common actions on `agent` as buttons, the rest in a menu.
-fn quick(world: &World, agent: Entity) -> Vec<AnyView> {
-    let kind = world.get::<Kind>(agent).map(|kind| kind.0);
-    let living = world.get::<Left>(agent).is_none();
-    let mut buttons = Vec::new();
-    if living
-        && kind == Some(protocol::AgentKind::Hamlet)
-        && hamlet_client::realm::Actions::is_allowed(
-            world,
-            "add-agent",
-        )
-    {
-        buttons.push(icon_button(
-            Glyph::Plus,
-            "Add Agent Under It",
-            move |world| world_menu::ask_add_agent(world, agent),
-        ));
-    }
-    buttons
-}
-
 fn header(hub: Entity, agent: Entity) -> impl View {
     built(move |cx| {
-        // Gone while empty.
-        let thing = if cx.world.get::<Kind>(agent).map(|kind| kind.0)
-            == Some(protocol::AgentKind::Hand)
-        {
-            Thing::Hand
-        } else {
-            Thing::Agent(agent)
-        };
-        let more = keyed(
-            derived(move |world: &World| {
-                world_menu::has_items(world, thing)
-            })
-            .when(every_frame()),
-            move |&any| {
-                if !any {
-                    return frame().boxed();
-                }
-                more_button(
-                    "Adding agents, channels, merging and ending it",
-                    move |world| {
-                        world_menu::open_for(world, thing);
-                    },
-                )
-                .boxed()
-            },
-        )
-        .within(bare());
-        let quick = quick(cx.world, agent);
         let address = name_of(cx.world, agent);
         let space = &cx.theme().space;
         let (gap, section) = (space.gap, space.section);
@@ -391,25 +342,19 @@ fn header(hub: Entity, agent: Entity) -> impl View {
                 // header is too narrow for it.
                 path(hub, agent, None)
                     .tooltip(move || note(address.clone())),
-                row((
-                    column((tabs::strip(
-                        &sheets_of(hub),
-                        Spread::Packed,
-                        |world, (hub, sheet)| {
-                            if let Some(mut now) =
-                                world.get_mut::<Sheet>(hub)
-                            {
-                                *now = sheet;
-                            }
-                        },
-                    ),))
-                    .grow(1.0)
-                    .min_width(px(0.0)),
-                    row(quick)
-                        .gap(gap / 2.0)
-                        .align(AlignItems::Center),
-                    more,
-                ))
+                row((column((tabs::strip(
+                    &sheets_of(hub),
+                    Spread::Packed,
+                    |world, (hub, sheet)| {
+                        if let Some(mut now) =
+                            world.get_mut::<Sheet>(hub)
+                        {
+                            *now = sheet;
+                        }
+                    },
+                ),))
+                .grow(1.0)
+                .min_width(px(0.0)),))
                 .gap(gap)
                 .align(AlignItems::Center),
             ))

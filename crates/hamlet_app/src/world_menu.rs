@@ -379,11 +379,6 @@ pub fn open_agent(world: &mut World, agent: Entity, at: Vec2) {
     *world.resource_mut::<Open>() = Open::Menu(thing, at);
 }
 
-/// Whether the menu of `thing` holds anything now.
-pub(crate) fn has_items(world: &World, thing: Thing) -> bool {
-    items::has_items(world, thing)
-}
-
 /// Opens the form a hamlet is founded with, at the pointer.
 pub(crate) fn ask_found(world: &mut World) {
     if !Actions::is_allowed(world, "create-hamlet") {
