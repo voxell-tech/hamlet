@@ -202,8 +202,21 @@ struct Discovery {
 fn is_searching(
     local: Option<Res<LocalServer>>,
     server: Option<Res<Server>>,
+    remote: Option<Res<Remote>>,
 ) -> bool {
-    local.is_some() && server.is_none()
+    local.is_some() && server.is_none() && remote.is_none()
+}
+
+/// Connects to the server `target` names instead of the local one,
+/// dropping the connection there is.
+pub fn connect_to(world: &mut World, target: Target) {
+    world.remove_resource::<Bridge>();
+    world.insert_resource(Connection {
+        state: Contact::Connecting,
+        words: format!("Connecting to {}...", target.words()),
+    });
+    world.insert_resource(crate::devices::PairResult::default());
+    world.insert_resource(Remote(target));
 }
 
 fn discover(
@@ -299,11 +312,10 @@ fn receive(world: &mut World) {
                     let target = target_of(world);
                     let url = target
                         .as_ref()
-                        .map(|target| target.words())
+                        .map(Target::words)
                         .unwrap_or_default();
-                    let plain = target
-                        .as_ref()
-                        .is_some_and(|target| target.is_plain());
+                    let plain =
+                        target.as_ref().is_some_and(Target::is_plain);
                     let words = if answered {
                         format!(
                             "Lost the server at {url}; trying again."
@@ -551,6 +563,12 @@ async fn exchange(
                 }
             }
             SocketEvent::Frame(Some(Ok(Message::Close(close)))) => {
+                if let Some(text) = close
+                    .as_ref()
+                    .and_then(|close| closed_for(close.code))
+                {
+                    return Some(text.into());
+                }
                 return close
                     .filter(|close| {
                         close.code == coding::CloseCode::Policy
@@ -561,6 +579,20 @@ async fn exchange(
             | SocketEvent::Sent(Err(_)) => return None,
             _ => {}
         }
+    }
+}
+
+/// What a close code of the devices says in words.
+fn closed_for(code: coding::CloseCode) -> Option<&'static str> {
+    match u16::from(code) {
+        4003 => Some(
+            "That pairing code is wrong, used or expired. Ask for a \
+             new one.",
+        ),
+        4005 => Some(
+            "This device was revoked. Pair it again to reconnect.",
+        ),
+        _ => None,
     }
 }
 
@@ -783,12 +815,18 @@ mod tests {
         };
         assert!(second.contains("\"type\":\"hello\""), "{second}");
         assert!(second.contains("device-token"), "{second}");
+        // The frames of the first connection reach the window.
+        for _ in 0..20 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert_eq!(
             app.world()
-                .resource::<crate::devices::JustPaired>()
-                .0
-                .token,
-            "device-token"
+                .resource::<crate::devices::PairResult>()
+                .paired
+                .as_ref()
+                .map(|(_, name, _)| name.as_str()),
+            Some("Phone")
         );
     }
 

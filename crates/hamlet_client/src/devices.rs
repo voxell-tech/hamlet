@@ -6,6 +6,7 @@ use hamlet_protocol::client as protocol;
 use protocol::{
     Device, DeviceId, DeviceLevel, Invitation, RequestId,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::outbox::Outbox;
 
@@ -53,7 +54,8 @@ pub struct Invitations {
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.init_resource::<Devices>()
-        .init_resource::<Invitations>();
+        .init_resource::<Invitations>()
+        .init_resource::<PairResult>();
 }
 
 /// Replaces the list with the state's.
@@ -89,40 +91,110 @@ pub(crate) fn welcomed(
     });
 }
 
-/// What the server gave this device when it paired, shown once: kept
-/// for the window to store.
-#[derive(Resource, Clone, Debug, PartialEq)]
-pub struct JustPaired(pub protocol::Paired);
-
-/// Keeps the token of a pairing, and has later connections say it.
-pub(crate) fn paired(world: &mut World, paired: protocol::Paired) {
-    if let Some(mut remote) =
-        world.get_resource_mut::<crate::connection::Remote>()
-    {
-        remote.0.credential =
-            crate::link::Credential::Token(paired.token.clone());
-    }
-    world.insert_resource(JustPaired(paired));
+/// How the last pairing went, for the screen that asked for it. The
+/// token is never held here.
+#[derive(Resource, Default, Clone, Debug, PartialEq)]
+pub struct PairResult {
+    /// Why the server refused, such as a name taken.
+    pub fault: Option<String>,
+    /// The device the server made, once it did.
+    pub paired: Option<(DeviceId, String, DeviceLevel)>,
 }
 
-/// The file in `home` that holds this device's own token, apart from
+/// The file this device keeps the servers it paired with in, when it
+/// has a home for it.
+#[derive(Resource, Clone, Debug)]
+pub struct DeviceFile(pub std::path::PathBuf);
+
+/// A server this device paired with.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Known {
+    /// The SHA-256 of its key, when its addresses are `wss://`.
+    pub pin: Option<String>,
+    pub addresses: Vec<String>,
+    /// What this device is called there.
+    pub name: String,
+    pub token: String,
+}
+
+impl std::fmt::Debug for Known {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.debug_struct("Known")
+            .field("pin", &self.pin)
+            .field("addresses", &self.addresses)
+            .field("name", &self.name)
+            .field("token", &"[REDACTED]")
+            .finish()
+    }
+}
+
+impl Known {
+    /// What tells this server from another: its key, else its first
+    /// address.
+    pub fn key(&self) -> &str {
+        self.pin
+            .as_deref()
+            .or(self.addresses.first().map(String::as_str))
+            .unwrap_or_default()
+    }
+
+    /// How to reach it, saying its token.
+    pub fn target(&self) -> Option<crate::link::Target> {
+        Some(crate::link::Target {
+            addresses: self.addresses.clone(),
+            pin: match &self.pin {
+                Some(pin) => Some(pin.parse().ok()?),
+                None => None,
+            },
+            credential: crate::link::Credential::Token(
+                self.token.clone(),
+            ),
+        })
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Kept {
+    /// The key of the server used last.
+    last: Option<String>,
+    servers: Vec<Known>,
+}
+
+fn read_kept(file: &std::path::Path) -> Kept {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// The file in `home` that holds this device's own tokens, apart from
 /// the file every local client shares.
 pub fn token_file(home: &std::path::Path) -> std::path::PathBuf {
     home.join("device.json")
 }
 
-/// Writes `token` to `file`, readable by its owner alone.
-pub fn store_token(
+/// Keeps `known` as the server used last, replacing one with its key.
+/// The file is written whole through a temporary one, readable by its
+/// owner alone.
+pub fn remember(
     file: &std::path::Path,
-    token: &str,
+    known: Known,
 ) -> std::io::Result<()> {
     use std::io::Write;
-    let text = serde_json::json!({ "token": token }).to_string();
+    let mut kept = read_kept(file);
+    kept.last = Some(known.key().to_owned());
+    kept.servers.retain(|other| other.key() != known.key());
+    kept.servers.push(known);
+    let text = serde_json::to_string(&kept)?;
+    let temporary = file.with_extension("json.part");
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut out = options.open(file)?;
+    let mut out = options.open(&temporary)?;
     // A file made before this had other rights.
     #[cfg(unix)]
     out.set_permissions(
@@ -130,15 +202,81 @@ pub fn store_token(
             0o600,
         ),
     )?;
-    out.write_all(text.as_bytes())
+    out.write_all(text.as_bytes())?;
+    out.sync_all()?;
+    std::fs::rename(&temporary, file)
 }
 
-/// The token kept in `file`, if there is one.
-pub fn stored_token(file: &std::path::Path) -> Option<String> {
-    let text = std::fs::read_to_string(file).ok()?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).ok()?;
-    value["token"].as_str().map(str::to_owned)
+/// The server used last, if this device paired with any.
+pub fn last_known(file: &std::path::Path) -> Option<Known> {
+    let kept = read_kept(file);
+    let last = kept.last?;
+    kept.servers.into_iter().find(|known| known.key() == last)
+}
+
+/// Keeps the token of a pairing for the next connections, and the
+/// pairing in `file` if there is one. The token goes nowhere else.
+pub(crate) fn paired(world: &mut World, paired: protocol::Paired) {
+    let known = world
+        .get_resource_mut::<crate::connection::Remote>()
+        .map(|mut remote| {
+            remote.0.credential =
+                crate::link::Credential::Token(paired.token.clone());
+            Known {
+                pin: remote.0.pin.map(|pin| pin.to_string()),
+                addresses: remote.0.addresses.clone(),
+                name: paired.name.clone(),
+                token: paired.token.clone(),
+            }
+        });
+    if let (Some(known), Some(file)) =
+        (known, world.get_resource::<DeviceFile>())
+        && let Err(error) = remember(&file.0.clone(), known)
+    {
+        bevy_log::warn!("Cannot keep this device's token: {error}");
+    }
+    world.insert_resource(PairResult {
+        fault: None,
+        paired: Some((paired.device, paired.name, paired.level)),
+    });
+}
+
+/// Keeps what the server said when it refused a pairing.
+pub(crate) fn faulted(world: &mut World, text: String) {
+    if world.contains_resource::<crate::connection::Remote>() {
+        world.insert_resource(PairResult {
+            fault: Some(text),
+            paired: None,
+        });
+    }
+}
+
+/// Where a pairing link leads: a target that says its code and name.
+pub fn target_of_link(
+    link: &str,
+    name: &str,
+) -> Result<crate::link::Target, String> {
+    let parts = parse_link(link)
+        .ok_or("That is not a Hamlet pairing link.")?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Name this device.".into());
+    }
+    let pin = match parts.pin {
+        Some(pin) => Some(
+            pin.parse::<hamlet_tls::Pin>()
+                .map_err(|_| "The link's key does not read.")?,
+        ),
+        None => None,
+    };
+    Ok(crate::link::Target {
+        addresses: parts.addresses,
+        pin,
+        credential: crate::link::Credential::Pair {
+            code: parts.code,
+            name: name.to_owned(),
+        },
+    })
 }
 
 /// Keeps an invitation that came.
@@ -206,7 +344,7 @@ pub fn pairing_link(invitation: &Invitation) -> String {
 /// What a pairing link carries: the addresses to try in order, the
 /// pin of the server's key if any, and the code.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pairing {
+pub struct LinkParts {
     pub addresses: Vec<String>,
     pub pin: Option<String>,
     pub code: String,
@@ -214,7 +352,7 @@ pub struct Pairing {
 
 /// What `link` carries, or nothing when it is not a pairing link or
 /// has no address or no code.
-pub fn parse_link(link: &str) -> Option<Pairing> {
+pub fn parse_link(link: &str) -> Option<LinkParts> {
     let query = link.trim().strip_prefix("hamlet://pair?")?;
     let (mut addresses, mut pin, mut code) = (Vec::new(), None, None);
     for pair in query.split('&') {
@@ -228,7 +366,7 @@ pub fn parse_link(link: &str) -> Option<Pairing> {
         }
     }
     let code = code.filter(|code| !code.is_empty())?;
-    (!addresses.is_empty()).then_some(Pairing {
+    (!addresses.is_empty()).then_some(LinkParts {
         addresses,
         pin,
         code,
@@ -274,12 +412,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_stored_token_comes_back_and_only_its_owner_reads_it() {
+    fn servers_are_kept_by_their_key_and_only_their_owner_reads_them()
+    {
         let home = hamlet_testing::Scratch::new("device-token");
         let file = token_file(&home);
-        assert_eq!(stored_token(&file), None);
-        store_token(&file, "secret").unwrap();
-        assert_eq!(stored_token(&file).as_deref(), Some("secret"));
+        assert_eq!(last_known(&file), None);
+        let one = Known {
+            pin: Some("pin-one".into()),
+            addresses: vec!["wss://10.0.0.2:7314".into()],
+            name: "Phone".into(),
+            token: "secret-one".into(),
+        };
+        let two = Known {
+            pin: None,
+            addresses: vec!["ws://127.0.0.1:7314".into()],
+            name: "Phone".into(),
+            token: "secret-two".into(),
+        };
+        remember(&file, one.clone()).unwrap();
+        remember(&file, two.clone()).unwrap();
+        // The same server again replaces its entry and is the last.
+        let newer = Known {
+            token: "secret-three".into(),
+            ..one
+        };
+        remember(&file, newer.clone()).unwrap();
+        assert_eq!(last_known(&file), Some(newer));
+        assert_eq!(read_kept(&file).servers.len(), 2);
+        assert!(!file.with_extension("json.part").exists());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -289,6 +449,28 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        assert!(!format!("{:?}", two).contains("secret-two"));
+    }
+
+    #[test]
+    fn a_link_makes_a_target_that_pairs_with_the_name_given() {
+        let target = target_of_link(
+            "hamlet://pair?a=ws%3A%2F%2F127.0.0.1%3A1&c=K7M2QX9A",
+            " iPhone ",
+        )
+        .unwrap();
+        assert_eq!(
+            target.credential,
+            crate::link::Credential::Pair {
+                code: "K7M2QX9A".into(),
+                name: "iPhone".into()
+            }
+        );
+        assert!(target_of_link("hamlet://pair?c=A", "x").is_err());
+        assert!(
+            target_of_link("hamlet://pair?a=ws%3A%2F%2Fh&c=A", " ")
+                .is_err()
+        );
     }
 
     #[test]
@@ -307,7 +489,7 @@ mod tests {
         assert!(link.starts_with("hamlet://pair?a=wss%3A%2F%2F"));
         assert_eq!(
             parse_link(&link),
-            Some(Pairing {
+            Some(LinkParts {
                 addresses: invitation.addresses.clone(),
                 pin: invitation.pin.clone(),
                 code: invitation.code.clone(),

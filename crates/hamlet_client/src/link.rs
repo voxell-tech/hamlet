@@ -19,13 +19,30 @@ pub(crate) const ATTEMPT: Duration = Duration::from_secs(5);
 pub(crate) type Socket = WebSocketStream<Stream>;
 
 /// What the window says to prove who it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Credential {
     /// The token of this device, sent in `hello`.
     Token(String),
     /// A pairing code and the name of this device, sent in `pair`
     /// once, in place of `hello`.
     Pair { code: String, name: String },
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        match self {
+            Self::Token(_) => f.write_str("Token([REDACTED])"),
+            Self::Pair { name, .. } => {
+                write!(
+                    f,
+                    "Pair {{ code: [REDACTED], name: {name:?} }}"
+                )
+            }
+        }
+    }
 }
 
 /// Where and how to reach one server.

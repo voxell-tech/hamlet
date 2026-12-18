@@ -98,6 +98,11 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
         protocol::ServerMessage::Welcome(welcome) => {
             devices::welcomed(world, welcome);
         }
+        protocol::ServerMessage::Fault(fault)
+            if fault.to.is_none() =>
+        {
+            devices::faulted(world, fault.text);
+        }
         protocol::ServerMessage::Paired(paired) => {
             devices::paired(world, paired);
         }
