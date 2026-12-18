@@ -411,6 +411,10 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     for agent in [ada, bob] {
         let add = format!("/folder add {}", dir.display());
         s.chief.command(agent, &add).await;
+        // A command that writes a file waits for approval in manual
+        // mode.
+        let auto = format!("/permissions agent#{} auto", agent.0);
+        s.chief.command(agent, &auto).await;
     }
     let now = chat(ada);
     s.chief.open(&now).await;
