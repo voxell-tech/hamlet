@@ -95,6 +95,29 @@ pub(crate) fn seat_ada(app: &mut App) -> Entity {
     ada
 }
 
+/// A Hub seated with Ada, its composer mounted and its chat plugin
+/// running.
+#[cfg(feature = "dictation")]
+pub(crate) fn composer_app() -> (App, Entity) {
+    let mut app = panel_app();
+    app.add_message::<hamlet_realm::sound::Cue>()
+        .init_resource::<crate::menu::OpenMenu>()
+        .init_resource::<crate::world_menu::Open>()
+        .init_resource::<bevy_fynix::dock::DockDrag>()
+        .init_resource::<crate::hover::Card>()
+        .insert_resource(crate::reference::links())
+        .add_plugins((crate::chat::plugin, crate::sounds::plugin));
+    seat_ada(&mut app);
+    let hub = hub(&mut app);
+    bevy_fynix::mount::<HamletTheme>(
+        app.world_mut(),
+        crate::chat::message_bar(hub, bevy_fynix::views::frame()),
+    );
+    app.update();
+    app.update();
+    (app, hub)
+}
+
 /// First-run setup with a browser that fails the test if opened.
 pub(crate) fn welcome_app() -> App {
     let mut app = App::new();

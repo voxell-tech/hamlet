@@ -319,10 +319,10 @@ jobs:
 
       # The `web` feature and its helper process, the program CEF starts
       # for each page, on macOS and Windows only: the web crates are not
-      # dependencies on Linux.
+      # dependencies on Linux. macOS also has the window's `dictation`.
       - name: Build on macOS
         if: runner.os == 'macOS'
-        run: cargo xtask build --target "$TARGET" --features hamlet_app/web --bin hamlet_web_helper
+        run: cargo xtask build --target "$TARGET" --features hamlet_app/web,hamlet_app/dictation --bin hamlet_web_helper
 
       - name: Build on Linux
         if: runner.os == 'Linux'

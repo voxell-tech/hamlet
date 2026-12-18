@@ -6,6 +6,8 @@ pub(crate) mod bubble;
 mod card;
 mod change;
 mod compacting;
+#[cfg(feature = "dictation")]
+pub(crate) mod dictated;
 mod edits;
 mod entry;
 mod field;
@@ -836,22 +838,25 @@ fn message_bar_in(
     .padding(UiRect::all(px(inset)))
     .rules(card_look)
     .tagged(crate::world_menu::Hook::Composer);
-    column((
-        held::strip(hub),
-        compacting::line(hub),
-        compacting::due_line(hub),
-        held::line(hub),
-        card,
-        // One line kept, so a notice does not lift the field.
+    let mut parts = vec![
+        held::strip(hub).boxed(),
+        compacting::line(hub).boxed(),
+        compacting::due_line(hub).boxed(),
+        held::line(hub).boxed(),
+    ];
+    parts.extend(crate::dictation::strip(hub));
+    parts.push(card.boxed());
+    // One line kept, so a notice does not lift the field.
+    parts.push(
         column((note(component::<Draft, _>(hub, |draft| {
             draft
                 .map(|draft| draft.notice.clone())
                 .unwrap_or_default()
         })),))
-        .min_height(px(15.0)),
-    ))
-    .gap(gap / 2.0)
-    .tagged(FileDrop)
+        .min_height(px(15.0))
+        .boxed(),
+    );
+    column(parts).gap(gap / 2.0).tagged(FileDrop)
 }
 
 /// The composer's card, with a text field's look.

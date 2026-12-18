@@ -58,6 +58,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
 | `hamlet_desktop` | File and link openers, editor files, dialogs, clipboard, wake locks and window icon |
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
+| `hamlet_dictation` | Speech to text from the microphone: capture, resampling, voice activity, whisper.cpp and the model download; the window uses it through `hamlet_app`'s `dictation` feature (`dev --dictation`) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
 | `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera |

@@ -297,6 +297,8 @@ pub enum Glyph {
     Filter,
     /// Chevrons apart: lines folded away, to be shown.
     Unfold,
+    /// A microphone: speech to be dictated.
+    Mic,
 }
 
 /// A part of an icon, in the units of its square, y downward. Angles
@@ -325,7 +327,7 @@ enum Shape {
 
 impl Glyph {
     /// Every icon.
-    pub const ALL: [Glyph; 90] = [
+    pub const ALL: [Glyph; 91] = [
         Glyph::Plus,
         Glyph::Cross,
         Glyph::Check,
@@ -416,6 +418,7 @@ impl Glyph {
         Glyph::Copy,
         Glyph::Filter,
         Glyph::Unfold,
+        Glyph::Mic,
     ];
 
     /// Its image for a side of `size`, to be tinted.
@@ -997,6 +1000,12 @@ impl Glyph {
             Glyph::Unfold => &[
                 Path(&[[5.0, 5.5], [8.0, 2.5], [11.0, 5.5]]),
                 Path(&[[5.0, 10.5], [8.0, 13.5], [11.0, 10.5]]),
+            ],
+            Glyph::Mic => &[
+                Round(6.0, 1.75, 10.0, 9.0, 2.0),
+                Arc(8.0, 7.0, 4.75, 0.0, 180.0),
+                Line(8.0, 11.75, 8.0, 14.25),
+                Line(5.5, 14.25, 10.5, 14.25),
             ],
         }
     }
