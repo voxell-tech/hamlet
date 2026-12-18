@@ -568,7 +568,14 @@ fn state_wire() -> Value {
         "grants": grants_wire(), "settings": settings_wire(), "providers": providers_wire(),
         "realm": "/home/chief/.hamlet", "hand": 1, "profiles": [profile_wire()], "limits": {"budget": {"period": "day", "cost": 5.0, "minutes": null}}, "library": [], "closed": [],
         "actions": [{"name": "permissions", "usage": "<address> <supervised|accept-edits|auto|full>", "description": "How far an agent goes without asking"}],
-        "terminals": [terminal_wire()]
+        "terminals": [terminal_wire()], "devices": [device_wire()]
+    })
+}
+
+fn device_wire() -> Value {
+    json!({
+        "id": 2, "name": "iPhone", "level": "chat", "local": false,
+        "online": true, "pairedAt": 1000, "lastSeen": 2000
     })
 }
 
@@ -620,6 +627,8 @@ fn state_and_every_update_keep_the_servers_ready_made_values() {
         json!({"type": "providers", "providers": providers_wire()}),
         json!({"type": "terminal", "terminal": terminal_wire()}),
         json!({"type": "terminal-gone", "id": "t-1"}),
+        json!({"type": "device", "device": device_wire()}),
+        json!({"type": "device-gone", "id": 2}),
     ];
     for update in updates {
         let ServerMessage::Change(changes) = server(
@@ -629,6 +638,56 @@ fn state_and_every_update_keep_the_servers_ready_made_values() {
         };
         assert_eq!(changes.changes.len(), 1);
     }
+}
+
+#[test]
+fn devices_pair_invite_and_change_keep_their_shape() {
+    client(
+        ClientMessage::Pair(Pair {
+            code: "K7QM2XRT".into(),
+            name: "iPhone".into(),
+            v: VERSION,
+        }),
+        json!({"type": "pair", "v": "0.1.0", "code": "K7QM2XRT", "name": "iPhone"}),
+    );
+    client(
+        ClientMessage::Device(DeviceRequest::Invite {
+            id: id(),
+            level: DeviceLevel::Chat,
+            name: None,
+        }),
+        json!({"type": "device", "kind": "invite", "id": ID, "level": "chat"}),
+    );
+    client(
+        ClientMessage::Device(DeviceRequest::Revoke {
+            device: DeviceId(2),
+            id: id(),
+        }),
+        json!({"type": "device", "kind": "revoke", "id": ID, "device": 2}),
+    );
+    client(
+        ClientMessage::Device(DeviceRequest::Rename {
+            device: DeviceId(2),
+            id: id(),
+            name: "iPhone 2".into(),
+        }),
+        json!({"type": "device", "kind": "rename", "id": ID, "device": 2, "name": "iPhone 2"}),
+    );
+    server(
+        json!({"type": "welcome", "device": 1, "name": "Mac", "level": "full"}),
+    );
+    server(
+        json!({"type": "paired", "device": 2, "name": "iPhone", "level": "chat", "token": "t"}),
+    );
+    let ServerMessage::Invitation(invitation) = server(json!({
+        "type": "invitation", "to": ID, "code": "K7QM2XRT", "expires": 5,
+        "addresses": ["ws://127.0.0.1:1", "wss://10.0.0.2:7"], "pin": "ab"
+    })) else {
+        panic!("Expected invitation")
+    };
+    assert_eq!(invitation.to, id());
+    assert!(DeviceLevel::View < DeviceLevel::Chat);
+    assert!(DeviceLevel::Chat < DeviceLevel::Full);
 }
 
 #[test]

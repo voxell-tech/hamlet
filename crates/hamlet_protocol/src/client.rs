@@ -10,6 +10,7 @@ pub mod discovery;
 pub mod transcript;
 
 mod chat;
+mod devices;
 mod documents;
 mod files;
 mod hash_id;
@@ -27,6 +28,7 @@ mod web;
 mod web_ide;
 
 pub use chat::*;
+pub use devices::*;
 pub use documents::*;
 pub use files::*;
 pub use history::*;
@@ -47,6 +49,7 @@ impl ClientMessage {
     pub fn id(&self) -> Option<&RequestId> {
         match self {
             Self::Hello(_)
+            | Self::Pair(_)
             | Self::Close(_)
             | Self::WebWindow(_)
             | Self::Web(_)
@@ -109,7 +112,12 @@ impl ClientMessage {
                 | Terminal::Close { id, .. }
                 | Terminal::Rename { id, .. },
             )
-            | Self::WebIde(WebIde { id, .. }) => Some(id),
+            | Self::WebIde(WebIde { id, .. })
+            | Self::Device(
+                DeviceRequest::Invite { id, .. }
+                | DeviceRequest::Revoke { id, .. }
+                | DeviceRequest::Rename { id, .. },
+            ) => Some(id),
         }
     }
 }
@@ -132,7 +140,10 @@ impl ServerMessage {
                 | ReadResult::History { to, .. }
                 | ReadResult::Diff { to, .. },
             ) => Some(to),
+            Self::Invitation(invitation) => Some(&invitation.to),
             Self::State(_)
+            | Self::Welcome(_)
+            | Self::Paired(_)
             | Self::Change(_)
             | Self::Turn(_)
             | Self::Web(_) => None,
@@ -202,6 +213,12 @@ pub enum ClientMessage {
     WebWindow(WebWindow),
     #[serde(rename = "web")]
     Web(WebAnswer),
+    /// The first message in place of `hello` for a device not paired
+    /// yet.
+    #[serde(rename = "pair")]
+    Pair(Pair),
+    #[serde(rename = "device")]
+    Device(DeviceRequest),
 }
 
 #[derive(
@@ -233,6 +250,12 @@ pub enum ServerMessage {
     Terminal(TerminalOutput),
     #[serde(rename = "web")]
     Web(WebAsk),
+    #[serde(rename = "welcome")]
+    Welcome(Welcome),
+    #[serde(rename = "paired")]
+    Paired(Paired),
+    #[serde(rename = "invitation")]
+    Invitation(Invitation),
 }
 
 #[derive(

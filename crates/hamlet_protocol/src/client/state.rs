@@ -5,8 +5,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{
-    Limits, Period, Permission, ProviderView, RealmLimits,
-    SettingsView, TerminalView, Wait,
+    Device, DeviceId, Limits, Period, Permission, ProviderView,
+    RealmLimits, SettingsView, TerminalView, Wait,
 };
 
 #[derive(
@@ -21,6 +21,9 @@ pub struct State {
     pub chief: String,
     pub closed: Vec<ClosedHamlet>,
     pub confinement: Confinement,
+    /// The chief's paired devices, the local one first; a revoked
+    /// one is not here.
+    pub devices: Vec<Device>,
     pub epoch: i64,
     pub grants: Vec<Grant>,
     pub hamlets: Vec<Hamlet>,
@@ -99,9 +102,9 @@ impl State {
     /// A hamlet, an agent, a profile, a wait or a terminal replaces
     /// the one with its id in its place, or is added at the end when
     /// it is new. `AgentGone`, `ProfileGone`, `WaitClosed` and
-    /// `TerminalGone` remove theirs. Grants, settings and providers
-    /// replace the whole value. The epoch and the revision are the
-    /// caller's to keep.
+    /// `TerminalGone`, `DeviceGone` remove theirs. Grants, settings
+    /// and providers replace the whole value. The epoch and the
+    /// revision are the caller's to keep.
     pub fn apply(&mut self, update: &Update) {
         match update {
             Update::Hamlet { hamlet } => {
@@ -143,6 +146,12 @@ impl State {
             }
             Update::TerminalGone { id } => {
                 self.terminals.retain(|t| t.id != *id);
+            }
+            Update::Device { device } => {
+                put(&mut self.devices, device, |d| d.id == device.id);
+            }
+            Update::DeviceGone { id } => {
+                self.devices.retain(|d| d.id != *id);
             }
         }
     }
@@ -202,6 +211,11 @@ pub enum Update {
     Terminal { terminal: TerminalView },
     #[serde(rename = "terminal-gone")]
     TerminalGone { id: String },
+    #[serde(rename = "device")]
+    Device { device: Device },
+    /// A device revoked.
+    #[serde(rename = "device-gone")]
+    DeviceGone { id: DeviceId },
 }
 
 #[derive(

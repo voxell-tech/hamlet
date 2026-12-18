@@ -189,6 +189,8 @@ fn write(
         ClientMessage::WebWindow(m) => to(commands, client, m),
         ClientMessage::Web(m) => to(commands, client, m),
         ClientMessage::WebIde(m) => to(commands, client, m),
+        // Not served yet: the devices are built in the server next.
+        ClientMessage::Pair(_) | ClientMessage::Device(_) => {}
     }
 }
 

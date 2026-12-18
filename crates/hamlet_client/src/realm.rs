@@ -1024,6 +1024,9 @@ pub(crate) fn changes(world: &mut World, changes: protocol::Changes) {
             protocol::Update::TerminalGone { id } => {
                 crate::terminals::gone(world, &id);
             }
+            // The device list is kept by whoever shows it.
+            protocol::Update::Device { .. }
+            | protocol::Update::DeviceGone { .. } => {}
         }
     }
     departures(world);

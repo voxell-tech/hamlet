@@ -132,6 +132,7 @@ pub(crate) fn compose(
         repositories.by_profile.insert(profile.id, repository);
     }
     Ok(protocol::State {
+        devices: Vec::new(),
         agents: agents_shown,
         chief: sources.chief.clone(),
         closed,
