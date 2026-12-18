@@ -89,6 +89,58 @@ pub(crate) fn welcomed(
     });
 }
 
+/// What the server gave this device when it paired, shown once: kept
+/// for the window to store.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct JustPaired(pub protocol::Paired);
+
+/// Keeps the token of a pairing, and has later connections say it.
+pub(crate) fn paired(world: &mut World, paired: protocol::Paired) {
+    if let Some(mut remote) =
+        world.get_resource_mut::<crate::connection::Remote>()
+    {
+        remote.0.credential =
+            crate::link::Credential::Token(paired.token.clone());
+    }
+    world.insert_resource(JustPaired(paired));
+}
+
+/// The file in `home` that holds this device's own token, apart from
+/// the file every local client shares.
+pub fn token_file(home: &std::path::Path) -> std::path::PathBuf {
+    home.join("device.json")
+}
+
+/// Writes `token` to `file`, readable by its owner alone.
+pub fn store_token(
+    file: &std::path::Path,
+    token: &str,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let text = serde_json::json!({ "token": token }).to_string();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut out = options.open(file)?;
+    // A file made before this had other rights.
+    #[cfg(unix)]
+    out.set_permissions(
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(
+            0o600,
+        ),
+    )?;
+    out.write_all(text.as_bytes())
+}
+
+/// The token kept in `file`, if there is one.
+pub fn stored_token(file: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).ok()?;
+    value["token"].as_str().map(str::to_owned)
+}
+
 /// Keeps an invitation that came.
 pub(crate) fn invited(world: &mut World, invitation: Invitation) {
     let mut invitations = world.resource_mut::<Invitations>();
@@ -220,6 +272,24 @@ fn decode(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stored_token_comes_back_and_only_its_owner_reads_it() {
+        let home = hamlet_testing::Scratch::new("device-token");
+        let file = token_file(&home);
+        assert_eq!(stored_token(&file), None);
+        store_token(&file, "secret").unwrap();
+        assert_eq!(stored_token(&file).as_deref(), Some("secret"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file)
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
 
     #[test]
     fn a_link_carries_the_addresses_in_order_and_the_code_back() {

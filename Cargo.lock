@@ -5057,6 +5057,7 @@ dependencies = [
  "hamlet_import",
  "hamlet_protocol",
  "hamlet_testing",
+ "hamlet_tls",
  "rustix 1.1.6",
  "serde_json",
  "thiserror 2.0.21",
