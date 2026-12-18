@@ -80,7 +80,8 @@ impl CallId {
         // A long key is named by a hash of both parts, so every call
         // has a name that fits a cancel.
         use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher =
+            std::collections::hash_map::DefaultHasher::new();
         self.hash(&mut hasher);
         format!("h:{:016x}", hasher.finish())
     }

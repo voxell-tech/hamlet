@@ -336,10 +336,6 @@ impl Core<'_, '_> {
                          ended.",
                     ),
                 };
-|details| details.get("exitCode"))
-                        .and_then(Value::as_i64);
-                    shown.ended_run(&ended, code);
-                }
                 if once
                     && let Some(worktree) = &worktree
                     && let Err(error) = worktree.pull().await
@@ -350,8 +346,9 @@ impl Core<'_, '_> {
                     );
                     warn!("could not bring a worktree home: {words}");
                 }
-                // The terminal shows the end once the worktree is home;
-                // a run dropped before here is ended by its guard.
+                // The terminal shows the end once the worktree is
+                // home; a run dropped before here is ended by its
+                // guard.
                 if let Some(shown) = &shown {
                     let code = outcome
                         .details
