@@ -59,7 +59,9 @@ Import finds Claude Code's conversations under `CLAUDE_CONFIG_DIR` or
 
 `hamlet server` listens on `127.0.0.1` at port 7313 unless given another
 port; bare `hamlet` uses a free port. Remote clients use `HAMLET_SERVER`
-and `HAMLET_TOKEN` through an SSH tunnel.
+and `HAMLET_TOKEN` through an SSH tunnel. With `HAMLET_LISTEN=<address:port>`
+in its environment the server also takes clients on the network, in TLS
+alone ([the protocol](protocol.md#transport-and-handshake)).
 
 A server starts on any machine. Where MXC cannot run, the sandbox is
 unavailable and the commands of agents without Full access are refused

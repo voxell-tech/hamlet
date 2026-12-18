@@ -91,6 +91,21 @@ machine are covered by S16.
 and can sign in with a ChatGPT subscription through Codex's own login (ADR
 0019), and the server refreshes the login on its own.
 
+## Over the network
+
+**S36.** A server takes a client that is not on its machine only over TLS 1.3,
+with a key and certificate it makes for itself; it never listens off its own
+machine in plain. The client trusts the hash of the server's public key, its
+pin, and never an address or an authority, and the handshake's signature is
+checked against that key.
+
+**S37.** An invitation names a list of addresses and the pin. A client tries
+the addresses in order and does not assume the server is reachable directly
+at any one of them, so an address of another kind can be added to the list.
+
+**S38.** The server's TLS key is kept in the realm's credential file with the
+rest (S7), and is no more shown, kept elsewhere or sent than they are.
+
 ## Where tools run
 
 **S12.** Tools reach files and processes only through one interface, so
