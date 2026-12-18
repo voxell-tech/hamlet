@@ -57,6 +57,8 @@ impl Served {
         let mut app = crate::create_app(Options {
             home: dir.join("realm"),
             port: 0,
+            listen: None,
+            advertise: Vec::new(),
             faux: Some(dir.join("faux.json")),
         });
         // `Startup` starts the runtimes, which run pi.

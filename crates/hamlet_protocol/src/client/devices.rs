@@ -174,9 +174,10 @@ pub struct Invitation {
     pub code: String,
     /// When the code stops working, in unix milliseconds.
     pub expires: i64,
-    /// The SHA-256 of the server's public key, in lowercase hex,
-    /// that a `wss://` address must present; left out while the
-    /// addresses are plain loopback ones.
+    /// The SHA-256 of the server's public key, in 43 characters of
+    /// unpadded URL-safe base64, that a `wss://` address must
+    /// present; left out while the addresses are plain loopback
+    /// ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "String")]

@@ -173,12 +173,10 @@ impl Core<'_, '_> {
                     .clients
                     .pairings
                     .invite(Level::of(level), clock::now())?;
-                let addresses = self
+                let (addresses, pin) = self
                     .listening
                     .as_ref()
-                    .map(|listening| {
-                        vec![format!("ws://{}", listening.address)]
-                    })
+                    .map(|listening| listening.invitation())
                     .unwrap_or_default();
                 self.answer(
                     client,
@@ -186,7 +184,7 @@ impl Core<'_, '_> {
                         addresses,
                         code,
                         expires,
-                        pin: None,
+                        pin,
                         to: id,
                     }),
                 )

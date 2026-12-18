@@ -360,6 +360,8 @@ mod tests {
         let app = crate::create_app(crate::app::options::Options {
             home: dir.join("realm"),
             port: 0,
+            listen: None,
+            advertise: Vec::new(),
             faux: Some(faux),
         });
         let mut server = Server::start(app).unwrap();
