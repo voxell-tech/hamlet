@@ -100,8 +100,13 @@ enum Step {
     Began,
     /// A look ended.
     Ended,
-    /// The release `version` is a whole `percent` fetched.
-    Fetching { version: Version, percent: u8 },
+    /// The release `version` of `channel` is a whole `percent`
+    /// fetched.
+    Fetching {
+        channel: Channel,
+        version: Version,
+        percent: u8,
+    },
 }
 
 /// The way to the looks: what they found, a look asked for now, and
@@ -257,6 +262,7 @@ async fn look(
             let version = found.version.clone();
             let mut last = None;
             let _ = steps.send(Step::Fetching {
+                channel,
                 version: version.clone(),
                 percent: 0,
             });
@@ -274,6 +280,7 @@ async fn look(
                         if last != Some(percent) {
                             last = Some(percent);
                             let _ = steps.send(Step::Fetching {
+                                channel,
                                 version: version.clone(),
                                 percent,
                             });
@@ -312,9 +319,14 @@ fn hear(
                 updates.busy = false;
                 updates.fetching = None;
             }
-            Step::Fetching { version, percent } => {
+            Step::Fetching {
+                channel: fetched,
+                version,
+                percent,
+            } if fetched == channel.followed() => {
                 updates.fetching = Some((version, percent));
             }
+            Step::Fetching { .. } => {}
         }
     }
     while let Ok(Look {
@@ -383,6 +395,7 @@ fn follow(
         moved
     });
     if moved {
+        updates.fetching = None;
         updates.offer = None;
         updates.declined = None;
         toasts.withdraw_offers();
@@ -608,6 +621,7 @@ mod tests {
         assert!(app.world().resource::<Updates>().busy);
         steps
             .send(Step::Fetching {
+                channel: Channel::built(),
                 version: Version::new(0, 2, 0),
                 percent: 42,
             })

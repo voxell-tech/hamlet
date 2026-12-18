@@ -293,10 +293,8 @@ impl Updating {
             (_, Some((version, percent))) => {
                 Self::Downloading(version.clone(), *percent)
             }
+            _ if updates.checking || updates.busy => Self::Checking,
             (Some(offer), _) => Self::Ready(offer.version.clone()),
-            (None, _) if updates.checking || updates.busy => {
-                Self::Checking
-            }
             (None, _) => Self::Check,
         }
     }
