@@ -916,10 +916,7 @@ mod tests {
         bevy_fynix::mount::<HamletTheme>(
             app.world_mut(),
             row((
-                fold_mark(
-                    10.0,
-                    bevy_fynix::resource::<Open, _>(|open| open.0),
-                ),
+                fold_mark(10.0, resource::<Open, _>(|open| open.0)),
                 more_toggle("More", false, |world| {
                     world.resource_mut::<Pressed>().0 = true;
                 }),
