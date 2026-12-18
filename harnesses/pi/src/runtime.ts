@@ -29,10 +29,7 @@ import {
     type SubmissionId,
     type TaskId,
 } from "@earendil-works/pi-durable";
-import {
-    CODEMODE_TOOL_NAME,
-    createCodemodeExtension,
-} from "@earendil-works/pi-durable/codemode";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
     type Channel,
@@ -902,15 +899,10 @@ class Runtime {
                     .snapshot()
                     .tools()
                     .map(({ tool }) => tool);
-                // C37: code mode is the harness's own tool, so the server never names it; a conversation with any tool
-                // is offered it, and its scripts reach only the tools the conversation has.
+                // C37: the server names code mode like any tool, and its scripts reach only the tools the
+                // conversation has.
                 const named = (names: readonly string[]) =>
-                    registered.filter(
-                        (tool) =>
-                            names.includes(tool.name) ||
-                            (tool.name === CODEMODE_TOOL_NAME &&
-                                names.length > 0),
-                    );
+                    registered.filter((tool) => names.includes(tool.name));
                 await this.#harness.commit(
                     (tx) =>
                         configure(tx, known.conversation, {

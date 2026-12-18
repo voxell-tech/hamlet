@@ -18,6 +18,9 @@ use crate::society::{hamlet_agents, hamlets, workers};
 use crate::tools::builtin::Place;
 use crate::tools::catalogue::{Offered, Society};
 
+#[cfg(test)]
+mod tests;
+
 /// The place an agent's tools work in, and how its calls are
 /// overseen.
 #[derive(Clone, Debug)]
@@ -185,6 +188,10 @@ pub(crate) fn of_conversation(
     Ok(at)
 }
 
+/// The tool that runs a script calling the others (C37), which the
+/// harness makes and the server offers by name.
+pub(crate) const CODEMODE: &str = "codemode";
+
 /// The tools a conversation of `agent` of `kind` offers, out of
 /// `names`, the whole catalogue.
 pub(crate) fn tools(
@@ -242,6 +249,21 @@ pub(crate) fn tools(
         _ => {}
     }
     only.retain(|name| names.contains(name));
+    // Code mode is the harness's own tool, so it is not in the
+    // catalogue (C37).
+    let code = match (kind, kept.kind) {
+        (Kind::Errand, _) => false,
+        (_, AgentKind::Hand) => true,
+        (_, AgentKind::Hamlet) => !hamlet_agents::is_off(
+            &hamlet_agents::tools_off(db, agent)?,
+            CODEMODE,
+        ),
+        // A worker, and a dream, have it with any other tool.
+        (_, AgentKind::Worker) => !only.is_empty(),
+    } && (kind != Kind::Dream || !only.is_empty());
+    if code {
+        only.push(CODEMODE.to_owned());
+    }
     only.sort();
     only.dedup();
     Ok(ConfigureTools::Only { only })

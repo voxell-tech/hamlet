@@ -61,3 +61,67 @@ async fn one_script_makes_several_tool_calls_and_the_model_sees_its_return()
         .count();
     assert_eq!(calls, 1);
 }
+
+/// The names of the tools a model request offers.
+fn offered(body: &serde_json::Value) -> Vec<String> {
+    body["tools"]
+        .as_array()
+        .map(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| tool["function"]["name"].as_str())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_conversation_made_before_code_mode_is_told_it_after_a_restart()
+ {
+    let mut endpoint = Endpoint::start().await;
+    endpoint.enqueue([words_of("Hello."), words_of("Again.")]);
+    let mut s = Session::with_endpoint(&endpoint).await;
+    let hand = s.hand();
+    let now = chat(hand);
+    s.chief.open(&now).await;
+    s.chief.tell(hand, "Hi.").await;
+    s.chief.shows(&now, "Hello.").await;
+    assert!(
+        offered(
+            endpoint.completions(1).await[0].body.as_ref().unwrap()
+        )
+        .contains(&"codemode".to_owned())
+    );
+    s.chief.close().await;
+    s.server.stop().await;
+    // The realm as a build before code mode was named left it: the
+    // list the conversation has and the list its runtime was told are
+    // the same, with no `codemode`.
+    let old = r#"{"only":["read_budget"]}"#;
+    let database = s.home.path().join("realm.sqlite");
+    let done = std::process::Command::new("sqlite3")
+        .arg(&database)
+        .arg(format!(
+            "UPDATE conversation SET tools = '{old}', tools_told = \
+             '{old}';"
+        ))
+        .status();
+    assert!(
+        done.is_ok_and(|status| status.success()),
+        "sqlite3 is needed to store the old list"
+    );
+    let env = [
+        ("HAMLET_MODEL", "local::org/large"),
+        ("HAMLET_BASE_URL", endpoint.url.as_str()),
+    ];
+    s.server = s.home.serve_providers(&env).await;
+    s.chief = Client::join(&s.server).await;
+    s.chief.open(&now).await;
+    s.chief.tell(hand, "Once more.").await;
+    s.chief.shows(&now, "Again.").await;
+    // Told again before its next input, the request has it.
+    let requests = endpoint.completions(2).await;
+    let body = requests[1].body.as_ref().unwrap();
+    assert!(offered(body).contains(&"codemode".to_owned()), "{body}");
+}
