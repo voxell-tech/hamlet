@@ -15,6 +15,8 @@ use bevy_ecs::entity::Entity;
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client::ServerMessage;
 use hamlet_store::ids::DeviceId;
+use hamlet_tls::TlsAcceptor;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::sync::{
@@ -58,6 +60,18 @@ const QUEUED: usize = 1024;
 /// The code a connection too far behind or ahead is closed with: Try
 /// Again Later.
 const BEHIND: u16 = 1013;
+
+/// A client's TCP connection, with the acceptor that takes it into
+/// TLS when the listener that took it holds one (S36).
+pub(crate) struct Incoming {
+    pub stream: TcpStream,
+    pub tls: Option<TlsAcceptor>,
+}
+
+/// What a WebSocket is carried on: a TCP stream, or one in TLS.
+trait Wire: AsyncRead + AsyncWrite + Unpin + Send {}
+
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Wire for T {}
 
 /// A connection's event, for the server.
 pub(crate) enum Event {
@@ -107,7 +121,7 @@ pub(crate) struct Uploading(Vec<Entity>);
 /// Starts carrying `stream` as connection `id`, its task in `tasks`
 /// on `sockets`; returns the loop's end of it.
 pub(crate) fn accept(
-    stream: TcpStream,
+    incoming: Incoming,
     id: u64,
     inputs: InputSender,
     closing: watch::Receiver<bool>,
@@ -117,7 +131,7 @@ pub(crate) fn accept(
     let (opened, receive) = open(id);
     tasks.spawn_on(
         connection(
-            stream,
+            incoming,
             id,
             inputs,
             receive,
@@ -181,7 +195,7 @@ pub(crate) fn refuse(
 }
 
 async fn connection(
-    stream: TcpStream,
+    incoming: Incoming,
     id: u64,
     inputs: InputSender,
     mut outgoing: mpsc::Receiver<Out>,
@@ -189,7 +203,7 @@ async fn connection(
     behind: Arc<Notify>,
 ) {
     let _ = talk(
-        stream,
+        incoming,
         id,
         &inputs,
         &mut outgoing,
@@ -210,7 +224,7 @@ enum Woke {
 /// Carries one connection: its frames to the loop as events, and what
 /// the loop sends back, until either side closes.
 async fn talk(
-    stream: TcpStream,
+    incoming: Incoming,
     id: u64,
     inputs: &InputSender,
     outgoing: &mut mpsc::Receiver<Out>,
@@ -234,6 +248,24 @@ async fn talk(
     let config = WebSocketConfig::default()
         .max_message_size(Some(LARGEST))
         .max_frame_size(Some(LARGEST));
+    // A client on the network says nothing until its TLS handshake is
+    // done; one that never finishes it is let go as one that never
+    // says hello.
+    let secured = async {
+        anyhow::Ok(match incoming.tls {
+            Some(acceptor) => {
+                Box::new(acceptor.accept(incoming.stream).await?)
+                    as Box<dyn Wire>
+            }
+            None => Box::new(incoming.stream) as Box<dyn Wire>,
+        })
+    };
+    let secured =
+        tokio::time::timeout(Duration::from_secs(10), secured);
+    let stream = tokio::select! {
+        _ = closing.changed() => return Ok(()),
+        secured = secured => secured??,
+    };
     let handshake = tokio_tungstenite::accept_async_with_config(
         stream,
         Some(config),

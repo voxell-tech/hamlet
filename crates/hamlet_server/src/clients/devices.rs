@@ -28,7 +28,7 @@ mod tests;
 fn invitation_addresses(
     listening: &Listening,
 ) -> (Vec<String>, Option<String>) {
-    (vec![format!("ws://{}", listening.address)], None)
+    listening.invitation()
 }
 
 impl Core<'_, '_> {
