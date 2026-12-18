@@ -15,7 +15,9 @@ mod check;
 
 pub use apply::{Applied, apply};
 #[cfg(feature = "check")]
-pub use check::{Asset, Feed, Found, client, download};
+pub use check::{
+    Asset, Feed, Found, client, download, download_with,
+};
 
 /// The public key, in base64, that a release's manifest is signed
 /// with. Only a release build is given it; a copy without it never
