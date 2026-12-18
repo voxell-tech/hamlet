@@ -439,15 +439,25 @@ impl Texts<'_, '_> {
         selection
             .geometry(&layout)
             .into_iter()
-            .filter_map(|(b, _)| {
+            .filter_map(|(b, line)| {
+                // The line's pitch band, so lines with a taller font
+                // (inline code) do not overlap their neighbours.
+                let (y0, y1) =
+                    layout.get(line).map_or((b.y0, b.y1), |line| {
+                        let m = line.metrics();
+                        let top = f64::from(
+                            m.baseline - m.ascent - m.leading * 0.5,
+                        );
+                        (top, top + f64::from(m.line_height))
+                    });
                 let corner = |x: f64, y: f64| {
                     transform.transform_point2(
                         origin + Vec2::new(x as f32, y as f32),
                     )
                 };
                 let seen = Rect::from_corners(
-                    corner(b.x0, b.y0),
-                    corner(b.x1, b.y1),
+                    corner(b.x0, y0),
+                    corner(b.x1, y1),
                 );
                 let seen = clip.map_or(seen, |c| clipped(c, seen));
                 (!seen.is_empty()).then(|| Rect {
