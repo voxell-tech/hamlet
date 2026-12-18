@@ -107,10 +107,10 @@ async fn a_conversation_made_before_code_mode_is_told_it_after_a_restart()
              '{old}';"
         ))
         .status();
-    if !done.is_ok_and(|status| status.success()) {
-        eprintln!("no sqlite3 to store the old list: skipped");
-        return;
-    }
+    assert!(
+        done.is_ok_and(|status| status.success()),
+        "sqlite3 is needed to store the old list"
+    );
     let env = [
         ("HAMLET_MODEL", "local::org/large"),
         ("HAMLET_BASE_URL", endpoint.url.as_str()),
