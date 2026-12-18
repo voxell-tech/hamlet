@@ -405,7 +405,13 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
         chief,
     };
     let ada = s.found("docs", "ada", "keep the docs").await;
-    let bob = s.found("docs", "bob", "keep the notes").await;
+    let bob = s.found("notes", "bob", "keep the notes").await;
+    // Commands run in a folder their hamlet works on, which they may
+    // write.
+    for agent in [ada, bob] {
+        let add = format!("/folder add {}", dir.display());
+        s.chief.command(agent, &add).await;
+    }
     let now = chat(ada);
     s.chief.open(&now).await;
     s.chief.tell(ada, "Wait a bit.").await;
