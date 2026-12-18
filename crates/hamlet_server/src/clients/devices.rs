@@ -10,6 +10,7 @@ use hamlet_protocol::client::{
 };
 use hamlet_store::ids::Actor;
 
+use super::Listening;
 use super::check::{fault, reply};
 use crate::app::clock;
 use crate::core::Core;
@@ -21,6 +22,14 @@ const SEEN: i64 = 60_000;
 
 #[cfg(test)]
 mod tests;
+
+/// Where an invitation says the server can be reached, best first,
+/// and the pin of the key those addresses present.
+fn invitation_addresses(
+    listening: &Listening,
+) -> (Vec<String>, Option<String>) {
+    (vec![format!("ws://{}", listening.address)], None)
+}
 
 impl Core<'_, '_> {
     /// Whether `version` fits this server's; refuses `client` with
@@ -173,12 +182,10 @@ impl Core<'_, '_> {
                     .clients
                     .pairings
                     .invite(Level::of(level), clock::now())?;
-                let addresses = self
+                let (addresses, pin) = self
                     .listening
-                    .as_ref()
-                    .map(|listening| {
-                        vec![format!("ws://{}", listening.address)]
-                    })
+                    .as_deref()
+                    .map(invitation_addresses)
                     .unwrap_or_default();
                 self.answer(
                     client,
@@ -186,7 +193,7 @@ impl Core<'_, '_> {
                         addresses,
                         code,
                         expires,
-                        pin: None,
+                        pin,
                         to: id,
                     }),
                 )

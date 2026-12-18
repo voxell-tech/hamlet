@@ -68,7 +68,7 @@ gets an `invitation`: a code of eight characters from an alphabet
 without look-alikes (`0 O 1 I L`), good for five minutes and one use,
 for the level it was asked for. Ten wrong codes in a row burn every open code. The invitation also has `addresses`, a list of URLs where
 the server may be reached, best first, and a `pin`, the SHA-256 of the
-server's public key in lowercase hex. A device pins the key, never an
+server's public key as 43 characters of unpadded URL-safe base64. A device pins the key, never an
 address, so an address (a relay, another network) can be added to the
 list later. The link an app shows as a QR or a share is
 
@@ -77,7 +77,9 @@ hamlet://pair?a=<address>&a=<address>&k=<pin>&c=<code>
 ```
 
 with each value percent-encoded, one `a` for each address in order, `k`
-only when the invitation has a `pin`, and one `c`. A device that opens a
+only when the invitation has a `pin`, and one `c`. `hamlet_protocol::client::InvitationLink`
+writes and reads it; a link with no address or code, a bad pin or another
+scheme is refused, and keys it does not know are left out. A device that opens a
 link connects to the first address whose scheme it knows, sends `pair`
 with the code and the name it was given, and keeps the `token` of the
 `paired` answer: it is sent once and the server keeps only its hash. A
