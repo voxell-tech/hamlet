@@ -296,18 +296,28 @@ impl Drop for Published {
     }
 }
 
+/// The machine's own name, where the system keeps one.
+#[cfg(unix)]
+fn node_name() -> Option<String> {
+    rustix::system::uname()
+        .nodename()
+        .to_str()
+        .ok()
+        .map(str::to_owned)
+}
+
+#[cfg(not(unix))]
+fn node_name() -> Option<String> {
+    None
+}
+
 /// The name of this machine, for its device.
 fn machine_name() -> String {
     ["HOSTNAME", "COMPUTERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok())
         .filter(|name| !name.trim().is_empty())
-        .or_else(|| {
-            std::process::Command::new("hostname")
-                .output()
-                .ok()
-                .and_then(|out| String::from_utf8(out.stdout).ok())
-        })
+        .or_else(node_name)
         .map(|name| {
             let name = name.trim();
             name.strip_suffix(".local").unwrap_or(name).to_owned()
