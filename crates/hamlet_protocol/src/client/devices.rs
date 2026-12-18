@@ -53,6 +53,19 @@ pub enum DeviceLevel {
     Full,
 }
 
+impl DeviceLevel {
+    /// Whether it may talk to agents: say, withdraw, steer, stop,
+    /// resume, rewind, compact and retry.
+    pub fn can_chat(self) -> bool {
+        self >= Self::Chat
+    }
+
+    /// Whether it may do everything, pairing and revoking included.
+    pub fn can_full(self) -> bool {
+        self == Self::Full
+    }
+}
+
 /// A paired device, as the state shows it. A revoked one is not
 /// shown.
 #[derive(
@@ -77,8 +90,8 @@ pub struct Device {
     #[serde(rename = "lastSeen")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "i64")]
-    pub last_seen: Option<i64>,
+    #[schemars(with = "u64")]
+    pub last_seen: Option<u64>,
 }
 
 /// Pairs this device with the server, as the first message in place
@@ -412,6 +425,19 @@ mod tests {
         assert_eq!(
             "hamlet://pair?a=%zz&c=C".parse::<InvitationLink>(),
             Err(InvitationLinkError::BadEncoding)
+        );
+    }
+
+    #[test]
+    fn a_level_says_what_it_may_do() {
+        assert!(!DeviceLevel::View.can_chat());
+        assert!(
+            DeviceLevel::Chat.can_chat()
+                && !DeviceLevel::Chat.can_full()
+        );
+        assert!(
+            DeviceLevel::Full.can_chat()
+                && DeviceLevel::Full.can_full()
         );
     }
 
