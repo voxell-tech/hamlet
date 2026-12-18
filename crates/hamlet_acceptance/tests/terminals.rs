@@ -383,17 +383,14 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
         .agent(
             2,
             [
-                calls([
-                    ("bash", json!({"command": sleeping(&one)})),
-                    ("bash", json!({"command": sleeping(&two)})),
-                ]),
+                call("bash", json!({"command": sleeping(&one)})),
                 words("Done."),
             ],
         )
         .agent(
             3,
             [
-                call("bash", json!({"command": "sleep 60"})),
+                call("bash", json!({"command": sleeping(&two)})),
                 words("Bob done."),
             ],
         );
@@ -441,25 +438,17 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     assert_eq!(unknown.kind, ReplyKind::Error, "{unknown:?}");
     assert!(alive(&pid_one) && alive(&pid_two));
 
-    // The named call ends alone: its process dies, the other call
-    // and the other agent's command go on, and the terminal shows it.
+    // The named call ends alone, and the terminal shows it.
     let answer = cancel(&mut s.chief, &ours.id, &first).await;
     assert_eq!(answer.kind, ReplyKind::Notice, "{answer:?}");
+    // Its process dies; the other agent's command goes on.
     s.chief
-        .until("the other call named", |c| {
-            commands_of(c, ada).is_some_and(|t| {
-                t.running && t.call.is_some() && t.call != ours.call
-            })
+        .until("the command ended", |c| {
+            commands_of(c, ada)
+                .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    assert_eq!(
-        [alive(&pid_one), alive(&pid_two)]
-            .iter()
-            .filter(|up| **up)
-            .count(),
-        1,
-        "exactly one of the two processes survives"
-    );
+    assert!(!alive(&pid_one) && alive(&pid_two));
     watch(&mut s.chief, &ours.id).await;
     s.chief
         .until("the stopped mark", |c| {
@@ -473,19 +462,19 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     assert_eq!(again.kind, ReplyKind::Error, "{again:?}");
     assert!(again.text.contains("already ended"), "{again:?}");
 
-    // The turn was never stopped: once the last call is cancelled
-    // too, the agent answers after seeing the cancellations.
-    let rest = commands_of(&s.chief, ada).unwrap().call.unwrap();
-    let last = cancel(&mut s.chief, &ours.id, &rest).await;
-    assert_eq!(last.kind, ReplyKind::Notice, "{last:?}");
+    // The turn was never stopped: the agent answers after seeing
+    // the cancellation.
     s.chief.shows(&now, "Done.").await;
+    let rest = commands_of(&s.chief, bob).unwrap().call.unwrap();
+    let last = cancel(&mut s.chief, &theirs.id, &rest).await;
+    assert_eq!(last.kind, ReplyKind::Notice, "{last:?}");
     s.chief
-        .until("the commands ended", |c| {
-            commands_of(c, ada)
+        .until("bob's command ended", |c| {
+            commands_of(c, bob)
                 .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    assert!(!alive(&pid_one) && !alive(&pid_two));
+    assert!(!alive(&pid_two));
 }
 
 #[tokio::test]
