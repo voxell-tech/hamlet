@@ -193,7 +193,11 @@ pub struct Invitation {
     /// ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
+    #[schemars(
+        with = "String",
+        length(min = 43, max = 43),
+        regex(pattern = "^[A-Za-z0-9_-]{43}$")
+    )]
     pub pin: Option<String>,
     pub to: RequestId,
 }
