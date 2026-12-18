@@ -1,6 +1,7 @@
 //! The settings screen, a page for each part.
 
 mod appearance;
+mod devices;
 mod sight;
 mod updates;
 mod visits;
@@ -58,7 +59,12 @@ pub fn plugin(app: &mut App) {
         DockWindowKind::new("Settings", || panel(screen()))
             .icon(Glyph::Sliders.image(ICON)),
     )
-    .add_plugins((sight::plugin, workspace::plugin, visits::plugin))
+    .add_plugins((
+        sight::plugin,
+        workspace::plugin,
+        visits::plugin,
+        devices::plugin,
+    ))
     // Each provider's limits are under it, filled by `plans::plugin`.
     .init_resource::<crate::plans::Plans>()
     .init_resource::<Pane>()
@@ -110,10 +116,12 @@ pub enum Pane {
     Appearance,
     /// This copy's version and the channel it updates from.
     Updates,
+    /// The devices paired with the server.
+    Devices,
 }
 
 impl Pane {
-    const PAGES: [Pane; 11] = [
+    const PAGES: [Pane; 12] = [
         Pane::Endpoints,
         Pane::Models,
         Pane::Mcp,
@@ -125,6 +133,7 @@ impl Pane {
         Pane::Sight,
         Pane::Appearance,
         Pane::Updates,
+        Pane::Devices,
     ];
 
     fn title(self) -> &'static str {
@@ -141,6 +150,7 @@ impl Pane {
             Pane::Sight => "Sight",
             Pane::Appearance => "Appearance",
             Pane::Updates => "Updates",
+            Pane::Devices => "Devices",
         }
     }
 
@@ -158,6 +168,7 @@ impl Pane {
             Pane::Sight => Glyph::Sun,
             Pane::Appearance => Glyph::Eye,
             Pane::Updates => Glyph::Rise,
+            Pane::Devices => Glyph::Key,
         }
     }
 
@@ -228,6 +239,9 @@ impl Pane {
             Pane::Updates => shown::<UpdateChannel>(|channel| {
                 channel.followed().name().to_string()
             }),
+            Pane::Devices => derived(devices::now)
+                .when(moved::<hamlet_client::devices::Devices>())
+                .into(),
             Pane::Front | Pane::Realm => return None,
         })
     }
@@ -926,6 +940,7 @@ fn parts_of(pane: Pane) -> (AnyView, AnyView) {
         Pane::Sight => sight::page().boxed(),
         Pane::Appearance => appearance::page().boxed(),
         Pane::Updates => updates::page().boxed(),
+        Pane::Devices => devices::page().boxed(),
         Pane::Front | Pane::Sound => sound().boxed(),
     };
     // The path names the page; the charter's state stands beside it.
