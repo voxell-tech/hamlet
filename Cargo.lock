@@ -5211,6 +5211,7 @@ dependencies = [
  "hamlet_sandbox",
  "hamlet_store",
  "hamlet_testing",
+ "hamlet_tls",
  "hamlet_update",
  "hamlet_workspace_wire",
  "image",

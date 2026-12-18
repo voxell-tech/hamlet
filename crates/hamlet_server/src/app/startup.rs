@@ -232,17 +232,31 @@ fn listen(
     options: Res<Options>,
     clients: Res<Clients>,
     inputs: Res<InputSender>,
+    mut credentials: ResMut<Credentials>,
     mut commands: Commands,
 ) -> Result {
     let listener = std::net::TcpListener::bind((
         Ipv4Addr::LOCALHOST,
         options.port,
     ))?;
-    commands.insert_resource(Listening::start(
+    let mut listening = Listening::start(
         listener,
         clients.sockets.handle(),
         inputs.clone(),
-    )?);
+    )?;
+    // Only in TLS, whatever the address: this server never takes a
+    // client off this machine in plain (S36).
+    if let Some(address) = options.listen {
+        let identity = credentials.tls_identity()?;
+        listening = listening.and_network(
+            std::net::TcpListener::bind(address)?,
+            &identity,
+            &options.advertise,
+            clients.sockets.handle(),
+            inputs.clone(),
+        )?;
+    }
+    commands.insert_resource(listening);
     Ok(())
 }
 
@@ -257,8 +271,16 @@ fn publish_address(
     let layout = core.realm.layout().clone();
     // RFC 3339 in UTC, to the millisecond.
     let started = format!("{:.3}", jiff::Timestamp::now());
+    let network = listening.network.as_ref().map(|network| {
+        json!({
+            "listen": network.address.to_string(),
+            "addresses": network.advertised,
+            "pin": network.pin.to_string(),
+        })
+    });
     let address = json!({
         "url": url,
+        "network": network,
         "pid": std::process::id(),
         "started": started,
         "confinement": confinement,
