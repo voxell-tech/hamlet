@@ -11,6 +11,7 @@ use hamlet_protocol::client::{
 
 use super::screen::lock;
 use super::shell::{Key, open};
+use crate::calls::tool_runs::Cancelled;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
 
@@ -129,8 +130,11 @@ fn cancel_call(
         i64::try_from(agent.0).map_err(|e| e.to_string())?,
     );
     match core.cancel_run(agent, call) {
-        Ok(true) => Ok("Cancelled.".into()),
-        Ok(false) => {
+        Ok(Cancelled::Done) => Ok("Cancelled.".into()),
+        Ok(Cancelled::Over) => Err("That command has finished and \
+                                    is being wrapped up."
+            .into()),
+        Ok(Cancelled::Unknown) => {
             // A call no run holds is not running: clear it.
             if let Some(feed) =
                 core.terminals.feed(terminal, &core.inputs)

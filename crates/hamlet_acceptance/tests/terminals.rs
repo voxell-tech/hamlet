@@ -320,9 +320,12 @@ async fn a_running_command_shows_as_running_until_it_ends() {
 /// counter moves. A pid would not do, as a sandbox may number its
 /// processes apart from the host.
 async fn beats(file: &Path) -> bool {
-    let before = std::fs::read_to_string(file).ok();
+    // Appended lines only grow, so a read between two writes cannot
+    // look like no change.
+    let size = || std::fs::metadata(file).map_or(0, |m| m.len());
+    let before = size();
     tokio::time::sleep(Duration::from_millis(800)).await;
-    std::fs::read_to_string(file).ok() != before
+    size() != before
 }
 
 /// Waits until the command writing to `file` has stopped.
@@ -389,7 +392,7 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     let two = dir.join("two");
     let sleeping = |file: &Path| {
         format!(
-            "n=0; while :; do echo $n > {}; n=$((n+1)); sleep 0.1; \
+            "n=0; while :; do echo $n >> {}; n=$((n+1)); sleep 0.1; \
              done",
             file.display()
         )

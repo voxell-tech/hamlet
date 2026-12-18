@@ -48,6 +48,16 @@ pub(crate) struct Ran {
     outcome: Outcome,
 }
 
+/// What a chief's cancel (C25b) of a run came to.
+pub(crate) enum Cancelled {
+    /// The run was woken to end its command.
+    Done,
+    /// Its command ended and the run is only finishing up.
+    Over,
+    /// No such run goes.
+    Unknown,
+}
+
 /// A tool run in progress: an entity of its own, despawned when it
 /// ends or its turn is stopped. Its task stops with it.
 #[derive(Component)]
@@ -62,6 +72,9 @@ pub(crate) struct ToolRun {
     /// Wakes the run to end itself at the chief's cancel (C25b), so
     /// what it does after its command still happens.
     pub(super) cancel: Option<std::sync::Arc<tokio::sync::Notify>>,
+    /// Whether the run's command may still be cancelled: false once
+    /// it ended and the run only brings its worktree home.
+    pub(super) open: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// The work of a run not started yet: it starts once the input that
@@ -132,19 +145,19 @@ pub(super) fn tool_run(
         request,
         abort: None,
         cancel: None,
+        open: std::sync::Arc::default(),
     };
     (running, UnstartedToolRun(Mutex::new(Some(Box::pin(work)))))
 }
 
 impl Core<'_, '_> {
     /// Cancels the run `id` names (C25b) of `agent`: it ends its
-    /// command and fails with a note, and its turn goes on. Whether
-    /// such a run was going.
+    /// command and fails with a note, and its turn goes on.
     pub(crate) fn cancel_run(
         &mut self,
         agent: hamlet_store::ids::AgentId,
         id: &str,
-    ) -> Result<bool> {
+    ) -> Result<Cancelled> {
         let db = self.realm.store().connection();
         for (_, running) in &self.runs {
             if running.call.run_id() == id
@@ -155,16 +168,20 @@ impl Core<'_, '_> {
                 .agent
                     == agent
             {
-                return Ok(match &running.cancel {
-                    Some(cancel) => {
-                        cancel.notify_one();
-                        true
-                    }
-                    None => false,
-                });
+                let Some(cancel) = &running.cancel else {
+                    return Ok(Cancelled::Unknown);
+                };
+                if !running
+                    .open
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    return Ok(Cancelled::Over);
+                }
+                cancel.notify_one();
+                return Ok(Cancelled::Done);
             }
         }
-        Ok(false)
+        Ok(Cancelled::Unknown)
     }
 
     /// Stores the outcome of a tool run that ended and answers each

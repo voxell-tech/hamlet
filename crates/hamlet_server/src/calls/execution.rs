@@ -257,7 +257,18 @@ impl Core<'_, '_> {
             self.commands.spawn(running);
             return Ok(None);
         }
-        // A shell call shows in its agent's commands terminal.
+        let db = self.realm.store().connection();
+        let change =
+            held::kept(db, &call.call.runtime, &call.call.key)?
+                .and_then(|kept| kept.change)
+                .and_then(|change| {
+                    serde_json::from_str::<Value>(&change).ok()
+                });
+        let (session, worktree) =
+            self.tools_of(call, at.place.clone(), net)?;
+        let session = session.seeing(self.sight_of(agent)?);
+        // Once the run's setup has succeeded, a shell call shows in
+        // its agent's commands terminal.
         let shown = match Dialect::of_tool(call.tool) {
             Some(_) => {
                 let command = call
@@ -274,16 +285,6 @@ impl Core<'_, '_> {
             }
             None => None,
         };
-        let db = self.realm.store().connection();
-        let change =
-            held::kept(db, &call.call.runtime, &call.call.key)?
-                .and_then(|kept| kept.change)
-                .and_then(|change| {
-                    serde_json::from_str::<Value>(&change).ok()
-                });
-        let (session, worktree) =
-            self.tools_of(call, at.place, net)?;
-        let session = session.seeing(self.sight_of(agent)?);
         let secrets = self.credentials.secrets();
         let arguments =
             call.arguments.clone().into_iter().collect::<Map<_, _>>();
@@ -291,6 +292,10 @@ impl Core<'_, '_> {
         let ended = call.call.run_id();
         let cancel = std::sync::Arc::new(tokio::sync::Notify::new());
         let cancelled = cancel.clone();
+        let open = std::sync::Arc::new(
+            std::sync::atomic::AtomicBool::new(true),
+        );
+        let closing = open.clone();
         // However the run ends, aborted included, its terminal stops
         // showing it running (C25b).
         let guard = shown.clone().map(|feed| RunEnd {
@@ -336,6 +341,12 @@ impl Core<'_, '_> {
                          ended.",
                     ),
                 };
+                // From here the command is over: a cancel is refused
+                // rather than answered and then ignored.
+                closing.store(
+                    false,
+                    std::sync::atomic::Ordering::SeqCst,
+                );
                 if once
                     && let Some(worktree) = &worktree
                     && let Err(error) = worktree.pull().await
@@ -367,6 +378,7 @@ impl Core<'_, '_> {
             },
         );
         running.cancel = Some(cancel);
+        running.open = open;
         self.commands.spawn((running, unstarted));
         Ok(None)
     }
