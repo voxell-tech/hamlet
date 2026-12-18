@@ -53,6 +53,19 @@ pub enum DeviceLevel {
     Full,
 }
 
+impl DeviceLevel {
+    /// Whether it may talk to agents: say, withdraw, steer, stop,
+    /// resume, rewind, compact and retry.
+    pub fn can_chat(self) -> bool {
+        self >= Self::Chat
+    }
+
+    /// Whether it may do everything, pairing and revoking included.
+    pub fn can_full(self) -> bool {
+        self == Self::Full
+    }
+}
+
 /// A paired device, as the state shows it. A revoked one is not
 /// shown.
 #[derive(
@@ -77,8 +90,8 @@ pub struct Device {
     #[serde(rename = "lastSeen")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "i64")]
-    pub last_seen: Option<i64>,
+    #[schemars(with = "u64")]
+    pub last_seen: Option<u64>,
 }
 
 /// Pairs this device with the server, as the first message in place
@@ -174,7 +187,7 @@ pub struct Invitation {
     pub code: String,
     /// When the code stops working, in unix milliseconds.
     pub expires: i64,
-    /// The SHA-256 of the server's public key, in 43 characters of
+    /// The SHA-256 of the server's public key, as 43 characters of
     /// unpadded URL-safe base64, that a `wss://` address must
     /// present; left out while the addresses are plain loopback
     /// ones.
@@ -183,4 +196,256 @@ pub struct Invitation {
     #[schemars(with = "String")]
     pub pin: Option<String>,
     pub to: RequestId,
+}
+
+/// The link that carries an invitation to another device, as a QR or
+/// a share: `hamlet://pair?a=<address>&a=<address>&k=<pin>&c=<code>`,
+/// each value percent-encoded, with an `a` for each address in order,
+/// `k` only when there is a pin and one `c`. Keys it does not know
+/// are left out when it is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvitationLink {
+    /// Where to reach the server, best first.
+    pub addresses: Vec<String>,
+    /// The SHA-256 of the server's public key, as 43 characters of
+    /// unpadded URL-safe base64, when an address needs it.
+    pub pin: Option<String>,
+    pub code: String,
+}
+
+/// Why a link is not an invitation's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InvitationLinkError {
+    /// It does not begin `hamlet://pair?`.
+    Scheme,
+    /// It has no address.
+    NoAddress,
+    /// It has no code, or more than one.
+    NoCode,
+    /// It has more than one pin, or one that is not 43 characters of
+    /// URL-safe base64.
+    BadPin,
+    /// A `%` that is not followed by two hexadecimal digits, or a
+    /// value that is not UTF-8 once decoded.
+    BadEncoding,
+}
+
+impl std::fmt::Display for InvitationLinkError {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Scheme => {
+                "an invitation link begins hamlet://pair?"
+            }
+            Self::NoAddress => "the invitation link has no address",
+            Self::NoCode => "the invitation link needs one code",
+            Self::BadPin => {
+                "the invitation link's pin is not a key's"
+            }
+            Self::BadEncoding => {
+                "the invitation link is badly encoded"
+            }
+        })
+    }
+}
+
+impl std::error::Error for InvitationLinkError {}
+
+const LINK: &str = "hamlet://pair?";
+
+/// Whether `pin` is a SHA-256 as unpadded URL-safe base64.
+fn is_pin(pin: &str) -> bool {
+    pin.len() == 43
+        && pin.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
+        })
+}
+
+fn encode(value: &str, out: &mut String) {
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(byte, b'-' | b'_' | b'.' | b'~')
+        {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+}
+
+fn decode(value: &str) -> Result<String, InvitationLinkError> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' {
+            let hex = value
+                .get(at + 1..at + 3)
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+                .ok_or(InvitationLinkError::BadEncoding)?;
+            out.push(hex);
+            at += 3;
+        } else {
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8(out)
+        .map_err(|_| InvitationLinkError::BadEncoding)
+}
+
+impl std::fmt::Display for InvitationLink {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        let mut out = String::from(LINK);
+        let mut first = true;
+        let mut part = |key: &str, value: &str| {
+            if !first {
+                out.push('&');
+            }
+            first = false;
+            out.push_str(key);
+            out.push('=');
+            encode(value, &mut out);
+        };
+        for address in &self.addresses {
+            part("a", address);
+        }
+        if let Some(pin) = &self.pin {
+            part("k", pin);
+        }
+        part("c", &self.code);
+        f.write_str(&out)
+    }
+}
+
+impl std::str::FromStr for InvitationLink {
+    type Err = InvitationLinkError;
+
+    fn from_str(link: &str) -> Result<Self, Self::Err> {
+        let query = link
+            .trim()
+            .strip_prefix(LINK)
+            .ok_or(InvitationLinkError::Scheme)?;
+        let (mut addresses, mut pins, mut codes) =
+            (Vec::new(), Vec::new(), Vec::new());
+        for part in query.split('&').filter(|part| !part.is_empty()) {
+            let (key, value) =
+                part.split_once('=').unwrap_or((part, ""));
+            match key {
+                "a" => addresses.push(decode(value)?),
+                "k" => pins.push(decode(value)?),
+                "c" => codes.push(decode(value)?),
+                _ => {}
+            }
+        }
+        if addresses.is_empty()
+            || addresses.iter().any(String::is_empty)
+        {
+            return Err(InvitationLinkError::NoAddress);
+        }
+        let [code] = <[String; 1]>::try_from(codes)
+            .map_err(|_| InvitationLinkError::NoCode)?;
+        if code.is_empty() {
+            return Err(InvitationLinkError::NoCode);
+        }
+        let pin = match <[String; 1]>::try_from(pins) {
+            Ok([pin]) if is_pin(&pin) => Some(pin),
+            Ok(_) => return Err(InvitationLinkError::BadPin),
+            Err(pins) if pins.is_empty() => None,
+            Err(_) => return Err(InvitationLinkError::BadPin),
+        };
+        Ok(Self {
+            addresses,
+            pin,
+            code,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PIN: &str = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU";
+
+    #[test]
+    fn a_link_with_two_addresses_and_a_pin_reads_back_as_made() {
+        let link = InvitationLink {
+            addresses: vec![
+                "wss://192.168.1.4:7443".into(),
+                "ws://127.0.0.1:41337/a b".into(),
+            ],
+            pin: Some(PIN.into()),
+            code: "K7QM2XRT".into(),
+        };
+        let text = link.to_string();
+        assert!(text.starts_with("hamlet://pair?a=wss%3A%2F%2F"));
+        assert!(text.ends_with(&format!("&k={PIN}&c=K7QM2XRT")));
+        assert_eq!(text.parse::<InvitationLink>().unwrap(), link);
+    }
+
+    #[test]
+    fn a_link_without_a_pin_has_no_k_and_unknown_keys_are_left_out() {
+        let link = InvitationLink {
+            addresses: vec!["ws://127.0.0.1:1".into()],
+            pin: None,
+            code: "ABCD2345".into(),
+        };
+        let text = link.to_string();
+        assert!(!text.contains("&k="));
+        let more = format!("{text}&x=1&y");
+        assert_eq!(more.parse::<InvitationLink>().unwrap(), link);
+    }
+
+    #[test]
+    fn a_link_without_an_address_or_with_another_scheme_is_refused() {
+        assert_eq!(
+            "hamlet://pair?c=ABCD2345".parse::<InvitationLink>(),
+            Err(InvitationLinkError::NoAddress)
+        );
+        assert_eq!(
+            "https://pair?a=ws%3A%2F%2Fx&c=ABCD2345"
+                .parse::<InvitationLink>(),
+            Err(InvitationLinkError::Scheme)
+        );
+        assert_eq!(
+            "hamlet://pair?a=ws%3A%2F%2Fx".parse::<InvitationLink>(),
+            Err(InvitationLinkError::NoCode)
+        );
+        assert_eq!(
+            "hamlet://pair?a=ws%3A%2F%2Fx&k=short&c=C"
+                .parse::<InvitationLink>(),
+            Err(InvitationLinkError::BadPin)
+        );
+        assert_eq!(
+            "hamlet://pair?a=%zz&c=C".parse::<InvitationLink>(),
+            Err(InvitationLinkError::BadEncoding)
+        );
+    }
+
+    #[test]
+    fn a_level_says_what_it_may_do() {
+        assert!(!DeviceLevel::View.can_chat());
+        assert!(
+            DeviceLevel::Chat.can_chat()
+                && !DeviceLevel::Chat.can_full()
+        );
+        assert!(
+            DeviceLevel::Full.can_chat()
+                && DeviceLevel::Full.can_full()
+        );
+    }
+
+    #[test]
+    fn repeated_addresses_keep_their_order() {
+        let link = "hamlet://pair?a=b&a=a&a=c&c=X"
+            .parse::<InvitationLink>()
+            .unwrap();
+        assert_eq!(link.addresses, ["b", "a", "c"]);
+    }
 }

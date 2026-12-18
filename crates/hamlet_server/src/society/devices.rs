@@ -210,7 +210,9 @@ pub(crate) fn views(
             name: found.name,
             online: online.contains(&found.id),
             paired_at: found.paired_at,
-            last_seen: found.last_seen,
+            last_seen: found
+                .last_seen
+                .and_then(|at| u64::try_from(at).ok()),
         })
         .collect())
 }
