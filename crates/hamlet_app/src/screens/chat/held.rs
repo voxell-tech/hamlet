@@ -401,7 +401,9 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             cancel,
         ))
         .gap(theme.space.gap)
-        .align(AlignItems::Center)
+        // Top left, as a fold's chevron is, when the words open to
+        // several lines.
+        .align(AlignItems::FlexStart)
         .padding(UiRect::axes(px(8.0), px(0.0)))
         .fill(theme.palette.button_hover)
         .radius(theme.space.round)
