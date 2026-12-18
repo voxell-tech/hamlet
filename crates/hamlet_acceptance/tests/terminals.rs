@@ -316,35 +316,36 @@ async fn a_running_command_shows_as_running_until_it_ends() {
         .await;
 }
 
-/// Whether process `pid` is alive.
-fn alive(pid: &str) -> bool {
-    pid.parse::<u32>()
-        .is_ok_and(hamlet_testing::signals::is_alive)
+/// Whether the command writing a counter to `file` still runs: the
+/// counter moves. A pid would not do, as a sandbox may number its
+/// processes apart from the host.
+async fn beats(file: &Path) -> bool {
+    let before = std::fs::read_to_string(file).ok();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    std::fs::read_to_string(file).ok() != before
 }
 
-/// Waits until process `pid` is gone, as a killed one that its parent
-/// has not yet reaped lingers a moment.
-async fn gone(pid: &str) {
+/// Waits until the command writing to `file` has stopped.
+async fn gone(file: &Path) {
+    for _ in 0..50 {
+        if !beats(file).await {
+            return;
+        }
+    }
+    panic!("{} still changes", file.display());
+}
+
+/// Waits until a command has begun writing to `file`.
+async fn started(file: &Path) {
     for _ in 0..100 {
-        if !alive(pid) {
+        if std::fs::read_to_string(file)
+            .is_ok_and(|text| !text.trim().is_empty())
+        {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("process {pid} still runs");
-}
-
-/// The process id a command wrote to `file`, once it has.
-async fn pid_in(file: &Path) -> String {
-    for _ in 0..100 {
-        if let Ok(text) = std::fs::read_to_string(file)
-            && !text.trim().is_empty()
-        {
-            return text.trim().to_owned();
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("no pid in {}", file.display());
+    panic!("nothing written to {}", file.display());
 }
 
 /// Cancels `call` of `terminal`.
@@ -387,7 +388,11 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     let one = dir.join("one");
     let two = dir.join("two");
     let sleeping = |file: &Path| {
-        format!("echo $$ > {}; exec sleep 60", file.display())
+        format!(
+            "n=0; while :; do echo $n > {}; n=$((n+1)); sleep 0.1; \
+             done",
+            file.display()
+        )
     };
     let faux = Faux::new()
         .agent(
@@ -427,7 +432,8 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     s.chief.open(&now).await;
     s.chief.tell(ada, "Wait a bit.").await;
     s.chief.tell(bob, "Wait too.").await;
-    let (pid_one, pid_two) = (pid_in(&one).await, pid_in(&two).await);
+    started(&one).await;
+    started(&two).await;
     s.chief
         .until("both agents' commands running", |c| {
             [ada, bob].iter().all(|a| {
@@ -446,7 +452,7 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
     assert_eq!(wrong.kind, ReplyKind::Error, "{wrong:?}");
     let unknown = cancel(&mut s.chief, &ours.id, "0::nothing").await;
     assert_eq!(unknown.kind, ReplyKind::Error, "{unknown:?}");
-    assert!(alive(&pid_one) && alive(&pid_two));
+    assert!(beats(&one).await && beats(&two).await);
 
     // The named call ends alone, and the terminal shows it.
     let answer = cancel(&mut s.chief, &ours.id, &first).await;
@@ -458,8 +464,8 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
                 .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    gone(&pid_one).await;
-    assert!(alive(&pid_two));
+    gone(&one).await;
+    assert!(beats(&two).await);
     watch(&mut s.chief, &ours.id).await;
     s.chief
         .until("the stopped mark", |c| {
@@ -485,7 +491,7 @@ async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
                 .is_some_and(|t| !t.running && t.call.is_none())
         })
         .await;
-    gone(&pid_two).await;
+    gone(&two).await;
 }
 
 #[tokio::test]
