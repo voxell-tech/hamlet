@@ -18,7 +18,7 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::math::Rect;
 use bevy::text::EditableText;
-use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
+use bevy::ui::{AlignItems, UiRect, percent, px};
 use bevy::ui_widgets::popover::{
     PopoverAlign, PopoverPlacement, PopoverSide,
 };
@@ -40,8 +40,8 @@ use hamlet_client::realm::{
 };
 use hamlet_protocol::{Effort, client as protocol};
 use hamlet_ui::styles::{
-    ICON, RailRow, description, hairline, note, radio, rail_rules,
-    scroll_area, small_rules, upright,
+    ICON, RailRow, description, hairline, note, radio, rail_icon,
+    scroll_area, side_scroll, small_rules, upright,
 };
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::ellipsis::one_line;
@@ -797,14 +797,8 @@ fn rail() -> impl View {
                 } else {
                     RailRow::Plain
                 };
-                let said = name.clone();
-                let item = menu_item(face)
-                    .width(percent(100.0))
-                    .justify(JustifyContent::Center)
-                    .padding(UiRect::vertical(px(4.0)))
-                    .rules(rail_rules(state))
-                    .tooltip(move || note(said.clone()))
-                    .on_activate(move |world| {
+                let item = rail_icon(face, name, state).on_activate(
+                    move |world| {
                         let mut picking =
                             world.resource_mut::<Picking>();
                         picking.side = side.clone();
@@ -813,7 +807,8 @@ fn rail() -> impl View {
                         world
                             .resource_mut::<LastSide>()
                             .set_if_neq(LastSide(side.kept()));
-                    });
+                    },
+                );
                 if chosen {
                     item.tagged(Chosen).boxed()
                 } else {
@@ -851,9 +846,7 @@ fn rail() -> impl View {
                 ));
             }
             row((
-                column((scroll_area((column(tabs).gap(2.0),)),))
-                    .width(px(RAIL))
-                    .min_height(px(0.0))
+                side_scroll(RAIL, (column(tabs).gap(2.0),))
                     .tagged(Part::Rail),
                 upright(),
             ))
@@ -1228,13 +1221,11 @@ pub(super) fn picker(agent: Entity) -> impl View {
                 rail(),
                 models(agent, search),
                 upright(),
-                column((scroll_area((column((
-                    reasoning(agent),
-                    tier(agent),
-                ))
-                .gap(GAP),)),))
-                .width(px(LEVELS))
-                .min_height(px(0.0))
+                side_scroll(
+                    LEVELS,
+                    (column((reasoning(agent), tier(agent)))
+                        .gap(GAP),),
+                )
                 .shrink(0.0),
             ))
             .gap(GAP)
@@ -1405,6 +1396,66 @@ mod tests {
         .find_map(|at| world.get::<LevelsOf>(at))
         .map(|of| of.0.clone());
         assert_eq!(levels.as_deref(), Some("lantern::wren-large"));
+    }
+
+    #[test]
+    fn the_rail_and_the_levels_scroll_and_the_rail_names_its_icons() {
+        use bevy::ui::{Node, OverflowAxis};
+        use hamlet_ui::widgets::spoken::Spoken;
+
+        let (mut app, _) = picking();
+        let world = app.world_mut();
+        let under = |world: &World, root: Entity| {
+            let mut found = vec![root];
+            let mut at = 0;
+            while at < found.len() {
+                if let Some(children) =
+                    world.get::<Children>(found[at])
+                {
+                    found.extend(children.iter());
+                }
+                at += 1;
+            }
+            found
+        };
+        let scrolls = |world: &World, nodes: &[Entity]| {
+            nodes.iter().any(|node| {
+                world.get::<Node>(*node).is_some_and(|node| {
+                    node.overflow.y == OverflowAxis::Scroll
+                })
+            })
+        };
+        let rail = world
+            .query::<(Entity, &Part)>()
+            .iter(world)
+            .find(|(_, part)| **part == Part::Rail)
+            .map(|(entity, _)| entity)
+            .expect("the rail is shown");
+        let rail = under(world, rail);
+        assert!(scrolls(world, &rail), "the rail scrolls");
+        let names = rail
+            .iter()
+            .filter_map(|node| world.get::<Spoken>(*node))
+            .map(|spoken| spoken.0.clone())
+            .collect::<Vec<_>>();
+        assert!(
+            names.contains(&"Favourites".to_string()),
+            "{names:?}"
+        );
+        assert!(names.len() >= 2, "a provider is named: {names:?}");
+        let levels = world
+            .query::<(Entity, &Part)>()
+            .iter(world)
+            .find(|(_, part)| **part == Part::Levels)
+            .map(|(entity, _)| entity)
+            .expect("the levels are shown");
+        let mut up = vec![levels];
+        while let Some(parent) =
+            world.get::<ChildOf>(*up.last().unwrap())
+        {
+            up.push(parent.parent());
+        }
+        assert!(scrolls(world, &up), "the levels scroll");
     }
 
     /// The popup of `agent#2`'s model over a catalogue of two.

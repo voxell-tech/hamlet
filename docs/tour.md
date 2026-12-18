@@ -195,6 +195,7 @@ Search the module names above first. The ones that are not obvious:
 | The island | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |
+| A part that folds, an icon button, a rail row, a side that scrolls | `hamlet_ui/src/widgets/icons.rs::fold_mark`, `widgets/disclosure.rs`, `styles.rs::{ghost_icon, rail_icon, side_scroll, Told}`: build a new one from these, not by hand |
 | World colors, size or timing | `assets/palette.toml`, `world.toml`, `vfx.toml`, `ui.toml` |
 
 ## Tuning and previewing the window

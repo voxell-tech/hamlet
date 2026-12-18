@@ -22,7 +22,7 @@ use hamlet_ui::widgets::diff::{
     DiffLayout, DiffMark, diff_view, marked_rows,
 };
 use hamlet_ui::widgets::ellipsis::{Keep, one_line};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::fold_mark;
 use hamlet_ui::widgets::platform::MonoText;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
@@ -212,12 +212,10 @@ pub(crate) fn change_view(
     let toggle_key = key.clone();
     let fold = button(
         row((
-            glyph(Glyph::Chevron, 10.0).tone(Tone::Faint).rotation(
-                resource::<Changes, _>(move |changes| match changes
-                    .extent(&fold_key)
-                {
-                    Extent::Shut => 90.0,
-                    _ => 180.0,
+            fold_mark(
+                10.0,
+                resource::<Changes, _>(move |changes| {
+                    changes.extent(&fold_key) != Extent::Shut
                 }),
             ),
             label(verb)
