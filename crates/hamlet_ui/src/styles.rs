@@ -1264,6 +1264,31 @@ pub fn ghost_icon(
         .boxed()
 }
 
+/// "More" or "Less" as `word`, with a chevron after it that points
+/// down while the rest is hidden and up while `open`, that runs
+/// `act`.
+pub fn more_toggle(
+    word: &'static str,
+    open: bool,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    row((views::button(
+        row((
+            label(word).tone(Tone::Faint).wrap(false),
+            glyph(Glyph::Chevron, 12.0)
+                .rotation(if open { 0.0 } else { 180.0 })
+                .tone(Tone::Faint),
+        ))
+        .gap(6.0)
+        .align(AlignItems::Center),
+    )
+    .padding(UiRect::axes(px(8.0), px(0.0)))
+    .min_height(px(CONTROL))
+    .variant(Variant::Text)
+    .on_activate(act),))
+    .boxed()
+}
+
 /// The button for the one action a screen is for, that runs `act`.
 pub fn good_action(
     which: Glyph,
