@@ -318,7 +318,11 @@ fn an_older_realm_gains_watches_once_and_keeps_its_rows() {
          PRAGMA writable_schema = OFF;",
     )
     .unwrap();
-    // The old checks refuse the new origin.
+    drop(db);
+    // The old checks refuse the new origin; a new connection reads
+    // the edited schema.
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
     db.batch_execute("PRAGMA foreign_keys = OFF;").unwrap();
     assert!(
         db.batch_execute(
