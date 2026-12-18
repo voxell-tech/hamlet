@@ -31,7 +31,7 @@ use bevy_fynix::views::{
 };
 use bevy_fynix::{ScopedExt, ViewExt, derived, every_frame, keyed};
 use hamlet_protocol::signs::{self, Sign};
-use hamlet_ui::styles::{bare, small_rules};
+use hamlet_ui::styles::{bare, reference_chip, small_rules};
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::{AnyView, Cx, View};
 
@@ -440,15 +440,7 @@ fn token_atom(key: String, sent: String, shown: String) -> Atom {
 /// A chip of words alone, filled as an agent's chip is.
 fn token_chip(shown: String) -> AnyView {
     AnyView::new(move |cx: &mut Cx| {
-        let theme = cx.theme();
-        let chip = row((label(shown.clone())
-            .size(12.0)
-            .wrap(false)
-            .tone(Tone::Reference),))
-        .align(AlignItems::Center)
-        .padding(UiRect::axes(px(6.0), px(1.0)))
-        .fill(theme.palette.status.info.fill)
-        .radius(theme.space.round);
+        let chip = reference_chip(cx, None, shown.clone());
         cx.build(chip)
     })
 }

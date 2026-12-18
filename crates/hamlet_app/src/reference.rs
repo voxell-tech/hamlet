@@ -14,11 +14,9 @@ use bevy::ecs::system::{Commands, Local, Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::pointer::PointerButton;
-use bevy::ui::{AlignItems, UiRect, px};
 use bevy::window::SystemCursorIcon;
 use bevy_fynix::EntityCursor;
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{Atom, FrameProps, TooltipExt, label, row};
+use bevy_fynix::views::{Atom, TooltipExt};
 use hamlet_client::realm::{
     self as agents, HamletId, Identity, Kind, Lead, Left, Profile,
     Shown,
@@ -28,9 +26,9 @@ use hamlet_protocol::address::{Address, is_address};
 use hamlet_protocol::client as protocol;
 use hamlet_realm::sound::{Cue, Sound};
 use hamlet_ui::markdown::AgentLinks;
-use hamlet_ui::styles::{note, raised};
+use hamlet_ui::styles::{note, reference_chip};
 use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, Cx, View};
 
 use crate::convo::{talk_to, talk_to_hand};
@@ -38,9 +36,6 @@ use crate::{PanelSystems, hub, sounds};
 
 /// The attribute rich text carries the words of a reference in.
 const ATTRIBUTE: &str = "data-hamlet-reference";
-
-/// The size of a chip's glyph and words.
-const CHIP_TEXT: f32 = 12.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.insert_resource(links())
@@ -176,19 +171,7 @@ fn mark_of(world: &World, agent: Entity) -> Option<Glyph> {
 
 /// The face of a chip: its mark and name on the reference fill.
 fn face(cx: &mut Cx, mark: Glyph, name: String) -> impl View + use<> {
-    let theme = cx.theme();
-    row((
-        raised(glyph(mark, CHIP_TEXT).tone(Tone::Reference)),
-        label(name)
-            .size(CHIP_TEXT)
-            .wrap(false)
-            .tone(Tone::Reference),
-    ))
-    .gap(4.0)
-    .align(AlignItems::Center)
-    .padding(UiRect::axes(px(6.0), px(1.0)))
-    .fill(theme.palette.status.info.fill)
-    .radius(theme.space.round)
+    reference_chip(cx, Some(mark), name)
 }
 
 /// The chip of `agent` as the chat draws it, to be read only: a press

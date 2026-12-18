@@ -12,8 +12,8 @@ use bevy::ui::{
 };
 use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use bevy_fynix::views::{
-    self, BehaviorExt, FrameProps, TooltipExt, button, column,
-    dropdown, frame, label, row,
+    self, BehaviorExt, FrameProps, TooltipExt, button, column, frame,
+    label, row,
 };
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
@@ -24,7 +24,7 @@ use hamlet_realm::orders::Decree;
 use hamlet_realm::pick::{Thing, select};
 use hamlet_ui::styles::{
     Fills, ICON, LINE, action, bare, buttons, crumb, crumb_slash,
-    crumbs, group, more_button, note, note_rules, raised,
+    crumbs, group, more_button, note, note_rules, pick, raised,
     scroll_area, status_icon, transparent,
 };
 use hamlet_ui::theme::HamletTheme;
@@ -64,7 +64,7 @@ fn size(hamlet: Entity, id: String) -> AnyView {
         .collect::<Vec<_>>();
     row((
         label("Size").tone(Tone::Faint).wrap(false),
-        dropdown(
+        pick(
             names,
             Binding::new(
                 derived(move |world: &World| {
@@ -83,7 +83,6 @@ fn size(hamlet: Entity, id: String) -> AnyView {
                     }
                 },
             ),
-            Glyph::Chevron.image(ICON),
         )
         .placeholder("Choose how many agents it holds"),
     ))

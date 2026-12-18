@@ -9,8 +9,8 @@ use bevy::math::{Rect, Vec2};
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
-    frame, label, popup, row, text_field,
+    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
+    label, popup, row, text_field,
 };
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
@@ -19,11 +19,10 @@ use hamlet_client::realm::{self as agents, Actions, Profile};
 use hamlet_protocol::client as protocol;
 use hamlet_realm::orders;
 use hamlet_ui::styles::{
-    self, ICON, Looks, choice, description, lettered, note,
+    self, Looks, choice, description, lettered, note, pick,
     scroll_area, section, text_input,
 };
 use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, View, built};
 
 use super::{TakesFocus, close, optional};
@@ -179,7 +178,7 @@ fn version() -> impl View {
             let versions = versions.clone();
             styles::close((
                 section("At version"),
-                dropdown(
+                pick(
                     shown,
                     Binding::new(at, move |world, chosen: usize| {
                         world.resource_mut::<AgentForm>().version =
@@ -188,7 +187,6 @@ fn version() -> impl View {
                                 .and_then(|at| versions.get(at))
                                 .cloned();
                     }),
-                    Glyph::Chevron.image(ICON),
                 ),
             ))
             .boxed()
