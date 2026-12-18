@@ -41,7 +41,6 @@ use hamlet_ui::widgets::edges::faded;
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::ellipsis::one_line;
 use hamlet_ui::widgets::icons::{Glyph, glyph, share_ring};
-use hamlet_ui::widgets::tabs::{self, Spread};
 use hamlet_ui::{AnyView, Cx, View, built, with_cx};
 
 use super::{Showing, details, look_at, show};
@@ -53,16 +52,6 @@ use crate::screens::wait;
 use crate::standing::Standing;
 use crate::world_menu::ChipName;
 use crate::{chat, words, world_menu};
-
-/// The tabs between the chat and the details of `hub`'s thread.
-fn sheets_of(
-    hub: Entity,
-) -> [((Entity, Sheet), Glyph, &'static str); 2] {
-    [
-        ((hub, Sheet::Chat), Glyph::Talk, "Chat"),
-        ((hub, Sheet::Details), Glyph::Sliders, "Details"),
-    ]
-}
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, mark_open_chips)
@@ -331,6 +320,37 @@ fn state(agent: Entity) -> impl View {
     .min_width(px(0.0))
 }
 
+/// The button that turns the thread between its chat and its
+/// details, showing where it goes.
+fn sheet_toggle(hub: Entity) -> impl View {
+    keyed(
+        component::<Sheet, _>(hub, |sheet| {
+            sheet.copied().unwrap_or_default()
+        }),
+        move |&sheet| {
+            let (which, tip, to) = match sheet {
+                Sheet::Chat => {
+                    (Glyph::Sliders, "Details", Sheet::Details)
+                }
+                Sheet::Details => (Glyph::Talk, "Chat", Sheet::Chat),
+            };
+            button(glyph(which, ICON))
+                .padding(UiRect::axes(px(8.0), px(4.0)))
+                .min_height(px(hamlet_ui::styles::CONTROL))
+                .variant(Variant::Text)
+                .tip(tip)
+                .on_activate(move |world| {
+                    if let Some(mut now) = world.get_mut::<Sheet>(hub)
+                    {
+                        *now = to;
+                    }
+                })
+                .boxed()
+        },
+    )
+    .within(bare())
+}
+
 fn header(hub: Entity, agent: Entity) -> impl View {
     built(move |cx| {
         let address = name_of(cx.world, agent);
@@ -340,21 +360,13 @@ fn header(hub: Entity, agent: Entity) -> impl View {
             column((
                 // As wide as the header, so it wraps only when the
                 // header is too narrow for it.
-                path(hub, agent, None)
-                    .tooltip(move || note(address.clone())),
-                row((column((tabs::strip(
-                    &sheets_of(hub),
-                    Spread::Packed,
-                    |world, (hub, sheet)| {
-                        if let Some(mut now) =
-                            world.get_mut::<Sheet>(hub)
-                        {
-                            *now = sheet;
-                        }
-                    },
-                ),))
-                .grow(1.0)
-                .min_width(px(0.0)),))
+                row((
+                    column((path(hub, agent, None)
+                        .tooltip(move || note(address.clone())),))
+                    .grow(1.0)
+                    .min_width(px(0.0)),
+                    sheet_toggle(hub),
+                ))
                 .gap(gap)
                 .align(AlignItems::Center),
             ))
