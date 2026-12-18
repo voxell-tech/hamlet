@@ -39,9 +39,9 @@ fn forget_polls(mut core: Core) -> bevy_ecs::error::Result {
 
 /// When the soonest watch is next due.
 fn next_due(mut core: Core) -> Option<Instant> {
-    let at = watches::next_due(core.realm.store().connection())
-        .ok()
-        .flatten()?;
+    let db = core.realm.store().connection();
+    let slot_free = watches::polling(db).ok()? < watches::MOST_POLLS;
+    let at = watches::next_due(db, slot_free).ok().flatten()?;
     let ahead = at - clock::now();
     let now = Instant::now();
     // One already due is in the past, so the runner finds it due
@@ -164,11 +164,16 @@ impl Core<'_, '_> {
                 .map(drop)
             });
         };
-        let tool = self
-            .tools
-            .shells
-            .dialect()
-            .map_or("bash", |dialect| dialect.tool());
+        // A remote session runs Bash only; a local one, this
+        // machine's shell.
+        let tool = if worktree.is_some() {
+            "bash"
+        } else {
+            self.tools
+                .shells
+                .dialect()
+                .map_or("bash", |dialect| dialect.tool())
+        };
         let secrets = self.credentials.secrets();
         let arguments = json!({
             "command": command,
@@ -198,18 +203,33 @@ impl Core<'_, '_> {
                 .as_ref()
                 .and_then(|details| details.get("exitCode"))
                 .and_then(Value::as_i64);
-            let timed_out = outcome.text.contains("[timed out after");
-            let polled = match exit {
-                Some(exit) if exit >= 0 && !timed_out => {
-                    Polled::Ran {
-                        exit,
-                        output: outcome.text,
-                    }
-                }
+            // The shell leaves the exit code negative when the
+            // command timed out or did not start; its output proves
+            // nothing.
+            let mut polled = match exit {
+                Some(exit) if exit >= 0 => Polled::Ran {
+                    exit,
+                    output: outcome.text,
+                },
                 _ => Polled::Error {
                     why: watches::tail(&outcome.text),
                 },
             };
+            // What the command wrote is in the agent's memory when
+            // the wake turn begins.
+            if let Some(worktree) = &worktree
+                && let Err(error) = worktree.pull().await
+            {
+                polled = Polled::Error {
+                    why: hamlet_sandbox::scrub::scrub_text(
+                        &secrets,
+                        &format!(
+                            "the worktree could not be brought \
+                             home: {error:#}"
+                        ),
+                    ),
+                };
+            }
             BackgroundResult::Polled { watch: id, polled }
         });
         Ok(())

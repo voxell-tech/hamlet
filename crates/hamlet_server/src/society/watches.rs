@@ -177,7 +177,16 @@ pub(crate) fn register(
                 .filter(watch::spec.eq(&spec))
                 .filter(watch::note.eq(&new.note)),
         };
-        Ok(query.select(Watch::as_select()).first(db).optional()?)
+        let found = query
+            .order(watch::id)
+            .select(Watch::as_select())
+            .load::<Watch>(db)?;
+        // With no key, a repeat with another delay is another
+        // watch.
+        Ok(found.into_iter().find(|watch| {
+            new.key.is_some()
+                || watch.timeout_at - watch.made_at == new.timeout_ms
+        }))
     };
     if let Some(watch) = same(cx.db)? {
         if watch.spec != spec {
@@ -263,6 +272,7 @@ pub(crate) fn cancel_all(
     .set((
         watch::state.eq(State::Cancelled),
         watch::outcome.eq("its agent left"),
+        watch::polling.eq(false),
         watch::ended_at.eq(cx.at),
     ))
     .execute(cx.db)?;
@@ -314,16 +324,26 @@ pub(crate) fn polling(db: &mut Db) -> Result<i64> {
 }
 
 /// When the soonest active watch is next due, in milliseconds.
-pub(crate) fn next_due(db: &mut Db) -> Result<Option<i64>> {
+///
+/// With no poll slot free, only the soonest end counts: a poll that
+/// is due must wait for a slot, not keep the timer firing.
+pub(crate) fn next_due(
+    db: &mut Db,
+    slot_free: bool,
+) -> Result<Option<i64>> {
     let deadline = watch::table
         .filter(watch::state.eq(State::Active))
         .select(diesel::dsl::min(watch::timeout_at))
         .first::<Option<i64>>(db)?;
-    let poll = watch::table
-        .filter(watch::state.eq(State::Active))
-        .filter(watch::polling.eq(false))
-        .select(diesel::dsl::min(watch::next_due))
-        .first::<Option<i64>>(db)?;
+    let poll = if slot_free {
+        watch::table
+            .filter(watch::state.eq(State::Active))
+            .filter(watch::polling.eq(false))
+            .select(diesel::dsl::min(watch::next_due))
+            .first::<Option<i64>>(db)?
+    } else {
+        None
+    };
     Ok(match (deadline, poll) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
@@ -428,7 +448,9 @@ pub(crate) fn polled(
             watch::polling.eq(false),
             watch::last.eq(&last),
             watch::next_due.eq(cx.at.saturating_add(
-                (interval_s as i64).saturating_mul(1000),
+                i64::try_from(interval_s)
+                    .unwrap_or(i64::MAX)
+                    .saturating_mul(1000),
             )),
         ))
         .execute(cx.db)?;

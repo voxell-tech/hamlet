@@ -1,7 +1,7 @@
 use hamlet_store::ids::AgentId;
 
 use super::*;
-use crate::conversations::inputs::{self, Input};
+use crate::conversations::inputs::Input;
 use crate::realm::settings::{Overrides, Settings};
 use crate::society::agents::EndHow;
 use crate::society::hamlet_agents::{self, LastDream};
@@ -51,11 +51,15 @@ fn wakes(realm: &mut Realm, agent: AgentId) -> Vec<Input> {
     let Some(conversation) = chats::of(db, agent).unwrap() else {
         return Vec::new();
     };
-    inputs::owed(db, conversation, inputs::Resend::Nothing, |_| false)
+    // The stored wakes, not the one turn that is owed next.
+    use diesel::prelude::*;
+    use hamlet_store::schema::input;
+    input::table
+        .filter(input::conversation.eq(conversation))
+        .filter(input::kind.eq(InputKind::Watch))
+        .select(Input::as_select())
+        .load::<Input>(db)
         .unwrap()
-        .into_iter()
-        .filter(|input| input.kind == InputKind::Watch)
-        .collect()
 }
 
 fn polled_as(
@@ -340,7 +344,10 @@ fn a_command_that_never_holds_times_out_and_polls_forgotten_are_due_again()
     begin_poll(realm.db(), watch.id).unwrap();
     // A running poll is not due, but its deadline is.
     assert!(due(realm.db(), watch.next_due).unwrap().is_empty());
-    assert_eq!(next_due(realm.db()).unwrap(), Some(watch.timeout_at));
+    assert_eq!(
+        next_due(realm.db(), true).unwrap(),
+        Some(watch.timeout_at)
+    );
     // A restart forgets it.
     forget_polls(realm.db()).unwrap();
     assert_eq!(due(realm.db(), watch.next_due).unwrap().len(), 1);
@@ -349,7 +356,7 @@ fn a_command_that_never_holds_times_out_and_polls_forgotten_are_due_again()
         .chief(|cx| Ok(Ok(expired(cx, &env, watch.id)?)))
         .unwrap();
     assert_eq!(ended, Some(State::TimedOut));
-    assert_eq!(next_due(realm.db()).unwrap(), None);
+    assert_eq!(next_due(realm.db(), true).unwrap(), None);
     assert_eq!(wakes(&mut realm, lead).len(), 1);
 }
 

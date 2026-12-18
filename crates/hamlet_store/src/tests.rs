@@ -312,12 +312,21 @@ fn an_older_realm_gains_watches_once_and_keeps_its_rows() {
                                    ', ''merged'')')
           WHERE name = 'input';
          UPDATE sqlite_schema
-            SET sql = replace(sql, ', ''notice'', ''watch'')',
-                                   ', ''notice'')')
+            SET sql = replace(sql, '''notice'', ''watch'')',
+                                   '''notice'')')
           WHERE name = 'task';
          PRAGMA writable_schema = OFF;",
     )
     .unwrap();
+    // The old checks refuse the new origin.
+    db.batch_execute("PRAGMA foreign_keys = OFF;").unwrap();
+    assert!(
+        db.batch_execute(
+            "INSERT INTO task (origin, agent, at)
+                VALUES ('watch', 1, 1);"
+        )
+        .is_err()
+    );
     drop(db);
     for _ in 0..2 {
         let mut opened = Store::open(&path).unwrap();

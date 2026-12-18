@@ -122,10 +122,10 @@ pub(crate) fn call_of(
     }
     // A command watch runs the agent's own command again and again,
     // so the gate weighs it as that command (W2).
-    if tool == "watch" && text("kind") == "command" {
+    if tool == "watch" && text("kind").trim() == "command" {
         return Call::Shell {
             dialect: Dialect::Bash,
-            command: text("command"),
+            command: text("command").trim().to_owned(),
             net: args.get("network") == Some(&Value::Bool(true)),
         };
     }

@@ -39,7 +39,7 @@ async fn a_timer_wakes_the_conversation_once() {
     assert!(woke.chief.is_none());
     assert!(woke.text.contains("watch#1 fired"));
     // Once: nothing wakes it again.
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    s.chief.settle(Duration::from_secs(2)).await;
     assert_eq!(
         s.chief
             .items(&now)
@@ -64,7 +64,7 @@ async fn a_cancelled_watch_wakes_nobody() {
     s.chief.tell(hand, "Wait, then don't.").await;
     s.chief.shows(&now, "Cancelled.").await;
     s.chief.idle("hand").await;
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    s.chief.settle(Duration::from_secs(4)).await;
     assert!(!s.chief.items(&now).iter().any(|item| {
         item.text.contains("never")
             && item.kind == ItemKind::User
