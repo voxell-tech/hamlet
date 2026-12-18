@@ -538,6 +538,26 @@ diesel::table! {
 }
 
 diesel::table! {
+    watch (id) {
+        id -> BigInt,
+        agent -> BigInt,
+        key -> Nullable<Text>,
+        note -> Text,
+        spec -> Text,
+        made_at -> BigInt,
+        timeout_at -> BigInt,
+        next_due -> BigInt,
+        polls -> BigInt,
+        errors -> BigInt,
+        polling -> Bool,
+        last -> Nullable<Text>,
+        state -> Text,
+        outcome -> Nullable<Text>,
+        ended_at -> Nullable<BigInt>,
+    }
+}
+
+diesel::table! {
     worker (agent) {
         agent -> BigInt,
         starter -> Nullable<BigInt>,
@@ -619,6 +639,7 @@ diesel::joinable!(wait -> chief (chief));
 diesel::joinable!(wait -> conversation (conversation));
 diesel::joinable!(wait -> profile (profile));
 diesel::joinable!(wait -> task (task));
+diesel::joinable!(watch -> agent (agent));
 diesel::joinable!(worker -> agent (agent));
 diesel::joinable!(worker -> chief (chief));
 diesel::joinable!(worker -> hamlet (hamlet));
@@ -664,5 +685,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     turn_gate,
     usage,
     wait,
+    watch,
     worker,
 );

@@ -14,6 +14,9 @@ pub(crate) enum Society {
     RequestLibrarian,
     RequestChief,
     RequestMcpServer,
+    Watch,
+    ReadWatches,
+    CancelWatch,
     ReadBudget,
     ReadRealm,
     ReadHistory,
@@ -175,7 +178,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 70] = {
+pub(crate) const FACTS: [Facts; 73] = {
     use Offered::{Chats, Everyone, HamletAgents, Hand, Parents};
     use Society as S;
     [
@@ -188,6 +191,9 @@ pub(crate) const FACTS: [Facts; 70] = {
             .doing(Doing::Await),
         facts(S::RequestChief, "request_chief", Everyone),
         facts(S::RequestMcpServer, "request_mcp_server", Everyone),
+        facts(S::Watch, "watch", Everyone),
+        facts(S::ReadWatches, "read_watches", Everyone),
+        facts(S::CancelWatch, "cancel_watch", Everyone),
         facts(S::ReadBudget, "read_budget", Everyone),
         facts(S::ReadRealm, "read_realm", Everyone),
         facts(S::ReadHistory, "read_history", Everyone),

@@ -27,6 +27,7 @@ the decisions that are hard to reverse.
 | [`sound.md`](sound.md) | The sounds and the music |
 | [`ui-warmth.md`](ui-warmth.md) | How the panels glow |
 | [`society.md`](society.md) | The Hand, profiles, hamlets, messages, dreams, the library |
+| [`watches.md`](watches.md) | Watches: an agent ends its turn and is woken once |
 | [`harness.md`](harness.md) | Runtimes and the runtime protocol |
 | [`protocol.md`](protocol.md) | The client protocol |
 | [`chat.md`](chat.md) | An agent's conversation |

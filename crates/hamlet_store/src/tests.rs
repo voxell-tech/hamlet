@@ -297,6 +297,72 @@ fn an_older_realm_loses_its_channels_once_and_goes_on() {
 }
 
 #[test]
+fn an_older_realm_gains_watches_once_and_keeps_its_rows() {
+    let dir = Scratch::new("store-watches");
+    let path = dir.join("realm.sqlite");
+    drop(store(&dir));
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    // A realm made before watches: no table, and narrower checks.
+    db.batch_execute(
+        "DROP TABLE watch;
+         PRAGMA writable_schema = ON;
+         UPDATE sqlite_schema
+            SET sql = replace(sql, ', ''merged'', ''watch'')',
+                                   ', ''merged'')')
+          WHERE name = 'input';
+         UPDATE sqlite_schema
+            SET sql = replace(sql, '''notice'', ''watch'')',
+                                   '''notice'')')
+          WHERE name = 'task';
+         PRAGMA writable_schema = OFF;",
+    )
+    .unwrap();
+    drop(db);
+    // The old checks refuse the new origin; a new connection reads
+    // the edited schema.
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    db.batch_execute("PRAGMA foreign_keys = OFF;").unwrap();
+    assert!(
+        db.batch_execute(
+            "INSERT INTO task (origin, agent, at)
+                VALUES ('watch', 1, 1);"
+        )
+        .is_err()
+    );
+    drop(db);
+    for _ in 0..2 {
+        let mut opened = Store::open(&path).unwrap();
+        let db = opened.connection();
+        // The widened check takes the new origin.
+        db.batch_execute(
+            "PRAGMA foreign_keys = OFF;
+             INSERT INTO task (origin, agent, at)
+                VALUES ('watch', 1, 1);
+             DELETE FROM task WHERE origin = 'watch';
+             PRAGMA foreign_keys = ON;",
+        )
+        .unwrap();
+        let tables = diesel::sql_query(
+            "SELECT name, sql FROM sqlite_schema WHERE name = \
+             'watch'",
+        )
+        .load::<Table>(db)
+        .unwrap();
+        assert_eq!(tables.len(), 1);
+        let checks = diesel::sql_query(
+            "SELECT name, sql FROM sqlite_schema WHERE name IN \
+             ('input', 'task')",
+        )
+        .load::<Table>(db)
+        .unwrap();
+        assert!(checks.iter().all(|t| t.sql.contains("'watch'")));
+        db.batch_execute("PRAGMA integrity_check;").unwrap();
+    }
+}
+
+#[test]
 fn an_older_realms_session_grants_keep_their_chief() {
     let dir = Scratch::new("store-grants");
     let path = dir.join("realm.sqlite");

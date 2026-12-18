@@ -145,6 +145,7 @@ impl Store {
             .and_then(|()| add_columns(&mut db))
             .and_then(|()| grants_by_actor(&mut db))
             .and_then(|()| drop_channels(&mut db))
+            .and_then(|()| add_watches(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
         Self::ready(db)
     }
@@ -390,6 +391,70 @@ fn drop_channels(db: &mut Db) -> Result<()> {
          DROP TABLE agreement;
          DROP TABLE channel;",
     )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The statements of the schema that make the `watch` table.
+fn watch_statements() -> &'static str {
+    let from = SCHEMA
+        .find("CREATE TABLE watch (")
+        .expect("the schema makes the watch table");
+    let last = "CREATE INDEX watch_agent ON watch(agent, id);";
+    let to = SCHEMA[from..]
+        .find(last)
+        .expect("the schema indexes the watch table")
+        + last.len();
+    &SCHEMA[from..from + to]
+}
+
+/// Gives an older realm's database the `watch` table, and lets its
+/// `input.kind` and `task.origin` hold `watch`, once. The checks are
+/// part of each table's stored definition, so they are edited there.
+fn add_watches(db: &mut Db) -> Result<()> {
+    let count = |db: &mut Db, query: &str| {
+        diesel::select(sql::<BigInt>(query)).get_result::<i64>(db)
+    };
+    let has_table = count(
+        db,
+        "(SELECT count(*) FROM sqlite_schema WHERE type = 'table' \
+         AND name = 'watch')",
+    )? == 1;
+    let narrow = count(
+        db,
+        "(SELECT count(*) FROM sqlite_schema WHERE type = 'table' \
+         AND name IN ('input', 'task') AND sql NOT LIKE \
+         '%''watch''%')",
+    )?;
+    if has_table && narrow == 0 {
+        return Ok(());
+    }
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    if !has_table {
+        tx.batch_execute(watch_statements())?;
+    }
+    if narrow > 0 {
+        let version = count(
+            &mut tx,
+            "(SELECT schema_version FROM pragma_schema_version())",
+        )?;
+        tx.batch_execute(&format!(
+            "PRAGMA writable_schema = ON;
+             UPDATE sqlite_schema
+                SET sql = replace(sql, '''merged'')', '''merged'', \
+             ''watch'')')
+              WHERE type = 'table' AND name = 'input'
+                AND sql NOT LIKE '%''watch''%';
+             UPDATE sqlite_schema
+                SET sql = replace(sql, '''notice'')', '''notice'', \
+             ''watch'')')
+              WHERE type = 'table' AND name = 'task'
+                AND sql NOT LIKE '%''watch''%';
+             PRAGMA schema_version = {};
+             PRAGMA writable_schema = OFF;",
+            version + 1
+        ))?;
+    }
     tx.commit()?;
     Ok(())
 }

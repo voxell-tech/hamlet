@@ -349,8 +349,23 @@ impl Core<'_, '_> {
         place: crate::tools::builtin::Place,
         network: Network,
     ) -> Result<(ToolSession, Option<RemoteWorktree>)> {
-        let agent = call.conversation.agent;
-        let remote = match call.conversation.kind {
+        self.tools_for(
+            call.conversation.agent,
+            call.conversation.kind,
+            place,
+            network,
+        )
+    }
+
+    /// [`Self::tools_of`] for `agent`'s conversation of `kind`.
+    pub(crate) fn tools_for(
+        &mut self,
+        agent: AgentId,
+        kind: Kind,
+        place: crate::tools::builtin::Place,
+        network: Network,
+    ) -> Result<(ToolSession, Option<RemoteWorktree>)> {
+        let remote = match kind {
             // A dream works on this machine's checkout of its
             // profile.
             Kind::Dream => None,

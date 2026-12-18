@@ -133,6 +133,10 @@ name = "web_ide_stub"
 required-features = ["acceptance"]
 
 [[test]]
+name = "watches"
+required-features = ["acceptance"]
+
+[[test]]
 name = "web"
 required-features = ["acceptance"]
 

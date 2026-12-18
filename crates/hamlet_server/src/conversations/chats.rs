@@ -509,6 +509,7 @@ fn digest(
             (
                 Some(
                     Mark::Notification(from)
+                    | Mark::Watch(from)
                     | Mark::Request(from)
                     | Mark::Response(from)
                     | Mark::ErrorResponse(from),

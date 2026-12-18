@@ -58,6 +58,7 @@ mod tools;
 mod attachments;
 mod clients;
 mod terminals;
+mod watches;
 mod web;
 mod web_ide;
 
@@ -114,6 +115,7 @@ pub fn create_app(options: Options) -> App {
         conversations::plugin,
         attachments::plugin,
         terminals::plugin,
+        watches::plugin,
         tools::plugin,
         web::plugin,
         web_ide::plugin,
