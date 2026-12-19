@@ -56,8 +56,13 @@ pub(crate) fn view(text: String, side: f32) -> AnyView {
         );
         // Sharp squares, however it is scaled.
         image.sampler = ImageSampler::nearest();
-        let handle =
-            cx.world.resource_mut::<Assets<Image>>().add(image);
+        // A window without images, as a test has, draws no code.
+        let Some(mut images) =
+            cx.world.get_resource_mut::<Assets<Image>>()
+        else {
+            return cx.build(hamlet_ui::styles::bare());
+        };
+        let handle = images.add(image);
         // A node of its own, so no view's paint tints the image.
         cx.world
             .spawn((
