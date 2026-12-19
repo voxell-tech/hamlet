@@ -19,7 +19,7 @@ use hamlet_ui::markdown::{Face, Ink, Span, Style, Target, rich};
 use hamlet_ui::styles::{
     self, CONTROL, ICON, Looks, back, bare, close_button, command,
     description, good_action, group, hairline, headed, lettered,
-    marked, note, parts, scroll_area, section, small_rules,
+    more_toggle, note, parts, scroll_area, section, small_rules,
     text_input,
 };
 use hamlet_ui::theme::HamletTheme;
@@ -475,24 +475,9 @@ fn providers_shown() -> AnyView {
         if !*more {
             return column((
                 tiles(),
-                row((views::button(
-                    row((
-                        label("Show More")
-                            .tone(Tone::Faint)
-                            .wrap(false),
-                        glyph(Glyph::Chevron, 12.0)
-                            .rotation(180.0)
-                            .tone(Tone::Faint),
-                    ))
-                    .gap(6.0)
-                    .align(AlignItems::Center),
-                )
-                .padding(UiRect::axes(px(8.0), px(0.0)))
-                .min_height(px(CONTROL))
-                .variant(Variant::Text)
-                .on_activate(|world| {
+                more_toggle("Show More", false, |world| {
                     world.resource_mut::<Welcome>().more = true;
-                }),)),
+                }),
             ))
             .gap(8.0)
             .boxed();
@@ -509,13 +494,11 @@ fn providers_shown() -> AnyView {
         column((
             column((search,)).tagged(providers::ProviderSearch),
             column((scroll_area((tiles(),)),)).height(px(TALL)),
-            row((marked(Glyph::Chevron, "Show Fewer")
-                .variant(Variant::Text)
-                .on_activate(|world| {
-                    let mut welcome = world.resource_mut::<Welcome>();
-                    welcome.more = false;
-                    welcome.seek.clear();
-                }),)),
+            more_toggle("Show Fewer", true, |world| {
+                let mut welcome = world.resource_mut::<Welcome>();
+                welcome.more = false;
+                welcome.seek.clear();
+            }),
         ))
         .gap(8.0)
         .boxed()

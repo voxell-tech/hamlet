@@ -325,6 +325,34 @@ pub enum RailRow {
     Dimmed,
 }
 
+/// A row of a rail of providers that shows `face` alone, centred, and
+/// says `name` in its tooltip and to a screen reader; lit under the
+/// pointer or the focus, and as `state` says.
+pub fn rail_icon(
+    face: impl View,
+    name: impl Into<String>,
+    state: RailRow,
+) -> impl View {
+    menu_item(face)
+        .width(percent(100.0))
+        .justify(JustifyContent::Center)
+        .padding(UiRect::vertical(px(4.0)))
+        .rules(rail_rules(state))
+        .told(name)
+}
+
+/// `children` in a column `width` wide that scrolls down, as tall as
+/// the room it is given and no taller, so a side of a popup scrolls
+/// on its own.
+pub fn side_scroll(
+    width: f32,
+    children: impl ViewSeq<Bevy, HamletTheme> + 'static,
+) -> Stack<(impl View,)> {
+    column((scroll_area(children),))
+        .width(px(width))
+        .min_height(px(0.0))
+}
+
 /// A row of a rail of providers: `face` and `name` on one line, small
 /// and bold, lit under the pointer or the focus, and as `state` says.
 pub fn rail_item(
@@ -958,6 +986,18 @@ pub trait Tipped: View + Sized {
 
 impl<V: View> Tipped for V {}
 
+/// A tooltip and a screen reader's name for a view whose `words` are
+/// known only at run time, as a provider's name is.
+pub trait Told: View + Sized {
+    fn told(self, words: impl Into<String>) -> impl View {
+        let words = words.into();
+        self.tagged(Spoken::new(words.clone()))
+            .tooltip(move || note(words.clone()))
+    }
+}
+
+impl<V: View> Told for V {}
+
 /// A button in the colour of `kind` with an icon before its text,
 /// that runs `act`.
 pub fn tinted_action(
@@ -1207,6 +1247,46 @@ pub fn icon_button(
         .tip(tip)
         .on_activate(act)
         .boxed()
+}
+
+/// An icon `which` alone with no fill or border, that runs `act`,
+/// with `tip`, what it does, as its tooltip.
+pub fn ghost_icon(
+    which: Glyph,
+    tip: &'static str,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    views::button(glyph(which, ICON).tone(Tone::Dim))
+        .padding(UiRect::all(px(2.0)))
+        .variant(Variant::Text)
+        .tip(tip)
+        .on_activate(act)
+        .boxed()
+}
+
+/// "More" or "Less" as `word`, with a chevron after it that points
+/// down while the rest is hidden and up while `open`, that runs
+/// `act`.
+pub fn more_toggle(
+    word: &'static str,
+    open: bool,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    row((views::button(
+        row((
+            label(word).tone(Tone::Faint).wrap(false),
+            glyph(Glyph::Chevron, 12.0)
+                .rotation(if open { 0.0 } else { 180.0 })
+                .tone(Tone::Faint),
+        ))
+        .gap(6.0)
+        .align(AlignItems::Center),
+    )
+    .padding(UiRect::axes(px(8.0), px(0.0)))
+    .min_height(px(CONTROL))
+    .variant(Variant::Text)
+    .on_activate(act),))
+    .boxed()
 }
 
 /// The button for the one action a screen is for, that runs `act`.

@@ -245,6 +245,17 @@ pub async fn download(
     asset: &Asset,
     folder: &Path,
 ) -> Result<PathBuf> {
+    download_with(client, asset, folder, |_, _| {}).await
+}
+
+/// [`download`], telling `progress` the bytes fetched and the bytes
+/// the file has as they arrive.
+pub async fn download_with(
+    client: &Client,
+    asset: &Asset,
+    folder: &Path,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<PathBuf> {
     let name = name_of(&asset.url)
         .context("The update's file has no plain name")?;
     let path = folder.join(name);
@@ -254,7 +265,8 @@ pub async fn download(
     }
     tokio::fs::create_dir_all(folder).await?;
     let part = folder.join(format!("{name}.part"));
-    let fetched = fetch_into(client, asset, &part).await;
+    let fetched =
+        fetch_into(client, asset, &part, &mut progress).await;
     let fetched = match fetched {
         Ok(got) if got == want => Ok(()),
         Ok(_) => Err(anyhow::anyhow!(
@@ -276,6 +288,7 @@ async fn fetch_into(
     client: &Client,
     asset: &Asset,
     part: &Path,
+    progress: &mut impl FnMut(u64, u64),
 ) -> Result<String> {
     let mut answer = client
         .get(&asset.url)
@@ -292,6 +305,7 @@ async fn fetch_into(
         }
         hasher.update(&chunk);
         file.write_all(&chunk).await?;
+        progress(length, asset.size);
     }
     file.flush().await?;
     ensure!(length == asset.size, "{} ended early", asset.url);

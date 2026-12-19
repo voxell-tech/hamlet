@@ -12,9 +12,7 @@ use bevy::ui::{
     AlignItems, Display, JustifyContent, Overflow, UiRect, px,
 };
 use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
-    BehaviorExt, FrameProps, button, column, frame, label, row,
-};
+use bevy_fynix::views::{FrameProps, column, frame, label, row};
 use bevy_fynix::{ViewExt, derived, each, every_frame};
 use hamlet_client::chats::{Entry, Status, Transcript};
 use hamlet_client::messages::{Response, Resume, SteerNow, Withdraw};
@@ -23,10 +21,9 @@ use hamlet_client::outbox::RequestId;
 use hamlet_protocol::client::{
     AgentId, Fault, Reply, ReplyKind, ServerMessage,
 };
-use hamlet_ui::styles::{ICON, Looks, Tipped, action, note};
-use hamlet_ui::widgets::effects::Variant;
+use hamlet_ui::styles::{action, ghost_icon, note};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{AnyView, View, with_cx};
 
 use super::{reply, rewind};
@@ -249,20 +246,6 @@ pub(super) fn strip(hub: Entity) -> impl View {
     .within(column(()).gap(2.0))
 }
 
-/// A chevron with no fill or border, that runs `act`.
-fn ghost(
-    which: Glyph,
-    tip: &'static str,
-    act: impl Fn(&mut World) + Send + Sync + 'static,
-) -> AnyView {
-    button(glyph(which, ICON).tone(Tone::Dim))
-        .padding(UiRect::all(px(2.0)))
-        .tip(tip)
-        .variant(Variant::Text)
-        .on_activate(act)
-        .boxed()
-}
-
 /// One waiting line: what it says, how it waits, and its buttons.
 fn waiting(hub: Entity, line: &Waiting) -> AnyView {
     let (id, text, can_withdraw, full, from) = (
@@ -328,37 +311,40 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
                 .get_resource::<Opened>()
                 .is_some_and(|opened| opened.0.contains(id))
         };
-        let toggle = {
-            let closed =
-                derived(move |world: &World| {
+        let toggle =
+            {
+                let closed = derived(move |world: &World| {
                     match is_open(world, &open_a) {
                         true => Display::None,
                         false => Display::Flex,
                     }
                 })
                 .when(every_frame());
-            let opened =
-                derived(move |world: &World| {
+                let opened = derived(move |world: &World| {
                     match is_open(world, &open_b) {
                         true => Display::Flex,
                         false => Display::None,
                     }
                 })
                 .when(every_frame());
-            let flip = move |world: &mut World| {
-                let mut opened = world.resource_mut::<Opened>();
-                if !opened.0.remove(&open_c) {
-                    opened.0.insert(open_c.clone());
-                }
-            };
-            let flip_again = flip.clone();
-            row((
-                row((ghost(Glyph::Into, "Show all", flip),))
-                    .display(closed),
-                row((ghost(Glyph::Down, "Show less", flip_again),))
+                let flip = move |world: &mut World| {
+                    let mut opened = world.resource_mut::<Opened>();
+                    if !opened.0.remove(&open_c) {
+                        opened.0.insert(open_c.clone());
+                    }
+                };
+                let flip_again = flip.clone();
+                row((
+                    row((ghost_icon(Glyph::Into, "Show all", flip),))
+                        .display(closed),
+                    row((ghost_icon(
+                        Glyph::Down,
+                        "Show less",
+                        flip_again,
+                    ),))
                     .display(opened),
-            ))
-        };
+                ))
+            };
         let sender = match from.and_then(|from| {
             hamlet_client::realm::agent(cx.world, from)
         }) {

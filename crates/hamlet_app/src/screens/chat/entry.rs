@@ -24,7 +24,7 @@ use hamlet_ui::styles::{
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::ellipsis::{Keep, cut, one_line};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::widgets::platform::MonoText;
 use hamlet_ui::widgets::shimmer::shimmer;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
@@ -568,18 +568,12 @@ fn thought_row(
     };
     let head = button(
         row((
-            glyph(Glyph::Chevron, 10.0).rotation(resource::<
-                OpenTools,
-                _,
-            >(
-                move |open| {
-                    if open.0.contains(&turned) {
-                        180.0
-                    } else {
-                        90.0
-                    }
-                },
-            )),
+            fold_mark(
+                10.0,
+                resource::<OpenTools, _>(move |open| {
+                    open.0.contains(&turned)
+                }),
+            ),
             label(words).wrap(false).rules(small_rules),
         ))
         .gap(6.0)
