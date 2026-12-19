@@ -54,7 +54,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
     if scene == Scene::SettingsModels {
         world.resource_mut::<hamlet_app::models::Shelf>().models =
             super::hub::catalogue();
-        world.insert_resource(settings::Pane::Models);
+        world.insert_resource(settings::Pane::Realm);
     }
     if scene == Scene::SettingsEndpoints {
         world.insert_resource(settings::Pane::Endpoints);

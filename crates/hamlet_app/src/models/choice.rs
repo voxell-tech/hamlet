@@ -11,7 +11,7 @@ use hamlet_ui::styles::{bare, close, description, group, section};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{View, built};
 
-use super::{Defaults, Shelf, edit, model_name, newest};
+use super::{Shelf, edit, model_name, newest};
 use crate::roll::{agents_moved, either, hamlets_moved, moved};
 
 pub(super) fn home_default(world: &World) -> String {
@@ -19,21 +19,6 @@ pub(super) fn home_default(world: &World) -> String {
         .get_resource::<Settings>()
         .map(|settings| settings.0.model.clone())
         .unwrap_or_default()
-}
-
-/// The realm's default, the newest generation of the catalogue, and
-/// `now`.
-pub(super) fn home_defaults(world: &World) -> Defaults {
-    let settings = world.get_resource::<Settings>().map(|s| &s.0);
-    Defaults {
-        lead: settings.map(|s| s.model.clone()).unwrap_or_default(),
-        agent: settings
-            .map(|s| s.agent_model.clone())
-            .unwrap_or_default(),
-        worker: settings
-            .map(|s| s.worker_model.clone())
-            .unwrap_or_default(),
-    }
 }
 
 fn offered(

@@ -451,7 +451,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     if let Some(mut pane) = world
                         .get_resource_mut::<crate::settings::Pane>()
                     {
-                        *pane = crate::settings::Pane::Models;
+                        *pane = crate::settings::Pane::Realm;
                     }
                     close(world);
                 } else {
