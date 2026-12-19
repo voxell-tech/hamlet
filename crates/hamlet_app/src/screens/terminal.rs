@@ -39,6 +39,7 @@ use bevy_fynix::views::{
 use bevy_fynix::{
     ScopedExt, Theme, ViewExt, derived, every_frame, keyed,
 };
+use hamlet_client::devices::ThisDevice;
 use hamlet_client::outbox::RequestId;
 use hamlet_client::terminals::{
     self, TerminalId, TerminalOpened, Watched,
@@ -655,8 +656,9 @@ fn heading(panel: &PanelId) -> impl View + use<> {
                         parts.push(frame().grow(1.0).boxed());
                     }
                 }
+                let full = ThisDevice::can_full(cx.world);
                 parts.push(
-                    row(actions(&panel, hidden))
+                    row(actions(&panel, hidden, full))
                         .gap(0.0)
                         .shrink(0.0)
                         .boxed(),
@@ -690,9 +692,13 @@ fn hints(item: &list::Item) -> Vec<AnyView> {
 }
 
 /// The heading's presses.
-fn actions(panel: &PanelId, hidden: bool) -> Vec<AnyView> {
+fn actions(
+    panel: &PanelId,
+    hidden: bool,
+    full: bool,
+) -> Vec<AnyView> {
     let mut presses = Vec::<AnyView>::new();
-    if hidden {
+    if hidden && full {
         presses.push(press(
             Glyph::Plus,
             "New terminal or pin a bash",

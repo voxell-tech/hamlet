@@ -31,6 +31,7 @@ use bevy_fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
     resource,
 };
+use hamlet_client::devices::ThisDevice;
 use hamlet_client::realm;
 use hamlet_client::terminals::{self, Terminal, TerminalKind};
 use hamlet_protocol::client::{AgentId, AgentKind};
@@ -485,16 +486,25 @@ pub(super) fn side(panel: &PanelId) -> impl View + use<> {
             row((
                 row((caption("Terminals".to_string(), Tone::Faint),))
                     .grow(1.0),
-                button(glyph(Glyph::Plus, ICON).tone(Tone::Dim))
-                    .padding(UiRect::all(px(4.0)))
-                    .rules(link_row)
-                    .tooltip(|| note("New terminal or pin a bash"))
-                    .on_activate_with({
-                        let panel = panel.clone();
-                        move |world, node| {
-                            super::pick::toggle(world, node, &panel);
-                        }
-                    }),
+                if ThisDevice::can_full(cx.world) {
+                    button(glyph(Glyph::Plus, ICON).tone(Tone::Dim))
+                        .padding(UiRect::all(px(4.0)))
+                        .rules(link_row)
+                        .tooltip(|| {
+                            note("New terminal or pin a bash")
+                        })
+                        .on_activate_with({
+                            let panel = panel.clone();
+                            move |world, node| {
+                                super::pick::toggle(
+                                    world, node, &panel,
+                                );
+                            }
+                        })
+                        .boxed()
+                } else {
+                    frame().boxed()
+                },
             ))
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)

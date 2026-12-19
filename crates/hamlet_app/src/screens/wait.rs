@@ -23,6 +23,7 @@ use bevy_fynix::{
     ViewExt, component, derived, each, keyed, resource,
 };
 use hamlet_client::chats::{Chat, Entry, Transcript};
+use hamlet_client::devices::ThisDevice;
 use hamlet_client::messages::Answer;
 use hamlet_client::realm::{self, Kind, Parent, Purpose};
 use hamlet_client::waits::{Choice, ChoiceExt, RaisedBy, Waiting};
@@ -40,7 +41,7 @@ use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
 use hamlet_ui::widgets::platform::MonoText;
-use hamlet_ui::{AnyView, Cx, View, with_cx};
+use hamlet_ui::{AnyView, Cx, View, built, with_cx};
 
 use crate::age::Age;
 use crate::convo::{Convo, talk_at};
@@ -320,6 +321,27 @@ pub(crate) fn open(world: &mut World, wait: Entity) {
 /// The buttons of the answers `need` takes, on a card in `hub` or
 /// outside any.
 pub(crate) fn answers(hub: Option<Entity>, need: &Need) -> AnyView {
+    let need = need.clone();
+    built(move |cx| {
+        let full = ThisDevice::can_full(cx.world);
+        let mut need = need.clone();
+        // A device that may only chat can reply in the chat.
+        if !full {
+            need.answers.retain(|choice| *choice == Choice::Reply);
+        }
+        let buttons = answer_buttons(hub, &need);
+        if full || need.answers.is_empty() && !need.chat.is_some() {
+            return cx.build(buttons);
+        }
+        cx.build(column((
+            note("Answering needs a device with Full access."),
+            buttons,
+        )))
+    })
+    .boxed()
+}
+
+fn answer_buttons(hub: Option<Entity>, need: &Need) -> AnyView {
     let (refusing, agreeing): (Vec<usize>, Vec<usize>) =
         (0..need.answers.len()).partition(|&at| {
             matches!(
