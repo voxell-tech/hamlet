@@ -43,12 +43,17 @@ async fn hello(address: &ServerAddress) -> Result<Client> {
     Ok(client)
 }
 
-/// Connects and reads the server's initial state.
+/// Connects and reads the server's initial state, past the welcome
+/// that comes before it.
 pub async fn connect(
     address: &ServerAddress,
 ) -> Result<(Client, State)> {
     let mut client = hello(address).await?;
-    match client.next().await? {
+    let mut first = client.next().await?;
+    if matches!(first, ServerMessage::Welcome(_)) {
+        first = client.next().await?;
+    }
+    match first {
         ServerMessage::State(state) => Ok((client, state)),
         ServerMessage::Fault(fault) => bail!("{}", fault.text),
         _ => bail!("The server sent no state."),
@@ -59,9 +64,16 @@ pub async fn connect(
 /// and whether this build reads its state, then closes.
 pub async fn greet(address: &ServerAddress) -> Result<Greeting> {
     let mut client = hello(address).await?;
-    let text = client.text().await?;
-    let message = serde_json::from_str::<serde_json::Value>(&text)
-        .context("Invalid server message")?;
+    let mut text = client.text().await?;
+    let mut message =
+        serde_json::from_str::<serde_json::Value>(&text)
+            .context("Invalid server message")?;
+    // The welcome comes before the state.
+    if message["type"].as_str() == Some("welcome") {
+        text = client.text().await?;
+        message = serde_json::from_str::<serde_json::Value>(&text)
+            .context("Invalid server message")?;
+    }
     let greeting = match message["type"].as_str() {
         Some("state")
             if serde_json::from_str::<ServerMessage>(&text)
