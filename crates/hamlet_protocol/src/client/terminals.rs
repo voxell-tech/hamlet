@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{AgentId, RequestId};
 
+/// The most characters of a call's name in a cancel.
+pub const CALL_LENGTH: usize = 512;
+
 /// The most columns or rows a terminal takes.
 pub const TERMINAL_SIZE: u16 = 1000;
 
@@ -15,6 +18,12 @@ pub const TERMINAL_SIZE: u16 = 1000;
 )]
 #[serde(deny_unknown_fields)]
 pub struct TerminalView {
+    /// The name of the shell call its agent started last that is
+    /// still running, the one `cancel` ends (C25b): an opaque string
+    /// of at most [`CALL_LENGTH`] characters. Earlier running calls
+    /// are named only as they become the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
     /// The agent whose commands it shows. None for the chief's
     /// shell.
     #[serde(deserialize_with = "Option::deserialize")]
@@ -110,6 +119,18 @@ pub enum Terminal {
     /// Ends a terminal's processes and removes it.
     #[serde(rename = "close")]
     Close { id: RequestId, terminal: String },
+    /// Ends one running shell call of an agent's commands terminal
+    /// (C25b), `call` as its view names it. The call fails for its
+    /// agent with a note that the chief cancelled it, without what it
+    /// printed so far, and the agent's turn goes on. Answered with a
+    /// notice, or an error when no such call runs.
+    #[serde(rename = "cancel")]
+    Cancel {
+        #[schemars(length(min = 1, max = 512))]
+        call: String,
+        id: RequestId,
+        terminal: String,
+    },
     /// Names a terminal, its name then shown over the title its
     /// programs set.
     #[serde(rename = "rename")]

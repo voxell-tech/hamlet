@@ -61,7 +61,31 @@ pub(crate) struct CallId {
     pub key: String,
 }
 
+use hamlet_protocol::client::CALL_LENGTH;
+
 impl CallId {
+    /// The call as a commands terminal names it for a chief's cancel
+    /// (C25b): the runtime and key, the runtime's length first so no
+    /// two calls share a name.
+    pub(crate) fn run_id(&self) -> String {
+        let name = format!(
+            "{}:{}:{}",
+            self.runtime.len(),
+            self.runtime,
+            self.key
+        );
+        if name.chars().count() <= CALL_LENGTH {
+            return name;
+        }
+        // A long key is named by a hash of both parts, so every call
+        // has a name that fits a cancel.
+        use std::hash::{Hash, Hasher};
+        let mut hasher =
+            std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        format!("h:{:016x}", hasher.finish())
+    }
+
     fn identity(&self) -> Identity<'_> {
         Identity {
             source: &self.runtime,

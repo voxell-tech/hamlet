@@ -14,7 +14,7 @@ compatible with its own by semver's caret. Objects reject extra fields.
 
 ## Transport and handshake
 
-The server listens on `127.0.0.1` only, over plain `ws://`. Local clients
+The server listens on `127.0.0.1` over plain `ws://`. Local clients
 read the URL from `server.json` in the realm's folder and
 `connection.token` from `credentials.json` there. The folder is
 `HAMLET_HOME`, else `~/.hamlet`.
@@ -24,6 +24,30 @@ Set `HAMLET_SERVER` to the tunnel's local `ws://127.0.0.1:<port>` URL and
 `HAMLET_TOKEN` to that server's connection token. `HAMLET_SERVER` requires
 `HAMLET_TOKEN` and bypasses local discovery. Keep the token private;
 plain WebSocket is not encrypted.
+
+A server also takes clients on the network when started with `--listen
+<address:port>` (or `HAMLET_LISTEN`), `0.0.0.0:7314` for every interface
+of the machine. That listener speaks `wss://` and nothing else, so the
+server never takes a client off its own machine in plain. It is TLS 1.3
+alone, with a key and certificate the server makes for itself on first use
+(ECDSA P-256, kept in `credentials.json`). A client trusts no authority and
+no address: it trusts the **pin**, the SHA-256 of the server's public key
+(`SubjectPublicKeyInfo`) in 43 characters of unpadded URL-safe base64, which
+an invitation gives it, and it still checks the handshake's signature, so
+only the holder of that key is taken for the server. The certificate may be
+made again with the same key and the pin stays. The TLS handshake is asked
+for the name `hamlet`, and the name in the certificate is not checked. The
+WebSocket and its `hello` follow as on loopback.
+
+`--advertise <address:port>` (repeatable, or `HAMLET_ADVERTISE` separated by
+commas) names the addresses an invitation gives for the listener; without
+it the listener's own address is given, and for one bound to every address
+the address the machine reaches the network by. `server.json` holds them
+as `network`: `{"listen": "0.0.0.0:7314", "addresses": ["wss://…"], "pin":
+"…"}`, and `null` when the server does not listen on the network.
+
+An address list is tried in order, and a client never assumes the server is
+reachable at any one of them: a later address may be of another kind.
 
 Send `Hello` first, within 10 seconds:
 
@@ -173,7 +197,7 @@ messages and watch failures can answer with `fault` (see
 | `check` | Check a model, the connection or the providers' limits |
 | `read` | Fetch one document or list; `read` or failure `reply` |
 | `move-worktrees` | Copy worktrees to the workspace chosen in Settings |
-| `terminal` | Open, type into, resize, watch, rename or close a terminal |
+| `terminal` | Open, type into, resize, watch, rename, close a terminal, or cancel a command in one |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
 | `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
@@ -197,10 +221,20 @@ server, its state and tools, and what `find` last found; an `env` value
 is never sent, and a `null` value in `put` keeps the one the entry has.
 
 `terminal` is discriminated by `op` (`open`, `input`, `rename`,
-`resize`, `watch`, `unwatch`, `close`); see `terminals`. `open` starts
+`resize`, `watch`, `unwatch`, `close`, `cancel`); see `terminals`. `open` starts
 the chief's own shell (their login shell; PowerShell on Windows), with
 no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
 bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
+`cancel` carries the `terminal` of an agent's commands and a `call`, an
+opaque name of at most 512 characters that the server issues in
+`TerminalView.call`: the agent's newest shell call that still runs. The
+server cancels only the run of that agent that the name matches, so a call of
+another agent or conversation is never touched. The call fails for its agent
+with a note that the chief cancelled it, without the output it had printed,
+and the agent's turn goes on; its other running calls go on too, and the view
+names the next newest once this one ends. After any remote worktree comes
+home, the terminal prints `[stopped]`. `cancel` is answered with a notice, or
+with an error when no such call runs.
 
 ### Questions and answers
 

@@ -120,6 +120,7 @@ fn reopen(
         .collect::<Vec<_>>();
     for Kept { mut view, replay } in kept {
         view.running = false;
+        view.call = None;
         let gone = view.agent.is_some_and(|a| !agents.contains(&a))
             || view
                 .hamlet

@@ -19,7 +19,7 @@ use hamlet_ui::styles::{
     LINE, action, command, note, small_rules, text_button,
 };
 use hamlet_ui::widgets::ellipsis::one_line;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 use super::entry::{Fold, OpenTools, toggle};
@@ -62,14 +62,11 @@ pub(super) fn view(hub: Entity, chat: Entity, id: String) -> AnyView {
 fn chevron(
     open: impl Fn(&World) -> bool + Send + Sync + 'static,
 ) -> impl View {
-    glyph(Glyph::Chevron, 10.0).tone(Tone::Dim).rotation(
-        derived(
-            move |world: &World| {
-                if open(world) { 180.0 } else { 90.0 }
-            },
-        )
-        .when(every_frame()),
+    fold_mark(
+        10.0,
+        derived(move |world: &World| open(world)).when(every_frame()),
     )
+    .tone(Tone::Dim)
 }
 
 /// What a block holds while it is open.
