@@ -4,7 +4,15 @@ status: accepted
 
 # Agents use the web through their own Web tab in the chief's window
 
-An agent's web tools, `web_open`, `web_read`, `web_console`,
+Two tools need no window: `web_search` returns the top results of a
+search, and `web_fetch` returns the text of a page of another machine.
+The server makes the request itself, so every agent has them, workers
+included. Both are networked calls, so they pass the gate as
+`web_open` of a remote address does; `web_fetch` refuses a page on
+this machine, and a redirect to one. They run no scripts: a page that
+needs them is opened with `web_open`.
+
+An agent's other web tools, `web_open`, `web_read`, `web_console`,
 `web_wait`, `web_click` and `web_type`, act on a page in a Web tab of
 the agent's own, in the chief's window. The server sends each call to
 the window that draws Web panels and that the chief used last, as a
@@ -38,8 +46,9 @@ of the page's console, uncaught errors included, and its failed loads.
 
 ## Consequences
 
-- The agents' web tools work only while a window with Web panels is
-  open.
+- `web_open`, `web_read`, `web_console`, `web_wait`, `web_click` and
+  `web_type` work only while a window with Web panels is open;
+  `web_search` and `web_fetch` always work.
 - A click is a script's click: a page that only trusts input it can
   tell came from a person does not take it.
 - Pages fetch from other machines as they load, fonts and scripts

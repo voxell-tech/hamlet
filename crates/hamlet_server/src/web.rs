@@ -1,7 +1,10 @@
-//! The tools agents use the web with. Each acts on the agent's own
-//! page in a Web tab of the chief's window: the server asks the
-//! window the chief used last that draws Web panels, and waits for
-//! its answer (ADR 0017).
+//! The tools agents use the web with. `web_search` and `web_fetch`
+//! are made by the server itself, so every agent has them, workers
+//! too. The others act on the agent's own page in a Web tab of the
+//! chief's window: the server asks the window the chief used last
+//! that draws Web panels, and waits for its answer (ADR 0017).
+
+mod fetch;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -64,6 +67,8 @@ const NO_WINDOW: &str = "No window with Web panels is open, so \
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tool {
+    Search,
+    Fetch,
     Open,
     Read,
     Console,
@@ -73,7 +78,9 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 8] = [
+        Self::Search,
+        Self::Fetch,
         Self::Open,
         Self::Read,
         Self::Console,
@@ -84,6 +91,8 @@ impl Tool {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Self::Search => "web_search",
+            Self::Fetch => "web_fetch",
             Self::Open => "web_open",
             Self::Read => "web_read",
             Self::Console => "web_console",
@@ -100,6 +109,42 @@ impl Tool {
 
 pub(crate) fn specs() -> Vec<ToolSpec> {
     vec![
+        spec(
+            Tool::Search.name(),
+            "Search the web and get the top results: title, address \
+             and snippet of each. It needs no window. Read a result \
+             with web_fetch.",
+            json!({
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The words to search for.",
+                    },
+                },
+            }),
+            ToolSpecReplay::Safe,
+        ),
+        spec(
+            Tool::Fetch.name(),
+            "Fetch a page of another machine and get its text, \
+             without scripts, styles or markup. It needs no window, \
+             and runs no scripts: use web_open for a page that needs \
+             them, or one on this machine.",
+            json!({
+                "type": "object",
+                "required": ["address"],
+                "properties": {
+                    "address": {
+                        "type": "string",
+                        "description":
+                            "The page's address, as http or https.",
+                    },
+                },
+            }),
+            ToolSpecReplay::Safe,
+        ),
         spec(
         Tool::Open.name(),
         "Load a page in your own Web tab, which the chief can watch, \
@@ -226,6 +271,7 @@ fn target_schema() -> Value {
 /// machine.
 pub(crate) fn reaches_network(tool: Tool, arguments: &Value) -> bool {
     match tool {
+        Tool::Search | Tool::Fetch => true,
         Tool::Open => arguments
             .get("address")
             .and_then(Value::as_str)
@@ -329,6 +375,10 @@ fn act_of(
     arguments: &BTreeMap<String, Value>,
 ) -> Result<WebAct, String> {
     match tool {
+        Tool::Search | Tool::Fetch => {
+            Err("It is made by the server, not asked of a window."
+                .into())
+        }
         Tool::Open => {
             let typed = arguments
                 .get("address")
@@ -400,7 +450,30 @@ pub(crate) fn call(
     arguments: &BTreeMap<String, Value>,
     net: bool,
 ) -> anyhow::Result<impl Future<Output = Outcome> + Send + 'static> {
+    use futures::future::Either;
     let secrets = core.credentials.secrets();
+    if matches!(tool, Tool::Search | Tool::Fetch) {
+        let text = |key: &str| {
+            arguments
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (query, address) = (text("query"), text("address"));
+        return Ok(Either::Left(async move {
+            let found = match tool {
+                Tool::Search => fetch::search(&query).await,
+                _ => fetch::fetch(&address).await,
+            };
+            let mut outcome = match found {
+                Ok(words) => Outcome::text(cut(&words)),
+                Err(words) => Outcome::failed(words),
+            };
+            outcome.text = scrub_text(&secrets, &outcome.text);
+            outcome
+        }));
+    }
     let asked = match act_of(tool, arguments) {
         Err(words) => Err(words),
         Ok(act) => match core.clients.web.front() {
@@ -426,7 +499,7 @@ pub(crate) fn call(
             }
         },
     };
-    Ok(async move {
+    Ok(Either::Right(async move {
         let outcome = match asked {
             Err(words) => Outcome::failed(words),
             Ok((waiting, within)) => {
@@ -450,5 +523,5 @@ pub(crate) fn call(
         let mut outcome = outcome;
         outcome.text = scrub_text(&secrets, &outcome.text);
         outcome
-    })
+    }))
 }
