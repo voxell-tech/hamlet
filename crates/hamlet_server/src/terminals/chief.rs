@@ -11,6 +11,7 @@ use hamlet_protocol::client::{
 
 use super::screen::lock;
 use super::shell::{Key, open};
+use crate::calls::tool_runs::Cancelled;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
 
@@ -83,6 +84,11 @@ fn answer_request(
             core.publish();
             vec![said(&id, result)]
         }
+        TerminalRequest::Cancel { call, id, terminal } => {
+            let result = cancel_call(core, &terminal, &call);
+            core.publish();
+            vec![said(&id, result)]
+        }
         TerminalRequest::Rename { id, name, terminal } => {
             let name = name.trim();
             let result = if name.is_empty() {
@@ -100,6 +106,45 @@ fn answer_request(
         core.answer(client, answer)?;
     }
     Ok(())
+}
+
+/// Cancels shell call `call` of the commands terminal `terminal`
+/// (C25b).
+fn cancel_call(
+    core: &mut Core<'_, '_>,
+    terminal: &str,
+    call: &str,
+) -> Result<String, String> {
+    let Some(open) = core.terminals.open.get(terminal) else {
+        return Err(gone(terminal));
+    };
+    let Some(agent) = open.view.agent else {
+        return Err(
+            "Only an agent's commands can be cancelled.".into()
+        );
+    };
+    if !lock(&open.screen).calls.iter().any(|kept| kept == call) {
+        return Err("That command has already ended.".into());
+    }
+    let agent = hamlet_store::ids::AgentId(
+        i64::try_from(agent.0).map_err(|e| e.to_string())?,
+    );
+    match core.cancel_run(agent, call) {
+        Ok(Cancelled::Done) => Ok("Cancelled.".into()),
+        Ok(Cancelled::Over) => Err("That command has finished and \
+                                    is being wrapped up."
+            .into()),
+        Ok(Cancelled::Unknown) => {
+            // A call no run holds is not running: clear it.
+            if let Some(feed) =
+                core.terminals.feed(terminal, &core.inputs)
+            {
+                feed.ended_run(call, None);
+            }
+            Err("That command has already ended.".into())
+        }
+        Err(error) => Err(format!("{error:#}")),
+    }
 }
 
 /// The reply to request `id`: a notice, or an error in words.

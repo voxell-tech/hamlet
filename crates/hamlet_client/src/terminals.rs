@@ -266,6 +266,21 @@ pub fn close(
     }))
 }
 
+/// Ends the running shell call `call` of the commands terminal
+/// `terminal`; its agent's turn goes on.
+pub fn cancel(
+    world: &mut World,
+    terminal: Entity,
+    call: String,
+) -> Option<RequestId> {
+    let terminal = id_of(world, terminal)?;
+    Some(world.resource_mut::<Outbox>().send(|id| {
+        protocol::ClientMessage::Terminal(
+            protocol::Terminal::Cancel { call, id, terminal },
+        )
+    }))
+}
+
 /// Names `terminal` `name`, shown over the title its programs set.
 pub fn rename(
     world: &mut World,
