@@ -189,8 +189,8 @@ impl Server {
         Ok(server)
     }
 
-    /// Connects, says hello with the token and returns the first
-    /// state.
+    /// Connects, says hello with the token, reads the welcome and
+    /// returns the first state.
     pub async fn connect(&self) -> (Socket, Value) {
         let (mut socket, _) =
             tokio_tungstenite::connect_async(&self.url)
@@ -204,14 +204,18 @@ impl Server {
             ))
             .await
             .unwrap();
-        let state = tokio::time::timeout(HELLO, socket.next())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        let state =
-            serde_json::from_str::<Value>(state.to_text().unwrap())
+        let mut next = async |socket: &mut Socket| {
+            let frame = tokio::time::timeout(HELLO, socket.next())
+                .await
+                .unwrap()
+                .unwrap()
                 .unwrap();
+            serde_json::from_str::<Value>(frame.to_text().unwrap())
+                .unwrap()
+        };
+        let welcome = next(&mut socket).await;
+        assert_eq!(welcome["type"], "welcome");
+        let state = next(&mut socket).await;
         assert_eq!(state["type"], "state");
         (socket, state)
     }
