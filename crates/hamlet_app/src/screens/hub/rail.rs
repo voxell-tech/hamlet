@@ -57,7 +57,7 @@ use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::effects::{Edge, Variant, Wash};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
 use hamlet_ui::widgets::hint::search;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::widgets::tabs::{self, Spread};
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
@@ -2163,15 +2163,11 @@ fn chevron(
     shut: bool,
     says: &'static str,
 ) -> AnyView {
-    button(
-        glyph(Glyph::Chevron, 10.0)
-            .tone(if group == Group::Left {
-                Tone::Dim
-            } else {
-                Tone::Faint
-            })
-            .rotation(if shut { 90.0 } else { 180.0 }),
-    )
+    button(fold_mark(10.0, !shut).tone(if group == Group::Left {
+        Tone::Dim
+    } else {
+        Tone::Faint
+    }))
     .width(px(CHEVRON))
     .shrink(0.0)
     .padding(UiRect::all(px(0.0)))

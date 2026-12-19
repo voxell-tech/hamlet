@@ -110,6 +110,7 @@ impl ClientMessage {
                 Terminal::Open { id, .. }
                 | Terminal::Watch { id, .. }
                 | Terminal::Close { id, .. }
+                | Terminal::Cancel { id, .. }
                 | Terminal::Rename { id, .. },
             )
             | Self::WebIde(WebIde { id, .. })

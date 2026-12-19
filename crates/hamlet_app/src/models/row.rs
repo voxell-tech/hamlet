@@ -11,11 +11,8 @@ use bevy_fynix::{Focused, ScopedExt, ViewExt, derived, style};
 use hamlet_client::realm::Providers;
 use hamlet_protocol::client as protocol;
 use hamlet_ui::kinds::chip;
-use hamlet_ui::styles::{
-    ICON, Looks, marked, note, note_rules, small_rules,
-};
+use hamlet_ui::styles::{ICON, note, note_rules, small_rules};
 use hamlet_ui::theme::HamletTheme;
-use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::ellipsis::one_line;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
 use hamlet_ui::widgets::providers::provider_mark;
@@ -257,11 +254,9 @@ pub(crate) fn more_models(
     more: bool,
     set: impl Fn(&mut World, bool) + Send + Sync + 'static,
 ) -> AnyView {
-    let button = marked(
-        Glyph::Chevron,
+    hamlet_ui::styles::more_toggle(
         if more { "Show Less" } else { "Show More" },
+        more,
+        move |world| set(world, !more),
     )
-    .variant(Variant::Text)
-    .on_activate(move |world| set(world, !more));
-    row((button,)).boxed()
 }

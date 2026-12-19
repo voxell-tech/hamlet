@@ -30,7 +30,7 @@ use hamlet_ui::styles::{small_rules, text_button};
 use hamlet_ui::theme::contrast::{self, TEXT};
 use hamlet_ui::theme::{Palette, StatusKind};
 use hamlet_ui::widgets::ellipsis::{cut, one_line};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 use super::entry::{OpenTools, entry_view, toggle};
@@ -669,11 +669,13 @@ fn message(hub: Entity, chat: Entity, id: String) -> AnyView {
         let turned = is_open.clone();
         let head = button(
             row((
-                glyph(Glyph::Chevron, 10.0).tone(Tone::Dim).rotation(
+                fold_mark(
+                    10.0,
                     resource::<OpenTools, _>(move |open| {
-                        if turned(open) { 180.0 } else { 90.0 }
+                        turned(open)
                     }),
-                ),
+                )
+                .tone(Tone::Dim),
                 row((head,)).shrink(0.0),
                 preview,
             ))

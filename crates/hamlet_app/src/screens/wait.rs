@@ -13,11 +13,10 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::time::Time;
-use bevy::ui::{AlignItems, Display, UiRect, percent, px};
-use bevy_fynix::tokens::Tone;
+use bevy::ui::{AlignItems, Display, percent, px};
 use bevy_fynix::views::{
-    self, BehaviorExt, FrameProps, TooltipExt, column, frame, label,
-    row, scroll,
+    BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
+    scroll,
 };
 use bevy_fynix::{
     ViewExt, component, derived, each, keyed, resource,
@@ -33,12 +32,12 @@ use hamlet_protocol::client::{
 use hamlet_realm::needs::{TagAnswered, TagOpened};
 use hamlet_ui::kinds::card;
 use hamlet_ui::styles::{
-    CONTROL, Looks, bare, buttons, command_block, description,
-    marked, marked_wrapping, note, status_icon, status_mark,
+    Looks, bare, buttons, command_block, description, marked,
+    marked_wrapping, note, status_icon, status_mark,
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::widgets::platform::MonoText;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
@@ -607,27 +606,16 @@ fn more(hub: Entity, need: &Need) -> AnyView {
 }
 
 fn more_toggle(wait: Entity, open: bool) -> AnyView {
-    let (word, turn) =
-        if open { ("Less", 0.0) } else { ("More", 180.0) };
-    row((views::button(
-        row((
-            label(word).tone(Tone::Faint).wrap(false),
-            glyph(Glyph::Chevron, 12.0)
-                .rotation(turn)
-                .tone(Tone::Faint),
-        ))
-        .gap(6.0)
-        .align(AlignItems::Center),
+    hamlet_ui::styles::more_toggle(
+        if open { "Less" } else { "More" },
+        open,
+        move |world| {
+            let detailed = &mut world.resource_mut::<Detailed>().0;
+            if !detailed.remove(&wait) {
+                detailed.insert(wait);
+            }
+        },
     )
-    .padding(UiRect::axes(px(8.0), px(0.0)))
-    .min_height(px(CONTROL))
-    .variant(Variant::Text)
-    .on_activate(move |world| {
-        let detailed = &mut world.resource_mut::<Detailed>().0;
-        if !detailed.remove(&wait) {
-            detailed.insert(wait);
-        }
-    }),))
     .boxed()
 }
 
@@ -885,4 +873,64 @@ pub fn in_chat(hub: Entity) -> impl View {
             .max_height(percent(TALLEST))
             .display(shown),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::resource::Resource;
+    use bevy::ui::UiTransform;
+    use bevy::ui::widget::ImageNode;
+    use hamlet_ui::styles::more_toggle;
+    use hamlet_ui::theme::HamletTheme;
+    use hamlet_ui::widgets::icons::fold_mark;
+
+    use super::*;
+    use crate::testing::{panel_app, press_and_update};
+
+    #[derive(Resource, Default)]
+    struct Open(bool);
+
+    #[derive(Resource, Default)]
+    struct Pressed(bool);
+
+    /// The turn, in degrees, of every icon turned in place: a half
+    /// turn is written as the image flipped both ways.
+    fn turns(app: &mut App) -> Vec<f32> {
+        let world = app.world_mut();
+        world
+            .query::<(&UiTransform, &ImageNode)>()
+            .iter(world)
+            .map(|(t, image)| {
+                let flip = if image.flip_x { 180.0 } else { 0.0 };
+                (t.rotation.as_degrees() + flip)
+                    .rem_euclid(360.0)
+                    .round()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_fold_mark_turns_in_place_and_more_toggle_runs_its_act() {
+        let mut app = panel_app();
+        app.init_resource::<Open>().init_resource::<Pressed>();
+        bevy_fynix::mount::<HamletTheme>(
+            app.world_mut(),
+            row((
+                fold_mark(10.0, resource::<Open, _>(|open| open.0)),
+                more_toggle("More", false, |world| {
+                    world.resource_mut::<Pressed>().0 = true;
+                }),
+            )),
+        );
+        app.update();
+        app.update();
+        assert!(turns(&mut app).contains(&90.0), "shut");
+        app.world_mut().resource_mut::<Open>().0 = true;
+        for _ in 0..4 {
+            app.update();
+        }
+        assert!(turns(&mut app).contains(&180.0), "open");
+        press_and_update(&mut app, "More");
+        assert!(app.world().resource::<Pressed>().0, "the act ran");
+    }
 }
