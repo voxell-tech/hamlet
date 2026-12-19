@@ -233,6 +233,7 @@ diesel::table! {
         agent -> BigInt,
         profile -> BigInt,
         model -> Nullable<Text>,
+        access -> Text,
     }
 }
 

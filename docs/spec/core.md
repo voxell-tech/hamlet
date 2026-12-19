@@ -193,7 +193,7 @@ own:
   open (ADR 0018). The acts a chief reserved and new folders still wait.
 
 An agent that works on no folder is held by none of these for its edits and
-commands; the folders it proposes and the acts a chief reserved still wait,
+commands, except the Hand, whose own level holds it (S39); the folders it proposes and the acts a chief reserved still wait,
 and its network is open or waits as above.
 
 **C7.** A hamlet answers to its chiefs: the human who founded it, or, for a

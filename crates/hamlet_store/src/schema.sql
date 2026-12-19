@@ -131,7 +131,10 @@ CREATE TABLE hand (
     agent INTEGER PRIMARY KEY REFERENCES agent(id),
     profile INTEGER NOT NULL UNIQUE REFERENCES profile(id),
     -- The model chosen for it; the realm's default while none.
-    model TEXT
+    model TEXT,
+    -- How far its edits and commands go without a chief's answer.
+    access TEXT NOT NULL DEFAULT 'auto' CHECK (access IN
+        ('supervised', 'accept-edits', 'auto', 'full'))
 ) STRICT;
 
 -- A profile working in a hamlet. Its branch is agents/<agent> in its

@@ -36,7 +36,7 @@ const SCHEMA: &str = include_str!("schema.sql");
 
 /// The columns added to the schema since its first release, as table,
 /// column and type. A database made without one gains it as it opens.
-const ADDED: [(&str, &str, &str); 3] = [
+const ADDED: [(&str, &str, &str); 4] = [
     (
         "tool_call",
         "resolved",
@@ -48,6 +48,12 @@ const ADDED: [(&str, &str, &str); 3] = [
         "TEXT CHECK (overview IS NULL OR json_valid(overview))",
     ),
     ("wait", "by_agent", "INTEGER REFERENCES agent(id)"),
+    (
+        "hand",
+        "access",
+        "TEXT NOT NULL DEFAULT 'auto' CHECK (access IN \
+         ('supervised', 'accept-edits', 'auto', 'full'))",
+    ),
 ];
 
 /// Stores a type as the text it converts into, read back by parsing

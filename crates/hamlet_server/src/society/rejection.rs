@@ -378,7 +378,10 @@ pub(crate) enum Rejection {
     NoAccess,
     #[error("The hamlet does not work on `{path}`.")]
     NotWorkedOn { path: String },
-    #[error("Only an agent of a hamlet has permissions of its own.")]
+    #[error(
+        "Only the Hand and an agent of a hamlet have permissions of \
+         their own."
+    )]
     NoPermissionsHere,
     #[error("There is no effort `{level}`.")]
     NoEffort { level: String },

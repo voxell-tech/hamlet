@@ -280,6 +280,16 @@ async fn a_chief_runs_a_hamlet_by_commands() {
         s.chief.rejected(ada, "/permissions agent#2 root").await;
     assert!(reply.contains("supervised"), "{reply}");
 
+    // The Hand's permissions are a chief's to set as well.
+    s.chief.command(ada, "/permissions hand supervised").await;
+    s.chief
+        .until("the Hand's permissions", |c| {
+            c.agent("hand")
+                .is_some_and(|a| a.access == Access::Supervised)
+        })
+        .await;
+    s.chief.command(ada, "/permissions hand auto").await;
+
     // The lead's office passes to another agent.
     s.chief.command(ada, "/lead agent#3 handing over").await;
     s.chief
