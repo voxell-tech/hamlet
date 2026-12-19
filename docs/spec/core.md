@@ -102,7 +102,7 @@ earlier one gave. Each such call is a call of that tool: the gate rules on it
 as on any other (H11), and it runs under the same sandbox. Only the script's
 output and return value reach the model. The script runs in a sandbox with no
 other capability, and a call cut off by a restart is replayed from what it had
-already got. A parent can turn it off with `set_tools` like any tool.
+already got. A parent can turn it off with `set_tools` like any tool. The charter tells an agent that has it to use it for a job of several calls.
 
 **C17.** A chief can add tools by hand: a program with a manifest, in a
 folder of the realm that agents can read and never write. Each is offered
