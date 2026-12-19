@@ -246,6 +246,10 @@ pub(super) fn strip(hub: Entity) -> impl View {
     .within(column(()).gap(2.0))
 }
 
+/// How far the words of a waiting line sit below the top of its row,
+/// in line with the buttons.
+const LEVEL: f32 = 5.0;
+
 /// One waiting line: what it says, how it waits, and its buttons.
 fn waiting(hub: Entity, line: &Waiting) -> AnyView {
     let (id, text, can_withdraw, full, from) = (
@@ -372,8 +376,11 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
                 }
             })
             .when(every_frame());
+        // The words start level with the first line of the buttons
+        // beside them, which are taller.
+        let level = UiRect::top(px(LEVEL));
         row((
-            toggle,
+            row((toggle,)).padding(level),
             sender,
             column((
                 column((short,)).display(words_short),
@@ -381,8 +388,9 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             ))
             .grow(1.0)
             .min_width(px(0.0))
+            .padding(level)
             .overflow(Overflow::clip()),
-            note(words),
+            row((note(words),)).padding(level),
             now,
             cancel,
         ))
@@ -390,7 +398,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
         // Top left, as a fold's chevron is, when the words open to
         // several lines.
         .align(AlignItems::FlexStart)
-        .padding(UiRect::axes(px(8.0), px(0.0)))
+        .padding(UiRect::axes(px(8.0), px(4.0)))
         .fill(theme.palette.button_hover)
         .radius(theme.space.round)
     })
