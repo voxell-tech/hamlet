@@ -18,8 +18,8 @@ use bevy_fynix::dock::DockWindowKind;
 use bevy_fynix::shortcut::Scope;
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, column, dropdown, frame,
-    label, number_field, row, scroll, slider,
+    BehaviorExt, FrameProps, TooltipExt, column, frame, label,
+    number_field, row, scroll, slider,
 };
 use bevy_fynix::{
     Binding, Prop, ScopedExt, ViewExt, derived, keyed, resource,
@@ -37,7 +37,8 @@ use hamlet_realm::sound::SoundSettings;
 use hamlet_ui::styles::{
     Fills, ICON, action, bad_action, bare, beside, breadcrumb,
     buttons, close, description, filling, list, nav_list, note,
-    parts, pill, section, small_rules, text_input, title, valued_row,
+    parts, pick, pill, section, small_rules, text_input, title,
+    valued_row,
 };
 use hamlet_ui::widgets::edges::faded;
 use hamlet_ui::widgets::ellipsis::cut;
@@ -358,7 +359,7 @@ fn agents() -> impl View {
             told(
                 built(|cx| {
                     cx.build(
-                        dropdown(
+                        pick(
                             EFFORTS.map(|(_, name)| name),
                             Binding::new(
                                 resource::<Settings, _>(|s| {
@@ -376,7 +377,6 @@ fn agents() -> impl View {
                                     });
                                 },
                             ),
-                            Glyph::Chevron.image(ICON),
                         )
                         .width(px(160.0)),
                     )
@@ -392,7 +392,7 @@ fn agents() -> impl View {
             told(
                 built(|cx| {
                     cx.build(
-                        dropdown(
+                        pick(
                             NEWCOMERS.map(|(_, name)| name),
                             Binding::new(
                                 resource::<Settings, _>(|s| {
@@ -410,7 +410,6 @@ fn agents() -> impl View {
                                     });
                                 },
                             ),
-                            Glyph::Chevron.image(ICON),
                         )
                         .width(px(160.0)),
                     )

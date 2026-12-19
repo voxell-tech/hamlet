@@ -11,7 +11,7 @@ use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, percent, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    FrameProps, TooltipExt, column, dropdown, label, row, slider,
+    FrameProps, TooltipExt, column, label, row, slider,
 };
 use bevy_fynix::{Binding, ViewExt, derived, every_frame, resource};
 use hamlet_realm::pick::Orbit;
@@ -19,7 +19,7 @@ use hamlet_realm::sky::{
     DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
 };
 use hamlet_realm::{North, Sky};
-use hamlet_ui::styles::{action, close, note, parts};
+use hamlet_ui::styles::{action, close, note, parts, pick};
 use hamlet_ui::widgets::dial::{Face, dial};
 use hamlet_ui::widgets::disclosure::disclosure;
 use hamlet_ui::widgets::icons::{Glyph, glyph};
@@ -47,7 +47,7 @@ struct FogOpen(bool);
 fn quality() -> impl View {
     built(|cx| {
         cx.build(
-            dropdown(
+            pick(
                 Quality::ALL.map(Quality::name),
                 Binding::new(
                     resource::<Quality, _>(|q| {
@@ -61,7 +61,6 @@ fn quality() -> impl View {
                             Quality::ALL[at];
                     },
                 ),
-                Glyph::Chevron.image(hamlet_ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),
@@ -73,7 +72,7 @@ fn quality() -> impl View {
 fn frame_cap() -> impl View {
     built(|cx| {
         cx.build(
-            dropdown(
+            pick(
                 FrameCap::ALL.map(FrameCap::name),
                 Binding::new(
                     resource::<FrameCap, _>(|cap| {
@@ -89,7 +88,6 @@ fn frame_cap() -> impl View {
                         );
                     },
                 ),
-                Glyph::Chevron.image(hamlet_ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),

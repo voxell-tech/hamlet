@@ -14,8 +14,8 @@ use bevy::ui::{
 };
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, frame, icon,
-    label, menu_button, row, scroll,
+    BehaviorExt, Button, FrameProps, TooltipExt, button, column,
+    frame, icon, label, menu_button, row, scroll,
 };
 use bevy_fynix::{
     ScopedExt, Signal, ViewExt, component, derived, every_frame,
@@ -385,18 +385,17 @@ struct ChipOpen;
 
 /// The chip of the model, effort and tier, which opens their popup.
 fn model_chip(agent: Entity) -> impl View {
-    button(
+    picker_chip(
         row((world_menu::chip(agent), glyph(Glyph::Chevron, 12.0)))
             .gap(6.0)
             .align(AlignItems::Center)
             .min_width(px(0.0)),
+        |chip| {
+            chip.min_width(px(0.0))
+                .max_width(percent(100.0))
+                .overflow(Overflow::clip_x())
+        },
     )
-    .min_width(px(0.0))
-    .max_width(percent(100.0))
-    .overflow(Overflow::clip_x())
-    .padding(UiRect::axes(px(8.0), px(0.0)))
-    .rules(chip_style)
-    .tagged(Variant::Text)
     .tagged(world_menu::Hook::Chip)
     .tagged(ModelChip(agent))
     .on_activate(move |world| {
@@ -420,6 +419,18 @@ fn mark_open_chips(
             commands.entity(chip).try_remove::<ChipOpen>();
         }
     }
+}
+
+/// A button of the composer's toolbar that shows `content` as a chip,
+/// picked while [`ChipOpen`].
+fn picker_chip<C: View + 'static>(
+    content: C,
+    shape: impl FnOnce(Button<C>) -> Button<C>,
+) -> impl View + BehaviorExt + TooltipExt {
+    shape(button(content))
+        .padding(UiRect::axes(px(8.0), px(0.0)))
+        .rules(chip_style)
+        .tagged(Variant::Text)
 }
 
 /// The style of a chip of the composer, picked while [`ChipOpen`].
@@ -502,12 +513,10 @@ fn mode_chip(agent: Entity, bar: Entity) -> impl View {
                 },
             )
             .within(row(()));
-            button(
+            picker_chip(
                 row((face, shown)).gap(0.0).align(AlignItems::Center),
+                |chip| chip,
             )
-            .padding(UiRect::axes(px(8.0), px(0.0)))
-            .rules(chip_style)
-            .tagged(Variant::Text)
             .tagged(PermissionsChip(agent))
             .tooltip(move || {
                 note(

@@ -13,8 +13,7 @@ use bevy::time::Time;
 use bevy::ui::{AlignItems, px};
 use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{
-    BehaviorExt, FrameProps, column, dropdown, frame, label, popup,
-    row,
+    BehaviorExt, FrameProps, column, frame, label, popup, row,
 };
 use bevy_fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
@@ -26,7 +25,7 @@ use hamlet_client::realm::{
 use hamlet_desktop::folder::{ChooseFolder, FolderChosen};
 use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
-    ICON, Looks, action, button, description, lettered, section,
+    Looks, action, button, description, lettered, pick, section,
 };
 use hamlet_ui::widgets::effects::Variant;
 use hamlet_ui::widgets::icons::Glyph;
@@ -135,7 +134,7 @@ fn lead() -> impl View {
             hamlet_ui::styles::close((
                 section("Its lead"),
                 description(meaning),
-                dropdown(
+                pick(
                     shown,
                     Binding::new(at, move |world, picked: usize| {
                         world.resource_mut::<Founding>().lead =
@@ -144,7 +143,6 @@ fn lead() -> impl View {
                                 .and_then(|at| found.get(at))
                                 .map(|(id, _)| *id);
                     }),
-                    Glyph::Chevron.image(ICON),
                 ),
             ))
             .boxed()

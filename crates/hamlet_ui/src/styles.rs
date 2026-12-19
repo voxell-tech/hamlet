@@ -628,6 +628,48 @@ pub fn lettered(
 /// The side of an icon set beside lettering.
 pub const ICON: f32 = 14.0;
 
+/// The side of the lettering and marks on a reference chip.
+pub const CHIP_TEXT: f32 = 12.0;
+
+/// A dropdown of `options` that writes the index chosen to
+/// `selected`, with the chevron every dropdown has.
+pub fn pick<S: Into<String>>(
+    options: impl IntoIterator<Item = S>,
+    selected: bevy_fynix::Binding<usize>,
+) -> views::Dropdown {
+    views::dropdown(options, selected, Glyph::Chevron.image(ICON))
+}
+
+/// The face of a reference chip: `mark`, when there is one, and
+/// `name` on the reference fill, round and small.
+pub fn reference_chip(
+    cx: &mut Cx,
+    mark: Option<Glyph>,
+    name: String,
+) -> impl View + use<> {
+    let theme = cx.theme();
+    let mut parts = Vec::<AnyView>::new();
+    if let Some(mark) = mark {
+        parts.push(
+            raised(glyph(mark, CHIP_TEXT).tone(Tone::Reference))
+                .boxed(),
+        );
+    }
+    parts.push(
+        label(name)
+            .size(CHIP_TEXT)
+            .wrap(false)
+            .tone(Tone::Reference)
+            .boxed(),
+    );
+    row(parts)
+        .gap(4.0)
+        .align(AlignItems::Center)
+        .padding(UiRect::axes(px(6.0), px(1.0)))
+        .fill(theme.palette.status.info.fill)
+        .radius(theme.space.round)
+}
+
 /// An icon set a pixel high, on the middle of the lettering beside
 /// it.
 pub fn raised(mark: impl View + 'static) -> impl View + FrameProps {

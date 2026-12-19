@@ -3,11 +3,13 @@
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
 use bevy::ui::percent;
-use bevy_fynix::views::{FrameProps, column, dropdown};
+use bevy_fynix::views::{FrameProps, column};
 use bevy_fynix::{Binding, ViewExt, keyed};
 use hamlet_client::realm::{Bylaws, Settings};
 use hamlet_protocol::{Effort, client as protocol};
-use hamlet_ui::styles::{bare, close, description, group, section};
+use hamlet_ui::styles::{
+    bare, close, description, group, pick, section,
+};
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{View, built};
 
@@ -93,7 +95,7 @@ fn chooser(
             .unwrap_or(names.len());
         let (names, write, was) =
             (names.clone(), write.clone(), now.clone());
-        dropdown(
+        pick(
             names
                 .iter()
                 .map(|name| model_name(name).to_string())
@@ -105,7 +107,6 @@ fn chooser(
                     write(world, picked);
                 }
             }),
-            Glyph::Chevron.image(hamlet_ui::styles::ICON),
         )
         .width(percent(100.0))
         .max_width(percent(100.0))
