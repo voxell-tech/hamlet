@@ -338,6 +338,15 @@ fn chime() -> Vec<f32> {
     finish(out, 0.4, false)
 }
 
+/// An agent's turn is finished: two soft tines, a major third
+/// apart, the second a little warmer than the first.
+fn done() -> Vec<f32> {
+    let mut out = empty(1.1);
+    tine(&mut out, 0.0, 74.0, 0.55);
+    tine(&mut out, 0.13, 78.0, 0.75);
+    finish(out, 0.3, false)
+}
+
 /// A fault: a soft thud, and a low round note that sinks a tone.
 fn fault() -> Vec<f32> {
     let mut out = empty(1.3);
@@ -393,6 +402,7 @@ pub(super) fn make(sound: Sound) -> Option<Vec<f32>> {
         Sound::Denied => denied(),
         Sound::Stopped => stopped(),
         Sound::Chime => chime(),
+        Sound::Done => done(),
         Sound::Fault => fault(),
         _ => return None,
     })

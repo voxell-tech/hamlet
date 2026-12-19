@@ -473,6 +473,7 @@ fn main() {
         (34.9, Sound::Hammer),
         (38.0, Sound::Think),
         (41.0, Sound::Chime),
+        (43.5, Sound::Done),
         (46.0, Sound::Tap),
         (46.02, Sound::Allowed),
         (50.0, Sound::Lift),

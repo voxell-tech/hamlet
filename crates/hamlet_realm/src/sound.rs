@@ -111,7 +111,7 @@ pub struct SoundSettings {
     pub music_level: f32,
     /// The volume of each kind of sound, before the master volume:
     /// wind; footsteps; hammer, wheel, steam, quill and kite; doors
-    /// and letters; the chime and the fault note.
+    /// and letters; the chime, the done notes and the fault note.
     pub ambience: f32,
     pub steps: f32,
     pub work: f32,
@@ -160,11 +160,11 @@ pub struct SoundSettings {
     /// The share a sound's volume may stray from one playing to the
     /// next.
     pub sway: f32,
-    /// Seconds within which a second chime or fault note is left
-    /// out.
+    /// Seconds within which a second chime, done or fault note is
+    /// left out.
     pub alert_gap: f32,
-    /// True when the chime and the fault note are as loud wherever
-    /// the camera is.
+    /// True when the chime, done and fault notes are as loud
+    /// wherever the camera is.
     pub alerts_everywhere: bool,
     /// Seconds the ambience takes to change with the hour.
     pub fade: f32,
