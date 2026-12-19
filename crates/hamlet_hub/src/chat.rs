@@ -377,7 +377,7 @@ fn response(
     if rejected || said == Said::Reply {
         let text = text.clone();
         commands.queue(move |world: &mut World| {
-            let text = hamlet_client::names::say(world, &text);
+            let text = hamlet_core::client::names::say(world, &text);
             let hub = from
                 .filter(|hub| world.get::<Draft>(*hub).is_some())
                 .or_else(|| crate::hub::active(world));

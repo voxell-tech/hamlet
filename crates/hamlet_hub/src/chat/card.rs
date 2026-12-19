@@ -45,7 +45,8 @@ pub(super) fn view(hub: Entity, chat: Entity, id: String) -> AnyView {
                 cx.build(summary(hub, chat, id))
             }
             Some(Entry::Merged { from, name }) => {
-                let name = hamlet_client::names::say(cx.world, &name);
+                let name =
+                    hamlet_core::client::names::say(cx.world, &name);
                 cx.build(merged(hub, chat, id, from, name))
             }
             Some(Entry::Event(happened)) => cx.build(event(happened)),
@@ -204,7 +205,7 @@ fn changed(from: &str, to: &str) -> String {
 fn who(world: &World, by: &str) -> String {
     match by == hamlet_society::chief::chief_name(world) {
         true => "you".to_string(),
-        false => hamlet_client::names::say(world, by),
+        false => hamlet_core::client::names::say(world, by),
     }
 }
 

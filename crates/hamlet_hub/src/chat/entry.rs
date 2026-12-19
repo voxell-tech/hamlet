@@ -210,7 +210,7 @@ fn whom(
         .filter(|shown| !shown.is_empty() && shown != to);
     let words = match shown {
         Some(shown) => shown,
-        None => hamlet_client::names::say(world, to),
+        None => hamlet_core::client::names::say(world, to),
     };
     (found, words)
 }

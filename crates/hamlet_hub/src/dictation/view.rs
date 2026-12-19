@@ -8,21 +8,23 @@ use bevy::ecs::world::World;
 use bevy::ui::{
     AlignItems, Display, JustifyContent, PositionType, UiRect, px,
 };
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, frame,
     label, row,
 };
-use bevy_fynix::{ScopedExt, ViewExt, derived, every_frame, keyed};
-use hamlet_ui::styles::{
+use hamlet_core::fynix::{
+    ScopedExt, ViewExt, derived, every_frame, keyed,
+};
+use hamlet_core::ui::styles::{
     ICON, Looks, action, description, note, progress_bar, small_rules,
 };
-use hamlet_ui::theme::StatusKind;
-use hamlet_ui::widgets::effects::Variant;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
-use hamlet_ui::widgets::shimmer::shimmer;
-use hamlet_ui::widgets::spoken::Spoken;
-use hamlet_ui::{AnyView, with_cx};
+use hamlet_core::ui::theme::StatusKind;
+use hamlet_core::ui::widgets::effects::Variant;
+use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::shimmer::shimmer;
+use hamlet_core::ui::widgets::spoken::Spoken;
+use hamlet_core::ui::{AnyView, with_cx};
 
 use super::live::{self, STOP, TOGGLE};
 use super::state::{Face, Model, STEPS, Strip};

@@ -11,13 +11,13 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::world::World;
 use bevy::input::keyboard::KeyCode;
 use bevy::time::Time;
-use bevy_fynix::shortcut::{
+use hamlet_core::fynix::shortcut::{
     CommandId, CommandSpec, GLOBAL, ScopeId, ShortcutAppExt,
 };
 use hamlet_core::panels::PanelSystems;
+use hamlet_core::ui::theme::StatusKind;
+use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_dictation::Transcriber;
-use hamlet_ui::theme::StatusKind;
-use hamlet_ui::widgets::keys::Keys;
 
 use super::engine::{self, Launch, Link};
 use super::state::{
@@ -310,7 +310,7 @@ mod tests {
 
     use bevy::app::App;
     use bevy::ecs::query::With;
-    use bevy_fynix::views::RichField;
+    use hamlet_core::fynix::views::RichField;
 
     use super::*;
     use crate::testing::{composer_app, convo};

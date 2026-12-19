@@ -6,8 +6,8 @@ use bevy::ecs::query::{With, Without};
 use bevy::ecs::world::World;
 use bevy::input_focus::InputFocus;
 use bevy::text::EditableText;
-use bevy_fynix::views::RichField;
-use hamlet_client::realm::{Identity, Left, shown_of};
+use hamlet_core::client::realm::{Identity, Left, shown_of};
+use hamlet_core::fynix::views::RichField;
 
 use super::{field, focus, suggestions};
 use crate::convo;
@@ -105,8 +105,8 @@ mod tests {
     use bevy::ecs::query::With;
     use bevy::input_focus::{FocusCause, InputFocus};
     use bevy::text::EditableText;
-    use bevy_fynix::views::{Caret, Piece, RichField};
-    use hamlet_client::realm::shown_of;
+    use hamlet_core::client::realm::shown_of;
+    use hamlet_core::fynix::views::{Caret, Piece, RichField};
 
     use super::super::{ChatField, Draft};
     use super::*;

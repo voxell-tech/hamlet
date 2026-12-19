@@ -76,7 +76,7 @@ impl Source for Mentions {
 
 #[cfg(test)]
 mod tests {
-    use hamlet_client::realm::{Shown, hamlet, named};
+    use hamlet_core::client::realm::{Shown, hamlet, named};
 
     use super::*;
     use crate::testing::{panel_app, seat_hand};

@@ -11,20 +11,24 @@ use bevy::ecs::world::World;
 use bevy::ui::{
     AlignItems, Display, JustifyContent, Overflow, UiRect, px,
 };
-use bevy_fynix::tokens::Tone;
-use bevy_fynix::views::{FrameProps, column, frame, label, row};
-use bevy_fynix::{ViewExt, derived, each, every_frame};
-use hamlet_client::chats::{Entry, Status, Transcript};
-use hamlet_client::messages::{Response, Resume, SteerNow, Withdraw};
-use hamlet_client::names;
-use hamlet_client::outbox::RequestId;
-use hamlet_protocol::client::{
+use hamlet_core::client::chats::{Entry, Status, Transcript};
+use hamlet_core::client::messages::{
+    Response, Resume, SteerNow, Withdraw,
+};
+use hamlet_core::client::names;
+use hamlet_core::client::outbox::RequestId;
+use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::views::{
+    FrameProps, column, frame, label, row,
+};
+use hamlet_core::fynix::{ViewExt, derived, each, every_frame};
+use hamlet_core::protocol::client::{
     AgentId, Fault, Reply, ReplyKind, ServerMessage,
 };
-use hamlet_ui::styles::{action, ghost_icon, note};
-use hamlet_ui::widgets::ellipsis::{cut, one_line};
-use hamlet_ui::widgets::icons::Glyph;
-use hamlet_ui::{AnyView, View, with_cx};
+use hamlet_core::ui::styles::{action, ghost_icon, note};
+use hamlet_core::ui::widgets::ellipsis::{cut, one_line};
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{AnyView, View, with_cx};
 
 use super::{reply, rewind};
 use crate::convo;
@@ -350,7 +354,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
                 ))
             };
         let sender = match from.and_then(|from| {
-            hamlet_client::realm::agent(cx.world, from)
+            hamlet_core::client::realm::agent(cx.world, from)
         }) {
             Some(agent) => row((agent_chip(cx.world, agent),))
                 .shrink(0.0)
@@ -442,8 +446,8 @@ pub(super) fn line(hub: Entity) -> impl View {
 
 #[cfg(test)]
 mod tests {
-    use hamlet_client::chats::{Entry, Item};
-    use hamlet_ui::styles::ICON;
+    use hamlet_core::client::chats::{Entry, Item};
+    use hamlet_core::ui::styles::ICON;
 
     use super::*;
 
@@ -543,8 +547,8 @@ mod tests {
     /// server to withdraw exactly that id, and a refusal is told.
     #[test]
     fn the_cross_withdraws_an_agents_message_and_a_refusal_is_told() {
-        use hamlet_client::outbox::Outbox;
-        use hamlet_protocol::client as protocol;
+        use hamlet_core::client::outbox::Outbox;
+        use hamlet_core::protocol::client as protocol;
 
         use crate::chat::Draft;
         use crate::testing::{convo, hub, panel_app};
@@ -568,10 +572,9 @@ mod tests {
             }]),
         );
         app.update();
-        bevy_fynix::mount::<hamlet_ui::theme::HamletTheme>(
-            app.world_mut(),
-            strip(hub),
-        );
+        hamlet_core::fynix::mount::<
+            hamlet_core::ui::theme::HamletTheme,
+        >(app.world_mut(), strip(hub));
         app.update();
         let world = app.world_mut();
         let mut cross = world
@@ -602,7 +605,7 @@ mod tests {
             })
             .expect("a withdraw was sent");
         assert_eq!(item, "queued:req-9");
-        hamlet_client::receive(
+        hamlet_core::client::receive(
             app.world_mut(),
             ServerMessage::Reply(Reply {
                 to,

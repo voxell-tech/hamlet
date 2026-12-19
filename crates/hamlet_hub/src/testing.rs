@@ -39,7 +39,7 @@ pub fn composer_app() -> (App, Entity) {
         .init_resource::<crate::world_menu::Open>()
         .init_resource::<hamlet_core::fynix::dock::DockDrag>()
         .insert_resource(crate::reference::links())
-        .add_plugins((crate::chat::plugin, crate::sounds::plugin));
+        .add_plugins(crate::chat::plugin);
     seat_ada(&mut app);
     let hub = hub(&mut app);
     hamlet_core::fynix::mount::<HamletTheme>(

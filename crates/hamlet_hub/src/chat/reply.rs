@@ -342,7 +342,10 @@ pub(super) fn answered(
             column((
                 label(format!(
                     "Replying to {}",
-                    hamlet_client::names::say(cx.world, &answers.by)
+                    hamlet_core::client::names::say(
+                        cx.world,
+                        &answers.by
+                    )
                 ))
                 .bold(true)
                 .wrap(false)
@@ -388,7 +391,10 @@ fn shown(cx: &Cx, hub: Entity, answers: &Answers) -> AnyView {
         column((
             label(format!(
                 "Replying to {}",
-                hamlet_client::names::say(cx.world, &answers.by)
+                hamlet_core::client::names::say(
+                    cx.world,
+                    &answers.by
+                )
             ))
             .bold(true)
             .wrap(false)

@@ -5,8 +5,8 @@
 
 use bevy::app::App;
 use bevy::ecs::entity::Entity;
-use bevy_fynix::shortcut::ScopeId;
-use hamlet_ui::AnyView;
+use hamlet_core::fynix::shortcut::ScopeId;
+use hamlet_core::ui::AnyView;
 
 #[cfg(feature = "dictation")]
 mod engine;
