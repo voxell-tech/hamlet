@@ -480,7 +480,7 @@ pub fn realm() -> AnyView {
         },
     );
     group((
-        heading(Glyph::Globe, "The realm"),
+        heading(Glyph::Mountains, "The realm"),
         line("The Hand's budget starts again every", period),
         spend,
     ))

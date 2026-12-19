@@ -206,7 +206,7 @@ pub enum Glyph {
     ZoomIn,
     /// A triangle: go on.
     Play,
-    /// A globe: the world and the realm.
+    /// A globe: the world, and the web.
     Globe,
     /// A chevron that points up, for a dropdown to turn.
     Chevron,

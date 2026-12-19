@@ -213,7 +213,7 @@ fn who(world: &World, by: &protocol::CommitBy) -> Who {
             name: "dream".into(),
         },
         _ => Who {
-            glyph: Glyph::Globe,
+            glyph: Glyph::Mountains,
             ink: Ink::Tone(Tone::Faint),
             name: "realm".into(),
         },
@@ -956,7 +956,7 @@ fn filters(hub: Entity, profile: Entity) -> AnyView {
             ),
             (
                 Author::Realm,
-                Glyph::Globe,
+                Glyph::Mountains,
                 Ink::Tone(Tone::Faint),
                 "Realm",
             ),

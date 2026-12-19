@@ -691,7 +691,11 @@ fn heading(
         let words = vec![
             glyph(mark, ICON).tone(Tone::Faint).boxed(),
             glyph(
-                if home { Glyph::Globe } else { Glyph::Hamlet },
+                if home {
+                    Glyph::Mountains
+                } else {
+                    Glyph::Hamlet
+                },
                 ICON,
             )
             .tone(Tone::Dim)

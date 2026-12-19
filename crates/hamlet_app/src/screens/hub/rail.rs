@@ -1500,7 +1500,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         world,
         hub,
         Target::Realm,
-        Glyph::Globe,
+        Glyph::Mountains,
         "Realm",
         match waiting {
             0 => String::new(),
