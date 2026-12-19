@@ -48,6 +48,7 @@ pub(crate) struct Sources<'a> {
     pub waits: Vec<protocol::Wait>,
     pub library: Vec<protocol::LibrarySkill>,
     pub terminals: Vec<protocol::TerminalView>,
+    pub devices: Vec<protocol::Device>,
 }
 
 /// What each profile's repository showed when last read: its skills
@@ -132,6 +133,7 @@ pub(crate) fn compose(
         repositories.by_profile.insert(profile.id, repository);
     }
     Ok(protocol::State {
+        devices: sources.devices.clone(),
         agents: agents_shown,
         chief: sources.chief.clone(),
         closed,

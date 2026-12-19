@@ -70,6 +70,9 @@ vt100.workspace = true
 hamlet_testing.workspace = true
 
 # Its fixtures stop servers with Unix signals.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["system"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 hamlet_acceptance.workspace = true
 
