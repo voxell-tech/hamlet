@@ -37,7 +37,7 @@ pub struct Client {
 
 impl Client {
     /// Connects, sends hello with the server's token and reads the
-    /// first state.
+    /// welcome and then the first state.
     pub async fn join(server: &Server) -> Self {
         let mut wire = Wire::open(&server.url).await;
         wire.send_json(&ClientMessage::Hello(Hello {
@@ -45,14 +45,19 @@ impl Client {
             v: VERSION,
         }))
         .await;
+        let welcome = wire.message().await;
+        assert!(
+            matches!(welcome, Some(ServerMessage::Welcome(_))),
+            "a hello gets a welcome first, not {welcome:?}"
+        );
         let first = wire.message().await;
         assert!(
             matches!(first, Some(ServerMessage::State(_))),
-            "a hello gets a state first, not {first:?}"
+            "a welcome is followed by a state, not {first:?}"
         );
         Self {
             wire,
-            log: first.into_iter().collect(),
+            log: welcome.into_iter().chain(first).collect(),
             pages: HashSet::new(),
         }
     }
