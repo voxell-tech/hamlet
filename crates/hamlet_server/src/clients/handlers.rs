@@ -10,11 +10,10 @@ use bevy_log::{info, warn};
 use hamlet_protocol::client::{
     self as protocol, ClientMessage, RequestId, ServerMessage,
 };
-use tokio::net::TcpStream;
 
 use super::check::{failed, fault, reply};
 use super::commands::ChiefCommand;
-use super::connection::Event;
+use super::connection::{Event, Incoming};
 use super::{Clients, Connections};
 use crate::app::input::{AddHandler, InputOrigin};
 use crate::core::Core;
@@ -71,7 +70,7 @@ pub(crate) struct ClientEvent(pub Event);
 
 /// A client connected.
 #[derive(Message)]
-pub(crate) struct ClientConnected(pub TcpStream);
+pub(crate) struct ClientConnected(pub Incoming);
 
 /// A request of the kind `M` from the client `client`.
 #[derive(Message)]
@@ -132,8 +131,8 @@ fn connect(
     mut clients: ResMut<Clients>,
     mut commands: Commands,
 ) {
-    for ClientConnected(stream) in connected.drain() {
-        commands.spawn(clients.accept(stream));
+    for ClientConnected(incoming) in connected.drain() {
+        commands.spawn(clients.accept(incoming));
     }
 }
 

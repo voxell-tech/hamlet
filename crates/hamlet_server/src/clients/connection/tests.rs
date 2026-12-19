@@ -36,7 +36,10 @@ async fn busy() -> Busy {
         tokio::spawn(tokio_tungstenite::connect_async(url));
     let mut tasks = JoinSet::new();
     let server = accept(
-        accepted.await.unwrap().unwrap(),
+        Incoming {
+            stream: accepted.await.unwrap().unwrap(),
+            tls: None,
+        },
         1,
         inputs,
         closed,
@@ -115,4 +118,53 @@ async fn a_client_too_far_ahead_of_a_busy_server_is_closed() {
             break;
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_pins_the_servers_key_talks_in_tls() {
+    let identity = hamlet_tls::Identity::make().unwrap();
+    let listener =
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let sockets = Sockets::new().unwrap();
+    let (inputs, mut waiting) = InputSender::pair();
+    let (closing, closed) = watch::channel(false);
+    let mut tasks = JoinSet::new();
+    let tls = hamlet_tls::acceptor(&identity).unwrap();
+    let pin = identity.pin().unwrap();
+    let accepting = sockets.handle().spawn(async move {
+        listener.set_nonblocking(true).unwrap();
+        let listener = tokio::net::TcpListener::from_std(listener)?;
+        listener.accept().await.map(|(stream, _)| stream)
+    });
+    let tcp = TcpStream::connect(address).await.unwrap();
+    let server = accept(
+        Incoming {
+            stream: accepting.await.unwrap().unwrap(),
+            tls: Some(tls),
+        },
+        1,
+        inputs,
+        closed,
+        &mut tasks,
+        sockets.handle(),
+    );
+    let secured = hamlet_tls::connector(&[pin])
+        .unwrap()
+        .connect(hamlet_tls::server_name(), tcp)
+        .await
+        .unwrap();
+    let (mut client, _) = tokio_tungstenite::client_async(
+        format!("wss://{address}"),
+        secured,
+    )
+    .await
+    .unwrap();
+    client.send(Message::text("hello")).await.unwrap();
+    let event =
+        tokio::time::timeout(Duration::from_secs(5), waiting.recv())
+            .await
+            .expect("the message came")
+            .expect("an input");
+    drop((event, server, closing));
 }
