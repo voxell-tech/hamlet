@@ -63,7 +63,6 @@ impl Plugin for GalleryPlugin {
             .init_resource::<SoundSettings>()
             .init_resource::<hamlet_app::limits::Book>()
             .init_resource::<hamlet_app::models::Shelf>()
-            .init_resource::<hamlet_app::models::Draft>()
             .init_resource::<hamlet_app::models::Role>()
             .init_resource::<hamlet_app::mcp::McpPage>()
             .init_resource::<hamlet_app::limits::Part>()
@@ -221,7 +220,7 @@ pub enum Scene {
     Chief,
     /// The Settings panel.
     Settings,
-    /// The Settings panel at its Models page.
+    /// The Settings panel at its Realm page.
     SettingsModels,
     /// The Settings panel at its Endpoints page, each signed-in plan
     /// with its limits.

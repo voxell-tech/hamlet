@@ -94,7 +94,6 @@ pub enum Pane {
     #[default]
     Front,
     Endpoints,
-    Models,
     /// The MCP servers whose tools agents are offered.
     Mcp,
     Agents,
@@ -114,9 +113,8 @@ pub enum Pane {
 }
 
 impl Pane {
-    const PAGES: [Pane; 11] = [
+    const PAGES: [Pane; 10] = [
         Pane::Endpoints,
-        Pane::Models,
         Pane::Mcp,
         Pane::Agents,
         Pane::Workspace,
@@ -132,12 +130,11 @@ impl Pane {
         match self {
             Pane::Front => "Settings",
             Pane::Endpoints => "Endpoints",
-            Pane::Models => "Models",
             Pane::Mcp => "MCP Servers",
             Pane::Agents => "Agent Behaviour",
             Pane::Workspace => "Workspace",
             Pane::Charter => "Charter",
-            Pane::Realm => "Realm Limits",
+            Pane::Realm => "Realm",
             Pane::Sound => "Sound",
             Pane::Sight => "Sight",
             Pane::Appearance => "Appearance",
@@ -149,7 +146,6 @@ impl Pane {
         match self {
             Pane::Front => Glyph::Sliders,
             Pane::Endpoints => Glyph::Signal,
-            Pane::Models => Glyph::Chip,
             Pane::Mcp => Glyph::Bolt,
             Pane::Agents => Glyph::Robot,
             Pane::Workspace => Glyph::Shield,
@@ -184,9 +180,6 @@ impl Pane {
             })
             .when(either(moved::<Settings>(), moved::<Providers>()))
             .into(),
-            Pane::Models => shown::<Settings>(|s| {
-                crate::models::model_name(&s.0.model).to_string()
-            }),
             Pane::Mcp => {
                 shown::<Settings>(|s| match s.0.mcp.servers.len() {
                     0 => "None".to_string(),
@@ -229,7 +222,10 @@ impl Pane {
             Pane::Updates => shown::<UpdateChannel>(|channel| {
                 channel.followed().name().to_string()
             }),
-            Pane::Front | Pane::Realm => return None,
+            Pane::Realm => shown::<Settings>(|s| {
+                crate::models::model_name(&s.0.model).to_string()
+            }),
+            Pane::Front => return None,
         })
     }
 }
@@ -327,30 +323,17 @@ fn default_character_saved(
     });
 }
 
-/// The settings of agents. Each applies when changed.
-fn agents() -> impl View {
+/// The realm's default models and how hard they think, over its
+/// limits.
+fn realm_page() -> impl View {
     parts((
         field(
-            "Compact conversations at",
+            "Default models",
             told(
-                number_field(Binding::new(
-                    // A cap under a thousand shows as one, not as
-                    // none.
-                    resource::<Settings, _>(|s| {
-                        (s.0.context_cap + 999) / 1000
-                    }),
-                    |world, thousands: i64| {
-                        save(world, |set| {
-                            set.context_cap = Some(thousands * 1000);
-                        });
-                    },
-                ))
-                .range(0i64, 10_000i64)
-                .width(px(90.0))
-                .rules(text_input),
+                crate::models::defaults(),
                 note(
-                    "Thousand tokens. 0 compacts at three quarters \
-                     of the model's window.",
+                    "Search a model by its name. An agent or worker \
+                     with no model of its own runs these.",
                 ),
             ),
         ),
@@ -384,6 +367,37 @@ fn agents() -> impl View {
                 note(
                     "How hard models think by default; an agent's \
                      own choice wins.",
+                ),
+            ),
+        ),
+        crate::limits::realm(),
+    ))
+}
+
+/// The settings of agents. Each applies when changed.
+fn agents() -> impl View {
+    parts((
+        field(
+            "Compact conversations at",
+            told(
+                number_field(Binding::new(
+                    // A cap under a thousand shows as one, not as
+                    // none.
+                    resource::<Settings, _>(|s| {
+                        (s.0.context_cap + 999) / 1000
+                    }),
+                    |world, thousands: i64| {
+                        save(world, |set| {
+                            set.context_cap = Some(thousands * 1000);
+                        });
+                    },
+                ))
+                .range(0i64, 10_000i64)
+                .width(px(90.0))
+                .rules(text_input),
+                note(
+                    "Thousand tokens. 0 compacts at three quarters \
+                     of the model's window.",
                 ),
             ),
         ),
@@ -877,11 +891,7 @@ pub fn screen() -> AnyView {
         with_cx(move |cx| {
             let space = &cx.theme().space;
             // The table of models is wider than a page of settings.
-            let width = px(if pane == Pane::Models {
-                space.table_width
-            } else {
-                space.page_width
-            });
+            let width = px(space.page_width);
             // Each page keeps where it was scrolled to.
             let scrolled =
                 scroll((column((body,)).gap(0.0).max_width(width),))
@@ -916,12 +926,11 @@ fn parts_of(pane: Pane) -> (AnyView, AnyView) {
     }
     let body = match pane {
         Pane::Endpoints => crate::models::endpoints().boxed(),
-        Pane::Models => crate::models::shelf().boxed(),
         Pane::Mcp => crate::mcp::page().boxed(),
         Pane::Agents => agents().boxed(),
         Pane::Workspace => workspace::page().boxed(),
         Pane::Charter => charter_page().boxed(),
-        Pane::Realm => crate::limits::realm().boxed(),
+        Pane::Realm => realm_page().boxed(),
         Pane::Sight => sight::page().boxed(),
         Pane::Appearance => appearance::page().boxed(),
         Pane::Updates => updates::page().boxed(),
