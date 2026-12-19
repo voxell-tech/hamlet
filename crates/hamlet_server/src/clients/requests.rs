@@ -153,14 +153,14 @@ impl Core<'_, '_> {
                     self.connections.refuse(client, words, 4001);
                     return Ok(None);
                 };
-                if !self.is_compatible(client, &hello.v) {
+                if !self.is_compatible(client, "hello", &hello.v) {
                     return Ok(None);
                 }
                 self.welcome(client, &found)?;
                 Ok(None)
             }
             ClientMessage::Pair(pair) if !welcomed => {
-                if !self.is_compatible(client, &pair.v) {
+                if !self.is_compatible(client, "pair", &pair.v) {
                     return Ok(None);
                 }
                 self.pair(client, &pair)?;
