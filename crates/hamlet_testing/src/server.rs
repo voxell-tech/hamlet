@@ -204,7 +204,7 @@ impl Server {
             ))
             .await
             .unwrap();
-        let mut next = async |socket: &mut Socket| {
+        let next = async |socket: &mut Socket| {
             let frame = tokio::time::timeout(HELLO, socket.next())
                 .await
                 .unwrap()
