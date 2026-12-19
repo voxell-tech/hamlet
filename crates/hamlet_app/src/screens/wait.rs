@@ -16,7 +16,6 @@ use bevy::time::Time;
 use bevy::ui::{AlignItems, Display, percent, px};
 use bevy_fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
-    scroll,
 };
 use bevy_fynix::{
     ViewExt, component, derived, each, keyed, resource,
@@ -33,7 +32,7 @@ use hamlet_realm::needs::{TagAnswered, TagOpened};
 use hamlet_ui::kinds::card;
 use hamlet_ui::styles::{
     Looks, bare, buttons, command_block, description, marked,
-    marked_wrapping, note, status_icon, status_mark,
+    marked_wrapping, note, scroll_area, status_icon, status_mark,
 };
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::effects::Variant;
@@ -863,7 +862,7 @@ pub fn in_chat(hub: Entity) -> impl View {
                 .boxed(),
             };
             let card = strip(hub, &Need::of(wait, waiting), tail);
-            cx.build(scroll((card,)))
+            cx.build(scroll_area((card,)))
         })
     })
     .within(
