@@ -231,13 +231,18 @@ fn options(
                         .boxed(),
                     false => frame().width(px(small)).boxed(),
                 };
+                // The words under the title, not beside it.
+                let mut text = vec![
+                    label(offer.title.clone()).size(heading).boxed(),
+                ];
+                if !offer.description.is_empty() {
+                    text.push(
+                        note(offer.description.clone()).boxed(),
+                    );
+                }
                 let line = row((
                     mark,
-                    label(offer.title.clone())
-                        .size(heading)
-                        .wrap(false),
-                    column((note(offer.description.clone()),))
-                        .fills_width(),
+                    column(text).gap(2.0).fills_width(),
                     tick,
                 ))
                 .gap(space.section)
