@@ -42,7 +42,13 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.unstubAllEnvs();
-    rmSync(home, { recursive: true, force: true });
+    // A fake Claude process may still be writing as the test ends.
+    rmSync(home, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+    });
 });
 
 /** The provider, on the fake Claude program running `runs`, one list of steps per process, and answering `usage`. */
