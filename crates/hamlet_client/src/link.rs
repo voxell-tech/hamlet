@@ -87,6 +87,11 @@ pub(crate) enum InvalidAddress {
          its server, which comes with a pairing link."
     )]
     NoPin(String),
+    #[error(
+        "Cannot connect to {0}: a ws:// address must be on this \
+         machine; use a pairing link for a server on the network."
+    )]
+    Plain(String),
     #[error("No address to connect to.")]
     None,
 }
@@ -100,11 +105,25 @@ pub(crate) fn validate(
     let request =
         address.into_client_request().map_err(|_| invalid())?;
     match request.uri().scheme_str() {
-        Some("ws") => Ok(()),
+        Some("ws") if loopback(request.uri().host()) => Ok(()),
+        Some("ws") => Err(InvalidAddress::Plain(address.to_owned())),
         Some("wss") if pinned => Ok(()),
         Some("wss") => Err(InvalidAddress::NoPin(address.to_owned())),
         _ => Err(invalid()),
     }
+}
+
+/// Whether `host` is this machine: `localhost`, `127.0.0.0/8` or
+/// `::1`. Nothing else may be spoken to in plain.
+pub(crate) fn loopback(host: Option<&str>) -> bool {
+    let Some(host) = host else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Checks every address of `target`.
@@ -202,6 +221,10 @@ async fn dial(
     } else {
         80
     });
+    // Belt and braces: nothing crosses a network in plain.
+    if !secure && !loopback(Some(&host)) {
+        return Err("a ws:// address must be on this machine".into());
+    }
     let tcp = TcpStream::connect((host.as_str(), port))
         .await
         .map_err(|e| format!("cannot connect: {e}"))?;
@@ -361,6 +384,42 @@ mod tests {
         assert!(
             why.starts_with(&dead) && why.contains("cannot connect")
         );
+    }
+
+    #[test]
+    fn plain_ws_is_only_for_this_machine() {
+        for good in [
+            "ws://127.0.0.1:1",
+            "ws://127.9.9.9:1",
+            "ws://localhost:1",
+            "ws://[::1]:1",
+        ] {
+            assert!(validate(good, false).is_ok(), "{good}");
+            assert!(validate(good, true).is_ok(), "{good}");
+        }
+        for bad in [
+            "ws://203.0.113.9:7000",
+            "ws://192.168.1.4:1",
+            "ws://example.com:1",
+            "ws://127.0.0.1.evil.example:1",
+        ] {
+            assert!(
+                matches!(
+                    validate(bad, true),
+                    Err(InvalidAddress::Plain(_))
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn dial_refuses_a_plain_address_off_this_machine() {
+        let Err(why) = dial("ws://203.0.113.9:7000", None).await
+        else {
+            panic!("a plain remote address was dialled");
+        };
+        assert!(why.contains("must be on this machine"), "{why}");
     }
 
     #[test]
