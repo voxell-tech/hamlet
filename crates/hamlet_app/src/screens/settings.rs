@@ -153,7 +153,7 @@ impl Pane {
             Pane::Agents => Glyph::Robot,
             Pane::Workspace => Glyph::Shield,
             Pane::Charter => Glyph::Notes,
-            Pane::Realm => Glyph::Globe,
+            Pane::Realm => Glyph::Mountains,
             Pane::Sound => Glyph::Speaker,
             Pane::Sight => Glyph::Sun,
             Pane::Appearance => Glyph::Eye,
