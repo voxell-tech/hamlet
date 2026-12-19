@@ -2,42 +2,27 @@
 //! and the moves of what the hand set down.
 
 use bevy::prelude::*;
-use hamlet_client::realm::{self as agents, Actions, HamletId};
+use hamlet_core::client::realm::{Actions, HamletId};
+use hamlet_core::decree::Decree;
+use hamlet_society::orders::Carry;
 
 use crate::generator::society::Ground;
 use crate::hamlet::{hamlet_of, town_of};
 use crate::moving::{self, SetDown};
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, grant);
-}
-
-/// A chief's command for the hamlet `hamlet`, or for the Hand when
-/// there is none, as the chief would type it.
-#[derive(Event, Clone, Debug, PartialEq)]
-pub struct Decree {
-    pub hamlet: Option<String>,
-    pub text: String,
-}
-
-/// Words from the chief to `agent`, in its own chat.
-#[derive(Event, Clone, Debug, PartialEq)]
-pub struct Tell {
-    pub agent: Entity,
-    pub text: String,
-}
-
-/// A chief's command sent to the lead of `agent`'s hamlet, or to the
-/// Hand when it has none.
-pub fn decree(world: &mut World, agent: Entity, text: String) {
-    let hamlet = agents::hamlet_of(world, agent).map(str::to_owned);
-    world.trigger(Decree { hamlet, text });
-    world.flush();
+    app.add_systems(Update, grant).add_observer(
+        |asked: On<Carry>, mut commands: Commands| {
+            let hamlet = asked.0;
+            commands
+                .queue(move |world: &mut World| carry(world, hamlet));
+        },
+    );
 }
 
 /// Takes the town of `hamlet` in hand, to be set down with a click
 /// on the ground.
-pub fn carry(world: &mut World, hamlet: Entity) {
+fn carry(world: &mut World, hamlet: Entity) {
     if !Actions::is_allowed(world, "move-hamlet") {
         return;
     }

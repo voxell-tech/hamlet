@@ -2,9 +2,9 @@
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
-use hamlet_app::Convo;
-use hamlet_app::hub::{self, Showing};
 use hamlet_client::outbox::Outbox;
+use hamlet_hub::convo::Convo;
+use hamlet_hub::hub::{self, Showing};
 use hamlet_protocol::client as protocol;
 
 use crate::scenes::Scene;
@@ -55,7 +55,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
     }
     if scene == Scene::HubMenu {
         let agent = agent(world);
-        hamlet_app::world_menu::open_agent(
+        hamlet_hub::world_menu::open_agent(
             world,
             agent,
             bevy::math::Vec2::new(1580.0, 150.0),
@@ -65,7 +65,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         offer_models(world);
     }
     if scene == Scene::ModelsSearch {
-        hamlet_app::world_menu::search_models(world, "wren");
+        hamlet_hub::world_menu::search_models(world, "wren");
     }
     if scene == Scene::Profile {
         let profile = hamlet_client::realm::profile(
@@ -230,8 +230,9 @@ pub(super) fn catalogue() -> Vec<protocol::Listed> {
 /// The first Hub's chat with most of a 200k context held, and
 /// `compacting` it.
 fn measure(world: &mut World, compacting: bool) {
-    world.resource_mut::<hamlet_app::models::Shelf>().models =
-        catalogue();
+    world
+        .resource_mut::<hamlet_settings::models::Shelf>()
+        .models = catalogue();
     let agent = agent(world);
     if let Some(mut account) =
         world.get_mut::<hamlet_client::realm::Account>(agent)
@@ -265,17 +266,18 @@ pub(in crate::scenes) fn open_context(
 }
 
 fn offer_models(world: &mut World) {
-    world.resource_mut::<hamlet_app::models::Shelf>().models =
-        catalogue();
+    world
+        .resource_mut::<hamlet_settings::models::Shelf>()
+        .models = catalogue();
     let agent = agent(world);
     if let Some(mut account) =
         world.get_mut::<hamlet_client::realm::Account>(agent)
     {
         account.model = "openai::wren-large".into();
     }
-    hamlet_app::world_menu::open_model(world, agent);
+    hamlet_hub::world_menu::open_model(world, agent);
     // Starred after it opens, so it opens on the agent's provider.
-    world.resource_mut::<hamlet_app::world_menu::Favorites>().0 =
+    world.resource_mut::<hamlet_hub::world_menu::Favorites>().0 =
         vec!["openai::wren-large".into()];
 }
 

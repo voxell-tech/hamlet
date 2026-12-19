@@ -6,6 +6,7 @@ mod dress;
 pub mod look;
 pub mod mascot;
 pub mod place;
+pub mod player;
 mod settle;
 #[cfg(test)]
 mod tests;
@@ -15,8 +16,10 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use bevy::prelude::*;
+use hamlet_core::remember::unparsed;
+use hamlet_society::chief::Chief;
 
 pub use self::look::{Cloak, Hat, Holds, Light, Look};
 pub use self::wickstep::{Mascot, Phase, Stay};
@@ -117,12 +120,6 @@ pub struct ChiefSettings {
     pub house: (f32, f32),
 }
 
-/// A human the world knows, by the name they sign in with.
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct Chief {
-    pub name: String,
-}
-
 /// On the chief this app belongs to: the one whose place the hand
 /// sets down.
 #[derive(Component, Clone, Copy, Debug)]
@@ -206,14 +203,6 @@ fn text(file: &Path) -> Result<Option<String>> {
     }
 }
 
-/// The error of a kept file that does not parse.
-pub fn unparsed(file: &Path, why: &str) -> anyhow::Error {
-    anyhow!(
-        "{} does not parse: {why}. Fix it or remove it.",
-        file.display()
-    )
-}
-
 /// On a chief whose place and mascot are in the world.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Settled {
@@ -253,13 +242,4 @@ pub fn arrive(world: &mut World, name: &str, look: Look) -> Entity {
             Beside::default(),
         ))
         .id()
-}
-
-/// The chief called `name`, if the world knows one.
-pub fn named(world: &mut World, name: &str) -> Option<Entity> {
-    world
-        .query::<(Entity, &Chief)>()
-        .iter(world)
-        .find(|(_, chief)| chief.name == name)
-        .map(|(entity, _)| entity)
 }
