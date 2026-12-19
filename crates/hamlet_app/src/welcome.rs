@@ -1,12 +1,13 @@
 //! First-run setup through the server's settings, models and logins.
 
+mod connect;
 mod pages;
 pub mod projects;
 pub(crate) mod providers;
 
 use std::collections::BTreeMap;
 
-use bevy::app::{App, PostUpdate, PreUpdate, Update};
+use bevy::app::{App, PostUpdate, PreUpdate, Startup, Update};
 use bevy::ecs::observer::On;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -39,6 +40,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Role>()
         .add_systems(Update, tabs::mark::<Role>)
         .init_resource::<Committing>()
+        .init_resource::<connect::Connect>()
+        .add_systems(Startup, connect::remember_name)
         .init_resource::<Browser>()
         .init_resource::<providers::Login>()
         .add_observer(answered)
@@ -154,7 +157,10 @@ impl Committing {
 /// Sends what the page committed.
 fn run_committed(world: &mut World) {
     world.resource_mut::<Committing>().0 = false;
-    if world.resource::<Welcome>().step == Step::Manual {
+    let welcome = world.resource::<Welcome>();
+    if welcome.connection.is_some() && !welcome.open {
+        connect::run(world);
+    } else if welcome.step == Step::Manual {
         add_endpoint(world);
     } else {
         providers::reply(world);
