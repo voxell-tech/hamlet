@@ -137,7 +137,10 @@ fn presence(device: &Device, viewer: Viewer) -> String {
     } else {
         match device.last_seen {
             Some(at) => {
-                format!("Seen {}", ago(now_ms() as i64 - at))
+                format!(
+                    "Seen {}",
+                    ago(now_ms().saturating_sub(at) as i64)
+                )
             }
             None => "Never connected".into(),
         }

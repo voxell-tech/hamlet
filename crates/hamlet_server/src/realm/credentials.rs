@@ -113,6 +113,11 @@ impl Credentials {
         Ok(credentials)
     }
 
+    /// The connection token, whose hash the local device keeps.
+    pub(crate) fn connection_token(&self) -> &str {
+        &self.stored.connection.token
+    }
+
     pub(crate) fn is_connection_token(&self, token: &str) -> bool {
         // Both hashes are fixed length, independent of the token's
         // spelling.

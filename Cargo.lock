@@ -5225,6 +5225,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rmcp",
+ "rustix 1.1.6",
  "rustls",
  "schemars",
  "serde",

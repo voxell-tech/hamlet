@@ -14,7 +14,7 @@ compatible with its own by semver's caret. Objects reject extra fields.
 
 ## Transport and handshake
 
-The server listens on `127.0.0.1` over plain `ws://`. Local clients
+The server listens on `127.0.0.1` only, over plain `ws://`. Local clients
 read the URL from `server.json` in the realm's folder and
 `connection.token` from `credentials.json` there. The folder is
 `HAMLET_HOME`, else `~/.hamlet`.
@@ -24,30 +24,6 @@ Set `HAMLET_SERVER` to the tunnel's local `ws://127.0.0.1:<port>` URL and
 `HAMLET_TOKEN` to that server's connection token. `HAMLET_SERVER` requires
 `HAMLET_TOKEN` and bypasses local discovery. Keep the token private;
 plain WebSocket is not encrypted.
-
-A server also takes clients on the network when started with `--listen
-<address:port>` (or `HAMLET_LISTEN`), `0.0.0.0:7314` for every interface
-of the machine. That listener speaks `wss://` and nothing else, so the
-server never takes a client off its own machine in plain. It is TLS 1.3
-alone, with a key and certificate the server makes for itself on first use
-(ECDSA P-256, kept in `credentials.json`). A client trusts no authority and
-no address: it trusts the **pin**, the SHA-256 of the server's public key
-(`SubjectPublicKeyInfo`) in 43 characters of unpadded URL-safe base64, which
-an invitation gives it, and it still checks the handshake's signature, so
-only the holder of that key is taken for the server. The certificate may be
-made again with the same key and the pin stays. The TLS handshake is asked
-for the name `hamlet`, and the name in the certificate is not checked. The
-WebSocket and its `hello` follow as on loopback.
-
-`--advertise <address:port>` (repeatable, or `HAMLET_ADVERTISE` separated by
-commas) names the addresses an invitation gives for the listener; without
-it the listener's own address is given, and for one bound to every address
-the address the machine reaches the network by. `server.json` holds them
-as `network`: `{"listen": "0.0.0.0:7314", "addresses": ["wss://…"], "pin":
-"…"}`, and `null` when the server does not listen on the network.
-
-An address list is tried in order, and a client never assumes the server is
-reachable at any one of them: a later address may be of another kind.
 
 Send `Hello` first, within 10 seconds:
 
@@ -90,10 +66,9 @@ paired.
 A `full` device sends `device` with `kind: "invite"` and a `level`, and
 gets an `invitation`: a code of eight characters from an alphabet
 without look-alikes (`0 O 1 I L`), good for five minutes and one use,
-for the level it was asked for. Ten wrong codes burn all codes at once
-for a minute. The invitation also has `addresses`, a list of URLs where
+for the level it was asked for. Ten wrong codes in a row burn every open code. The invitation also has `addresses`, a list of URLs where
 the server may be reached, best first, and a `pin`, the SHA-256 of the
-server's public key in lowercase hex. A device pins the key, never an
+server's public key as 43 characters of unpadded URL-safe base64. A device pins the key, never an
 address, so an address (a relay, another network) can be added to the
 list later. The link an app shows as a QR or a share is
 
@@ -102,7 +77,9 @@ hamlet://pair?a=<address>&a=<address>&k=<pin>&c=<code>
 ```
 
 with each value percent-encoded, one `a` for each address in order, `k`
-only when the invitation has a `pin`, and one `c`. A device that opens a
+only when the invitation has a `pin`, and one `c`. `hamlet_protocol::client::InvitationLink`
+writes and reads it; a link with no address or code, a bad pin or another
+scheme is refused, and keys it does not know are left out. A device that opens a
 link connects to the first address whose scheme it knows, sends `pair`
 with the code and the name it was given, and keeps the `token` of the
 `paired` answer: it is sent once and the server keeps only its hash. A
@@ -123,9 +100,8 @@ only chat.") and the connection stays open.
 | `chat` | also `say` of a line that is not a `/` command, `put-image`, `put-image-part`, `put-file`, `put-file-part`, `stop`, `resume`, `rewind`, `compact`, `withdraw`, `steer-now`, `retry` |
 | `full` | everything else: `/` commands, `answer`, `edit`, `login`, `check`, `mcp`, `move-worktrees`, `import-project`, `terminal`, `web-ide`, `device` |
 
-The server stamps each chief line with the device it came from: the
-chief's name is what an agent reads, with the device's in parentheses
-(`nixon (iPhone 2)`) once the realm has more than one living device.
+The server stamps each chief line with the device it came from, apart
+from the chief's name, which the client cannot set.
 
 ## Shared shapes
 

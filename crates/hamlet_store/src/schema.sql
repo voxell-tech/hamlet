@@ -712,3 +712,24 @@ CREATE TABLE job (
     failure TEXT
 ) STRICT;
 CREATE UNIQUE INDEX job_waiting ON job(key) WHERE key IS NOT NULL;
+
+-- A machine a chief reaches the server from, with a token of its own
+-- (S31). Only the SHA-256 of the token is kept, in lowercase hex. A
+-- name is unique among the living devices, whatever its case. The
+-- local device is the server's own machine, whose token is the
+-- connection token; it is never revoked. Times are milliseconds.
+CREATE TABLE device (
+    id INTEGER PRIMARY KEY,
+    chief INTEGER NOT NULL REFERENCES chief(id),
+    name TEXT NOT NULL CHECK (name <> ''),
+    level TEXT NOT NULL CHECK (level IN ('view', 'chat', 'full')),
+    token_hash TEXT NOT NULL,
+    paired_at INTEGER NOT NULL,
+    last_seen INTEGER,
+    revoked_at INTEGER,
+    local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1))
+) STRICT;
+CREATE UNIQUE INDEX device_name
+    ON device(chief, name COLLATE NOCASE) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX device_token
+    ON device(token_hash) WHERE revoked_at IS NULL;
