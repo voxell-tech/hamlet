@@ -51,6 +51,8 @@ pub fn plugin(app: &mut App) {
         select::plugin,
         world_menu::plugin,
         reference::plugin,
+    ))
+    .add_plugins((
         sounds::plugin,
         toasts::plugin,
         dictation::plugin,

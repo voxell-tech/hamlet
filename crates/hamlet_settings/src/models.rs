@@ -114,7 +114,7 @@ pub fn provider_of(model: &str) -> &str {
 /// The name `model` is shown by. The catalogue provides a model no
 /// name but `provider::id`, so it is the last part of its id: `large`
 /// for `openrouter::maker/large`.
-pub(crate) fn model_name(model: &str) -> &str {
+pub fn model_name(model: &str) -> &str {
     let id = model.split_once("::").map_or(model, |(_, id)| id);
     id.rsplit('/').next().unwrap_or(id)
 }
