@@ -451,11 +451,14 @@ fn chip_style(cx: &mut Cx) {
         .apply(cx);
 }
 
-/// The hamlet `agent` lives in, when it is an agent of one: only
-/// those have permissions of their own.
-fn hamlet_of(world: &World, agent: Entity) -> Option<Entity> {
-    world.get::<HamletAgent>(agent)?;
-    Some(world.get::<LivesIn>(agent)?.0)
+/// Whether `agent` has permissions of its own: an agent of a
+/// hamlet, or the Hand.
+fn has_permissions(world: &World, agent: Entity) -> bool {
+    world
+        .get::<Kind>(agent)
+        .is_some_and(|kind| kind.0 == protocol::AgentKind::Hand)
+        || world.get::<HamletAgent>(agent).is_some()
+            && world.get::<LivesIn>(agent).is_some()
 }
 
 /// On the words of the permissions chip in the composer's toolbar.
@@ -469,10 +472,8 @@ struct PermissionsChip(Entity);
 /// The chip of `agent`'s permissions, which opens their popup.
 fn mode_chip(agent: Entity, bar: Entity) -> impl View {
     keyed(
-        derived(move |world: &World| {
-            hamlet_of(world, agent).is_some()
-        })
-        .when(every_frame()),
+        derived(move |world: &World| has_permissions(world, agent))
+            .when(every_frame()),
         move |&own| {
             if !own {
                 return frame().boxed();
@@ -1246,6 +1247,19 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(doing_words(world, ada), "Running a command");
+    }
+
+    #[test]
+    fn the_hand_and_the_agents_of_a_hamlet_have_permissions() {
+        let mut app = hub_app();
+        let ada = crate::testing::seat_ada(&mut app);
+        let world = app.world_mut();
+        assert!(has_permissions(world, ada));
+        let hand = world.spawn(Kind(protocol::AgentKind::Hand)).id();
+        assert!(has_permissions(world, hand));
+        let worker =
+            world.spawn(Kind(protocol::AgentKind::Worker)).id();
+        assert!(!has_permissions(world, worker));
     }
 
     fn hub_app() -> App {
