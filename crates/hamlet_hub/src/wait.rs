@@ -882,12 +882,13 @@ mod tests {
     use bevy::ecs::resource::Resource;
     use bevy::ui::UiTransform;
     use bevy::ui::widget::ImageNode;
+    use hamlet_core::testing::press_and_update;
     use hamlet_core::ui::styles::more_toggle;
     use hamlet_core::ui::theme::HamletTheme;
     use hamlet_core::ui::widgets::icons::fold_mark;
 
     use super::*;
-    use crate::testing::{panel_app, press_and_update};
+    use crate::testing::panel_app;
 
     #[derive(Resource, Default)]
     struct Open(bool);
