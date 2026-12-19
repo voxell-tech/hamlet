@@ -360,6 +360,7 @@ impl std::str::FromStr for InvitationLink {
         let pin = match pins.as_slice() {
             [] => None,
             [pin] if is_pin(pin) => Some(pin.clone()),
+            _ => return Err(InvitationLinkError::BadPin),
         };
         Ok(Self {
             addresses,
