@@ -36,7 +36,7 @@ async fn founds_a_hamlet_under_a_new_profile_then_an_existing_one() {
     assert_eq!(hamlet.chiefs, ["chief"]);
     let lead = s.chief.agent("agent#2").unwrap();
     assert!(lead.lead);
-    assert_eq!(lead.access, Access::Supervised);
+    assert_eq!(lead.access, Access::Auto);
     assert_eq!(lead.kind, AgentKind::Hamlet);
     assert_eq!(lead.parent, Some(hand));
     assert_eq!(lead.purpose, "keep the docs");

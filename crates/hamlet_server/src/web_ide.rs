@@ -294,7 +294,7 @@ impl Running {
     }
 }
 
-/// How long a server may use the CPU: as long as it runs.
+/// How long a server may run: as long as it is wanted.
 const FOREVER: u64 = 10 * 365 * 24 * 3600;
 
 /// Reads `output` to its end and drops it, so the server never
@@ -519,7 +519,6 @@ fn start(
                 &extensions,
             ),
             &Limits {
-                cpu_secs: FOREVER,
                 wall_secs: FOREVER,
                 ..Limits::default()
             },

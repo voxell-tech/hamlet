@@ -153,10 +153,10 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
         }
     };
     let agent = agents::make(cx, AgentKind::Hamlet)?;
-    // It starts as its parent is, and a lead supervised.
+    // It starts as its parent is, and a lead at Auto.
     let access = match spec.parent {
         Some(parent) => get(cx.db, parent)?.access.handed_down(),
-        None => Access::Supervised,
+        None => Access::Auto,
     };
     let model = office_default(cx, spec.parent.is_none())?;
     diesel::insert_into(hamlet_agent::table)

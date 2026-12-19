@@ -158,7 +158,7 @@ CREATE TABLE hamlet_agent (
     allowance INTEGER CHECK (allowance IS NULL OR allowance >= 0),
     allowance_by TEXT,
     -- How far its edits and commands go without a chief's answer.
-    access TEXT NOT NULL DEFAULT 'supervised' CHECK (access IN
+    access TEXT NOT NULL DEFAULT 'auto' CHECK (access IN
         ('supervised', 'accept-edits', 'auto', 'full')),
     merged_into INTEGER REFERENCES hamlet_agent(agent),
     -- Whether it was ended with one more dream.

@@ -209,10 +209,6 @@ impl Task {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // A command is bounded by its time alone, so a build can use
-        // many cores for its whole hour; the file helper keeps a CPU
-        // limit.
-        let cpu = if task.file { 120 } else { libc::RLIM_INFINITY };
         // SAFETY: these resource limits are scalar kernel calls in
         // the forked child.
         unsafe {
@@ -220,7 +216,6 @@ impl Task {
                 for (resource, limit) in [
                     (libc::RLIMIT_FSIZE, 32 * 1024 * 1024),
                     (libc::RLIMIT_NOFILE, 128),
-                    (libc::RLIMIT_CPU, cpu),
                 ] {
                     let limits = libc::rlimit {
                         rlim_cur: limit,
