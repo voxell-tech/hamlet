@@ -39,6 +39,7 @@ use bevy_fynix::views::{
 use bevy_fynix::{
     ScopedExt, Theme, ViewExt, derived, every_frame, keyed,
 };
+use hamlet_client::devices::ThisDevice;
 use hamlet_client::outbox::RequestId;
 use hamlet_client::terminals::{
     self, TerminalId, TerminalOpened, Watched,
@@ -655,8 +656,14 @@ fn heading(panel: &PanelId) -> impl View + use<> {
                         parts.push(frame().grow(1.0).boxed());
                     }
                 }
+                let list =
+                    match (hidden, ThisDevice::can_full(cx.world)) {
+                        (false, _) => List::Shown,
+                        (true, false) => List::Hidden,
+                        (true, true) => List::HiddenWithNew,
+                    };
                 parts.push(
-                    row(actions(&panel, hidden))
+                    row(actions(&panel, list))
                         .gap(0.0)
                         .shrink(0.0)
                         .boxed(),
@@ -689,10 +696,21 @@ fn hints(item: &list::Item) -> Vec<AnyView> {
     hints
 }
 
+/// What the list of terminals shows, as far as the heading's presses
+/// go.
+#[derive(Clone, Copy)]
+enum List {
+    Shown,
+    Hidden,
+    /// Hidden, on a device that may start a terminal.
+    HiddenWithNew,
+}
+
 /// The heading's presses.
-fn actions(panel: &PanelId, hidden: bool) -> Vec<AnyView> {
+fn actions(panel: &PanelId, list: List) -> Vec<AnyView> {
+    let hidden = !matches!(list, List::Shown);
     let mut presses = Vec::<AnyView>::new();
-    if hidden {
+    if matches!(list, List::HiddenWithNew) {
         presses.push(press(
             Glyph::Plus,
             "New terminal or pin a bash",

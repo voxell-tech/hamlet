@@ -47,6 +47,7 @@ use bevy_fynix::{
     ScopedExt, ViewExt, component, derived, every_frame, style,
 };
 use hamlet_client::chats::Chat;
+use hamlet_client::devices::ThisDevice;
 use hamlet_client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
 };
@@ -480,6 +481,10 @@ pub(crate) fn send(
     places: &attach::Places,
     queue: bool,
 ) -> bool {
+    if !ThisDevice::can_chat(world) {
+        tell(world, Some(hub), VIEW_ONLY);
+        return false;
+    }
     let text = text.trim().to_string();
     let owner = attach::Owner::of(world, hub);
     let ready = world
@@ -576,6 +581,12 @@ fn told(tell: On<Tell>, mut commands: Commands) {
 }
 
 /// What a typed command the list does not offer is shown.
+/// Said where a device that may only view tries to talk.
+const VIEW_ONLY: &str = "This device may only view.";
+
+/// Said where a device below full tries a slash command.
+const FULL_ONLY: &str = "Commands need a device with Full access.";
+
 const UNLISTED: &str = "Only the commands listed as you type / run \
                         here. The rest are in the menus, or \
                         right-click an agent or a hamlet.";
@@ -611,6 +622,12 @@ pub(crate) fn send_typed(world: &mut World, hub: Entity) {
     };
     // Only the commands the list offers run here: the rest each have
     // a button or a menu.
+    if plain.text.trim_start().starts_with('/')
+        && !ThisDevice::can_full(world)
+    {
+        tell(world, Some(hub), FULL_ONLY);
+        return;
+    }
     if plain.text.trim_start().starts_with('/') {
         let line = plain.text.trim().to_owned();
         match suggestions::commands::run(world, hub, &line) {
@@ -934,6 +951,53 @@ mod tests {
 
     fn typed(app: &App, input: Entity) -> String {
         app.world().get::<RichField>(input).unwrap().plain().text
+    }
+
+    fn device(
+        app: &mut App,
+        level: hamlet_protocol::client::DeviceLevel,
+    ) {
+        app.insert_resource(ThisDevice {
+            id: hamlet_protocol::client::DeviceId(9),
+            level,
+            name: "Phone".into(),
+        });
+    }
+
+    fn says(app: &App) -> usize {
+        app.world()
+            .resource::<Outbox>()
+            .iter()
+            .filter(|m| matches!(m, protocol::ClientMessage::Say(_)))
+            .count()
+    }
+
+    #[test]
+    fn a_device_below_chat_sends_nothing_and_below_full_runs_no_command()
+     {
+        use hamlet_protocol::client::DeviceLevel;
+
+        let mut app = sounding_chat();
+        let hub = hub(&app);
+        device(&mut app, DeviceLevel::View);
+        type_in(&mut app, "hello");
+        send_typed(app.world_mut(), hub);
+        assert_eq!(says(&app), 0);
+        assert_eq!(
+            app.world().get::<Draft>(hub).unwrap().notice,
+            VIEW_ONLY
+        );
+        device(&mut app, DeviceLevel::Chat);
+        type_in(&mut app, "/history");
+        send_typed(app.world_mut(), hub);
+        assert_eq!(says(&app), 0);
+        assert_eq!(
+            app.world().get::<Draft>(hub).unwrap().notice,
+            FULL_ONLY
+        );
+        type_in(&mut app, "hello");
+        send_typed(app.world_mut(), hub);
+        assert_eq!(says(&app), 1);
     }
 
     #[test]
