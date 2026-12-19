@@ -31,6 +31,7 @@ fn stranger(served: &mut Served) {
     let mut core = served.core();
     let mut found = core.connection(1).unwrap();
     found.welcomed = false;
+    found.refused = false;
     found.device = None;
     found.level = Level::View;
 }
