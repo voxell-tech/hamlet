@@ -80,7 +80,9 @@ The terminal handles only `/hand`, `/hamlet <hamlet>`, `/agent
 <address>`, `/attach` and `/unsend`.
 
 The server takes `/permissions hand <supervised|accept-edits|auto|full>`,
-which sets how far the Hand goes without asking, from its next call (S39);
+which sets how far the Hand goes without asking, from its next call (S39): Supervised and Auto-accept edits make its
+commands wait, Supervised also its edits outside its own worktree, and Full
+access runs with no sandbox;
 the terminal does not type it, and the window sends it.
 
 `/attach <path>` attaches an image, a file or a folder to the next line

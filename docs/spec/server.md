@@ -118,9 +118,9 @@ agent a chief gave Full access runs its commands with no sandbox anywhere
 **S39.** The Hand has permissions of its own (C21), which only a chief
 sets, with `/permissions hand <level>`; the Hand's `set_permissions` never
 reaches it. It starts with Auto, and a change holds from the Hand's next
-call, with no restart. Under Supervised its commands, and its edits outside
-its own worktree, wait for a chief; under Auto-accept edits its commands
-wait; under Full access its commands run with no sandbox and the network
+call, with no restart. Under Supervised and Auto-accept edits its commands wait for a chief,
+and under Supervised so do its edits outside its own worktree, which stay
+free inside it; the workers it starts run at Auto whatever its level; under Full access its commands run with no sandbox and the network
 open. The change is recorded as a decision.
 
 ## The realm's records and effects
