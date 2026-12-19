@@ -359,9 +359,10 @@ impl std::str::FromStr for InvitationLink {
         }
         let pin = match <[String; 1]>::try_from(pins) {
             Ok([pin]) if is_pin(&pin) => Some(pin),
-            Ok(_) => return Err(InvitationLinkError::BadPin),
             Err(pins) if pins.is_empty() => None,
-            Err(_) => return Err(InvitationLinkError::BadPin),
+            Ok(_) | Err(_) => {
+                return Err(InvitationLinkError::BadPin);
+            }
         };
         Ok(Self {
             addresses,
