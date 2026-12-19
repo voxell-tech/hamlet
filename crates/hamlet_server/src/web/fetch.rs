@@ -93,17 +93,41 @@ pub(super) async fn fetch(typed: &str) -> Result<String, String> {
     Ok(if html { text_of(&body) } else { body })
 }
 
+/// A search engine the tools can ask, so another can take the place
+/// of the one in use.
+trait Engine {
+    /// The address that answers `query`.
+    fn address(&self, query: &str) -> Result<Url, String>;
+
+    /// The results the page lists, as title, address and snippet.
+    fn results(&self, page: &str) -> Vec<String>;
+}
+
+/// DuckDuckGo's page of results without scripts, which needs no key.
+struct DuckDuckGo;
+
+impl Engine for DuckDuckGo {
+    fn address(&self, query: &str) -> Result<Url, String> {
+        let mut url =
+            Url::parse(SEARCH).map_err(|error| error.to_string())?;
+        url.query_pairs_mut().append_pair("q", query);
+        Ok(url)
+    }
+
+    fn results(&self, page: &str) -> Vec<String> {
+        results_of(page)
+    }
+}
+
 /// The results of searching the web for `query`.
 pub(super) async fn search(query: &str) -> Result<String, String> {
     let query = query.trim();
     if query.is_empty() {
         return Err("Give the words to search for.".into());
     }
-    let mut url =
-        Url::parse(SEARCH).map_err(|error| error.to_string())?;
-    url.query_pairs_mut().append_pair("q", query);
-    let (body, _) = get(&url).await?;
-    let results = results_of(&body);
+    let engine = DuckDuckGo;
+    let (body, _) = get(&engine.address(query)?).await?;
+    let results = engine.results(&body);
     if results.is_empty() {
         return Ok("No results.".into());
     }
