@@ -79,6 +79,10 @@ The server advertises its actions in the state it sends and
 The terminal handles only `/hand`, `/hamlet <hamlet>`, `/agent
 <address>`, `/attach` and `/unsend`.
 
+The server takes `/permissions hand <supervised|accept-edits|auto|full>`,
+which sets how far the Hand goes without asking, from its next call (S39);
+the terminal does not type it, and the window sends it.
+
 `/attach <path>` attaches an image, a file or a folder to the next line
 (C33). More than 32 MiB or 1000 files, images aside, asks `y/N` first.
 In a line of words, `#path` or `#"path with spaces"` attaches the same

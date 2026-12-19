@@ -51,7 +51,7 @@ the chief is talking to.
 | `/purpose <address> <purpose>` | What an agent is for (H40) |
 | `/worker <task>` | Start a worker on a task in the hamlet (H42) |
 | `/folder <add <folder>\|drop <folder>\|none>` | The folders the hamlet works on (C20) |
-| `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent goes without asking (C21, ADR 0018) |
+| `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent, or the Hand, goes without asking (C21, S39, ADR 0018) |
 | `/budget`, `/reset-budget` | The hamlet's spend, and starting its period again (H8) |
 | `/history` | The record: who was added, ended, merged and restored, and the other decisions (H17) |
 | `/profiles`, `/profile new <name>[: <character>]`, `/name-profile <profile#id> <name>` | List the Hall's profiles, make one, or give one a new name (H38) |

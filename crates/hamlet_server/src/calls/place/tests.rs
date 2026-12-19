@@ -1,10 +1,11 @@
 use hamlet_protocol::runtime::ConfigureTools;
 use hamlet_store::ids::{Actor, AgentId};
 
-use super::{CODEMODE, tools};
+use super::{CODEMODE, of, tools};
 use crate::conversations::Kind;
-use crate::society::hamlet_agents;
+use crate::society::access::Access;
 use crate::society::workers::{self, Start, Starter};
+use crate::society::{hamlet_agents, hand};
 use crate::testing::Realm;
 
 fn names() -> Vec<String> {
@@ -156,4 +157,53 @@ fn a_conversation_told_an_old_list_is_owed_a_new_one_with_code_mode()
         panic!("a list");
     };
     assert!(only.contains(&CODEMODE.to_owned()), "{only:?}");
+}
+
+#[test]
+fn the_hand_goes_on_its_own_until_a_chief_holds_it() {
+    let mut realm = Realm::new();
+    let (layout, hand_id) = (realm.layout(), realm.hand);
+    let at = of(realm.db(), &layout, hand_id).unwrap();
+    assert_eq!(at.access, Access::Auto);
+    assert!(!at.holds_edits() && !at.holds_commands());
+    assert!(!at.place.unconfined);
+    for (access, edits, commands, unconfined) in [
+        (Access::Supervised, true, true, false),
+        (Access::AcceptEdits, false, true, false),
+        (Access::Auto, false, false, false),
+        (Access::Full, false, false, true),
+    ] {
+        realm.chief(|cx| hand::set_access(cx, access)).unwrap();
+        // Read afresh at each call: no restart between.
+        let at = of(realm.db(), &layout, hand_id).unwrap();
+        assert_eq!(at.access, access);
+        assert_eq!(at.holds_edits(), edits, "{access}");
+        assert_eq!(at.holds_commands(), commands, "{access}");
+        assert_eq!(at.place.unconfined, unconfined, "{access}");
+    }
+}
+
+#[test]
+fn a_change_of_the_hands_permissions_is_recorded_once() {
+    use diesel::prelude::*;
+    use hamlet_store::schema::decision;
+
+    let mut realm = Realm::new();
+    for access in [Access::Full, Access::Full, Access::Supervised] {
+        realm.chief(|cx| hand::set_access(cx, access)).unwrap();
+    }
+    let hand_id = realm.hand;
+    let details = decision::table
+        .filter(decision::subject.eq(hand_id))
+        .filter(decision::kind.eq("access"))
+        .select(decision::detail)
+        .load::<Option<String>>(realm.db())
+        .unwrap();
+    assert_eq!(
+        details,
+        [
+            Some(r#"{"access":"full"}"#.to_owned()),
+            Some(r#"{"access":"supervised"}"#.to_owned())
+        ]
+    );
 }
