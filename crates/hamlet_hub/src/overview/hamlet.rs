@@ -25,8 +25,7 @@ use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::styles::{
     Fills, ICON, LINE, action, bare, buttons, crumb, crumb_slash,
     crumbs, group, heading, more_button, note, note_rules, pick,
-    raised,
-    scroll_area, status_icon, transparent,
+    raised, scroll_area, status_icon, transparent,
 };
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::Variant;

@@ -40,8 +40,7 @@ const LISTED: [(&str, fn(&mut World, Entity) -> bool); 5] = [
 
 /// The names of the commands listed.
 #[cfg(feature = "dictation")]
-pub(in crate::chat) fn names()
--> impl Iterator<Item = &'static str> {
+pub(in crate::chat) fn names() -> impl Iterator<Item = &'static str> {
     LISTED.into_iter().map(|(name, _)| name)
 }
 

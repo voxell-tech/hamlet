@@ -4,9 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use bevy::ecs::entity::Entity;
-use hamlet_dictation::Transcriber;
-
 use hamlet_core::ui::widgets::ellipsis::short;
+use hamlet_dictation::Transcriber;
 
 /// The steps the microphone's level is shown in.
 pub(super) const STEPS: u8 = 5;

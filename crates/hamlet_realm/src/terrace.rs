@@ -14,11 +14,13 @@ mod tests;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
-use hamlet_core::client::realm::{Busy, Faulted, HandId, Identity, Left};
+use hamlet_core::client::realm::{
+    Busy, Faulted, HandId, Identity, Left,
+};
+pub use hamlet_society::pick::Staged;
 use hamlet_society::pick::{Following, GlideToTerrace, Thing};
 
 pub(crate) use self::lighthouse::{LANDING, PLINTH, Spiral};
-pub use hamlet_society::pick::Staged;
 use crate::generator::land::Land;
 use crate::generator::society::{Claim, Ground, Society};
 use crate::harbor::{Harbor, overland};
@@ -30,9 +32,11 @@ use crate::{Clock, RealmSystems, Sky, Stock};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Staged>()
-        .add_observer(|_: On<GlideToTerrace>, mut commands: Commands| {
-            commands.queue(glide_to_terrace);
-        })
+        .add_observer(
+            |_: On<GlideToTerrace>, mut commands: Commands| {
+                commands.queue(glide_to_terrace);
+            },
+        )
         .add_systems(Startup, (glass, stage::prepare))
         .add_systems(
             Update,

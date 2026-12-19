@@ -53,8 +53,7 @@ use hamlet_core::saving::Saving;
 use hamlet_core::ui::styles::{
     Fills, ICON, action, bad_action, bare, beside, breadcrumb,
     buttons, close, description, filling, list, nav_list, note,
-    parts, pick, pill, small_rules, text_input, title,
-    valued_row,
+    parts, pick, pill, small_rules, text_input, title, valued_row,
 };
 use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::ellipsis::cut;
@@ -66,8 +65,8 @@ use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_core::welcome::{OpenProjects, OpenWelcome};
 
 use crate::pages::{
-    ENDPOINTS, PANEL, SettingsAppExt, SettingsPage,
-    SettingsPages, SettingsPane, field, shown, told,
+    ENDPOINTS, PANEL, SettingsAppExt, SettingsPage, SettingsPages,
+    SettingsPane, field, shown, told,
 };
 
 /// The keys that bring Settings forward.

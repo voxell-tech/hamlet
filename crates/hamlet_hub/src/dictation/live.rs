@@ -14,6 +14,7 @@ use bevy::time::Time;
 use bevy_fynix::shortcut::{
     CommandId, CommandSpec, GLOBAL, ScopeId, ShortcutAppExt,
 };
+use hamlet_core::panels::PanelSystems;
 use hamlet_dictation::Transcriber;
 use hamlet_ui::theme::StatusKind;
 use hamlet_ui::widgets::keys::Keys;
@@ -25,7 +26,6 @@ use super::state::{
 };
 use crate::chat::dictated::{self, Placed};
 use crate::toasts::Toasts;
-use hamlet_core::panels::PanelSystems;
 use crate::{convo, hub};
 
 /// The keys that start and stop dictating in a Hub.

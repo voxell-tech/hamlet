@@ -261,7 +261,9 @@ pub(crate) fn tab_mark(id: String) -> AnyView {
 #[cfg(test)]
 mod tests {
     use hamlet_core::client::realm::{first_lead, id_of};
-    use hamlet_core::protocol::client::{ServerMessage, State as Realm};
+    use hamlet_core::protocol::client::{
+        ServerMessage, State as Realm,
+    };
     use hamlet_core::testing::realm;
 
     use super::*;

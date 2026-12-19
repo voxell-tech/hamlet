@@ -27,7 +27,6 @@ use super::{
     Detail, ModelRow, Shelf, mark, model_row, model_title, narrowed,
     newest, provider_of,
 };
-use hamlet_core::roll::{either, moved};
 
 /// How many models the search lists at once.
 const LISTED: usize = 6;
@@ -222,7 +221,11 @@ fn opened(
     column((
         row((
             row((field,)).grow(1.0).min_width(px(0.0)),
-            hamlet_core::ui::styles::action(Glyph::Cross, "Close", close),
+            hamlet_core::ui::styles::action(
+                Glyph::Cross,
+                "Close",
+                close,
+            ),
         ))
         .gap(4.0)
         .align(AlignItems::Center),

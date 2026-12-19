@@ -636,7 +636,8 @@ fn message(hub: Entity, chat: Entity, id: String) -> AnyView {
             None => "Message from",
         };
         let heading = format!("{heading} {name}");
-        let said = hamlet_core::client::names::say(cx.world, &heading);
+        let said =
+            hamlet_core::client::names::say(cx.world, &heading);
         let head = hamlet_core::ui::markdown::typed(
             &heading,
             "",

@@ -243,4 +243,3 @@ pub fn arrive(world: &mut World, name: &str, look: Look) -> Entity {
         ))
         .id()
 }
-

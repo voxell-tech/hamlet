@@ -107,10 +107,7 @@ pub fn overview(hub: Entity) -> impl View {
                     world.trigger(GlideToTerrace);
                 })
                 .tooltip(|| {
-                    note(
-                        "The Lighthouse, the Hall and the \
-                         library",
-                    )
+                    note("The Lighthouse, the Hall and the library")
                 })
                 .boxed(),
                 action(
