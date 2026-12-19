@@ -15,6 +15,8 @@ const START: &str = "hamlet_app";
 const OWN_HELPERS: &[(&str, &str)] = &[
     ("hamlet_realm", "hamlet_vfx"),
     ("hamlet_window", "hamlet_update"),
+    ("hamlet_hub", "hamlet_update"),
+    ("hamlet_hub", "hamlet_dictation"),
 ];
 
 /// The Hamlet crates a manifest's `section` names.
