@@ -146,6 +146,14 @@ pub(crate) enum Rejection {
         "the hamlet `{id}` holds {count} agents, more than {tier}"
     )]
     TierTooSmall { id: String, count: i64, tier: i64 },
+    #[error("`{name}` is taken; try `{suggestion}`")]
+    DeviceNameTaken { name: String, suggestion: String },
+    #[error("no device has that id")]
+    NoDevice,
+    #[error("this server's own machine cannot be revoked or renamed")]
+    LocalDevice,
+    #[error("This device may only {level}.")]
+    DeviceLevel { level: String },
     #[error("that line is no longer queued")]
     NotQueued,
     #[error("a stop holds this line; resume the agent first")]

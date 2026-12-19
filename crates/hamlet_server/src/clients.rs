@@ -5,10 +5,13 @@
 pub(crate) mod check;
 pub(crate) mod commands;
 pub(crate) mod connection;
+mod devices;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
 mod history;
+pub(crate) mod levels;
+pub(crate) mod pairing;
 pub(crate) mod requests;
 pub(crate) mod state;
 
@@ -167,6 +170,35 @@ impl Connections<'_, '_> {
             client,
             Box::new(message),
         ));
+    }
+
+    /// The devices that have a connection now.
+    pub fn online_devices(
+        &self,
+    ) -> std::collections::BTreeSet<hamlet_store::ids::DeviceId> {
+        self.connection_entities
+            .iter()
+            .filter(|(_, found)| found.welcomed && !found.refused)
+            .filter_map(|(_, found)| found.device)
+            .collect()
+    }
+
+    /// Closes every connection of `device` with `code`.
+    pub fn close_device(
+        &mut self,
+        device: hamlet_store::ids::DeviceId,
+        text: &str,
+        code: u16,
+    ) {
+        let clients = self
+            .connection_entities
+            .iter()
+            .filter(|(_, found)| found.device == Some(device))
+            .map(|(_, found)| found.id)
+            .collect::<Vec<_>>();
+        for client in clients {
+            self.refuse(client, text, code);
+        }
     }
 
     /// Queues a refusal of `client` in `text`, closing it with
@@ -375,6 +407,8 @@ pub(crate) struct Clients {
     pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
+    /// The invitations waiting to be used.
+    pub pairings: pairing::Pairings,
     pub repositories: state::RepositoryViews,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
@@ -393,6 +427,7 @@ impl Clients {
             composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
+            pairings: pairing::Pairings::default(),
             repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
@@ -516,6 +551,23 @@ impl Listening {
             pin: identity.pin()?,
         });
         Ok(self)
+    }
+
+    /// What an invitation says of how to reach this server: the
+    /// addresses, best first, and the pin the `wss://` ones must
+    /// present (S37). With a network listener its addresses come
+    /// first and the loopback one last, which a device on another
+    /// machine cannot reach and so skips.
+    pub fn invitation(&self) -> (Vec<String>, Option<String>) {
+        let loopback = format!("ws://{}", self.address);
+        match &self.network {
+            Some(network) => {
+                let mut addresses = network.advertised.clone();
+                addresses.push(loopback);
+                (addresses, Some(network.pin.to_string()))
+            }
+            None => (vec![loopback], None),
+        }
     }
 }
 
@@ -681,6 +733,20 @@ pub(crate) fn changes(
             });
         }
     }
+    for device in &new.devices {
+        if old.devices.iter().find(|d| d.id == device.id)
+            != Some(device)
+        {
+            out.push(Update::Device {
+                device: device.clone(),
+            });
+        }
+    }
+    for gone in &old.devices {
+        if !new.devices.iter().any(|d| d.id == gone.id) {
+            out.push(Update::DeviceGone { id: gone.id });
+        }
+    }
     if old.grants != new.grants {
         out.push(Update::Grants {
             grants: new.grants.clone(),
@@ -697,4 +763,42 @@ pub(crate) fn changes(
         });
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listening(network: Option<Network>) -> Listening {
+        Listening {
+            address: "127.0.0.1:7000".parse().unwrap(),
+            network,
+            accepting: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invitation_to_a_loopback_server_has_no_pin() {
+        let (addresses, pin) = listening(None).invitation();
+        assert_eq!(addresses, ["ws://127.0.0.1:7000"]);
+        assert_eq!(pin, None);
+    }
+
+    #[test]
+    fn an_invitation_gives_the_network_addresses_first_and_the_pin() {
+        let identity = hamlet_tls::Identity::make().unwrap();
+        let pin = identity.pin().unwrap();
+        let network = Network {
+            address: "0.0.0.0:7001".parse().unwrap(),
+            advertised: vec!["wss://192.168.1.5:7001".to_owned()],
+            pin,
+        };
+        let (addresses, given) =
+            listening(Some(network)).invitation();
+        assert_eq!(
+            addresses,
+            ["wss://192.168.1.5:7001", "ws://127.0.0.1:7000"]
+        );
+        assert_eq!(given, Some(pin.to_string()));
+    }
 }
