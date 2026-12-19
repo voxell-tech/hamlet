@@ -14,7 +14,7 @@ compatible with its own by semver's caret. Objects reject extra fields.
 
 ## Transport and handshake
 
-The server listens on `127.0.0.1` only, over plain `ws://`. Local clients
+The server listens on `127.0.0.1` over plain `ws://`. Local clients
 read the URL from `server.json` in the realm's folder and
 `connection.token` from `credentials.json` there. The folder is
 `HAMLET_HOME`, else `~/.hamlet`.
@@ -24,6 +24,30 @@ Set `HAMLET_SERVER` to the tunnel's local `ws://127.0.0.1:<port>` URL and
 `HAMLET_TOKEN` to that server's connection token. `HAMLET_SERVER` requires
 `HAMLET_TOKEN` and bypasses local discovery. Keep the token private;
 plain WebSocket is not encrypted.
+
+A server also takes clients on the network when started with `--listen
+<address:port>` (or `HAMLET_LISTEN`), `0.0.0.0:7314` for every interface
+of the machine. That listener speaks `wss://` and nothing else, so the
+server never takes a client off its own machine in plain. It is TLS 1.3
+alone, with a key and certificate the server makes for itself on first use
+(ECDSA P-256, kept in `credentials.json`). A client trusts no authority and
+no address: it trusts the **pin**, the SHA-256 of the server's public key
+(`SubjectPublicKeyInfo`) in 43 characters of unpadded URL-safe base64, which
+an invitation gives it, and it still checks the handshake's signature, so
+only the holder of that key is taken for the server. The certificate may be
+made again with the same key and the pin stays. The TLS handshake is asked
+for the name `hamlet`, and the name in the certificate is not checked. The
+WebSocket and its `hello` follow as on loopback.
+
+`--advertise <address:port>` (repeatable, or `HAMLET_ADVERTISE` separated by
+commas) names the addresses an invitation gives for the listener; without
+it the listener's own address is given, and for one bound to every address
+the address the machine reaches the network by. `server.json` holds them
+as `network`: `{"listen": "0.0.0.0:7314", "addresses": ["wss://…"], "pin":
+"…"}`, and `null` when the server does not listen on the network.
+
+An address list is tried in order, and a client never assumes the server is
+reachable at any one of them: a later address may be of another kind.
 
 Send `Hello` first, within 10 seconds:
 
@@ -60,7 +84,17 @@ only. `ChatRef` is `{with: AgentId}`: the one conversation of that agent
 (the Hand, an agent of a hamlet or a worker), shared by every chief and
 every client, and kept, read as it was, after the agent leaves. The
 server resolves typed addresses (`hand`, `lead@<hamlet>`, `agent#<id>`,
-`worker#<id>`) in chief commands; messages carry ids.
+`worker#<id>`) in chief commands, and `<hamlet name>.<agent name>` for an
+agent of a hamlet, as shown and whatever the case (`hamlet_protocol::address`
+has `named`, `named_parts` and `same_name`; the nearest agents it names in a
+refusal are found by `hamlet_protocol::fuzzy`, as the window's `@` finds
+them); it refuses names that fit no agent or several, listing the agents
+they might mean. Messages carry ids.
+`Hamlet.channels` is the roads of the hamlet's agents with what each
+carried (`messages`, `level`, `lastFrom`): a parent and a child and the Hand
+and a lead (`tree`), two leads (`leads`), and every other pair of living
+agents that sent each other messages (`messages`), which have no road to
+walk, so the window walks the tree path between them.
 
 An `AttachedImage` or `AttachedFile` has `at`, a byte offset into the
 line's `text`, on a character boundary and at most its length; any other
@@ -98,8 +132,8 @@ messages and watch failures can answer with `fault` (see
 | `answer` | Answer a wait |
 | `stop`, `resume` | Hold or release an agent's work, or all |
 | `rewind` | Take back a chief input and what followed |
-| `compact` | Compact an agent's conversation now |
-| `withdraw` | Take back the chief's own queued line |
+| `compact` | Compact an agent's conversation, at once, or once its running turn ends |
+| `withdraw` | Take back a waiting line, queued or steering and not read yet: the chief's own, a compaction, or a message another agent sent |
 | `import-project` | Bring in another program's project from uploaded `Imported` files |
 | `retry` | Ask an agent to carry on |
 | `edit` | Edit a chief-owned document or setting |
@@ -109,7 +143,7 @@ messages and watch failures can answer with `fault` (see
 | `check` | Check a model, the connection or the providers' limits |
 | `read` | Fetch one document or list; `read` or failure `reply` |
 | `move-worktrees` | Copy worktrees to the workspace chosen in Settings |
-| `terminal` | Open, type into, resize, watch, rename or close a terminal |
+| `terminal` | Open, type into, resize, watch, rename, close a terminal, or cancel a command in one |
 | `mcp` | Add, change, remove or restart an MCP server, or find and import those other programs list |
 | `web-ide` | The address of a web IDE on a hamlet's folders, those worked on before read-only, started if none runs or anew if they changed, drawn in the `theme` given (VS Code's colours), which one that runs takes at once; `reply` of kind `address`, or `error` |
 | `web-window`, `web` | A window that draws Web panels came to the front, or answers a server `web`; no `id`; no answer |
@@ -122,7 +156,9 @@ Files are copied into the agent's worktree under `inbox/` and are not
 given to the model as content. Uploads: an image is at most 20 MiB (PNG,
 JPEG, WebP or GIF), a file at most 256 MiB, and an `import-project`
 file at most 16 MiB (50 files, 128 MiB together). `/compact` typed
-through `say` does what `compact` does.
+through `say` does what `compact` does. A `say` with `deferCompaction`
+keeps the whole conversation for the line's turn, though it is past its
+compaction point (C28).
 
 `mcp` carries an `act` discriminated by `do` (`put`, `remove`,
 `restart`, `sign-in`, `find`, `import`); see `mcp`. A `sign-in` puts the
@@ -131,10 +167,20 @@ server, its state and tools, and what `find` last found; an `env` value
 is never sent, and a `null` value in `put` keeps the one the entry has.
 
 `terminal` is discriminated by `op` (`open`, `input`, `rename`,
-`resize`, `watch`, `unwatch`, `close`); see `terminals`. `open` starts
+`resize`, `watch`, `unwatch`, `close`, `cancel`); see `terminals`. `open` starts
 the chief's own shell (their login shell; PowerShell on Windows), with
 no sandbox. Columns and rows are 1 to 1000; `data` holds at most 65536
 bytes. `input`, `resize` and `unwatch` carry no `id` and get no answer.
+`cancel` carries the `terminal` of an agent's commands and a `call`, an
+opaque name of at most 512 characters that the server issues in
+`TerminalView.call`: the agent's newest shell call that still runs. The
+server cancels only the run of that agent that the name matches, so a call of
+another agent or conversation is never touched. The call fails for its agent
+with a note that the chief cancelled it, without the output it had printed,
+and the agent's turn goes on; its other running calls go on too, and the view
+names the next newest once this one ends. After any remote worktree comes
+home, the terminal prints `[stopped]`. `cancel` is answered with a notice, or
+with an error when no such call runs.
 
 ### Questions and answers
 
@@ -145,7 +191,9 @@ question order, each `{kind: "offer", index}` (zero-based) or
 words, unavailable options and words where `text_input` is false are
 refused without closing the wait. Picks never accompany `text` or any
 choice but `reply`. A plain `text` reply answers a single question that
-accepts words. `dismiss` needs neither. Known credentials are removed
+accepts words. `dismiss` needs neither. A fault wait takes `dismiss`, or
+`reply` with plain text: the words answer the fault and the agent goes on
+from them (H34, H48). Known credentials are removed
 before questions or answers are stored or sent.
 
 ### Edit, read and login forms
@@ -156,7 +204,10 @@ before questions or answers are stored or sent.
 by its one field (`start`, `reply`, `cancel`, `forget`); their types are
 in `documents`, `history`, `limits`, `settings` and `chat`. A rejected
 `edit` changes nothing and replies with an error. `charter` with `null`
-restores the built-in one; an empty memory `text` removes the file.
+restores the built-in one; an empty memory `text` removes the file. The
+settings' `model`, `agentModel` and `workerModel` are the models the Hand
+and new leads, new agents under a parent, and workers run (H29); the
+first `model` saved ends setup.
 
 `history` answers with a profile's latest 300 commits across `main` and
 its agents' branches, each before its parents, with the branches' tips,
@@ -240,12 +291,42 @@ request fails.
 
 A conversation runs one turn at a time: a chief's lines and retries
 first, then agents' messages as they came. Notices, a merge's input, an
-error response and compactions are not turns and go at once. Waiting
-inputs are the transcript's last items, with `queued`, in run order.
+error response are not turns and go at once. Waiting inputs are the
+transcript's last items, with `queued`, in run order. A compaction the
+chief asked for during a turn waits among them, first, as a `notice`
+item that reads "Compact" with `queued` and no `steering`; `withdraw`
+takes it back, `steer-now` refuses it, and it runs once the turn ends.
+A `say` sent while the agent's turn runs steers that turn: the line
+reaches the model after the call the turn is making, and shows as
+waiting (`queued`, with `steering`) only until the runtime places it.
+With no turn running, or a stopped one, it is an ordinary `say` and
+starts a turn. A `say` with `queue` set waits for the turn to end
+instead, as a queued item without `steering`; `steer-now` with that
+item's id (`chat`, `id`, `item`, as `withdraw` has them) sends it into
+the running turn as a steer, or leaves it the next turn's when none
+runs. It is refused for a line the runtime has been sent already and
+for one a stop holds.
+`withdraw` takes back a queued line at once, a message another agent sent
+(`notification`, `request` or `response`) as the chief's own. For a line the runtime
+holds in its inbox, steering or queued behind the turn, the server
+asks the runtime to take it out and answers the `withdraw` when the
+runtime does: with no error, the line is gone from the queue; with an
+error, the line was read first and stays in the transcript, or its
+runtime stopped meanwhile and the line may be tried again. A line read
+stops showing `steering` and `queued` in the same update that adds its
+entry (`replaces` its queued item). A line the runtime still holds
+queued when the turn ends in failure is no turn running: the agent is
+not `busy`, the line stays `queued`, and the next line sent starts a
+turn, which places it first.
 `stop` holds the queue until the chief's next `say`, which runs first,
-or `resume`; `status` carries `held` meanwhile. It also carries
+or `resume`; it also has the runtime take back the lines it still holds
+queued. `status` carries `held` meanwhile. It also carries
 `compacting` while the earlier messages are summarized, and `context`,
-the tokens the model's context held when last measured.
+the tokens the model's context held when last measured. A client finds
+the compaction point from `context`, the model's window and the
+settings' `contextCap`: the cap or three quarters of the window,
+whichever is less, or three quarters of the window alone when the cap
+is 0.
 
 Without a watch, conversation activity appears only through realm
 `change` messages (activity, saying, spend, busy). Turns of
@@ -260,7 +341,10 @@ against a chat's `turn` and `transcript` messages. A reset and its
 replacement transcript are sent together, with no message between them.
 
 A `Wait` has a `detail` discriminated by `kind`: `approval`, `fault`,
-`question`, `objection`, `newcomer` or `mcp-server` (see `waits`). A `check` replies in
+`question`, `objection`, `newcomer` or `mcp-server` (see `waits`). An
+`approval` has `reason`, what the agent says the call is for, `risk`,
+what makes it risky, and `effect`, what allowing it lets happen, each
+left out when there is none. A `check` replies in
 words and changes the connection status in settings; a model check
 waits at most 90 s. `what: "limits"` asks each signed-in provider that
 keeps limits how much is used, unless it told so in the last minute,

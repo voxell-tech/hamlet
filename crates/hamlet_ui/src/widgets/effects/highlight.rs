@@ -34,7 +34,7 @@ const FADE_OUT: f32 = 1.6;
 pub struct Highlight {
     /// A glow shows over it while something waits for the chief.
     pub attention: bool,
-    /// It flashes when it is told that what it shows changed.
+    /// It flashes when it is notified that what it shows changed.
     pub flash: bool,
 }
 

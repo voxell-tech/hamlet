@@ -32,9 +32,10 @@ match on. An error type derives `Error` with `thiserror`; no
 
 ## Ownership and borrowing come first
 
-`Arc`, `Rc`, `Box<dyn Trait>`, `Mutex`, `RwLock`, `Cell` and `RefCell` carry a
-runtime cost; when one is needed, the PR says what plain ownership or
-borrowing was tried and why it did not work.
+Plain ownership and borrowing are the default. `Arc`, `Rc`,
+`Box<dyn Trait>`, `Mutex`, `RwLock`, `Cell` and `RefCell` are used where
+the code needs shared ownership or interior mutability; where that need is
+not obvious, a comment at the code says why.
 
 ## Turbofish, not an annotated binding
 

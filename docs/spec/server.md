@@ -28,7 +28,7 @@ the token.
 
 **S5.** A window shows what the server sends and holds no rules of its own:
 the state of the realm (the Hand, hamlets, profiles, living and ended
-agents, channels, budgets, the shared library, removed hamlets and what
+agents, budgets, the shared library, removed hamlets and what
 waits) and its changes, the live events of turns (C30), and an agent's one
 conversation on request, with the notifications, requests and responses in
 it and the inputs that wait for a turn (C22, C23). A window that joins late
@@ -38,7 +38,7 @@ closing or coming back, and an agent leaving.
 
 **S6.** Everything a chief does goes to the server: typed lines and
 commands, answers to what waits, stopping, taking a conversation back,
-where a chief sets a hamlet or a house down in the world, and edits to the
+where a chief sets a hamlet down in the world, and edits to the
 charter, characters, memory, limits and settings.
 
 **S15.** Local chat links and pictures resolve on the window's machine,
@@ -91,6 +91,21 @@ machine are covered by S16.
 and can sign in with a ChatGPT subscription through Codex's own login (ADR
 0019), and the server refreshes the login on its own.
 
+## Over the network
+
+**S36.** A server takes a client that is not on its machine only over TLS 1.3,
+with a key and certificate it makes for itself; it never listens off its own
+machine in plain. The client trusts the hash of the server's public key, its
+pin, and never an address or an authority, and the handshake's signature is
+checked against that key.
+
+**S37.** An invitation names a list of addresses and the pin. A client tries
+the addresses in order and does not assume the server is reachable directly
+at any one of them, so an address of another kind can be added to the list.
+
+**S38.** The server's TLS key is kept in the realm's credential file with the
+rest (S7), and is no more shown, kept elsewhere or sent than they are.
+
 ## Where tools run
 
 **S12.** Tools reach files and processes only through one interface, so
@@ -100,10 +115,19 @@ and macOS (ADR 0020). Where MXC cannot run, commands are refused, but an
 agent a chief gave Full access runs its commands with no sandbox anywhere
 (ADR 0018).
 
+**S39.** The Hand has permissions of its own (C21), which only a chief sets,
+with `/permissions hand <level>`; the Hand's `set_permissions` never reaches
+it. It starts with Auto, and a change holds from the Hand's next call, with
+no restart. Under Supervised and Auto-accept edits its commands wait for a
+chief, and under Supervised so do its edits outside its own worktree, which
+stay free inside it; the workers it starts run at Auto whatever its level;
+under Full access its commands run with no sandbox and the network open. The
+change is recorded as a decision.
+
 ## The realm's records and effects
 
 **S26.** Everything the server keeps about who exists, who answers to whom,
-channels, conversations, waits and spend is in one database, and a
+conversations, waits and spend is in one database, and a
 profile's knowledge is in git (ADR 0011). Every change to the database is
 one transaction and is checked in one place before it is made; a refused
 change leaves nothing. What the clients see again after a change is what
@@ -130,7 +154,7 @@ the rules (ADR 0001).
 **S17.** An agent has a harness for its new conversations. A conversation
 stays with the harness, and the version of it, it began in, for as long as
 it is kept. Changing an agent's harness changes only its later
-conversations, and keeps its identity, worktree, channels and permissions.
+conversations, and keeps its identity, worktree and permissions.
 
 **S18.** The server allows every tool call and every change to the record
 when it is carried out, under the permissions, waits, limits and budget as

@@ -204,7 +204,7 @@ pub struct HouseMesh {
     pub panes: Meshing,
     /// The place the lantern by the door hangs at.
     pub lamp: Vec3,
-    /// The point the lead's banner hangs from, and the colours of
+    /// The point its banner hangs from, and the colours of
     /// its stripes in turn.
     pub banner: Option<(Vec3, [Vec3; 2])>,
 }
@@ -219,7 +219,22 @@ fn slope(
     style: &TownStyle,
     pal: &Palette,
 ) {
-    let (rows, cols) = (8, 9);
+    tiles(meshing, rng, [eave, ridge], style, pal, (8, 9));
+}
+
+/// One slope of tiles from the eave `edges[0]` to the ridge
+/// `edges[1]`, in `courses.0` lapped courses of `courses.1` tiles
+/// each, every tile its own colour, as a house's roof is laid.
+pub(crate) fn tiles(
+    meshing: &mut Meshing,
+    rng: &mut Rng,
+    edges: [[Vec3; 2]; 2],
+    style: &TownStyle,
+    pal: &Palette,
+    courses: (usize, usize),
+) {
+    let [eave, ridge] = edges;
+    let (rows, cols) = courses;
     let run = (ridge[0] + ridge[1] - eave[0] - eave[1]) * 0.5;
     let n = (eave[1] - eave[0]).cross(run).normalize();
     let n = if n.y < 0.0 { -n } else { n };
@@ -427,7 +442,9 @@ fn roof(
     }
 }
 
-fn window(
+/// A house's window at `c`, turned `face` from +Z, with its pane in
+/// `panes` and shutters in `livery`.
+pub(crate) fn window(
     body: &mut Meshing,
     panes: &mut Meshing,
     pal: &Palette,
@@ -581,10 +598,11 @@ fn garden(
     }
 }
 
-/// Length and height of the lead's banner.
+/// Length and height of a house's banner.
 pub(crate) const BANNER: Vec2 = Vec2::new(0.95, 0.55);
 
-/// The mast that marks the lead's house. Returns where its banner
+/// The mast that marks the house of the lead, or of an agent others
+/// answer to. Returns where its banner
 /// hangs from. The cloth itself waves, and is `hamlet_vfx`'s.
 fn mast(meshing: &mut Meshing, foot: Vec3, pal: &Palette) -> Vec3 {
     let top = foot + Vec3::Y * 1.9;
@@ -593,7 +611,7 @@ fn mast(meshing: &mut Meshing, foot: Vec3, pal: &Palette) -> Vec3 {
     top - Vec3::Y * 0.08
 }
 
-/// Whether a house flies the lead's banner.
+/// Whether a house flies a banner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Banner {
     Flown,

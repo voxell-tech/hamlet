@@ -42,20 +42,6 @@ diesel::table! {
 }
 
 diesel::table! {
-    agreement (id) {
-        id -> BigInt,
-        a -> BigInt,
-        b -> BigInt,
-        hamlet -> Text,
-        lead -> BigInt,
-        at -> BigInt,
-        reason -> Text,
-        task -> Nullable<BigInt>,
-        channel -> Nullable<BigInt>,
-    }
-}
-
-diesel::table! {
     answer_fault (conversation, input) {
         conversation -> BigInt,
         input -> Text,
@@ -95,36 +81,6 @@ diesel::table! {
         at -> BigInt,
         chief -> BigInt,
         usage -> BigInt,
-        channel_charge -> BigInt,
-    }
-}
-
-diesel::table! {
-    channel (id) {
-        id -> BigInt,
-        a -> BigInt,
-        b -> BigInt,
-        kind -> Text,
-        opened_at -> BigInt,
-        opened_by -> Text,
-        reason -> Text,
-        task -> Nullable<BigInt>,
-        inherited_from -> Nullable<BigInt>,
-        closed_at -> Nullable<BigInt>,
-        closed_by -> Nullable<Text>,
-        closed_reason -> Nullable<Text>,
-    }
-}
-
-diesel::table! {
-    channel_charge (id) {
-        id -> BigInt,
-        channel -> BigInt,
-        hamlet -> Text,
-        agent -> Nullable<BigInt>,
-        task -> Nullable<BigInt>,
-        at -> BigInt,
-        micros -> BigInt,
     }
 }
 
@@ -277,6 +233,7 @@ diesel::table! {
         agent -> BigInt,
         profile -> BigInt,
         model -> Nullable<Text>,
+        access -> Text,
     }
 }
 
@@ -414,9 +371,6 @@ diesel::table! {
         planted -> Bool,
         arrival -> Text,
         arrival_by -> Nullable<Text>,
-        house_x -> Nullable<Double>,
-        house_z -> Nullable<Double>,
-        house_turn -> Nullable<Double>,
         fork_of -> Nullable<BigInt>,
         fork_at -> Nullable<Text>,
         left_at -> Nullable<BigInt>,
@@ -467,18 +421,18 @@ diesel::table! {
 }
 
 diesel::table! {
-    session_grant (conversation, chief) {
+    session_grant (conversation, by) {
         conversation -> BigInt,
-        chief -> BigInt,
+        by -> Text,
         edit -> Bool,
         command -> Bool,
     }
 }
 
 diesel::table! {
-    session_tool_grant (conversation, chief, tool) {
+    session_tool_grant (conversation, by, tool) {
         conversation -> BigInt,
-        chief -> BigInt,
+        by -> Text,
         tool -> Text,
     }
 }
@@ -578,7 +532,29 @@ diesel::table! {
         how -> Nullable<Text>,
         text -> Nullable<Text>,
         chief -> Nullable<BigInt>,
+        by_agent -> Nullable<BigInt>,
         settled -> Nullable<BigInt>,
+        overview -> Nullable<Text>,
+    }
+}
+
+diesel::table! {
+    watch (id) {
+        id -> BigInt,
+        agent -> BigInt,
+        key -> Nullable<Text>,
+        note -> Text,
+        spec -> Text,
+        made_at -> BigInt,
+        timeout_at -> BigInt,
+        next_due -> BigInt,
+        polls -> BigInt,
+        errors -> BigInt,
+        polling -> Bool,
+        last -> Nullable<Text>,
+        state -> Text,
+        outcome -> Nullable<Text>,
+        ended_at -> Nullable<BigInt>,
     }
 }
 
@@ -600,9 +576,6 @@ diesel::table! {
 }
 
 diesel::joinable!(agent_tool_off -> hamlet_agent (agent));
-diesel::joinable!(agreement -> channel (channel));
-diesel::joinable!(agreement -> hamlet (hamlet));
-diesel::joinable!(agreement -> task (task));
 diesel::joinable!(answer_fault -> conversation (conversation));
 diesel::joinable!(asked_dream -> hamlet_agent (agent));
 diesel::joinable!(asked_dream -> profile (profile));
@@ -612,11 +585,6 @@ diesel::joinable!(attempt -> hamlet (payer));
 diesel::joinable!(attempt -> task (task));
 diesel::joinable!(budget_reset -> chief (chief));
 diesel::joinable!(budget_reset -> hamlet (hamlet));
-diesel::joinable!(channel -> task (task));
-diesel::joinable!(channel_charge -> agent (agent));
-diesel::joinable!(channel_charge -> channel (channel));
-diesel::joinable!(channel_charge -> hamlet (hamlet));
-diesel::joinable!(channel_charge -> task (task));
 diesel::joinable!(chat -> agent (agent));
 diesel::joinable!(chat -> conversation (conversation));
 diesel::joinable!(conversation -> agent (agent));
@@ -657,9 +625,7 @@ diesel::joinable!(reflection -> task (task));
 diesel::joinable!(review -> agent (parent));
 diesel::joinable!(review -> conversation (conversation));
 diesel::joinable!(review -> task (task));
-diesel::joinable!(session_grant -> chief (chief));
 diesel::joinable!(session_grant -> conversation (conversation));
-diesel::joinable!(session_tool_grant -> chief (chief));
 diesel::joinable!(session_tool_grant -> conversation (conversation));
 diesel::joinable!(skill_offer -> agent (agent));
 diesel::joinable!(skill_offer -> task (task));
@@ -674,6 +640,7 @@ diesel::joinable!(wait -> chief (chief));
 diesel::joinable!(wait -> conversation (conversation));
 diesel::joinable!(wait -> profile (profile));
 diesel::joinable!(wait -> task (task));
+diesel::joinable!(watch -> agent (agent));
 diesel::joinable!(worker -> agent (agent));
 diesel::joinable!(worker -> chief (chief));
 diesel::joinable!(worker -> hamlet (hamlet));
@@ -682,13 +649,10 @@ diesel::allow_tables_to_appear_in_same_query!(
     agent,
     agent_merge,
     agent_tool_off,
-    agreement,
     answer_fault,
     asked_dream,
     attempt,
     budget_reset,
-    channel,
-    channel_charge,
     chat,
     chief,
     conversation,
@@ -722,5 +686,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     turn_gate,
     usage,
     wait,
+    watch,
     worker,
 );

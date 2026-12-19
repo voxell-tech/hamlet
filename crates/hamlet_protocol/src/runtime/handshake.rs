@@ -1,4 +1,4 @@
-//! How a runtime introduces itself and the server takes it on or
+//! How a runtime introduces itself and the server accepts it or
 //! rejects it.
 
 use std::collections::BTreeMap;
@@ -65,7 +65,7 @@ pub enum Capability {
     History,
 }
 
-/// The server takes the runtime on, with the tools it runs for the
+/// The server accepts the runtime, with the tools it runs for the
 /// runtime's conversations.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
@@ -82,7 +82,7 @@ pub struct Welcome {
     pub windows: BTreeMap<String, u64>,
 }
 
-/// The server will not take the runtime on, in words for a chief; the
+/// The server will not accept the runtime, in words for a chief; the
 /// runtime exits.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,

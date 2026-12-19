@@ -441,15 +441,25 @@ impl Texts<'_, '_> {
         selection
             .geometry(&layout)
             .into_iter()
-            .filter_map(|(b, _)| {
+            .filter_map(|(b, line)| {
+                // The line's pitch band, so lines with a taller font
+                // (inline code) do not overlap their neighbours.
+                let (y0, y1) =
+                    layout.get(line).map_or((b.y0, b.y1), |line| {
+                        let m = line.metrics();
+                        let top = f64::from(
+                            m.baseline - m.ascent - m.leading * 0.5,
+                        );
+                        (top, top + f64::from(m.line_height))
+                    });
                 let corner = |x: f64, y: f64| {
                     transform.transform_point2(
                         origin + Vec2::new(x as f32, y as f32),
                     )
                 };
                 let seen = Rect::from_corners(
-                    corner(b.x0, b.y0),
-                    corner(b.x1, b.y1),
+                    corner(b.x0, y0),
+                    corner(b.x1, y1),
                 );
                 let seen = clip.map_or(seen, |c| clipped(c, seen));
                 (!seen.is_empty()).then(|| Rect {
@@ -578,7 +588,7 @@ fn layer(mut commands: Commands) {
     ));
 }
 
-/// Gives selectable text the cursor that says so.
+/// Sets the text cursor on selectable text.
 fn mark(
     added: Query<
         Entity,
@@ -608,7 +618,7 @@ fn press(
     mut focus: ResMut<InputFocus>,
     mut selecting: ResMut<Selecting>,
 ) {
-    // A press bubbles up through every ancestor; it is read once.
+    // A press propagates to every ancestor; it is read once.
     if press.entity != press.original_event_target()
         || press.button != PointerButton::Primary
     {
@@ -725,7 +735,8 @@ fn drag_end(
     }
 }
 
-/// Cmd+C copies, Cmd+A selects the whole area, Esc lets go.
+/// Cmd+C copies, Cmd+A selects the whole area, Esc clears the
+/// selection.
 fn keys(
     mut typed: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<Key>>,
@@ -776,7 +787,7 @@ fn keys(
     }
 }
 
-/// Lets go of a chat's selection once its Hub shows that chat no
+/// Clears a chat's selection once its Hub shows that chat no
 /// more.
 fn forget(convos: Query<&Convo>, mut selecting: ResMut<Selecting>) {
     let gone = selecting.quote.as_ref().is_some_and(|quote| {
@@ -789,7 +800,7 @@ fn forget(convos: Query<&Convo>, mut selecting: ResMut<Selecting>) {
     }
 }
 
-/// Highlights the selection, keeps its words and places the quote
+/// Highlights the selection, stores its words and places the quote
 /// button.
 fn light(
     mut commands: Commands,
@@ -923,7 +934,7 @@ fn light(
     }
 }
 
-/// Quotes what is selected in the field, and lets the selection go.
+/// Quotes what is selected in the field, and clears the selection.
 fn quote_chosen(world: &mut World) {
     let selecting = world.resource::<Selecting>();
     let (area, quoted) =

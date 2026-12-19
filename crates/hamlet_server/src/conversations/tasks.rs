@@ -44,6 +44,8 @@ pub(crate) enum Origin {
     Dream,
     Worker,
     Notice,
+    /// A watch ended and woke its agent.
+    Watch,
 }
 hamlet_store::named_text!(Origin);
 

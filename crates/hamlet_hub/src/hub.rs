@@ -32,7 +32,7 @@ use bevy::ecs::world::World;
 use bevy::picking::events::PointerPress;
 use bevy::ui::{percent, px};
 use hamlet_core::client::Connection;
-use hamlet_core::client::realm::{HamletId, Left, Seen};
+use hamlet_core::client::realm::{HamletId, Left, Profile, Seen};
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
 use hamlet_core::fynix::shortcut::Scope;
 use hamlet_core::fynix::views::{
@@ -53,7 +53,9 @@ use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{View, built, with_cx};
 use hamlet_society::chat::{ActiveChat, AddToChat, ChatWith};
 use hamlet_society::chief::{ChiefPage, Talking};
-use hamlet_society::pick::{BringIntoView, Selected, Thing, select};
+use hamlet_society::pick::{
+    BringIntoView, Selected, Staged, Thing, select,
+};
 
 pub use self::memory::Opened;
 pub use self::papers::{Papers, keep_papers};
@@ -121,8 +123,28 @@ pub fn plugin(app: &mut App) {
                 // Cheap when nothing changed, and it follows the
                 // following Hub wherever that moves.
                 keep_papers,
+                stage,
             ),
         );
+}
+
+/// Sets the profile whose page the following Hub shows as the one
+/// on the stage before the Hall.
+fn stage(
+    hubs: Query<&Showing, With<Following>>,
+    profiles: Query<&Profile>,
+    staged: Option<ResMut<Staged>>,
+) {
+    let Some(mut staged) = staged else {
+        return;
+    };
+    let shown = hubs.iter().find_map(|showing| match showing {
+        Showing::Profile(profile) | Showing::History(profile) => {
+            profiles.get(*profile).ok()
+        }
+        _ => None,
+    });
+    staged.set_if_neq(Staged(shown.map(|profile| profile.0.id)));
 }
 
 /// A Hub, by the id of its dock window.
@@ -185,8 +207,10 @@ pub(crate) struct HiddenHamlets(
 /// The dock window of the Hub `id`.
 pub fn window(id: &str) -> DockWindowKind<HamletTheme> {
     let id = id.to_owned();
+    let tab = id.clone();
     DockWindowKind::new("Hub", move || panel(id.clone()).boxed())
         .icon(Glyph::Tree.image(ICON))
+        .subtitle(move || crate::unread::tab_mark(tab.clone()))
 }
 
 fn is_hub(id: &str) -> bool {
@@ -199,7 +223,7 @@ fn rank(id: &str) -> u32 {
 }
 
 /// The Hub of the panel `id`.
-fn hub_of(world: &World, id: &str) -> Option<Entity> {
+pub(crate) fn hub_of(world: &World, id: &str) -> Option<Entity> {
     let mut hubs = world.try_query::<(Entity, &Hub)>()?;
     hubs.iter(world)
         .find(|(_, hub)| hub.0 == id)
@@ -492,7 +516,7 @@ pub(crate) fn show(world: &mut World, hub: Entity, showing: Showing) {
     }
     let tab = match showing {
         Showing::Hamlet(_) => rail::Tab::Hamlets,
-        Showing::Profile(_) | Showing::History(_) => rail::Tab::City,
+        Showing::Profile(_) | Showing::History(_) => rail::Tab::Hall,
         _ => return,
     };
     rail::turn(world, hub, tab);
@@ -645,7 +669,13 @@ pub(crate) fn follow_selection(world: &mut World) {
             seat(world, hub, agent);
             Showing::Thread
         }
-        // The Hand's tower is the Hand's.
+        // The Hall opens on the rail's tab that lists its profiles.
+        Some(Thing::Hall) => {
+            show(world, hub, Showing::Realm);
+            rail::turn(world, hub, rail::Tab::Hall);
+            return;
+        }
+        // The Lighthouse is the Hand's.
         Some(Thing::Hand) => {
             let Some(hand) = hamlet_core::client::realm::hand(world)
             else {
@@ -846,7 +876,8 @@ mod tests {
     fn the_realm_page_asks_for_the_limits_and_toasts_a_refusal_once()
     {
         let mut app = realm_page();
-        // Mounted before any plan told its limits, as the page opens.
+        // Mounted before any plan reported its limits, as the page
+        // opens.
         mount::<HamletTheme>(app.world_mut(), part());
         let asked = sent(&mut app)
             .into_iter()
@@ -872,7 +903,8 @@ mod tests {
         }
         assert_eq!(toasted(&app), 0);
 
-        // A refusal is toasted once, however often it is told again.
+        // A refusal is toasted once, however often it is reported
+        // again.
         let refused = json!({"checked": now, "plan": "Max",
             "state": "refused", "windows": [window(100.0)]});
         told(&mut app, refused.clone());

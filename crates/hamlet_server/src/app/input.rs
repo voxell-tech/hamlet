@@ -18,7 +18,7 @@ use super::failure;
 use crate::realm::Realm;
 
 /// The one channel inputs arrive on, the error handler, where each
-/// input begins, and who is told when one fails.
+/// input begins, and who is notified when one fails.
 pub(crate) fn plugin(app: &mut App) {
     let (sender, receiver) = mpsc::unbounded_channel();
     app.set_error_handler(failure::record)

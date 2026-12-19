@@ -148,6 +148,9 @@ pub fn plugin(app: &mut App) {
         Update,
         (
             finish_loading,
+            // Before the houses are built, so they stand on the
+            // ground their town's radius gives.
+            settle.run_if(resource_changed::<Society>),
             sync.run_if(
                 reshaped
                     .or_eager(resource_changed::<Land>)
@@ -160,7 +163,6 @@ pub fn plugin(app: &mut App) {
                     .or_else(resource_changed::<Sky>)
                     .or_else(resource_changed::<Quality>),
             ),
-            settle.run_if(resource_changed::<Society>),
             tell_leaves,
             float_pads.after(relief::PagesLaid),
             shift_houses,
@@ -209,10 +211,11 @@ pub struct GeneratorSettings {
     pub road: RoadSettings,
 }
 
-/// Tells the land which sites have towns, so that the hamlet island
-/// reaches about them.
+/// Tells the land which sites have towns and how far each has
+/// grown, so that the island reaches about them and the towns stand
+/// clear of one another.
 fn settle(society: Res<Society>, mut land: ResMut<Land>) {
-    let settled = society.settled();
+    let settled = society.settled(&land);
     if land.settled() != settled {
         land.settle(&settled);
     }
@@ -239,12 +242,12 @@ fn tints(pal: &Palette) -> Tints {
     }
 }
 
-/// Gives the effects the palette's colours when it changes.
+/// Sets the effects' colours from the palette when it changes.
 fn tint_effects(pal: Res<Palette>, mut effects: ResMut<Tints>) {
     effects.set_if_neq(tints(&pal));
 }
 
-/// Gives the effects the share of particles the quality allows.
+/// Sets the effects' particle density to what the quality allows.
 fn thin_effects(quality: Res<Quality>, mut density: ResMut<Density>) {
     if density.0 != quality.density() {
         density.0 = quality.density();

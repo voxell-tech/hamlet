@@ -340,11 +340,14 @@ pub(super) fn answered(
                 .shrink(0.0)
                 .fill(theme.palette.accent_fill),
             column((
-                label(format!("Replying to {}", answers.by))
-                    .bold(true)
-                    .wrap(false)
-                    .tone(Tone::Faint)
-                    .rules(small_rules),
+                label(format!(
+                    "Replying to {}",
+                    hamlet_client::names::say(cx.world, &answers.by)
+                ))
+                .bold(true)
+                .wrap(false)
+                .tone(Tone::Faint)
+                .rules(small_rules),
                 rich(spans).tone(Tone::Dim).size(theme.text.small),
             ))
             .gap(2.0)
@@ -383,11 +386,14 @@ fn shown(cx: &Cx, hub: Entity, answers: &Answers) -> AnyView {
             .shrink(0.0)
             .fill(cx.theme().palette.mark),
         column((
-            label(format!("Replying to {}", answers.by))
-                .bold(true)
-                .wrap(false)
-                .tone(Tone::Faint)
-                .rules(small_rules),
+            label(format!(
+                "Replying to {}",
+                hamlet_client::names::say(cx.world, &answers.by)
+            ))
+            .bold(true)
+            .wrap(false)
+            .tone(Tone::Faint)
+            .rules(small_rules),
             one_line(
                 label(cut(&answers.text, SHOWN)).tone(Tone::Dim),
             )

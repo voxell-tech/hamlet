@@ -102,6 +102,8 @@ pub enum Sound {
     Door,
     /// Something needs the chief.
     Chime,
+    /// An agent's turn finished: two soft notes rising.
+    Done,
     /// A low note for a fault.
     Fault,
     /// A letter or a page changing hands.
@@ -186,7 +188,7 @@ pub enum Sound {
 }
 
 impl Sound {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::Step,
         Self::RoadStep,
         Self::Hammer,
@@ -196,6 +198,7 @@ impl Sound {
         Self::Kite,
         Self::Door,
         Self::Chime,
+        Self::Done,
         Self::Fault,
         Self::Letter,
         Self::Wind,
@@ -260,7 +263,7 @@ impl Sound {
             | Self::Quill
             | Self::Kite => Family::Work,
             Self::Door | Self::Letter => Family::Doors,
-            Self::Chime | Self::Fault => Family::Alerts,
+            Self::Chime | Self::Done | Self::Fault => Family::Alerts,
             Self::Tick
             | Self::Tap
             | Self::Confirm
@@ -343,6 +346,7 @@ impl Sound {
             Self::Kite => "kite",
             Self::Door => "door",
             Self::Chime => "chime",
+            Self::Done => "done",
             Self::Fault => "fault",
             Self::Letter => "letter",
             Self::Wind => "wind",

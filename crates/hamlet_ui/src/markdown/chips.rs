@@ -44,7 +44,7 @@ struct Chips {
 #[derive(Resource, Default)]
 struct ChipSizes(HashMap<String, Vec2>);
 
-/// Gives the chips of the text in `body` their last sizes, and hides
+/// Sets the chips of the text in `body` their last sizes, and hides
 /// it until each chip has its size, so its words never jump.
 pub(super) fn seed(
     world: &mut World,

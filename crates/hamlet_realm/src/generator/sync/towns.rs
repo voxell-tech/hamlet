@@ -15,7 +15,7 @@ use crate::meshes::Meshing;
 use crate::sky::SkySettings;
 
 impl Pass<'_, '_, '_> {
-    /// Takes out the towns the society no longer holds, and the
+    /// Removes the towns the society no longer holds, and the
     /// houses and robots of agents it no longer holds.
     pub(super) fn clear(&mut self) {
         let Self {

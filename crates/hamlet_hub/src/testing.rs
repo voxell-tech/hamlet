@@ -6,6 +6,7 @@ use bevy::app::App;
 use bevy::ecs::entity::Entity;
 use bevy::math::UVec2;
 use hamlet_core::fynix::dock::{DockAreaStyle, DockLeaf, DockTree};
+use hamlet_core::ui::theme::HamletTheme;
 use image::{ImageFormat, RgbaImage};
 
 /// A window's panels on the fixture state, with no first-run setup.
@@ -27,6 +28,30 @@ pub fn hub(app: &mut App) -> Entity {
             .with_windows(vec![crate::hub::HUB.into()]),
     );
     crate::hub::first(world)
+}
+
+/// A Hub seated with Ada, its composer mounted and its chat plugin
+/// running.
+#[cfg(feature = "dictation")]
+pub fn composer_app() -> (App, Entity) {
+    let mut app = panel_app();
+    app.add_message::<hamlet_core::sound::Cue>()
+        .init_resource::<crate::world_menu::Open>()
+        .init_resource::<hamlet_core::fynix::dock::DockDrag>()
+        .insert_resource(crate::reference::links())
+        .add_plugins((crate::chat::plugin, crate::sounds::plugin));
+    seat_ada(&mut app);
+    let hub = hub(&mut app);
+    hamlet_core::fynix::mount::<HamletTheme>(
+        app.world_mut(),
+        crate::chat::message_bar(
+            hub,
+            hamlet_core::fynix::views::frame(),
+        ),
+    );
+    app.update();
+    app.update();
+    (app, hub)
 }
 
 /// The chat of the first Hub.

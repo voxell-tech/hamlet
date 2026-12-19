@@ -14,8 +14,8 @@ use hamlet_core::client::realm::{Actions, Works};
 use hamlet_core::decree::Decree;
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
-    self, BehaviorExt, FrameProps, TooltipExt, button, column,
-    dropdown, frame, label, row,
+    self, BehaviorExt, FrameProps, TooltipExt, button, column, frame,
+    label, row,
 };
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, component, derived, every_frame,
@@ -24,7 +24,8 @@ use hamlet_core::fynix::{
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::styles::{
     Fills, ICON, LINE, action, bare, buttons, crumb, crumb_slash,
-    crumbs, group, heading, more_button, note, note_rules, raised,
+    crumbs, group, heading, more_button, note, note_rules, pick,
+    raised,
     scroll_area, status_icon, transparent,
 };
 use hamlet_core::ui::theme::HamletTheme;
@@ -48,7 +49,7 @@ use crate::{profile_tag, world_menu};
 /// What the form of a hamlet's worker asks.
 const WORKER: &str = "worker";
 
-/// Gives the chief's command `text` to the hamlet `id`.
+/// Sends the chief's command `text` to the hamlet `id`.
 fn decree(world: &mut World, id: &str, text: String) {
     world.trigger(Decree {
         hamlet: Some(id.to_string()),
@@ -68,7 +69,7 @@ fn size(hamlet: Entity, id: String) -> AnyView {
         .collect::<Vec<_>>();
     row((
         label("Size").tone(Tone::Faint).wrap(false),
-        dropdown(
+        pick(
             names,
             Binding::new(
                 derived(move |world: &World| {
@@ -87,7 +88,6 @@ fn size(hamlet: Entity, id: String) -> AnyView {
                     }
                 },
             ),
-            Glyph::Chevron.image(ICON),
         )
         .placeholder("Choose how many agents it holds"),
     ))
@@ -552,7 +552,10 @@ pub fn hamlet(hub: Entity, hamlet: Entity) -> impl View {
             })
             .boxed(),
             crumb_slash().boxed(),
-            crate::naming::name_crumb(hamlet, facts.title.clone()),
+            crate::naming::name_crumb(hamlet, {
+                let title = facts.title.clone();
+                move |_| title.clone()
+            }),
         ])
         .boxed();
         // The meter is pressed to change the budget it shows.

@@ -341,7 +341,7 @@ pub(crate) fn cap_picture(
     }
 }
 
-/// Gives the pointer forwarded into the world the camera's own
+/// Sets the pointer forwarded into the world to the camera's own
 /// target, which Bevy names as if the picture's scale were one.
 pub(crate) fn match_pointer_target(
     window: Query<Entity, With<PrimaryWindow>>,
@@ -384,9 +384,8 @@ pub fn view() -> impl View {
             .tagged(WorldPanel)
             .tagged(WorldSurface);
         match camera {
-            Some(camera) => {
-                cx.build(panel.seeded(ViewportNode::new(camera)))
-            }
+            Some(camera) => cx
+                .build(panel.spawned_with(ViewportNode::new(camera))),
             None => cx.build(panel),
         }
     })

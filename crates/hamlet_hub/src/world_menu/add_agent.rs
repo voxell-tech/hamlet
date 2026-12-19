@@ -1,5 +1,5 @@
 //! The form an agent is added with, under a parent: a blank agent or
-//! a profile of the city found by a search, and folded under them the
+//! a profile of the Hall found by a search, and folded under them the
 //! version and what it is added to do, which may be left out.
 
 use bevy::ecs::entity::Entity;
@@ -11,19 +11,18 @@ use hamlet_core::client::realm::{self as agents, Actions, Profile};
 use hamlet_core::decree::decree;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, dropdown,
-    frame, label, popup, row, text_field,
+    BehaviorExt, FrameProps, TooltipExt, button, column, frame,
+    label, popup, row, text_field,
 };
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
-    self, ICON, Looks, choice, description, lettered, note,
+    self, Looks, choice, description, lettered, note, pick,
     scroll_area, section, text_input,
 };
 use hamlet_core::ui::widgets::effects::Variant;
-use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, built};
 use hamlet_society::words;
 
@@ -54,7 +53,7 @@ struct Choice {
     agents: usize,
 }
 
-/// The profiles of the city that are not archived whose names hold
+/// The profiles of the Hall that are not archived whose names hold
 /// `search`, by name.
 fn choices(world: &World, search: &str) -> Vec<Choice> {
     let Some(mut profiles) = world.try_query::<&Profile>() else {
@@ -179,7 +178,7 @@ fn version() -> impl View {
             let versions = versions.clone();
             styles::close((
                 section("At version"),
-                dropdown(
+                pick(
                     shown,
                     Binding::new(at, move |world, chosen: usize| {
                         world.resource_mut::<AgentForm>().version =
@@ -188,7 +187,6 @@ fn version() -> impl View {
                                 .and_then(|at| versions.get(at))
                                 .cloned();
                     }),
-                    Glyph::Chevron.image(ICON),
                 ),
             ))
             .boxed()

@@ -19,7 +19,7 @@ use hamlet_core::ui::styles::{
     LINE, action, command, note, small_rules, text_button,
 };
 use hamlet_core::ui::widgets::ellipsis::one_line;
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 
 use super::entry::{Fold, OpenTools, toggle};
@@ -45,6 +45,7 @@ pub(super) fn view(hub: Entity, chat: Entity, id: String) -> AnyView {
                 cx.build(summary(hub, chat, id))
             }
             Some(Entry::Merged { from, name }) => {
+                let name = hamlet_client::names::say(cx.world, &name);
                 cx.build(merged(hub, chat, id, from, name))
             }
             Some(Entry::Event(happened)) => cx.build(event(happened)),
@@ -61,14 +62,11 @@ pub(super) fn view(hub: Entity, chat: Entity, id: String) -> AnyView {
 fn chevron(
     open: impl Fn(&World) -> bool + Send + Sync + 'static,
 ) -> impl View {
-    glyph(Glyph::Chevron, 10.0).tone(Tone::Dim).rotation(
-        derived(
-            move |world: &World| {
-                if open(world) { 180.0 } else { 90.0 }
-            },
-        )
-        .when(every_frame()),
+    fold_mark(
+        10.0,
+        derived(move |world: &World| open(world)).when(every_frame()),
     )
+    .tone(Tone::Dim)
 }
 
 /// What a block holds while it is open.
@@ -206,7 +204,7 @@ fn changed(from: &str, to: &str) -> String {
 fn who(world: &World, by: &str) -> String {
     match by == hamlet_society::chief::chief_name(world) {
         true => "you".to_string(),
-        false => by.to_string(),
+        false => hamlet_client::names::say(world, by),
     }
 }
 
@@ -252,7 +250,7 @@ fn event_words(
             (Glyph::Moon, format!("Dreamed · {summary}"))
         }
         Event::Profile { .. } => {
-            (Glyph::Profile, "Became a profile of the city".into())
+            (Glyph::Profile, "Became a profile of the Hall".into())
         }
         Event::Renamed { name } => {
             (Glyph::Rename, format!("Renamed to {name}"))

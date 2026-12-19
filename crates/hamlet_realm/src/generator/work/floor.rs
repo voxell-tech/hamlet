@@ -67,7 +67,7 @@ impl Floor<'_, '_> {
         }
     }
 
-    /// Lets go of the heights a mark lay on.
+    /// Removes the heights a mark lay on.
     pub fn forget(&mut self, heights: &Handle<Image>) {
         self.images.remove(heights);
     }

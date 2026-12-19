@@ -120,7 +120,7 @@ async fn attaches_a_file_and_a_folder_to_the_first_line() {
         std::fs::read_to_string(inbox.join("b.txt")).unwrap(),
         "beta"
     );
-    // A path that is not there is told, and the chat goes on.
+    // A path that is not there is reported, and the chat goes on.
     assert!(chat.err.contains("/nowhere"), "{chat:?}");
 }
 
@@ -191,16 +191,16 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     let faux = Faux::new().agent(
         1,
         [
-            call("bash", json!({"command": "echo curl one > one"})),
+            call("bash", json!({"command": "echo curl one > one", "network": true})),
             words("Done."),
-            call("bash", json!({"command": "echo curl two > two"})),
+            call("bash", json!({"command": "echo curl two > two", "network": true})),
         ],
     );
     let mut s = Session::start(faux).await;
     let mut chat = Cli::start(s.home.path(), &["chat"], &[]);
     chat.write("Fetch the first.\n").await;
     chat.err_shows(
-        "NEEDS YOU: [approval] hand wants network access to run",
+        "NEEDS YOU: [approval] hand wants to use the internet",
     )
     .await;
     chat.write("/allow\n").await;
@@ -229,16 +229,13 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     // The command ends when its server goes.
     assert_eq!(chat.wait().await.code(), Some(1));
     let again = home
-        .serve(
-            &Faux::new().agent(1, [words("After restart.")]),
-            QUIET,
-        )
+        .serve(&Faux::new().agent(1, [words("After restart.")]), &[])
         .await;
     let chief = Client::join(&again).await;
     assert_eq!(chief.waits(), std::slice::from_ref(&wait));
     let mut next = Cli::start(home.path(), &["chat"], &[]);
     next.err_shows(
-        "NEEDS YOU: [approval] hand wants network access to run",
+        "NEEDS YOU: [approval] hand wants to use the internet",
     )
     .await;
     next.write("/allow\n").await;
@@ -283,7 +280,7 @@ async fn edits_limits_in_editor_and_reports_a_rejection() {
         serde_json::from_str::<serde_json::Value>(&good.seen())
             .unwrap();
     assert_eq!(seen["budget"]["period"], "day");
-    assert_eq!(seen["channel"]["most"], 24);
+    assert_eq!(seen["toldDays"], 7);
     s.chief
         .until("the new cost", |c| {
             c.hamlet("docs").unwrap().limits.budget.cost == Some(8.0)
@@ -293,11 +290,8 @@ async fn edits_limits_in_editor_and_reports_a_rejection() {
     let realm = editor(&s, "realm", "");
     let seen = edit(&s, &["limits"], &realm).await;
     assert_eq!(seen.code(), Some(0), "{seen:?}");
-    assert!(
-        realm.seen().contains("channelsBetween"),
-        "{}",
-        realm.seen()
-    );
+    assert!(realm.seen().contains("budget"), "{}", realm.seen());
+    assert!(!realm.seen().contains("channel"), "{}", realm.seen());
     let broken = editor(&s, "broken", "echo '{' > \"$1\"");
     let rejected =
         edit(&s, &["limits", "--hamlet", &docs], &broken).await;

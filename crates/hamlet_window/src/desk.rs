@@ -375,7 +375,7 @@ fn tell_following(
     }
 }
 
-/// Keeps in the shown desk what was changed in the dock by hand.
+/// Stores in the shown desk what was changed in the dock by hand.
 pub(crate) fn capture(
     tree: Res<DockTree>,
     mut shown: ResMut<Shown>,
@@ -395,7 +395,7 @@ pub(crate) fn capture(
     }
 }
 
-/// Writes the node `id` and all under it to `parts`, and gives its
+/// Writes the node `id` and all under it to `parts`, and returns its
 /// place there.
 fn note(
     tree: &DockTree,

@@ -17,9 +17,10 @@ use super::agents::{self, AgentKind, EndHow};
 use super::limits::{self, Micros};
 use super::record::{self, Decision, DecisionKind};
 use super::rejection::Rejection;
-use super::{city, hamlets, tree};
+use super::{hall, hamlets, tree};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::jobs::{self, Job};
+use crate::realm::settings;
 use crate::tools::mcp;
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
@@ -43,6 +44,17 @@ pub(crate) struct HamletAgent {
     pub ending_dream: bool,
 }
 
+impl HamletAgent {
+    /// The model chosen for it by a chief or a parent, not the
+    /// default of its office it keeps.
+    pub fn chosen_model(&self) -> Option<&str> {
+        match self.model_by {
+            Some(Actor::Realm) => None,
+            _ => self.model.as_deref(),
+        }
+    }
+}
+
 /// Whether an ended agent dreams once more.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LastDream {
@@ -54,7 +66,7 @@ pub(crate) enum LastDream {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ProfileChoice {
     /// A blank agent: a profile made for this agent alone, apart from
-    /// the city, so it has no house and never waits at the harbor.
+    /// the Hall, so it never waits at the harbor.
     /// With no name it is named for its place: Lead, or Agent and
     /// its number.
     Blank { name: String, character: String },
@@ -125,13 +137,13 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
                 }
                 given => given.to_owned(),
             };
-            let made = done!(city::make_apart(
+            let made = done!(hall::make_apart(
                 cx, &name, spec.owner, &character
             ));
             (made, None, true)
         }
         ProfileChoice::Existing { profile, pin } => {
-            let found = city::get(cx.db, profile)?;
+            let found = hall::get(cx.db, profile)?;
             if let Some(rejection) =
                 found.gone().or_else(|| found.apart())
             {
@@ -146,6 +158,7 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
         Some(parent) => get(cx.db, parent)?.access.handed_down(),
         None => Access::Supervised,
     };
+    let model = office_default(cx, spec.parent.is_none())?;
     diesel::insert_into(hamlet_agent::table)
         .values((
             hamlet_agent::agent.eq(agent),
@@ -155,6 +168,9 @@ pub(crate) fn add(cx: &mut Change<'_>, spec: Spec) -> Done<NewAgent> {
             hamlet_agent::purpose.eq(spec.purpose.trim()),
             hamlet_agent::pin.eq(&pin),
             hamlet_agent::access.eq(access),
+            hamlet_agent::model.eq(&model),
+            hamlet_agent::model_by
+                .eq(model.as_ref().map(|_| Actor::Realm)),
         ))
         .execute(cx.db)?;
     jobs::add(cx, &Job::Worktree { agent })?;
@@ -198,8 +214,8 @@ pub(crate) fn get(db: &mut Db, id: AgentId) -> Result<HamletAgent> {
 /// The most letters of a first message a purpose keeps.
 const PURPOSE_KEPT: usize = 200;
 
-/// Gives an agent with no purpose the first line of `text` as its
-/// purpose.
+/// Sets the first line of `text` as the purpose of an agent with
+/// none.
 pub(crate) fn take_purpose(
     cx: &mut Change<'_>,
     agent: AgentId,
@@ -395,7 +411,7 @@ pub(crate) fn come_back(
             id: agent.hamlet.to_string()
         });
     }
-    let profile = city::get(cx.db, agent.profile)?;
+    let profile = hall::get(cx.db, agent.profile)?;
     if let Some(rejection) = profile.gone() {
         reject!(rejection);
     }
@@ -522,8 +538,8 @@ pub(crate) fn reparent(
     Ok(Ok(()))
 }
 
-/// Gives the office of `hamlet` to its agent `id`, the old lead going
-/// under it.
+/// Assigns the office of `hamlet` to its agent `id`, the old lead
+/// going under it.
 pub(crate) fn set_lead(
     cx: &mut Change<'_>,
     hamlet_id: &HamletId,
@@ -575,8 +591,21 @@ pub(crate) fn set_lead(
     Ok(Ok(()))
 }
 
-/// Chooses the model of the living agent `id`, or its hamlet's when
-/// `None` (H29).
+/// The realm's model for an agent of a hamlet made a lead or not, as
+/// the agent keeps it beneath its hamlet's own model (H29); none
+/// while the realm names none.
+fn office_default(
+    cx: &mut Change<'_>,
+    lead: bool,
+) -> Result<Option<String>> {
+    Ok(Some(
+        settings::stored(cx.db)?.new_agent_model(lead).to_owned(),
+    )
+    .filter(|model| !model.is_empty()))
+}
+
+/// Chooses the model of the living agent `id`, or with `None` lets it
+/// run its hamlet's, else the realm's for its office now (H29).
 pub(crate) fn set_model(
     cx: &mut Change<'_>,
     id: AgentId,
@@ -585,17 +614,18 @@ pub(crate) fn set_model(
 ) -> Done<()> {
     let agent = get(cx.db, id)?;
     done!(require_living(cx.db, id));
-    if matches!(agent.model_by, Some(Actor::Chief(_)))
-        && !matches!(cx.actor, Actor::Chief(_))
-    {
-        reject!(Rejection::ChiefChose {
-            name: super::addresses::name_of(cx.db, id)?
-        });
-    }
+    let (kept, by) = match model {
+        Some(model) => (Some(model.to_owned()), Some(cx.actor)),
+        None => {
+            let kept = office_default(cx, agent.parent.is_none())?;
+            let by = kept.as_ref().map(|_| Actor::Realm);
+            (kept, by)
+        }
+    };
     diesel::update(hamlet_agent::table.find(id))
         .set((
-            hamlet_agent::model.eq(model),
-            hamlet_agent::model_by.eq(model.map(|_| cx.actor)),
+            hamlet_agent::model.eq(kept),
+            hamlet_agent::model_by.eq(by),
             hamlet_agent::model_reason.eq(model.map(|_| reason)),
         ))
         .execute(cx.db)?;
@@ -718,7 +748,7 @@ pub(crate) fn tools_off(
         .load(db)?)
 }
 
-/// Gives the living agent `id` an allowance for its hamlet's period,
+/// Sets the living agent `id`'s allowance for its hamlet's period,
 /// or none.
 pub(crate) fn set_allowance(
     cx: &mut Change<'_>,
@@ -742,6 +772,143 @@ pub(crate) fn set_allowance(
             .subject(id)
             .detail(json!({ "micros": allowance })),
     )?;
+    cx.touched.agents.insert(id);
+    Ok(Ok(()))
+}
+
+/// The agent `caller` adopts with the `adopt` tool (H47): itself,
+/// or, for a parent over it or the Hand, the agent at `address`.
+pub(crate) fn adopt_target(
+    db: &mut Db,
+    caller: AgentId,
+    address: &str,
+    here: Option<&HamletId>,
+) -> Done<AgentId> {
+    if agents::get(db, caller)?.kind == AgentKind::Worker {
+        reject!(Rejection::Worker);
+    }
+    if address.trim().is_empty() {
+        return Ok(Ok(caller));
+    }
+    let target = done!(super::addresses::resolve_text(
+        db,
+        address,
+        here,
+        super::addresses::Reach::Living,
+    ));
+    if target == caller {
+        return Ok(Ok(caller));
+    }
+    if agents::get(db, target)?.kind != AgentKind::Hamlet {
+        let name = super::addresses::name_of(db, target)?;
+        reject!(Rejection::NotHamletAgent { name });
+    }
+    let actor = Actor::Agent(caller);
+    if !super::authority::is_hand(db, actor)?
+        && !tree::is_above(db, caller, target)?
+    {
+        let name = super::addresses::name_of(db, target)?;
+        reject!(Rejection::NotParent { name });
+    }
+    Ok(Ok(target))
+}
+
+/// Makes the living agent `id` an agent of the profile `profile` of
+/// the Hall, keeping only what it learned (H47). A blank agent's own
+/// profile is archived.
+pub(crate) fn adopt(
+    cx: &mut Change<'_>,
+    id: AgentId,
+    profile: ProfileId,
+    reason: &str,
+) -> Done<()> {
+    done!(require_living(cx.db, id));
+    let name = super::addresses::name_of(cx.db, id)?;
+    if agents::get(cx.db, id)?.kind != AgentKind::Hamlet {
+        reject!(Rejection::NotHamletAgent { name });
+    }
+    let agent = get(cx.db, id)?;
+    let to = hall::get(cx.db, profile)?;
+    if agent.profile == profile {
+        reject!(Rejection::AlreadyOf {
+            agent: name,
+            profile: to.label(),
+        });
+    }
+    if let Some(rejection) = to.gone().or_else(|| to.apart()) {
+        reject!(rejection);
+    }
+    if matches!(
+        to.arrival,
+        hall::Arrival::Waiting | hall::Arrival::Turned
+    ) {
+        reject!(Rejection::AtHarbor { name: to.label() });
+    }
+    // A chief adopts into a profile of its own; an agent or the Hand
+    // into one the agent's hamlet could add an agent of (H38).
+    let may = match cx.actor {
+        Actor::Agent(_) => super::authority::may_add(
+            cx.db,
+            cx.actor,
+            profile,
+            &agent.hamlet,
+        )?,
+        _ => super::authority::may_keep(cx.db, cx.actor, profile)?,
+    };
+    if !may {
+        reject!(Rejection::ProfileNotOwn { name: to.label() });
+    }
+    // An agent adopting itself is mid-turn by its own call: only
+    // another agent's turn holds its adoption back.
+    if cx.actor != Actor::Agent(id)
+        && crate::conversations::inputs::is_agent_busy(cx.db, id)?
+    {
+        reject!(Rejection::TurnRunning {
+            then: "adopt it".into()
+        });
+    }
+    if super::dreams::running(cx.db)?
+        .is_some_and(|dream| dream.agent == Some(id))
+    {
+        reject!(Rejection::Dreaming { name });
+    }
+    diesel::update(hamlet_agent::table.find(id))
+        .set((
+            hamlet_agent::profile.eq(profile),
+            hamlet_agent::pin.eq(None::<String>),
+            hamlet_agent::base.eq(None::<String>),
+        ))
+        .execute(cx.db)?;
+    // With the agent gone from it, the profile has no living agent
+    // to end.
+    let from = hall::get(cx.db, agent.profile)?;
+    if from.arrival == hall::Arrival::Apart && from.is_living() {
+        done!(hall::archive(cx, from.id, reason));
+    }
+    record::keep(
+        cx,
+        Decision::new(DecisionKind::Adopted, reason)
+            .hamlet(&agent.hamlet)
+            .subject(id)
+            .profile(profile)
+            .detail(json!({ "from": from.id })),
+    )?;
+    crate::conversations::chats::event(
+        cx,
+        id,
+        hamlet_protocol::client::ItemEvent::Profile {
+            profile: to.name,
+        },
+    )?;
+    jobs::add(
+        cx,
+        &Job::Adopt {
+            agent: id,
+            from: from.id,
+        },
+    )?;
+    cx.touched.profiles.insert(from.id);
+    cx.touched.profiles.insert(profile);
     cx.touched.agents.insert(id);
     Ok(Ok(()))
 }
@@ -833,7 +1000,7 @@ pub(crate) fn set_name(
     Ok(Ok(()))
 }
 
-/// Gives the living agent `id` a new purpose.
+/// Sets the living agent `id`'s purpose.
 pub(crate) fn set_purpose(
     cx: &mut Change<'_>,
     id: AgentId,
@@ -860,7 +1027,7 @@ pub(crate) fn set_purpose(
     Ok(Ok(()))
 }
 
-/// Keeps the commit of `main`, or the pin, that the branch of `id`
+/// Stores the commit of `main`, or the pin, that the branch of `id`
 /// took in last.
 pub(crate) fn took_in(
     db: &mut Db,

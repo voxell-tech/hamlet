@@ -6,6 +6,8 @@ pub(crate) mod bubble;
 mod card;
 mod change;
 mod compacting;
+#[cfg(feature = "dictation")]
+pub(crate) mod dictated;
 mod edits;
 mod entry;
 mod field;
@@ -31,16 +33,17 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
-use bevy::input::InputSystems;
+use bevy::input::keyboard::{Key, KeyCode};
+use bevy::input::{ButtonInput, InputSystems};
 use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
 use hamlet_core::client::chats::Chat;
 use hamlet_core::client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
-    Withdraw,
 };
 use hamlet_core::client::realm as agents;
+use hamlet_core::client::realm::Busy;
 use hamlet_core::decree::Decree;
 use hamlet_core::drops::FileDrop;
 use hamlet_core::fynix::scroll::ScrollGoal;
@@ -62,6 +65,7 @@ use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 use hamlet_society::chief::Spoke;
 use hamlet_society::orders::Tell;
@@ -80,7 +84,7 @@ use self::lines::{remember_place, restore_place};
 pub use self::rewind::{Rewinds, ask as ask_rewind, rewind_to};
 use crate::convo;
 
-/// The room at the sides of the field, as the theme gives a field.
+/// The room at the sides of the field, as the theme provides a field.
 const FIELD_SIDE: f32 = 8.0;
 
 /// The room above and below a single line of the field.
@@ -107,7 +111,6 @@ pub fn plugin(app: &mut App) {
         .add_observer(remember_said)
         .add_observer(remember_rewind)
         .add_observer(remember_compact)
-        .add_observer(remember_withdraw)
         .add_observer(remember_resume)
         .add_observer(response)
         .add_observer(forget_chat)
@@ -120,6 +123,7 @@ pub fn plugin(app: &mut App) {
             attach::plugin,
             suggestions::plugin,
             rewind::plugin,
+            held::plugin,
             lines::plugin,
             reply::plugin,
         ))
@@ -150,11 +154,12 @@ pub fn plugin(app: &mut App) {
                 .before(InputFocusSystems::Dispatch),
         )
         .add_systems(PostUpdate, refocus)
-        // After the field takes in an edit, late in PostUpdate.
+        // After the field receives an edit, late in PostUpdate.
         .add_systems(Last, field::chip_early);
 }
 
-/// Gives `hub` its chat's view: its rows, its place and its draft.
+/// Inserts on `hub` its chat's view: its rows, its place and its
+/// draft.
 pub(crate) fn equip(world: &mut World, hub: Entity) {
     world.entity_mut(hub).insert((
         Draft::default(),
@@ -187,14 +192,14 @@ pub struct Draft {
     notice: String,
 }
 
-/// Asks for the focus to go to `hub`'s field.
+/// Requests focus for `hub`'s field.
 pub(crate) fn focus(world: &mut World, hub: Entity) {
     if let Some(mut draft) = world.get_mut::<Draft>(hub) {
         draft.focus = true;
     }
 }
 
-/// Says `text` under `hub`'s field.
+/// Shows `text` under `hub`'s field.
 fn tell(world: &mut World, hub: Option<Entity>, text: &str) {
     if let Some(mut draft) =
         hub.and_then(|hub| world.get_mut::<Draft>(hub))
@@ -269,7 +274,7 @@ fn fault(fault: On<ServerFault>, mut commands: Commands) {
 struct Requests(HashMap<protocol::RequestId, (Said, Option<Entity>)>);
 
 impl Requests {
-    /// Keeps what of `id`'s reply shows, under the field of the Hub
+    /// Stores what of `id`'s reply shows, under the field of the Hub
     /// the chief works in when it comes, unless [`asked_in`] names
     /// the Hub it was made in.
     fn note(&mut self, id: &protocol::RequestId, said: Said) {
@@ -277,7 +282,7 @@ impl Requests {
     }
 }
 
-/// Says the reply to the request `id` under `hub`'s field, not that
+/// Shows the reply to the request `id` under `hub`'s field, not that
 /// of the Hub the chief has gone to since.
 pub(super) fn asked_in(
     world: &mut World,
@@ -298,7 +303,7 @@ enum Said {
     Reply,
 }
 
-/// Says the rejection of the request `id` under `hub`'s field.
+/// Shows the rejection of the request `id` under `hub`'s field.
 pub(super) fn rejected(
     world: &mut World,
     hub: Entity,
@@ -310,7 +315,7 @@ pub(super) fn rejected(
         .insert(id, (Said::Rejection, Some(hub)));
 }
 
-/// Says the reply to the request `id` under `hub`'s field.
+/// Shows the reply to the request `id` under `hub`'s field.
 pub(super) fn replied(
     world: &mut World,
     hub: Entity,
@@ -343,13 +348,6 @@ fn remember_compact(
     requests.note(&compact.request, Said::Rejection);
 }
 
-fn remember_withdraw(
-    withdraw: On<Withdraw>,
-    mut requests: ResMut<Requests>,
-) {
-    requests.note(&withdraw.request, Said::Rejection);
-}
-
 fn remember_resume(
     resume: On<Resume>,
     mut requests: ResMut<Requests>,
@@ -379,6 +377,7 @@ fn response(
     if rejected || said == Said::Reply {
         let text = text.clone();
         commands.queue(move |world: &mut World| {
+            let text = hamlet_client::names::say(world, &text);
             let hub = from
                 .filter(|hub| world.get::<Draft>(*hub).is_some())
                 .or_else(|| crate::hub::active(world));
@@ -390,7 +389,7 @@ fn response(
     }
 }
 
-/// Puts `words` in `hub`'s field as quoted lines, after what is
+/// Inserts `words` in `hub`'s field as quoted lines, after what is
 /// typed.
 pub(crate) fn quote_in_field(
     world: &mut World,
@@ -414,13 +413,13 @@ pub(crate) fn quote_in_field(
     focus(world, hub);
 }
 
-/// What waits to be put in a Hub's field until it shows one.
+/// What waits to be inserted in a Hub's field until it shows one.
 #[derive(Resource, Default)]
 struct ToAdd(Vec<(Entity, String, Vec<Vec<u8>>)>);
 
-/// Puts `words` in `hub`'s field after what is typed, and `pictures`
-/// after them, as the chief's own, for the chief to send: once the
-/// Hub shows its field, when it does not yet.
+/// Inserts `words` in `hub`'s field after what is typed, and
+/// `pictures` after them, as the chief's own, for the chief to send:
+/// once the Hub shows its field, when it does not yet.
 pub(crate) fn add_to_field(
     world: &mut World,
     hub: Entity,
@@ -457,7 +456,7 @@ pub(crate) fn add_to_field(
     focus(world, hub);
 }
 
-/// Puts what waited in each Hub's field, once it shows one.
+/// Inserts what waited in each Hub's field, once it shows one.
 fn add_waiting(world: &mut World) {
     if world.resource::<ToAdd>().0.is_empty() {
         return;
@@ -478,11 +477,15 @@ fn add_waiting(world: &mut World) {
 }
 
 /// Sends `text` and its attachments to `hub`'s chat, if it can.
+///
+/// With `queue` the line waits for the agent's running turn to end,
+/// where it would steer it.
 pub(crate) fn send(
     world: &mut World,
     hub: Entity,
     text: String,
     places: &attach::Places,
+    queue: bool,
 ) -> bool {
     let text = text.trim().to_string();
     let owner = attach::Owner::of(world, hub);
@@ -519,12 +522,15 @@ pub(crate) fn send(
         world.trigger(Spoke(agent));
     }
     let request = protocol::RequestId::new();
+    let defer_compaction = compacting::take_deferred(world, hub);
     world.trigger(ChiefMessage {
         request: request.clone(),
         to,
         text,
         images,
         files,
+        queue,
+        defer_compaction,
     });
     asked_in(world, request, hub);
     if let Some(mut attached) =
@@ -581,16 +587,36 @@ fn told(tell: On<Tell>, mut commands: Commands) {
     });
 }
 
-/// What a typed command the list does not offer is told.
+/// What a typed command the list does not offer is shown.
 const UNLISTED: &str = "Only the commands listed as you type / run \
                         here. The rest are in the menus, or \
                         right-click an agent or a hamlet.";
 
-/// What a command to an agent that cannot be reached is told.
+/// What a command to an agent that cannot be reached is shown.
 const UNSENT: &str =
     "This agent cannot be reached, so the command was not sent.";
 
-/// Sends what is typed in `hub`'s field, as Enter does.
+/// The keys that send a line to wait for the agent's turn to end,
+/// where Enter alone steers the turn.
+fn queue_keys() -> Keys {
+    Keys::new(KeyCode::Enter).primary()
+}
+
+/// Whether the queue key's modifier is held: Command on a Mac,
+/// Control elsewhere.
+fn queue_held(world: &World) -> bool {
+    let key = if cfg!(target_os = "macos") {
+        Key::Super
+    } else {
+        Key::Control
+    };
+    world
+        .get_resource::<ButtonInput<Key>>()
+        .is_some_and(|held| held.pressed(key))
+}
+
+/// Sends what is typed in `hub`'s field, as Enter does, or to wait
+/// for the turn to end with the queue keys.
 pub(crate) fn send_typed(world: &mut World, hub: Entity) {
     let Some(plain) = field::typed(world, hub) else {
         return;
@@ -643,7 +669,8 @@ pub(crate) fn send_typed(world: &mut World, hub: Entity) {
         })
         .collect::<attach::Places>();
     let empty = text.is_empty() && places.is_empty();
-    let sent = send(world, hub, text, &places);
+    let queue = queue_held(world);
+    let sent = send(world, hub, text, &places, queue);
     if sent && shift > 0 {
         let chat = convo::chat_of(world, hub);
         reply::reply_in(world, hub, chat, None);
@@ -772,7 +799,17 @@ fn message_bar_in(
         if without_model(world, hub) {
             return "Set up a model to start".to_string();
         }
-        format!("Ask anything. {}", suggestions::hint(world))
+        // What Enter does once the agent works.
+        let keys = match convo::of(world, hub)
+            .is_some_and(|c| world.get::<Busy>(c.agent).is_some())
+        {
+            true => format!(
+                " Enter steers the turn, {} queues.",
+                queue_keys()
+            ),
+            false => String::new(),
+        };
+        format!("Ask anything.{keys} {}", suggestions::hint(world))
     })
     .when(every_frame());
     let field = row((hinted(
@@ -814,20 +851,25 @@ fn message_bar_in(
     .padding(UiRect::all(px(inset)))
     .rules(card_look)
     .tagged(crate::world_menu::Hook::Composer);
-    column((
-        compacting::line(hub),
-        held::line(hub),
-        card,
-        // One line kept, so a notice does not lift the field.
+    let mut parts = vec![
+        held::strip(hub).boxed(),
+        compacting::line(hub).boxed(),
+        compacting::due_line(hub).boxed(),
+        held::line(hub).boxed(),
+    ];
+    parts.extend(crate::dictation::strip(hub));
+    parts.push(card.boxed());
+    // One line kept, so a notice does not lift the field.
+    parts.push(
         column((note(component::<Draft, _>(hub, |draft| {
             draft
                 .map(|draft| draft.notice.clone())
                 .unwrap_or_default()
         })),))
-        .min_height(px(15.0)),
-    ))
-    .gap(gap / 2.0)
-    .tagged(FileDrop)
+        .min_height(px(15.0))
+        .boxed(),
+    );
+    column(parts).gap(gap / 2.0).tagged(FileDrop)
 }
 
 /// The composer's card, with a text field's look.
@@ -885,7 +927,7 @@ mod tests {
         app
     }
 
-    /// Puts `text` in the field of the chat and gives it the focus.
+    /// Inserts `text` in the field of the chat and focuses it.
     fn type_in(app: &mut App, text: &str) -> Entity {
         let world = app.world_mut();
         let input = world
@@ -995,6 +1037,7 @@ mod tests {
                 id: "message/é:7".into(),
                 at: 7,
                 queued: false,
+                steering: false,
                 entry: Entry::Assistant("Paper or digital?".into()),
             }]),
         );
@@ -1217,8 +1260,20 @@ mod tests {
         }
         let places = attach::Places::new();
         let hub = hub(&app);
-        send(app.world_mut(), hub, "/agent ada".into(), &places);
-        send(app.world_mut(), hub, "/hamlet home".into(), &places);
+        send(
+            app.world_mut(),
+            hub,
+            "/agent ada".into(),
+            &places,
+            false,
+        );
+        send(
+            app.world_mut(),
+            hub,
+            "/hamlet home".into(),
+            &places,
+            false,
+        );
         assert!(!app.world().resource::<Outbox>().iter().any(
             |message| matches!(
                 message,
@@ -1387,6 +1442,7 @@ mod tests {
                         id: format!("message/{at}"),
                         at: at as u64,
                         queued: false,
+                        steering: false,
                         // Each reply answers a line, so none is a
                         // step of the turn of the next.
                         entry: match at % 2 {
@@ -1502,6 +1558,7 @@ mod tests {
             event: None,
             from: None,
             queued: false,
+            steering: false,
             rewindable: None,
             tool: None,
             images: Vec::new(),

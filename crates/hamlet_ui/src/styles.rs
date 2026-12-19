@@ -374,6 +374,34 @@ pub enum RailRow {
     Dimmed,
 }
 
+/// A row of a rail of providers that shows `face` alone, centred, and
+/// says `name` in its tooltip and to a screen reader; lit under the
+/// pointer or the focus, and as `state` says.
+pub fn rail_icon(
+    face: impl View,
+    name: impl Into<String>,
+    state: RailRow,
+) -> impl View {
+    menu_item(face)
+        .width(percent(100.0))
+        .justify(JustifyContent::Center)
+        .padding(UiRect::vertical(px(4.0)))
+        .rules(rail_rules(state))
+        .told(name)
+}
+
+/// `children` in a column `width` wide that scrolls down, as tall as
+/// the room it is given and no taller, so a side of a popup scrolls
+/// on its own.
+pub fn side_scroll(
+    width: f32,
+    children: impl ViewSeq<Bevy, HamletTheme> + 'static,
+) -> Stack<(impl View,)> {
+    column((scroll_area(children),))
+        .width(px(width))
+        .min_height(px(0.0))
+}
+
 /// A row of a rail of providers: `face` and `name` on one line, small
 /// and bold, lit under the pointer or the focus, and as `state` says.
 pub fn rail_item(
@@ -381,9 +409,6 @@ pub fn rail_item(
     name: impl Into<Prop<String>>,
     state: RailRow,
 ) -> impl View {
-    let chosen = state == RailRow::Chosen;
-    let dimmed = state == RailRow::Dimmed;
-    let tone = if chosen { Tone::Accent } else { Tone::Faint };
     menu_item(
         row((face, one_line(label(name))))
             .gap(8.0)
@@ -391,41 +416,48 @@ pub fn rail_item(
             .width(percent(100.0)),
     )
     .padding(UiRect::horizontal(px(8.0)))
-    .rules(
-        style::<HamletTheme>()
-            .label(move |l, t| {
-                l.size(t.text.small).bold(true).opacity(if dimmed {
-                    t.hint_opacity()
-                } else {
-                    1.0
-                })
+    .rules(rail_rules(state))
+}
+
+/// The shared look and interaction of a provider rail's row.
+pub fn rail_rules(
+    state: RailRow,
+) -> impl FnOnce(&mut Cx<'_>) + Send + Sync + 'static {
+    let chosen = state == RailRow::Chosen;
+    let dimmed = state == RailRow::Dimmed;
+    let tone = if chosen { Tone::Accent } else { Tone::Faint };
+    style::<HamletTheme>()
+        .label(move |l, t| {
+            l.size(t.text.small).bold(true).opacity(if dimmed {
+                t.hint_opacity()
+            } else {
+                1.0
             })
-            .icon(move |i, t| {
-                i.opacity(if dimmed { t.hint_opacity() } else { 1.0 })
-            })
-            .tone(tone)
-            .frame(move |f, t| {
-                let f = f.radius(t.space.round);
-                if chosen {
-                    f.fill(t.palette.selected)
-                } else {
-                    f
-                }
-            })
-            .hovered(move |s| {
-                if chosen {
-                    s.tone(Tone::Accent)
-                } else {
-                    s.fill(|t| t.palette.button_hover)
-                        .tone(Tone::Body)
-                }
-            })
-            .when::<Focused>(|s| {
+        })
+        .icon(move |i, t| {
+            i.opacity(if dimmed { t.hint_opacity() } else { 1.0 })
+        })
+        .tone(tone)
+        .frame(move |f, t| {
+            let f = f.radius(t.space.round);
+            if chosen {
+                f.fill(t.palette.selected)
+            } else {
+                f
+            }
+        })
+        .hovered(move |s| {
+            if chosen {
+                s.tone(Tone::Accent)
+            } else {
                 s.fill(|t| t.palette.button_hover).tone(Tone::Body)
-            })
-            .transition(HamletTheme::interact)
-            .bundle(),
-    )
+            }
+        })
+        .when::<Focused>(|s| {
+            s.fill(|t| t.palette.button_hover).tone(Tone::Body)
+        })
+        .transition(HamletTheme::interact)
+        .bundle()
 }
 
 /// `children` one under another, as far apart as the parts of a
@@ -644,6 +676,48 @@ pub fn lettered(
 
 /// The side of an icon set beside lettering.
 pub const ICON: f32 = 14.0;
+
+/// The side of the lettering and marks on a reference chip.
+pub const CHIP_TEXT: f32 = 12.0;
+
+/// A dropdown of `options` that writes the index chosen to
+/// `selected`, with the chevron every dropdown has.
+pub fn pick<S: Into<String>>(
+    options: impl IntoIterator<Item = S>,
+    selected: bevy_fynix::Binding<usize>,
+) -> views::Dropdown {
+    views::dropdown(options, selected, Glyph::Chevron.image(ICON))
+}
+
+/// The face of a reference chip: `mark`, when there is one, and
+/// `name` on the reference fill, round and small.
+pub fn reference_chip(
+    cx: &mut Cx,
+    mark: Option<Glyph>,
+    name: String,
+) -> impl View + use<> {
+    let theme = cx.theme();
+    let mut parts = Vec::<AnyView>::new();
+    if let Some(mark) = mark {
+        parts.push(
+            raised(glyph(mark, CHIP_TEXT).tone(Tone::Reference))
+                .boxed(),
+        );
+    }
+    parts.push(
+        label(name)
+            .size(CHIP_TEXT)
+            .wrap(false)
+            .tone(Tone::Reference)
+            .boxed(),
+    );
+    row(parts)
+        .gap(4.0)
+        .align(AlignItems::Center)
+        .padding(UiRect::axes(px(6.0), px(1.0)))
+        .fill(theme.palette.status.info.fill)
+        .radius(theme.space.round)
+}
 
 /// An icon set a pixel high, on the middle of the lettering beside
 /// it.
@@ -1026,7 +1100,7 @@ pub fn look(
     }
 }
 
-/// Gives a button its [`look`] and its effects from one
+/// Sets a button's [`look`] and its effects from one
 /// [`Variant`].
 pub trait Looks: View + Sized {
     fn variant(self, variant: Variant) -> impl View {
@@ -1036,8 +1110,8 @@ pub trait Looks: View + Sized {
 
 impl<V: View> Looks for V {}
 
-/// Gives a view a tooltip of `words`, which a screen reader also
-/// says it is: the one name of a button that shows only an icon.
+/// Sets a tooltip of `words` on a view, which a screen reader also
+/// reads as: the one name of a button that shows only an icon.
 pub trait Tipped: View + Sized {
     fn tip(self, words: &'static str) -> impl View {
         self.tagged(Spoken::new(words)).tooltip(move || note(words))
@@ -1045,6 +1119,18 @@ pub trait Tipped: View + Sized {
 }
 
 impl<V: View> Tipped for V {}
+
+/// A tooltip and a screen reader's name for a view whose `words` are
+/// known only at run time, as a provider's name is.
+pub trait Told: View + Sized {
+    fn told(self, words: impl Into<String>) -> impl View {
+        let words = words.into();
+        self.tagged(Spoken::new(words.clone()))
+            .tooltip(move || note(words.clone()))
+    }
+}
+
+impl<V: View> Told for V {}
 
 /// A button in the colour of `kind` with an icon before its text,
 /// that runs `act`.
@@ -1069,7 +1155,7 @@ pub fn buttons(buttons: Vec<AnyView>) -> impl View {
 }
 
 /// One answer of two to a few, as buttons joined in one track, the
-/// one at `picked` lit. A press hands the place of its answer to
+/// one at `picked` lit. A press passes the place of its answer to
 /// `pick`.
 pub fn segmented<F>(
     options: impl IntoIterator<Item = AnyView>,
@@ -1257,6 +1343,7 @@ pub fn close_button(
     act: impl Fn(&mut World) + Send + Sync + 'static,
 ) -> impl View {
     tinted_icon(Glyph::Cross.image(ICON))
+        .shrink(0.0)
         .hover(Tone::Critical)
         .tagged(Spoken::new("Close"))
         .on_activate(act)
@@ -1294,6 +1381,46 @@ pub fn icon_button(
         .tip(tip)
         .on_activate(act)
         .boxed()
+}
+
+/// An icon `which` alone with no fill or border, that runs `act`,
+/// with `tip`, what it does, as its tooltip.
+pub fn ghost_icon(
+    which: Glyph,
+    tip: &'static str,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    views::button(glyph(which, ICON).tone(Tone::Dim))
+        .padding(UiRect::all(px(2.0)))
+        .variant(Variant::Text)
+        .tip(tip)
+        .on_activate(act)
+        .boxed()
+}
+
+/// "More" or "Less" as `word`, with a chevron after it that points
+/// down while the rest is hidden and up while `open`, that runs
+/// `act`.
+pub fn more_toggle(
+    word: &'static str,
+    open: bool,
+    act: impl Fn(&mut World) + Send + Sync + 'static,
+) -> AnyView {
+    row((views::button(
+        row((
+            label(word).tone(Tone::Faint).wrap(false),
+            glyph(Glyph::Chevron, 12.0)
+                .rotation(if open { 0.0 } else { 180.0 })
+                .tone(Tone::Faint),
+        ))
+        .gap(6.0)
+        .align(AlignItems::Center),
+    )
+    .padding(UiRect::axes(px(8.0), px(0.0)))
+    .min_height(px(CONTROL))
+    .variant(Variant::Text)
+    .on_activate(act),))
+    .boxed()
 }
 
 /// The button for the one action a screen is for, that runs `act`.
@@ -1448,7 +1575,7 @@ pub fn page_head(path: impl View, name: impl View) -> impl View {
 /// Where a page is within a panel that has pages under it: each page
 /// above it, from the top, as a [`crumb`], a [`crumb_slash`] after
 /// each, and then `current`, the page shown, as a [`crumb_here`]. A
-/// press hands `go` the place in `trail` of its page.
+/// press passes `go` the place in `trail` of its page.
 pub fn breadcrumb(
     trail: Vec<String>,
     current: impl Into<Prop<String>>,

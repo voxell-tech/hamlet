@@ -4,17 +4,17 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
 use bevy::ui::percent;
 use hamlet_core::client::realm::{Bylaws, Settings};
-use hamlet_core::fynix::views::{FrameProps, column, dropdown};
+use hamlet_core::fynix::views::{FrameProps, column};
 use hamlet_core::fynix::{Binding, ViewExt, keyed};
 use hamlet_core::protocol::{Effort, client as protocol};
 use hamlet_core::roll::{agents_moved, either, hamlets_moved, moved};
 use hamlet_core::ui::styles::{
-    bare, close, description, group, section,
+    bare, close, description, group, pick, section,
 };
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
 
-use super::{Shelf, edit, model_name};
+use super::{Shelf, edit, model_name, newest};
 
 pub(super) fn home_default(world: &World) -> String {
     world
@@ -24,14 +24,24 @@ pub(super) fn home_default(world: &World) -> String {
 }
 
 fn offered(
+    world: &World,
     models: &[protocol::Listed],
     default: &str,
     now: &str,
 ) -> Vec<String> {
+    let all = models
+        .iter()
+        .map(|model| model.name.clone())
+        .collect::<Vec<_>>();
+    let newest = newest(world, &all, &[now.to_string()]);
+    // The newest of each family first, then the rest, which a
+    // dropdown can only show by listing them.
+    let (first, rest): (Vec<_>, Vec<_>) = models
+        .iter()
+        .map(|model| model.name.as_str())
+        .partition(|name| newest.contains(*name));
     let mut names = vec![default.to_string()];
-    for name in
-        models.iter().map(|model| model.name.as_str()).chain([now])
-    {
+    for name in first.into_iter().chain([now]).chain(rest) {
         if !names.iter().any(|known| known == name) {
             names.push(name.to_string());
         }
@@ -50,7 +60,12 @@ fn chooser(
             let names = world
                 .get_resource::<Shelf>()
                 .map(|shelf| {
-                    offered(&shelf.models, &home_default(world), &now)
+                    offered(
+                        world,
+                        &shelf.models,
+                        &home_default(world),
+                        &now,
+                    )
                 })
                 .unwrap_or_default();
             (names, now)
@@ -66,7 +81,7 @@ fn chooser(
             .unwrap_or(names.len());
         let (names, write, was) =
             (names.clone(), write.clone(), now.clone());
-        dropdown(
+        pick(
             names
                 .iter()
                 .map(|name| model_name(name).to_string())
@@ -78,7 +93,6 @@ fn chooser(
                     write(world, picked);
                 }
             }),
-            Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
         )
         .width(percent(100.0))
         .max_width(percent(100.0))

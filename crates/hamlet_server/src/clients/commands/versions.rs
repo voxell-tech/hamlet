@@ -12,7 +12,7 @@ use crate::realm::change::{Done, checked, done, reject};
 use crate::realm::jobs::Fork;
 use crate::society::addresses::{self, Reach};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, city, hamlet_agents, names};
+use crate::society::{authority, hall, hamlet_agents, names};
 
 /// The commands about a profile's versions.
 pub(super) const VERSIONS: &[Command] = &[
@@ -217,7 +217,7 @@ impl Core<'_, '_> {
         let chief = self.realm.chief();
         let name = name.join(" ");
         let done = self.attempt(Actor::Chief(chief), |cx, _| {
-            city::make(
+            hall::make(
                 cx,
                 &name,
                 chief,

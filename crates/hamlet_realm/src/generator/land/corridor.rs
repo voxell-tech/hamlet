@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
-use super::{Cell, HEX_DIRS, HOLD_CLEAR, LandData, hex_ring};
+use super::{Cell, HEX_DIRS, HOLD_CLEAR, LandData, Site, hex_ring};
 use crate::generator::noise::perlin;
 use crate::meshes::smoothstep;
 
@@ -94,7 +94,7 @@ impl LandData {
             self.set.town.gate_radius + 12.0,
             ds,
         );
-        let q = (p - self.hamlet_centre()) * 0.021;
+        let q = p * 0.021;
         p + Vec2::new(
             perlin(q, self.seed + 90),
             perlin(q, self.seed + 91),
@@ -107,7 +107,20 @@ impl LandData {
         let c = self.sites[site].at;
         let d = toward - c;
         c + d.normalize_or_zero()
-            * self.set.town.gate_radius.min(d.length() * 0.92)
+            * self.gate_radius(site).min(d.length() * 0.92)
+    }
+
+    /// The distance from its middle at which a town's roads join a
+    /// corridor: further for a town that has grown.
+    fn gate_radius(&self, site: usize) -> f32 {
+        let town = &self.set.town;
+        town.gate_radius + self.sites[site].radius - town.radius
+    }
+
+    /// True when the town of a site stands where the land did not
+    /// put it, or reaches further than a town of the first plots.
+    fn is_out_of_cell(&self, site: &Site) -> bool {
+        site.has_moved() || site.radius > self.set.town.radius
     }
 
     /// The corridor between two towns: from one gate to the other,
@@ -221,7 +234,7 @@ impl LandData {
         homes: &mut HashMap<Cell, Vec2>,
     ) -> Vec<(Node, f32)> {
         let here = &self.sites[site];
-        if !here.has_moved() {
+        if !self.is_out_of_cell(here) {
             let c = here.cell;
             return HEX_DIRS
                 .iter()
@@ -234,7 +247,6 @@ impl LandData {
                 })
                 .collect();
         }
-        let town = &self.set.town;
         let c = self.cell_of(here.at);
         let mut cells = vec![c];
         cells.extend(HEX_DIRS.map(|(dq, dr)| (c.0 + dq, c.1 + dr)));
@@ -243,12 +255,12 @@ impl LandData {
             .flat_map(around)
             .map(|node| (node, self.node_at(node, homes)))
             .filter(|&(_, at)| {
-                here.at.distance(at) > town.gate_radius + 6.0
+                here.at.distance(at) > self.gate_radius(site) + 6.0
                     && !self.is_blocked(at)
                     && !self.sites.iter().enumerate().any(|(i, s)| {
                         i != site
                             && segment_dist(s.at, here.at, at)
-                                < town.radius + 2.0
+                                < s.radius + 2.0
                     })
             })
             .map(|(node, at)| (node, here.at.distance(at)))
@@ -259,20 +271,21 @@ impl LandData {
         out
     }
 
-    /// True when a moved town stands where a corridor would pass `p`.
+    /// True when a town out of its cell stands where a corridor
+    /// would pass `p`.
     fn is_blocked(&self, p: Vec2) -> bool {
         self.sites.iter().any(|s| {
-            s.has_moved()
-                && s.at.distance(p) < self.set.town.radius + 6.0
+            self.is_out_of_cell(s)
+                && s.at.distance(p) < s.radius + 6.0
         })
     }
 
-    /// True when a moved town stands in the way from `a` to `b`.
+    /// True when a town out of its cell stands in the way from `a`
+    /// to `b`.
     fn is_barred(&self, a: Vec2, b: Vec2) -> bool {
         self.sites.iter().any(|s| {
-            s.has_moved()
-                && segment_dist(s.at, a, b)
-                    < self.set.town.radius + 2.0
+            self.is_out_of_cell(s)
+                && segment_dist(s.at, a, b) < s.radius + 2.0
         })
     }
 

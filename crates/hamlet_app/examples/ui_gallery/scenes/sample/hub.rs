@@ -77,7 +77,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         let first = hub::first(world);
         world
             .entity_mut(first)
-            .insert((Showing::Profile(profile), hub::RailTab::City));
+            .insert((Showing::Profile(profile), hub::RailTab::Hall));
         keep_notes(world);
     }
     if scene == Scene::Prompt {

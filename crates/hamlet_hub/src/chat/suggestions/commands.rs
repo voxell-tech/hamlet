@@ -38,6 +38,13 @@ const LISTED: [(&str, fn(&mut World, Entity) -> bool); 5] = [
     }),
 ];
 
+/// The names of the commands listed.
+#[cfg(feature = "dictation")]
+pub(in crate::chat) fn names()
+-> impl Iterator<Item = &'static str> {
+    LISTED.into_iter().map(|(name, _)| name)
+}
+
 /// Says the answer to `request`, if it was made, under `hub`'s field,
 /// and whether it was made.
 fn made_in(

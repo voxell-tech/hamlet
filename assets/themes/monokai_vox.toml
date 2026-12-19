@@ -46,8 +46,8 @@ bright_white = "#f2eae8"
 
 [dark]
 name = "Dark"
-base0 = "#121113"
-base1 = "#1B1A1C"
+base0 = "#090908"
+base1 = "#111011"
 base2 = "#2D2A2E"
 base3 = "#403E41"
 base4 = "#5B595C"

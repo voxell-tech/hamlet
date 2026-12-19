@@ -40,7 +40,7 @@ pub(crate) fn plugin(app: &mut App) {
 #[derive(Message)]
 pub(crate) struct BackgroundFinished(pub BackgroundResult);
 
-/// Takes in what a task finished with. A look's finding is kept for
+/// Reads what a task finished with. A look's finding is kept for
 /// its call, and the runtime's request for the call is heard again,
 /// so its system finds it.
 fn take_in_finished(
@@ -61,6 +61,9 @@ fn take_in_finished(
                     if let Some((client, message)) = answer {
                         core.answer(client, message)?;
                     }
+                }
+                BackgroundResult::Polled { watch, polled } => {
+                    core.watch_polled(watch, polled)?;
                 }
                 BackgroundResult::Looked { call, found, again } => {
                     if let Some(receiver) =
@@ -96,6 +99,11 @@ pub(crate) enum BackgroundResult {
     Moving {
         progress: SettingsViewWorkspaceMove,
         answer: Option<(u64, ServerMessage)>,
+    },
+    /// A poll of a watch's command ended.
+    Polled {
+        watch: hamlet_store::ids::WatchId,
+        polled: crate::society::watches::Polled,
     },
     /// A look's finding for a call. The runtime's request for the
     /// call runs again, `again`, and finds it.
@@ -158,7 +166,7 @@ impl BackgroundWork {
         }));
     }
 
-    /// Runs the work `make` gives on a task once the input is kept,
+    /// Runs the work `make` returns on a task once the input is kept,
     /// which reports as it goes.
     pub fn spawn_many<Work>(
         &mut self,

@@ -9,14 +9,13 @@ use super::looks::Look;
 use super::objections::OBJECTING;
 use super::place::{self, Workplace};
 use super::society::args::{Called, Notify, Request};
-use super::{
-    Call, Decision, NOBODY, STOPPED, WAITING, chat_session, society,
-};
+use super::{Call, Decision, NOBODY, STOPPED, WAITING, society};
 use crate::app::clock;
 use crate::core::Core;
 use crate::society::oversight::gate::{
     self, Standing, TurnGate, Verdict,
 };
+use crate::society::oversight::overview::Overview;
 use crate::society::oversight::{self, Raise, Ruling, WaitKind};
 use crate::society::{hamlet_agents, record};
 use crate::tools::builtin::Network;
@@ -125,11 +124,14 @@ impl Core<'_, '_> {
             .added
             .iter()
             .find(|manifest| manifest.spec.name == call.tool)
-            .map(|manifest| gate::Reach {
-                net: manifest.has_net(),
-                acts: false,
+            .map(|manifest| gate::Added {
+                reach: gate::Reach {
+                    net: manifest.has_net(),
+                    acts: false,
+                },
+                asks_reason: false,
             })
-            .or_else(|| self.tools.mcp.reach_of(call.tool));
+            .or_else(|| self.tools.mcp.added(call.tool));
         // A chief sees, and a call acts on, the agents it names by
         // alias as they are now.
         let pinned = match self.pinned(call, at.hamlet.as_ref())? {
@@ -340,10 +342,8 @@ impl Core<'_, '_> {
         let burst = self.is_burst(&classified, at)?;
         let db = self.realm.store().connection();
         let limits = society::limits_of(db, at.hamlet.as_ref())?;
-        let (edit, command) = match chat_session(&call.conversation) {
-            Some(session) => gate::session_granted(db, session)?,
-            None => (false, false),
-        };
+        let (edit, command) =
+            gate::session_granted(db, call.conversation.id)?;
         let acts =
             gate::tool_granted(db, call.conversation.id, call.tool)?;
         let standing = Standing {
@@ -371,6 +371,15 @@ impl Core<'_, '_> {
             &about,
             limits.asking.refusals,
         );
+        let overview = match verdict {
+            Verdict::Hold(danger) => Some(Overview::of(
+                &classified,
+                call.arguments,
+                danger,
+                |text| self.credentials.scrub_text(text),
+            )),
+            _ => None,
+        };
         let (runtime, key) =
             (call.call.runtime.clone(), call.call.key.clone());
         let conversation = call.conversation.id;
@@ -405,6 +414,7 @@ impl Core<'_, '_> {
                             questions: None,
                             setup: None,
                             server: None,
+                            overview,
                         },
                     )?;
                     held::hold(cx.db, &runtime, &key, wait, change)?;

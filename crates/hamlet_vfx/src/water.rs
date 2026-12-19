@@ -419,7 +419,7 @@ fn corner(x: usize, y: usize, cells: usize, seed: u32) -> (f32, f32) {
 
 /// Five octaves of noise over a square `side` texels across that
 /// tiles, the first `cells` across, each twice as fine and half as
-/// strong as the last, stretched to run from 0 to 1. `octave` gives
+/// strong as the last, stretched to run from 0 to 1. `octave` returns
 /// one octave's value at a point on a grid so many cells across.
 fn fractal(
     side: usize,
@@ -507,7 +507,7 @@ pub struct Waves;
 /// second.
 const TURN: f32 = 2.0;
 
-/// Tells the water the time, and keeps frames coming while water is
+/// Sets the water's time, and requests frames while water is
 /// in view.
 pub(crate) fn flow(
     now: Res<Now>,

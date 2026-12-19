@@ -2,6 +2,8 @@
 
 mod choice;
 mod connection;
+mod find;
+mod generation;
 mod home;
 
 pub use self::connection::test_connection;
@@ -27,19 +29,21 @@ use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::client as protocol;
 
 pub use self::choice::{efforts, of_hamlet};
-pub use self::home::{endpoints, narrowed, shelf};
+pub use self::generation::{newest, version};
+pub use self::home::{defaults, endpoints, narrowed};
 pub use self::row::{
-    Detail, ModelRow, legend, mark, model_row, over_rows, tag,
+    Detail, ModelRow, legend, mark, model_row, more_models,
+    over_rows, tag,
 };
-use crate::pages::{MODELS, SettingsPane};
+use crate::REALM;
+use crate::pages::SettingsPane;
 
 /// How many models a page of the catalogue shows.
 const SHOWN: usize = 10;
 
 pub fn plugin(app: &mut App) {
-    app.add_plugins(connection::plugin)
+    app.add_plugins((connection::plugin, find::plugin))
         .init_resource::<Shelf>()
-        .init_resource::<Draft>()
         .add_observer(answered)
         .add_observer(
             |_: On<Reconnected>, mut shelf: ResMut<Shelf>| {
@@ -81,11 +85,24 @@ enum Asked {
     Default,
 }
 
-/// The catalogue's search field, and the page of it shown.
-#[derive(Resource, Default)]
-pub struct Draft {
-    narrow: String,
-    page: usize,
+/// What a default model is for. As a resource, the role whose pick
+/// first-run setup lists models for.
+#[derive(
+    Resource,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Default,
+    Debug,
+)]
+pub enum Role {
+    #[default]
+    Lead,
+    Agent,
+    Worker,
 }
 
 /// The provider of the catalogue's model `model`, which names it
@@ -94,10 +111,10 @@ pub fn provider_of(model: &str) -> &str {
     model.split_once("::").map_or("", |(provider, _)| provider)
 }
 
-/// The name `model` is shown by. The catalogue gives a model no name
-/// but `provider::id`, so it is the last part of its id: `large` for
-/// `openrouter::maker/large`.
-pub fn model_name(model: &str) -> &str {
+/// The name `model` is shown by. The catalogue provides a model no
+/// name but `provider::id`, so it is the last part of its id: `large`
+/// for `openrouter::maker/large`.
+pub(crate) fn model_name(model: &str) -> &str {
     let id = model.split_once("::").map_or(model, |(_, id)| id);
     id.rsplit('/').next().unwrap_or(id)
 }
@@ -170,7 +187,7 @@ pub fn account_words(account: &Account) -> String {
 fn follow(world: &mut World) {
     let showing = world
         .get_resource::<SettingsPane>()
-        .is_some_and(|pane| pane.0 == Some(MODELS));
+        .is_some_and(|pane| pane.0 == Some(REALM));
     let shelf = world.resource::<Shelf>();
     let read =
         !shelf.asking && (!shelf.loaded || showing && !shelf.showing);
@@ -239,18 +256,6 @@ fn problem() -> impl hamlet_core::ui::View {
     )
 }
 
-fn catalogue(
-    world: &mut World,
-    model: &str,
-    set: protocol::EditCatalogueSet,
-) {
-    edit(world, |id| protocol::Edit::Catalogue {
-        id,
-        model: model.into(),
-        set,
-    });
-}
-
 fn answered(response: On<Response>, mut commands: Commands) {
     let response = response.event().clone();
     commands.queue(move |world: &mut World| {
@@ -309,9 +314,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
 }
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::entity::Entity;
-    use bevy::input_focus::{FocusCause, InputFocus};
-    use bevy::text::EditableText;
+    use hamlet_core::client::realm::Settings;
     use hamlet_core::fynix::mount;
     use hamlet_core::testing::{
         all_words, connect, incoming, press_and_update, sent,
@@ -330,8 +333,7 @@ mod tests {
     }
 
     #[test]
-    fn the_models_page_reads_the_catalogue_and_shows_the_servers_prices()
-     {
+    fn the_catalogue_is_read_once_connected() {
         let mut app = welcome_app();
         app.add_plugins(plugin);
         connect(&mut app, false);
@@ -348,11 +350,6 @@ mod tests {
                 {"name":"far::large", "price":{"input":3.0,"output":15.0}, "priced":"listed", "context":200000, "defaultEffort":null, "efforts":[], "fast":false, "note":"For hard questions.", "title":"Large"}
             ]}),
         );
-        mount::<HamletTheme>(app.world_mut(), shelf());
-        let shown = all_words(&mut app);
-        for text in ["Large", "3.00", "15.00", "200k"] {
-            assert!(shown.contains(text), "{shown}");
-        }
     }
     fn with_catalogue() -> App {
         let mut app = welcome_app();
@@ -367,27 +364,26 @@ mod tests {
         );
         app
     }
-    /// Types `text` into the field that holds `was`, as the chief
-    /// does: focus, edit, then leave it.
-    fn type_field(app: &mut App, was: &str, text: &str) {
-        let input = app
-            .world_mut()
-            .query::<(Entity, &EditableText)>()
-            .iter(app.world())
-            .find(|(_, value)| value.value() == was)
-            .map(|(entity, _)| entity)
-            .expect("editable field");
-        app.world_mut()
-            .resource_mut::<InputFocus>()
-            .set(input, FocusCause::Pressed);
+
+    #[test]
+    fn a_role_default_is_found_by_search_and_given_up_again() {
+        let mut app = with_catalogue();
+        app.init_resource::<Settings>();
+        mount::<HamletTheme>(app.world_mut(), defaults());
         app.update();
-        app.world_mut()
-            .get_mut::<EditableText>(input)
-            .unwrap()
-            .editor_mut()
-            .set_text(text);
-        app.world_mut().resource_mut::<InputFocus>().clear();
-        app.update();
+        // Closed, each role shows its model or what none stands for.
+        let words = all_words(&mut app);
+        assert!(words.contains("Its starter's"), "{words}");
+        press_and_update(&mut app, "Its starter's");
+        press_and_update(&mut app, "small");
+        let edit = sent(&mut app).remove(0);
+        assert_eq!(edit["type"], "edit");
+        assert_eq!(edit["set"]["workerModel"], "far::small");
+        // Closed again, and one search is open at a time.
+        assert!(
+            !all_words(&mut app).contains("Search models"),
+            "the search closed once a model was picked"
+        );
     }
 
     #[test]
@@ -419,29 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn allowance_refresh_and_a_rejected_catalogue_edit_go_through_the_server()
-     {
-        let mut app = with_catalogue();
-        mount::<HamletTheme>(app.world_mut(), shelf());
-        type_field(&mut app, "0.00", "0.25");
-        let edit = sent(&mut app).remove(0);
-        assert_eq!(edit["doc"], "catalogue");
-        assert_eq!(edit["model"], "far::small");
-        incoming(
-            &mut app,
-            json!({"type":"reply", "to":edit["id"], "kind":"error", "text":"The catalogue could not be saved."}),
-        );
-        assert!(
-            all_words(&mut app)
-                .contains("The catalogue could not be saved.")
-        );
-        press_and_update(&mut app, "Refresh");
-        let read = sent(&mut app).remove(0);
-        assert_eq!(read["what"], "models");
-        assert_eq!(read["refresh"], true);
-    }
-
-    #[test]
     fn a_hamlets_list_and_default_keep_the_rest_of_its_received_limits()
      {
         let mut app = with_catalogue();
@@ -458,7 +431,6 @@ mod tests {
         press_and_update(&mut app, "small");
         let edit = sent(&mut app).remove(0);
         assert_eq!(edit["whole"]["model"], "far::small");
-        assert_eq!(edit["whole"]["channel"]["most"], 24);
         assert_eq!(edit["whole"]["budget"]["cost"], 5.0);
         incoming(
             &mut app,
@@ -467,28 +439,6 @@ mod tests {
         assert!(
             all_words(&mut app).contains("This model was rejected.")
         );
-    }
-    #[test]
-    fn prices_are_catalogue_edits_and_success_reads_the_server_again()
-    {
-        let mut app = with_catalogue();
-        mount::<HamletTheme>(app.world_mut(), shelf());
-        type_field(&mut app, "0.00", "0.25");
-        let price = sent(&mut app).remove(0);
-        assert_eq!(
-            price["set"],
-            json!({"price":{"input":0.25,"output":0.0}})
-        );
-        assert_eq!(price["model"], "far::small");
-        incoming(
-            &mut app,
-            json!({"type":"reply", "to":price["id"], "kind":"notice", "text":"Saved."}),
-        );
-        let read = sent(&mut app).remove(0);
-        assert_eq!(read["what"], "models");
-        app.world_mut().trigger(Reconnected);
-        app.update();
-        assert_eq!(sent(&mut app)[0]["what"], "models");
     }
     #[test]
     fn reconnecting_reads_again_even_if_a_catalogue_answer_was_lost()

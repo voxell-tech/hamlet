@@ -34,7 +34,7 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::signs::{self, Sign};
-use hamlet_core::ui::styles::{bare, small_rules};
+use hamlet_core::ui::styles::{bare, reference_chip, small_rules};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::{AnyView, Cx, View};
 
@@ -114,7 +114,8 @@ impl Sources {
     }
 }
 
-/// Each sign with what it lists, as in `@ agents, / commands`.
+/// Each sign with what it lists, as in `@ agents (hamlet.agent), /
+/// commands`.
 pub(super) fn hint(world: &World) -> String {
     world
         .resource::<Sources>()
@@ -141,7 +142,7 @@ pub(super) enum Pick {
     Chip { shown: String, sent: String },
     /// Puts these words in its place.
     Words(String),
-    /// Takes it out and attaches this file or folder.
+    /// Removes it and attaches this file or folder.
     Attach(PathBuf),
 }
 
@@ -441,15 +442,7 @@ fn token_atom(key: String, sent: String, shown: String) -> Atom {
 /// A chip of words alone, filled as an agent's chip is.
 fn token_chip(shown: String) -> AnyView {
     AnyView::new(move |cx: &mut Cx| {
-        let theme = cx.theme();
-        let chip = row((label(shown.clone())
-            .size(12.0)
-            .wrap(false)
-            .tone(Tone::Reference),))
-        .align(AlignItems::Center)
-        .padding(UiRect::axes(px(6.0), px(1.0)))
-        .fill(theme.palette.status.info.fill)
-        .radius(theme.space.round);
+        let chip = reference_chip(cx, None, shown.clone());
         cx.build(chip)
     })
 }

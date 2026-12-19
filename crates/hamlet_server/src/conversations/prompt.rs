@@ -111,10 +111,13 @@ pub(crate) fn sections(
 /// The realm and profiles the agent can see through `read_realm`.
 pub(crate) fn realm_state(
     db: &mut Db,
+    layout: &Layout,
     agent: AgentId,
 ) -> Result<String> {
-    let parts =
-        [place::realm(db, agent)?, place::profiles(db, agent)?];
+    let parts = [
+        place::realm(db, agent)?,
+        place::profiles(db, layout, agent)?,
+    ];
     Ok(if parts.iter().all(Option::is_none) {
         "There are no profiles or other hamlets to show.".to_owned()
     } else {
@@ -140,7 +143,7 @@ pub(crate) fn charter(db: &mut Db) -> Result<String> {
 }
 
 impl Core<'_, '_> {
-    /// Keeps the realm's charter, or none when `text` is blank.
+    /// Stores the realm's charter, or none when `text` is blank.
     pub(crate) fn edit_charter(
         &mut self,
         text: Option<String>,

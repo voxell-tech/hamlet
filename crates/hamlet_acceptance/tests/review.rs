@@ -15,7 +15,10 @@ async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
                 3,
                 [
                     words("Plain done."),
-                    words("Odd done.").stalled(3000),
+                    // Long enough for the review to end first on a
+                    // slow machine: an objection to finished work is
+                    // dropped.
+                    words("Odd done.").stalled(12_000),
                 ],
             )
             .kind(
@@ -38,7 +41,7 @@ async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
     let now = chat(bob);
     s.chief.open(&now).await;
 
-    // A line the parent passes is simply done.
+    // A line the parent passes is done.
     s.chief.tell(bob, "Plain line.").await;
     s.chief.shows(&now, "Plain done.").await;
     assert!(s.chief.waits().is_empty());

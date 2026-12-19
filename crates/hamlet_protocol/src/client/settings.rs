@@ -10,25 +10,35 @@ use crate::client::RequestId;
 )]
 #[serde(deny_unknown_fields)]
 pub struct SettingsView {
+    /// The model a new agent under a parent runs; empty for `model`.
+    #[serde(rename = "agentModel")]
+    pub agent_model: String,
     #[serde(rename = "allowNet")]
     pub allow_net: bool,
     /// The character a profile made blank starts from.
     pub character: String,
+    /// The tokens a conversation holds before it is compacted, at
+    /// most; 0 for the model's window alone (C28).
+    #[serde(rename = "contextCap")]
+    pub context_cap: i64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub effort: Option<crate::Effort>,
     pub endpoints: Vec<SettingsViewEndpoints>,
     pub link: Link,
     /// The MCP servers the realm lists (C36).
     pub mcp: crate::client::McpView,
+    /// The realm's model, which the Hand and new leads run.
     pub model: String,
     pub newcomers: Newcomers,
-    #[serde(rename = "reflectEvery")]
-    pub reflect_every: i64,
     pub unset: bool,
+    /// The model a worker runs unless it is given one; empty for its
+    /// starter's.
+    #[serde(rename = "workerModel")]
+    pub worker_model: String,
     pub workspace: SettingsViewWorkspace,
 }
 
-/// Who lets a profile an agent made into the city. One a chief makes
+/// Who lets a profile an agent made into the Hall. One a chief makes
 /// is always let in.
 #[derive(
     Clone,
@@ -148,8 +158,8 @@ pub struct ProviderView {
     pub configured: bool,
     pub id: String,
     pub label: String,
-    /// What the provider last told of its limits; none before it was
-    /// asked, and for a provider that keeps none.
+    /// What the provider last reported of its limits; none before it
+    /// was asked, and for a provider that keeps none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "ProviderLimits")]
@@ -158,13 +168,15 @@ pub struct ProviderView {
     pub name: String,
 }
 
-/// How much of a provider's plan or key is used, as it last told it.
+/// How much of a provider's plan or key is used, as it last reported
+/// it.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
 pub struct ProviderLimits {
-    /// When the provider told it, in milliseconds since the epoch.
+    /// When the provider reported it, in milliseconds since the
+    /// epoch.
     pub checked: i64,
     /// The plan's name, where the provider tells it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -193,7 +205,7 @@ pub enum LimitsState {
     /// It answers and says a limit is near.
     #[serde(rename = "warning")]
     Warning,
-    /// It refused, for a limit, when the limits were told.
+    /// It refused, for a limit, when the limits were reported.
     #[serde(rename = "refused")]
     Refused,
     /// It tells nothing of its limits.
@@ -273,7 +285,7 @@ pub struct Listed {
     pub price: Option<Price>,
     pub priced: ListedPriced,
     /// What its provider calls it, such as `Claude Opus 4.8`; empty
-    /// when the provider gives no name.
+    /// when the provider reports no name.
     pub title: String,
 }
 

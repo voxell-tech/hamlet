@@ -6,14 +6,14 @@ use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
 use bevy_ecs::system::{Commands, ResMut};
+use bevy_log::{info, warn};
 use hamlet_protocol::client::{
     self as protocol, ClientMessage, RequestId, ServerMessage,
 };
-use tokio::net::TcpStream;
 
-use super::check::{fault, reply};
+use super::check::{failed, fault, reply};
 use super::commands::ChiefCommand;
-use super::connection::Event;
+use super::connection::{Event, Incoming};
 use super::{Clients, Connections};
 use crate::app::input::{AddHandler, InputOrigin};
 use crate::core::Core;
@@ -35,6 +35,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_handler::<FromClient<protocol::Close>, _>(close)
         .add_handler::<FromClient<protocol::Compact>, _>(compact)
         .add_handler::<FromClient<protocol::Withdraw>, _>(withdraw)
+        .add_handler::<FromClient<protocol::SteerNow>, _>(steer_now)
         .add_handler::<FromClient<protocol::Resume>, _>(resume)
         .add_handler::<FromClient<protocol::ImportProject>, _>(
             import_project,
@@ -69,7 +70,7 @@ pub(crate) struct ClientEvent(pub Event);
 
 /// A client connected.
 #[derive(Message)]
-pub(crate) struct ClientConnected(pub TcpStream);
+pub(crate) struct ClientConnected(pub Incoming);
 
 /// A request of the kind `M` from the client `client`.
 #[derive(Message)]
@@ -84,7 +85,7 @@ pub(crate) struct ReadModels {
     refresh: Option<bool>,
 }
 
-/// Takes in what each connection did.
+/// Reads what each connection did.
 fn take_in_client_event(
     mut events: ResMut<Messages<ClientEvent>>,
     mut core: Core,
@@ -130,8 +131,8 @@ fn connect(
     mut clients: ResMut<Clients>,
     mut commands: Commands,
 ) {
-    for ClientConnected(stream) in connected.drain() {
-        commands.spawn(clients.accept(stream));
+    for ClientConnected(incoming) in connected.drain() {
+        commands.spawn(clients.accept(incoming));
     }
 }
 
@@ -159,6 +160,7 @@ fn write(
         ClientMessage::Close(m) => to(commands, client, m),
         ClientMessage::Compact(m) => to(commands, client, m),
         ClientMessage::Withdraw(m) => to(commands, client, m),
+        ClientMessage::SteerNow(m) => to(commands, client, m),
         ClientMessage::Resume(m) => to(commands, client, m),
         ClientMessage::ImportProject(m) => to(commands, client, m),
         ClientMessage::Retry(m) => to(commands, client, m),
@@ -380,8 +382,59 @@ fn withdraw(
             else {
                 return Ok(());
             };
-            let words = core.withdraw_line(agent, &withdraw.item)?;
-            core.answer(client, reply(&withdraw.id, words))?;
+            match core.withdraw_line(
+                client,
+                &withdraw.id,
+                agent,
+                &withdraw.item,
+            ) {
+                Ok(Some(words)) => {
+                    if let Err(refused) = &words {
+                        info!(
+                            "withdraw of {} refused: {refused}",
+                            withdraw.item
+                        );
+                    }
+                    core.answer(client, reply(&withdraw.id, words))?;
+                }
+                Ok(None) => {}
+                // A failure is told to the chief, not left unsaid.
+                Err(error) => {
+                    warn!(
+                        "withdraw of {} failed: {error:#}",
+                        withdraw.item
+                    );
+                    core.answer(
+                        client,
+                        fault(
+                            Some(&withdraw.id),
+                            failed(format!("{error:#}")),
+                        ),
+                    )?;
+                }
+            }
+            Ok(())
+        },
+    )
+}
+
+/// The chief's own queued line sent into the running turn now.
+fn steer_now(
+    mut received: ResMut<Messages<FromClient<protocol::SteerNow>>>,
+    mut core: Core,
+) -> Result {
+    received.drain().try_for_each(
+        |FromClient {
+             client,
+             request: steer,
+         }| {
+            let Some(agent) =
+                core.reached(client, &steer.id, steer.chat.with.0)?
+            else {
+                return Ok(());
+            };
+            let words = core.steer_line(agent, &steer.item)?;
+            core.answer(client, reply(&steer.id, words))?;
             Ok(())
         },
     )

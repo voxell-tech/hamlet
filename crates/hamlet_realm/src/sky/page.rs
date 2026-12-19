@@ -12,13 +12,13 @@ use bevy::ui::{AlignItems, percent, px};
 use hamlet_core::display::{FrameCap, Vsync};
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    FrameProps, TooltipExt, column, dropdown, label, row, slider,
+    FrameProps, TooltipExt, column, label, row, slider,
 };
 use hamlet_core::fynix::{
     Binding, Prop, ViewExt, derived, every_frame, resource,
 };
 use hamlet_core::roll::moved;
-use hamlet_core::ui::styles::{action, close, note, parts};
+use hamlet_core::ui::styles::{action, close, note, parts, pick};
 use hamlet_core::ui::widgets::dial::{Face, dial};
 use hamlet_core::ui::widgets::disclosure::disclosure;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
@@ -64,7 +64,7 @@ struct FogOpen(bool);
 fn quality() -> impl View {
     built(|cx| {
         cx.build(
-            dropdown(
+            pick(
                 Quality::ALL.map(Quality::name),
                 Binding::new(
                     resource::<Quality, _>(|q| {
@@ -78,7 +78,6 @@ fn quality() -> impl View {
                             Quality::ALL[at];
                     },
                 ),
-                Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),
@@ -90,7 +89,7 @@ fn quality() -> impl View {
 fn frame_cap() -> impl View {
     built(|cx| {
         cx.build(
-            dropdown(
+            pick(
                 FrameCap::ALL.map(FrameCap::name),
                 Binding::new(
                     resource::<FrameCap, _>(|cap| {
@@ -103,7 +102,6 @@ fn frame_cap() -> impl View {
                         world.insert_resource(FrameCap::ALL[at]);
                     },
                 ),
-                Glyph::Chevron.image(hamlet_core::ui::styles::ICON),
             )
             .width(percent(100.0))
             .max_width(percent(100.0)),

@@ -1,17 +1,16 @@
 //! Merging two agents of a hamlet into one, and splitting them again
-//! (H5): the kept agent takes the absorbed one's opened channels, its
-//! agents and its inbox; a job brings what the absorbed agent learned
-//! into the kept one's branch.
+//! (H5): the kept agent takes the absorbed one's agents and its
+//! inbox; a job brings what the absorbed agent learned into the kept
+//! one's branch.
 
 use anyhow::{Context, Result};
 use diesel::prelude::*;
 use hamlet_store::Db;
-use hamlet_store::ids::{AgentId, ChannelId, MergeId, TaskId};
-use hamlet_store::schema::{agent_merge, channel, hamlet_agent};
+use hamlet_store::ids::{AgentId, MergeId};
+use hamlet_store::schema::{agent_merge, hamlet_agent};
 use serde_json::json;
 
 use super::agents::{self, EndHow};
-use super::channels::{self, ChannelKind};
 use super::record::{self, Decision, DecisionKind};
 use super::rejection::Rejection;
 use super::{hamlet_agents, tree};
@@ -108,7 +107,6 @@ pub(crate) fn merge(
     .set(hamlet_agent::parent.eq(kept))
     .execute(cx.db)?;
     cx.touched.agents.extend(children);
-    move_channels(cx, kept, absorbed)?;
     let id = diesel::insert_into(agent_merge::table)
         .values((
             agent_merge::kept.eq(kept),
@@ -136,56 +134,6 @@ pub(crate) fn merge(
     cx.touched.agents.extend([kept, absorbed]);
     cx.touched.hamlets.insert(one.hamlet);
     Ok(Ok(id))
-}
-
-/// Gives `kept` the open channels of `absorbed` that were opened, but
-/// one to `kept` or to an agent `kept` has a channel to already.
-fn move_channels(
-    cx: &mut Change<'_>,
-    kept: AgentId,
-    absorbed: AgentId,
-) -> Result<()> {
-    let open = channel::table
-        .filter(channel::a.eq(absorbed).or(channel::b.eq(absorbed)))
-        .filter(channel::closed_at.is_null())
-        .filter(channel::kind.eq(ChannelKind::Opened))
-        .select((
-            channel::id,
-            channel::a,
-            channel::b,
-            channel::reason,
-            channel::task,
-        ))
-        .load::<(ChannelId, AgentId, AgentId, String, Option<TaskId>)>(
-            cx.db,
-        )?;
-    for (id, a, b, reason, task) in open {
-        let other = if a == absorbed { b } else { a };
-        diesel::update(channel::table.find(id))
-            .set((
-                channel::closed_at.eq(cx.at),
-                channel::closed_by.eq(cx.actor.to_string()),
-                channel::closed_reason.eq("its end was merged"),
-            ))
-            .execute(cx.db)?;
-        if other == kept
-            || channels::between(cx.db, kept, other)?.is_some()
-        {
-            continue;
-        }
-        let new = channels::insert(
-            cx,
-            kept,
-            other,
-            ChannelKind::Opened,
-            &reason,
-            task,
-        )?;
-        diesel::update(channel::table.find(new))
-            .set(channel::inherited_from.eq(id))
-            .execute(cx.db)?;
-    }
-    Ok(())
 }
 
 /// Splits the merge `id` again: the absorbed agent comes back and the
@@ -220,7 +168,7 @@ pub(crate) fn split(
     Ok(Ok(()))
 }
 
-/// Keeps what the merge job did to the kept agent's branch.
+/// Stores what the merge job did to the kept agent's branch.
 pub(crate) fn merged(
     db: &mut Db,
     id: MergeId,
@@ -236,7 +184,7 @@ pub(crate) fn merged(
     Ok(())
 }
 
-/// Keeps the commit that undid the merge.
+/// Stores the commit that undid the merge.
 pub(crate) fn unmerged(
     db: &mut Db,
     id: MergeId,

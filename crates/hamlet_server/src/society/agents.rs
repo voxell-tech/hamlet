@@ -69,7 +69,7 @@ pub(crate) enum EndHow {
     Ended,
     /// The agent was merged into another.
     Merged,
-    /// Its profile left the city.
+    /// Its profile left the Hall.
     Profile,
     /// Its hamlet was removed.
     Hamlet,
@@ -171,7 +171,7 @@ impl EndHow {
         match self {
             Self::Ended => "it was ended",
             Self::Merged => "it was merged into another agent",
-            Self::Profile => "its profile left the city",
+            Self::Profile => "its profile left the Hall",
             Self::Hamlet => "its hamlet was removed",
             Self::Answered => "it answered its task",
             Self::Failed => "its task failed",
@@ -347,6 +347,7 @@ pub(crate) fn end(
     ))
     .execute(cx.db)?;
     super::oversight::lapse(cx, id, super::oversight::Ruling::Ended)?;
+    super::watches::cancel_all(cx, id)?;
     cx.touched.agents.insert(id);
     Ok(())
 }

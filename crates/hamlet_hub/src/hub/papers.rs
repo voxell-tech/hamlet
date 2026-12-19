@@ -75,7 +75,7 @@ enum Request {
     Remove(protocol::Keeper),
 }
 
-/// Gives `hub` the papers it shows and its reads of them.
+/// Inserts the papers `hub` shows and its reads of them.
 pub(super) fn equip(world: &mut World, hub: Entity) {
     world.entity_mut(hub).insert((
         Papers::default(),

@@ -14,6 +14,9 @@ workspace = true
 hamlet_core.workspace = true
 hamlet_settings.workspace = true
 hamlet_society.workspace = true
+hamlet_update.workspace = true
+# Dictation in the composer: whisper.cpp builds with cmake.
+hamlet_dictation = { path = "../hamlet_dictation", optional = true }
 bevy = { workspace = true, features = ["bevy_asset", "bevy_camera", "bevy_clipboard", "bevy_input_focus", "bevy_log", "bevy_picking", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_window"] }
 image.workspace = true
 jiff.workspace = true
@@ -31,3 +34,7 @@ hamlet_core = { workspace = true, features = ["testing"] }
 # The helpers of the tests of the Hub and of the window, for their
 # crates' dev-dependencies.
 testing = ["hamlet_core/testing"]
+# Dictation: a button in the composer that types what the microphone
+# hears, through a whisper model downloaded on first use. Building it
+# needs cmake and a C++ compiler for whisper.cpp.
+dictation = ["dep:hamlet_dictation"]

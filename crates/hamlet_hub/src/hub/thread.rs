@@ -14,14 +14,14 @@ use bevy::ui::{
 };
 use hamlet_core::client::messages::Compact;
 use hamlet_core::client::realm::{
-    Activity, Busy, HamletAgent, Kind, Left, LivesIn, Parent,
+    Activity, Busy, Doing, HamletAgent, Kind, LivesIn, Parent,
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_core::desktop::choose::What;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, button, column, frame, icon,
-    label, menu_button, row, scroll,
+    BehaviorExt, Button, FrameProps, TooltipExt, button, column,
+    frame, icon, label, menu_button, row, scroll,
 };
 use hamlet_core::fynix::{
     ScopedExt, Signal, ViewExt, component, derived, every_frame,
@@ -32,9 +32,9 @@ use hamlet_core::roll::rolled;
 use hamlet_core::ui::kinds::card;
 use hamlet_core::ui::styles::{
     Fills, ICON, Looks, Tipped, action, bare, card_name, choice,
-    crumb, crumb_here, crumb_slash, crumbs, filling, hairline,
-    icon_button, more_button, note, note_rules, page_head,
-    scroll_area, status_icon, title, transparent,
+    crumb, crumb_here, crumb_slash, crumbs, filling, hairline, note,
+    note_rules, page_head, scroll_area, status_icon, title,
+    transparent,
 };
 use hamlet_core::ui::theme::{HamletTheme, Themed};
 use hamlet_core::ui::widgets::edges::faded;
@@ -42,7 +42,6 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::ellipsis::{one_line, short};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph, share_ring};
 use hamlet_core::ui::widgets::rect_of;
-use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, built, with_cx};
 use hamlet_core::welcome::OpenWelcome;
 use hamlet_society::pick::Thing;
@@ -56,19 +55,10 @@ use crate::profile_tag::{ProfileTag, learned_mark, learned_words};
 use crate::world_menu::ChipName;
 use crate::{chat, wait, world_menu};
 
-/// The tabs between the chat and the details of `hub`'s thread.
-fn sheets_of(
-    hub: Entity,
-) -> [((Entity, Sheet), Glyph, &'static str); 2] {
-    [
-        ((hub, Sheet::Chat), Glyph::Talk, "Chat"),
-        ((hub, Sheet::Details), Glyph::Sliders, "Details"),
-    ]
-}
-
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, mark_open_chips)
         .add_systems(PostUpdate, crowd.after(UiSystems::Layout));
+    crate::dictation::keys(app, super::visits::KEYS);
 }
 
 /// What a Hub's thread page shows.
@@ -129,6 +119,14 @@ fn called(world: &World, agent: Entity) -> String {
     shown_of(world, agent)
 }
 
+/// A name in the path that follows what it names, so a rename shows
+/// at once without the path being built again.
+fn live(
+    read: impl Fn(&World) -> String + Send + Sync + 'static,
+) -> Signal<String> {
+    derived(read).when(every_frame())
+}
+
 /// The steps above `agent` in the chain of command, in `hub`.
 fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     let hamlet = world.get::<LivesIn>(agent).map(|l| l.0);
@@ -139,10 +137,13 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     ];
     if let Some(hamlet) = hamlet {
         parts.push(
-            crumb(name_of(world, hamlet), move |world| {
-                look_at(world, hub, Thing::Common(hamlet));
-                show(world, hub, Showing::Hamlet(hamlet));
-            })
+            crumb(
+                live(move |world| name_of(world, hamlet)),
+                move |world| {
+                    look_at(world, hub, Thing::Common(hamlet));
+                    show(world, hub, Showing::Hamlet(hamlet));
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -166,9 +167,12 @@ fn above(world: &World, hub: Entity, agent: Entity) -> Vec<AnyView> {
     }
     for ancestor in parents {
         parts.push(
-            crumb(called(world, ancestor), move |world| {
-                super::talk_in(world, hub, ancestor);
-            })
+            crumb(
+                live(move |world| called(world, ancestor)),
+                move |world| {
+                    super::talk_in(world, hub, ancestor);
+                },
+            )
             .boxed(),
         );
         parts.push(crumb_slash().boxed());
@@ -186,12 +190,16 @@ fn path(
     built(move |cx| {
         let world = &*cx.world;
         let mut parts = above(world, hub, agent);
-        let name = called(world, agent);
         parts.push(match under {
-            None => crate::naming::name_crumb(agent, name),
-            Some(_) => crumb(name, move |world| {
-                show(world, hub, Showing::Thread);
-            })
+            None => crate::naming::name_crumb(agent, move |world| {
+                called(world, agent)
+            }),
+            Some(_) => crumb(
+                live(move |world| called(world, agent)),
+                move |world| {
+                    show(world, hub, Showing::Thread);
+                },
+            )
             .boxed(),
         });
         if under.is_none()
@@ -237,6 +245,19 @@ fn path(
     })
 }
 
+/// What `agent` works on, none while the server's activity is at
+/// rest: it is busy with a turn that has not begun, or with another
+/// conversation, and "At rest" would contradict its mark.
+fn doing_words(world: &World, agent: Entity) -> String {
+    world
+        .get::<Activity>(agent)
+        .filter(|activity| activity.doing != Doing::Unknown)
+        .map(|activity| {
+            hamlet_core::client::names::say(world, &activity.words)
+        })
+        .unwrap_or_default()
+}
+
 /// Its state, by its name, and what it works on while it works.
 fn state(agent: Entity) -> impl View {
     let standing = move |world: &World| Standing::of(world, agent);
@@ -253,10 +274,7 @@ fn state(agent: Entity) -> impl View {
         if standing(world) != Standing::Works {
             return String::new();
         }
-        world
-            .get::<Activity>(agent)
-            .map(|activity| activity.words.clone())
-            .unwrap_or_default()
+        doing_words(world, agent)
     }))
     .tone(Tone::Dim);
     // The mark of what it learned that its profile lacks.
@@ -278,9 +296,24 @@ fn state(agent: Entity) -> impl View {
         },
     )
     .within(row(()).gap(0.0));
+    // The mark of a finished turn the chief has not read.
+    let unread = keyed(
+        derived(move |world: &World| {
+            crate::unread::is_unread(world, agent)
+        })
+        .when(every_frame()),
+        |&on| match on {
+            true => crate::unread::dot()
+                .tooltip(|| note(crate::unread::words()))
+                .boxed(),
+            false => frame().boxed(),
+        },
+    )
+    .within(row(()).gap(0.0));
     row((
         mark,
         learned,
+        unread,
         column((one_line(doing),)).min_width(px(0.0)),
     ))
     .gap(4.0)
@@ -288,57 +321,39 @@ fn state(agent: Entity) -> impl View {
     .min_width(px(0.0))
 }
 
-/// The common actions on `agent` as buttons, the rest in a menu.
-fn quick(world: &World, agent: Entity) -> Vec<AnyView> {
-    let kind = world.get::<Kind>(agent).map(|kind| kind.0);
-    let living = world.get::<Left>(agent).is_none();
-    let mut buttons = Vec::new();
-    if living
-        && kind == Some(protocol::AgentKind::Hamlet)
-        && hamlet_core::client::realm::Actions::is_allowed(
-            world,
-            "add-agent",
-        )
-    {
-        buttons.push(icon_button(
-            Glyph::Plus,
-            "Add Agent Under It",
-            move |world| world_menu::ask_add_agent(world, agent),
-        ));
-    }
-    buttons
+/// The button that turns the thread between its chat and its
+/// details, showing where it goes.
+fn sheet_toggle(hub: Entity) -> impl View {
+    keyed(
+        component::<Sheet, _>(hub, |sheet| {
+            sheet.copied().unwrap_or_default()
+        }),
+        move |&sheet| {
+            let (which, tip, to) = match sheet {
+                Sheet::Chat => {
+                    (Glyph::Sliders, "Details", Sheet::Details)
+                }
+                Sheet::Details => (Glyph::Talk, "Chat", Sheet::Chat),
+            };
+            button(glyph(which, ICON))
+                .padding(UiRect::axes(px(8.0), px(4.0)))
+                .min_height(px(hamlet_core::ui::styles::CONTROL))
+                .variant(Variant::Text)
+                .tip(tip)
+                .on_activate(move |world| {
+                    if let Some(mut now) = world.get_mut::<Sheet>(hub)
+                    {
+                        *now = to;
+                    }
+                })
+                .boxed()
+        },
+    )
+    .within(bare())
 }
 
 fn header(hub: Entity, agent: Entity) -> impl View {
     built(move |cx| {
-        // Gone while empty.
-        let thing = if cx.world.get::<Kind>(agent).map(|kind| kind.0)
-            == Some(protocol::AgentKind::Hand)
-        {
-            Thing::Hand
-        } else {
-            Thing::Agent(agent)
-        };
-        let more = keyed(
-            derived(move |world: &World| {
-                world_menu::has_items(world, thing)
-            })
-            .when(every_frame()),
-            move |&any| {
-                if !any {
-                    return frame().boxed();
-                }
-                more_button(
-                    "Adding agents, channels, merging and ending it",
-                    move |world| {
-                        world_menu::open_for(world, thing);
-                    },
-                )
-                .boxed()
-            },
-        )
-        .within(bare());
-        let quick = quick(cx.world, agent);
         let address = name_of(cx.world, agent);
         let space = &cx.theme().space;
         let (gap, section) = (space.gap, space.section);
@@ -346,26 +361,12 @@ fn header(hub: Entity, agent: Entity) -> impl View {
             column((
                 // As wide as the header, so it wraps only when the
                 // header is too narrow for it.
-                path(hub, agent, None)
-                    .tooltip(move || note(address.clone())),
                 row((
-                    column((tabs::strip(
-                        &sheets_of(hub),
-                        Spread::Packed,
-                        |world, (hub, sheet)| {
-                            if let Some(mut now) =
-                                world.get_mut::<Sheet>(hub)
-                            {
-                                *now = sheet;
-                            }
-                        },
-                    ),))
+                    column((path(hub, agent, None)
+                        .tooltip(move || note(address.clone())),))
                     .grow(1.0)
                     .min_width(px(0.0)),
-                    row(quick)
-                        .gap(gap / 2.0)
-                        .align(AlignItems::Center),
-                    more,
+                    sheet_toggle(hub),
                 ))
                 .gap(gap)
                 .align(AlignItems::Center),
@@ -385,18 +386,17 @@ struct ChipOpen;
 
 /// The chip of the model, effort and tier, which opens their popup.
 fn model_chip(agent: Entity) -> impl View {
-    button(
+    picker_chip(
         row((world_menu::chip(agent), glyph(Glyph::Chevron, 12.0)))
             .gap(6.0)
             .align(AlignItems::Center)
             .min_width(px(0.0)),
+        |chip| {
+            chip.min_width(px(0.0))
+                .max_width(percent(100.0))
+                .overflow(Overflow::clip_x())
+        },
     )
-    .min_width(px(0.0))
-    .max_width(percent(100.0))
-    .overflow(Overflow::clip_x())
-    .padding(UiRect::axes(px(8.0), px(0.0)))
-    .rules(chip_style)
-    .tagged(Variant::Text)
     .tagged(world_menu::Hook::Chip)
     .tagged(ModelChip(agent))
     .on_activate(move |world| {
@@ -422,6 +422,18 @@ fn mark_open_chips(
     }
 }
 
+/// A button of the composer's toolbar that shows `content` as a chip,
+/// picked while [`ChipOpen`].
+fn picker_chip<C: View + 'static>(
+    content: C,
+    shape: impl FnOnce(Button<C>) -> Button<C>,
+) -> impl View + BehaviorExt + TooltipExt {
+    shape(button(content))
+        .padding(UiRect::axes(px(8.0), px(0.0)))
+        .rules(chip_style)
+        .tagged(Variant::Text)
+}
+
 /// The style of a chip of the composer, picked while [`ChipOpen`].
 fn chip_style(cx: &mut Cx) {
     choice(false)(cx);
@@ -440,11 +452,14 @@ fn chip_style(cx: &mut Cx) {
         .apply(cx);
 }
 
-/// The hamlet `agent` lives in, when it is an agent of one: only
-/// those have permissions of their own.
-fn hamlet_of(world: &World, agent: Entity) -> Option<Entity> {
-    world.get::<HamletAgent>(agent)?;
-    Some(world.get::<LivesIn>(agent)?.0)
+/// Whether `agent` has permissions of its own: an agent of a
+/// hamlet, or the Hand.
+fn has_permissions(world: &World, agent: Entity) -> bool {
+    world
+        .get::<Kind>(agent)
+        .is_some_and(|kind| kind.0 == protocol::AgentKind::Hand)
+        || world.get::<HamletAgent>(agent).is_some()
+            && world.get::<LivesIn>(agent).is_some()
 }
 
 /// On the words of the permissions chip in the composer's toolbar.
@@ -458,10 +473,8 @@ struct PermissionsChip(Entity);
 /// The chip of `agent`'s permissions, which opens their popup.
 fn mode_chip(agent: Entity, bar: Entity) -> impl View {
     keyed(
-        derived(move |world: &World| {
-            hamlet_of(world, agent).is_some()
-        })
-        .when(every_frame()),
+        derived(move |world: &World| has_permissions(world, agent))
+            .when(every_frame()),
         move |&own| {
             if !own {
                 return frame().boxed();
@@ -502,12 +515,10 @@ fn mode_chip(agent: Entity, bar: Entity) -> impl View {
                 },
             )
             .within(row(()));
-            button(
+            picker_chip(
                 row((face, shown)).gap(0.0).align(AlignItems::Center),
+                |chip| chip,
             )
-            .padding(UiRect::axes(px(8.0), px(0.0)))
-            .rules(chip_style)
-            .tagged(Variant::Text)
             .tagged(PermissionsChip(agent))
             .tooltip(move || {
                 note(
@@ -915,20 +926,24 @@ fn chips(hub: Entity, agent: Entity) -> impl View {
         )
         .within(bare().shrink(0.0));
         cx.under(bar, |cx| {
+            let mut parts = vec![
+                model_or_setup(agent).boxed(),
+                row((mode_chip(agent, bar),)).shrink(0.0).boxed(),
+                frame().grow(1.0).boxed(),
+                tools.boxed(),
+            ];
+            parts.extend(crate::dictation::button(hub));
+            parts.push(context_ring(hub, agent).boxed());
+            parts.push(
+                row((send_or_stop(hub, agent),)).shrink(0.0).boxed(),
+            );
             cx.build(
-                row((
-                    model_or_setup(agent),
-                    row((mode_chip(agent, bar),)).shrink(0.0),
-                    frame().grow(1.0),
-                    tools,
-                    context_ring(hub, agent),
-                    row((send_or_stop(hub, agent),)).shrink(0.0),
-                ))
-                .gap(gap)
-                .align(AlignItems::Center)
-                .width(percent(100.0))
-                .min_width(px(0.0))
-                .overflow(Overflow::clip_x()),
+                row(parts)
+                    .gap(gap)
+                    .align(AlignItems::Center)
+                    .width(percent(100.0))
+                    .min_width(px(0.0))
+                    .overflow(Overflow::clip_x()),
             )
         });
         bar
@@ -1213,6 +1228,41 @@ mod tests {
 
     use super::*;
     use crate::testing::panel_app;
+
+    #[test]
+    fn a_busy_agent_never_says_it_is_at_rest() {
+        let mut app = hub_app();
+        let ada = crate::testing::seat_ada(&mut app);
+        let world = app.world_mut();
+        world.entity_mut(ada).insert((
+            Busy,
+            Activity {
+                doing: Doing::Unknown,
+                words: "At rest".into(),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(doing_words(world, ada), "");
+        world.entity_mut(ada).insert(Activity {
+            doing: Doing::Run,
+            words: "Running a command".into(),
+            ..Default::default()
+        });
+        assert_eq!(doing_words(world, ada), "Running a command");
+    }
+
+    #[test]
+    fn the_hand_and_the_agents_of_a_hamlet_have_permissions() {
+        let mut app = hub_app();
+        let ada = crate::testing::seat_ada(&mut app);
+        let world = app.world_mut();
+        assert!(has_permissions(world, ada));
+        let hand = world.spawn(Kind(protocol::AgentKind::Hand)).id();
+        assert!(has_permissions(world, hand));
+        let worker =
+            world.spawn(Kind(protocol::AgentKind::Worker)).id();
+        assert!(!has_permissions(world, worker));
+    }
 
     fn hub_app() -> App {
         let mut app = panel_app();

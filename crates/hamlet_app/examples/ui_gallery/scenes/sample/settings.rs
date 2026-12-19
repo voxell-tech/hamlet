@@ -11,7 +11,8 @@ use hamlet_realm::sky::{
     DistanceFogSettings, SkySettings, VolumetricFogSettings,
 };
 use hamlet_realm::{North, Sky};
-use hamlet_settings::pages::{ENDPOINTS, MODELS, SettingsPane};
+use hamlet_settings::REALM;
+use hamlet_settings::pages::{ENDPOINTS, SettingsPane};
 use hamlet_ui::theme::{
     self, HamletTheme, Measures, ThemeId, Themes,
 };
@@ -59,7 +60,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         world
             .resource_mut::<hamlet_settings::models::Shelf>()
             .models = super::hub::catalogue();
-        world.insert_resource(SettingsPane(Some(MODELS)));
+        world.insert_resource(SettingsPane(Some(REALM)));
     }
     if scene == Scene::SettingsEndpoints {
         world.insert_resource(SettingsPane(Some(ENDPOINTS)));

@@ -36,7 +36,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Connects, says hello with the server's token and reads the
+    /// Connects, sends hello with the server's token and reads the
     /// first state.
     pub async fn join(server: &Server) -> Self {
         let mut wire = Wire::open(&server.url).await;
@@ -207,9 +207,11 @@ impl Client {
     ) -> RequestId {
         let id = RequestId::new();
         self.send(ClientMessage::Say(Say {
+            defer_compaction: false,
             files: Vec::new(),
             id: id.clone(),
             images: Vec::new(),
+            queue: false,
             to,
             text: text.into(),
         }))
@@ -236,7 +238,7 @@ impl Client {
         }
     }
 
-    /// Uploads an image in parts of `part` bytes. Gives the first
+    /// Uploads an image in parts of `part` bytes. Returns the first
     /// rejection, else the reply that names the kept image.
     pub async fn put_image(
         &mut self,
@@ -282,9 +284,11 @@ impl Client {
         let text = text.to_owned();
         self.request(|id| {
             ClientMessage::Say(Say {
+                defer_compaction: false,
                 files: Vec::new(),
                 id,
                 images,
+                queue: false,
                 to,
                 text,
             })
@@ -302,9 +306,11 @@ impl Client {
         let text = text.to_owned();
         self.request(|id| {
             ClientMessage::Say(Say {
+                defer_compaction: false,
                 files,
                 id,
                 images: Vec::new(),
+                queue: false,
                 to,
                 text,
             })
@@ -312,7 +318,7 @@ impl Client {
         .await
     }
 
-    /// Uploads a file in parts of `part` bytes. Gives the first
+    /// Uploads a file in parts of `part` bytes. Returns the first
     /// rejection, else the reply that names the kept file.
     pub async fn put_file(
         &mut self,
@@ -366,7 +372,7 @@ impl Client {
         .await
     }
 
-    /// Watches `chat` and gives its newest page.
+    /// Watches `chat` and returns its newest page.
     pub async fn open(&mut self, chat: &ChatRef) -> Transcript {
         let chat = chat.clone();
         match self
@@ -495,7 +501,7 @@ impl Client {
     }
 
     /// Waits until a wait is open for which `matches` holds, and
-    /// gives it.
+    /// returns it.
     pub async fn wait_for(
         &mut self,
         what: &str,
@@ -555,7 +561,7 @@ impl Client {
         .await;
     }
 
-    /// Sends a typed command and gives the notice that answers it,
+    /// Sends a typed command and returns the notice that answers it,
     /// failing on a rejection.
     pub async fn command(
         &mut self,
@@ -572,7 +578,8 @@ impl Client {
         reply.text
     }
 
-    /// Sends a typed command and gives the rejection that answers it.
+    /// Sends a typed command and returns the rejection that answers
+    /// it.
     pub async fn rejected(
         &mut self,
         to: AgentId,

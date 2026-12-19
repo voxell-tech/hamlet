@@ -26,7 +26,9 @@ use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::pointer::Busy;
 use hamlet_core::protocol::client as protocol;
+use hamlet_core::ui::widgets::tabs;
 use hamlet_core::welcome::OpenWelcome;
+use hamlet_settings::models::Role;
 
 pub use self::pages::view;
 pub use self::providers::search;
@@ -41,6 +43,8 @@ const LOCAL: (&str, &str) = ("local", "http://localhost:11434/v1");
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Welcome>()
+        .init_resource::<Role>()
+        .add_systems(Update, tabs::mark::<Role>)
         .init_resource::<Committing>()
         .init_resource::<providers::Login>()
         .init_resource::<Busy>()
@@ -143,8 +147,11 @@ pub struct Welcome {
     endpoint: (String, String),
     connection: Option<String>,
     narrow: String,
-    /// The model picked in the list, to be tried on Continue.
-    chosen: Option<String>,
+    /// The model picked in the list for each role, the lead's to be
+    /// tried on Continue.
+    chosen: BTreeMap<Role, String>,
+    /// Whether the models list shows the older generations too.
+    older: bool,
     manual: bool,
     trying: bool,
     requests: BTreeMap<protocol::RequestId, Asked>,
@@ -200,7 +207,7 @@ fn add_endpoint(world: &mut World) {
     keep_endpoint(world, name, url);
 }
 
-/// Keeps the endpoint `name` at `url`, then looks for its models.
+/// Saves the endpoint `name` at `url`, then looks for its models.
 fn keep_endpoint(world: &mut World, name: String, url: String) {
     let mut endpoints = world
         .resource::<Settings>()
@@ -222,7 +229,7 @@ fn keep_endpoint(world: &mut World, name: String, url: String) {
             id,
             set: protocol::EditSettingsSet {
                 endpoints: Some(endpoints),
-                ..unchanged()
+                ..protocol::EditSettingsSet::default()
             },
         })
     });
@@ -232,20 +239,6 @@ fn keep_endpoint(world: &mut World, name: String, url: String) {
     welcome.trying = true;
     welcome.asking = true;
     welcome.problem = None;
-}
-
-/// A settings edit that changes nothing, for one field to be set.
-fn unchanged() -> protocol::EditSettingsSet {
-    protocol::EditSettingsSet {
-        model: None,
-        allow_net: None,
-        character: None,
-        effort: None,
-        newcomers: None,
-        reflect_every: None,
-        endpoints: None,
-        workspace: None,
-    }
 }
 
 /// The name of the endpoint typed on the manual step, as it is typed.
@@ -291,6 +284,7 @@ pub fn add(world: &mut World) {
 fn close(world: &mut World) {
     providers::cancel(world);
     *world.resource_mut::<Welcome>() = Welcome::default();
+    *world.resource_mut::<Role>() = Role::default();
 }
 
 fn go(world: &mut World, step: Step) {
@@ -300,8 +294,10 @@ fn go(world: &mut World, step: Step) {
     welcome.asking = false;
     welcome.problem = None;
     welcome.narrow.clear();
-    welcome.chosen = None;
+    welcome.chosen.clear();
+    welcome.older = false;
     welcome.requests.clear();
+    *world.resource_mut::<Role>() = Role::default();
 }
 
 fn read_models(world: &mut World, refresh: bool) {
@@ -381,14 +377,17 @@ fn look(world: &mut World) {
     read_models(world, true);
 }
 
-/// Makes `model` the realm's, to be tried once it is kept.
-fn pick(world: &mut World, model: &str) {
+/// Makes the models picked the realm's, its agents' and its workers',
+/// the first to be tried once they are kept.
+fn pick(world: &mut World, [lead, agent, worker]: [String; 3]) {
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Edit(protocol::Edit::Settings {
             id,
             set: protocol::EditSettingsSet {
-                model: Some(model.into()),
-                ..unchanged()
+                model: Some(lead),
+                agent_model: Some(agent),
+                worker_model: Some(worker),
+                ..protocol::EditSettingsSet::default()
             },
         })
     });
@@ -485,7 +484,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     if let Some(mut pane) = world.get_resource_mut::<
                         hamlet_settings::pages::SettingsPane,
                     >() {
-                        pane.0 = Some(hamlet_settings::pages::MODELS);
+                        pane.0 = Some(hamlet_settings::REALM);
                     }
                     close(world);
                 } else {

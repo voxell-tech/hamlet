@@ -30,21 +30,38 @@ A message from another agent carries `author`, `from` and `message`
 (notification, request, response or error response) in place of
 `chief`. The model reads it under a bracketed heading, as
 `[A request from agent#3 (Mira); your final answer goes back to it as the response]`.
-An error response starts no turn.
+An error response starts no turn. A parent's or the Hand's reply to a
+failed turn is one such item, with `author` and `from` and no `message`:
+the bubble reads `Message from <author>` and the model reads it as
+`[A reply from <author>]` (H34, H48).
 
 **Queued lines.** An input waiting its turn is one of the last items,
 with `queued`, in run order: the chief's lines and retries first, then
 agents' messages. When taken up it is replaced in place (`add` with
-`replaces`). The chief takes one back with `withdraw`.
+`replaces`). The chief takes one back with `withdraw`, an agent's message too; a line the
+runtime holds in its inbox—steering, or queued behind the turn—only
+until its runtime places it, which the runtime answers. A turn that
+fails leaves the lines its runtime held queued waiting, not running:
+the agent is at rest, and the next line sent places the oldest of them
+first.
 
-**Stop holds the queue.** Stop ends the running turn and holds the queue
-until the chief sends a line, which runs first, or resumes it (`resume`,
-`/resume` in the terminal). `status` carries `held`. Workers go on, and
-their answers queue under the hold (`conversations/chats.rs`).
+**Stop holds the queue.** Stop ends the running turn, takes back the lines
+the runtime still holds queued, and holds the queue until the chief sends a
+line, which runs first, or resumes it (`resume`, `/resume` in the terminal).
+`status` carries `held`. Workers go on, and their answers queue under the
+hold (`conversations/chats.rs`).
 
 **Compaction and merges.** pi summarizes the earlier conversation when
-the context fills (C28), or on `/compact`; the summary is a `summary`
-item. A merge gives the kept agent's conversation a `merged` item whose
+an answer would no longer fit (C28), or on `/compact`; the summary is a
+`summary` item. The server asks for one sooner, at the compaction point:
+the realm's `contextCap` or three quarters of the window, whichever is
+less. A chat that comes to rest there reflects first, and its next turn
+is compacted as it begins, unless the chief's line, or one steering the
+turn, carried `deferCompaction`. A turn that crosses the point runs on
+until a quarter past it before it is compacted
+(`conversations/compaction.rs`). The window's line above the field says
+the next message compacts, with Keep Whole to defer it for that
+message. A merge gives the kept agent's conversation a `merged` item whose
 `from` is the absorbed agent. That conversation stays as it was, so a
 split gives it back.
 
@@ -86,7 +103,7 @@ name:
 
 | Sign | Lists | Picked |
 |---|---|---|
-| `@` | the other living agents the chat's agent has a channel to, the Hand first | its chip, sent as `agent#3 (Mira)` |
+| `@` | the other living agents, found by a part of their name or their hamlet's (`hamlet.agent`, each side a part; case does not matter) or the start of their address, the Hand, the agent's parent, its children and its hamlet first | its chip, sent as `agent#3 (Mira)` |
 | `/` | `/compact`, `/retry`, `/stop`, `/reflect` and `/model`, at the start of the line | runs as its control does |
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |
@@ -97,7 +114,9 @@ name:
 
 Faults with a `setup` cause (no model, refused credentials) share one
 toast per cause and model (`toasts.rs`); a fault's words come from
-`conversations/failures.rs`.
+`conversations/failures.rs`. A fault wait offers Dismiss and Reply: Reply
+opens the chat for a line, and the chief's next line there answers the
+fault and the agent goes on from it (H34, H48).
 
 ## Links
 
@@ -226,7 +245,7 @@ or a model.
 **A picture of the web is never fetched by itself.** A model wrote the
 address, and a fetch tells that server whatever the address carries. An
 agent fed bad instructions could put a secret in the address and have the
-chief's machine send it just by showing the chat. So only the chief's
+chief's machine send it by showing the chat alone. So only the chief's
 press of Show Picture fetches. The fetch is bounded in time, size and
 redirects, takes only an answer that is an image, and keeps the picture
 in memory only.

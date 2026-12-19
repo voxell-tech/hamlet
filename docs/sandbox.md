@@ -179,7 +179,7 @@ A server always starts. When MXC cannot run on the machine (see the
 requirements above), `Sandbox::detect` gives an unavailable sandbox with
 the reason (ADR 0020). The server logs the reason as a warning, clients
 are told `Confinement::Unavailable { reason }`, and each agent's prompt
-says the sandbox is unavailable.
+reports the sandbox is unavailable.
 
 Everything that would start a process in the sandbox refuses with the
 reason: agents' shell commands (`bash`, `powershell`), MCP servers, tools

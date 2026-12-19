@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use hamlet_protocol::client::{Choice, Pick};
 use hamlet_protocol::runtime::{ToolSpec, ToolSpecReplay};
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
@@ -10,13 +11,16 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::society::rejection::Rejection;
+use crate::society::roster::Scope;
 use crate::tools::catalogue::{FACTS, Society};
 
 /// How a description of an argument that names an agent begins.
 const AN_ADDRESS: &str = "An agent's address";
 const ADDRESS: &str = "An agent's address: `hand`, `lead`, \
                        `lead@<hamlet id>`, `agent#<id>` or \
-                       `worker#<id>`.";
+                       `worker#<id>`; or, for an agent of a hamlet, \
+                       `<hamlet name>.<agent name>` as \
+                       `read_agents` shows them, whatever the case.";
 const REASON: &str =
     "Why, in a sentence, if it helps; the record keeps it.";
 const PATHS: &str = "Files or folders in your worktree or your \
@@ -31,8 +35,10 @@ fn yes() -> bool {
     true
 }
 
-/// Send a notification to an agent you have a channel to. It starts
-/// a turn of theirs; you do not wait, and expect no response.
+/// Send a notification to any agent of a living hamlet, or to the
+/// Hand; to a worker you started, it steers the turn it is running.
+/// It starts a turn of theirs; you do not wait, and expect no
+/// response.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Notify {
     #[schemars(description = ADDRESS)]
@@ -44,7 +50,8 @@ pub(crate) struct Notify {
     pub paths: Vec<String>,
 }
 
-/// Send a request to an agent you have a channel to. It returns at
+/// Send a request to any agent of a living hamlet, or to the Hand.
+/// It returns at
 /// once; the answer comes later as a response that starts a turn of
 /// yours, or as an error response on your next turn. End your turn if
 /// you have nothing else to do.
@@ -74,7 +81,8 @@ pub(crate) struct StartWorker {
     /// Your built-in tools it may use; all of them when left out.
     #[serde(default)]
     pub tools: Vec<String>,
-    /// Its model, as `provider::id`; yours when left out.
+    /// Its model, as `provider::id`; the realm's worker model when
+    /// left out, else yours.
     #[serde(default)]
     pub model: String,
     /// How hard its model thinks; yours when left out.
@@ -140,6 +148,64 @@ pub(crate) struct RequestLibrarian {
     pub text: String,
 }
 
+/// Register a durable watch and end your turn: you are woken in this
+/// conversation, once, when the condition holds, the watch fails, or
+/// its timeout passes. It survives a server restart. A `timer` watch
+/// fires after `after_s` seconds. A `command` watch runs `command`
+/// every `interval_s` seconds in your workplace, under your own
+/// permissions (a chief may be asked, as for the shell), until
+/// `until` holds. Registering again with the same `key`, or with no
+/// key and the same words, returns the active watch.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct Watch {
+    /// `timer` or `command`.
+    #[schemars(extend("enum" = ["timer", "command"]))]
+    pub kind: String,
+    /// What you are waiting for, in a sentence; you are woken with
+    /// it.
+    pub note: String,
+    /// A name that makes registering again a no-op while the watch
+    /// is active.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A timer's delay in seconds.
+    #[serde(default)]
+    pub after_s: Option<u64>,
+    /// A command watch's shell command, polled every `interval_s`.
+    #[serde(default)]
+    pub command: Option<String>,
+    /// Seconds between polls: at least 5, 30 when left out.
+    #[serde(default)]
+    pub interval_s: Option<u64>,
+    /// When a command watch fires: `exit0` (the command exits 0,
+    /// the default), `match` (its output matches `pattern`) or
+    /// `change` (its output differs from the first poll's).
+    #[serde(default)]
+    #[schemars(extend("enum" = ["exit0", "match", "change"]))]
+    pub until: Option<String>,
+    /// A regular expression, for `until` `match`.
+    #[serde(default)]
+    pub pattern: Option<String>,
+    /// Seconds before a command watch gives up and wakes you as
+    /// timed out: at most a week, an hour when left out.
+    #[serde(default)]
+    pub timeout_s: Option<u64>,
+    /// Whether the command may reach the network.
+    #[serde(default)]
+    pub network: bool,
+}
+
+/// Read your active watches and the last few that ended.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadWatches {}
+
+/// Cancel one of your active watches; you are not woken for it.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CancelWatch {
+    /// The watch's id, as `watch#7` or `7`.
+    pub id: String,
+}
+
 /// Read what you may spend: your hamlet's or the realm's spend this
 /// period against its budget, your own, your allowance and your
 /// task's cap. A call over any of them is rejected.
@@ -150,6 +216,75 @@ pub(crate) struct ReadBudget {}
 /// leads if you are a lead or the Hand.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadRealm {}
+
+/// Read your own conversation's earlier messages, those a summary
+/// replaced too, oldest first: those holding `query`, else those
+/// before `before`, else those the latest summary replaced.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadHistory {
+    /// Words to find, in any case. A long entry they match shows the
+    /// part around them, so searching finds what a cut entry left
+    /// out.
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Read the messages numbered below this one.
+    #[serde(default)]
+    pub before: Option<i64>,
+}
+
+/// Find agents or hamlets to send to. Each agent is given with its
+/// name, address, hamlet, parent, purpose and standing next to you;
+/// each hamlet with its name, lead and how many agents it holds. A
+/// `query` finds them as the window's `@` does: by a part of the
+/// agent's name, the hamlet's, or both as `hamlet.agent`, in any
+/// case. Send to one by its address, or by `<hamlet name>.<agent
+/// name>`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadAgents {
+    /// Where to look: `hamlet` (your own, the default), `subtree`
+    /// (you and everything under you), `parents` (your parent and
+    /// those above it, up to the Hand), `hamlets` (the realm's
+    /// hamlets with their leads) or `all` (every agent).
+    #[serde(default)]
+    pub scope: Scope,
+    /// Words to find, such as `mill`, `ada` or `mill.ada`; empty for
+    /// every one in the scope.
+    #[serde(default)]
+    pub query: String,
+}
+
+/// Read what waits for the agents under you: each open wait's
+/// number, kind, who raised it, what it is about and the answers you
+/// may give. Only a parent, or the Hand, reads waits; the Hand sees
+/// all.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadWaits {}
+
+/// Answer a wait raised by an agent under you, or, as the Hand, by
+/// any agent. Give its number as `read_waits` shows it, and a ruling
+/// the wait allows: `reply` to a fault with words the agent goes on
+/// from, or `dismiss` it; `reply` to a question, with words or picks;
+/// `allow` or `deny` an approval, and `always` an edit, a command or
+/// a tool's acts for that conversation alone. The network and
+/// running unconfined are a chief's to give for good, and an
+/// objection, a newcomer, an MCP server, a folder proposed, a send
+/// over the cap and an act the chief's limits reserve are a chief's
+/// to answer.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AnswerWait {
+    /// The wait's number, as `read_waits` shows it: `#12` or `12`.
+    pub id: String,
+    /// The ruling: `allow`, `always`, `deny`, `reply` or `dismiss`,
+    /// as the wait allows.
+    pub choice: Choice,
+    /// Words for a reply, or the reason for a refusal.
+    #[serde(default)]
+    pub text: String,
+    /// Structured answers to a question that takes them; only with
+    /// `reply` and no text.
+    #[serde(default)]
+    pub picks: Option<Vec<Pick>>,
+}
 
 /// Object to the chief's instruction you are working on, with your
 /// reason. The chief rules: go on, or withdraw it.
@@ -174,9 +309,9 @@ pub(crate) struct ProposeFolder {
     pub reason: String,
 }
 
-/// Make a new profile of the city, to add an agent of next. Without
+/// Make a new profile of the Hall, to add an agent of next. Without
 /// a character it starts from the realm's own. A profile you make may
-/// wait at the harbor until it is let into the city; its agents work
+/// wait at the harbor until it is let into the Hall; its agents work
 /// all the same.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct CreateProfile {
@@ -191,7 +326,8 @@ pub(crate) struct CreateProfile {
 /// Add an agent of a profile to your hamlet under you, or under an
 /// agent of your tree. Leave out `profile` to add a blank agent
 /// instead, which starts from the realm's character and the library's
-/// skills and is not a profile of the city.
+/// skills and is not a profile of the Hall; do so only when no
+/// profile in `read_realm` does the work.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct AddAgent {
     /// The profile's address, `profile#<id>`, with `@<version>` to
@@ -211,8 +347,8 @@ pub(crate) struct AddAgent {
     pub hamlet: String,
 }
 
-/// Make a profile of the city from what an agent under you learned: a
-/// blank agent's own profile joins it; an agent of a city profile
+/// Make a profile of the Hall from what an agent under you learned: a
+/// blank agent's own profile joins it; an agent of a Hall profile
 /// starts a new profile with its memory and skills, and stays where
 /// it is. It may wait at the harbor until let in.
 #[derive(Deserialize, JsonSchema)]
@@ -222,6 +358,25 @@ pub(crate) struct MakeProfile {
     /// The profile's name; the agent's when left out.
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    #[schemars(description = REASON)]
+    pub reason: String,
+}
+
+/// Make an agent an agent of another profile of the Hall, as if it
+/// had been added of it, keeping only what it learned (H47). Without
+/// `agent` you adopt yourself; with `agent` only a parent over it,
+/// or the Hand, may adopt it. Its character becomes the profile's
+/// from its next turn, and what it learned joins the profile at its
+/// next dream.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct Adopt {
+    #[schemars(description = PROFILE)]
+    pub profile: String,
+    /// The agent to adopt; you yourself when left out.
+    #[serde(default)]
+    #[schemars(description = ADDRESS)]
+    pub agent: String,
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
@@ -244,7 +399,7 @@ pub(crate) struct EndAgent {
 }
 
 /// Merge one agent under you into another: the kept agent takes what
-/// the other learned, its channels and its agents.
+/// the other learned and its agents.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct MergeAgents {
     #[schemars(description = ADDRESS)]
@@ -339,33 +494,6 @@ pub(crate) struct SetPurpose {
     pub reason: String,
 }
 
-/// Open a channel between you and another agent of your hamlet, or
-/// between two agents under you, so they can send each other
-/// notifications and requests. Between hamlets, leads use
-/// `agree_channel`.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct OpenChannel {
-    #[schemars(description = ADDRESS)]
-    pub a: String,
-    #[schemars(description = ADDRESS)]
-    pub b: String,
-    #[serde(default)]
-    #[schemars(description = REASON)]
-    pub reason: String,
-}
-
-/// Close a channel of yours, or one between two agents under you.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct CloseChannel {
-    #[schemars(description = ADDRESS)]
-    pub a: String,
-    #[schemars(description = ADDRESS)]
-    pub b: String,
-    #[serde(default)]
-    #[schemars(description = REASON)]
-    pub reason: String,
-}
-
 /// Move an agent, and the agents under it, under another agent of
 /// the same hamlet.
 #[derive(Deserialize, JsonSchema)]
@@ -374,19 +502,6 @@ pub(crate) struct ReparentAgent {
     pub agent: String,
     #[schemars(description = ADDRESS)]
     pub under: String,
-    #[serde(default)]
-    #[schemars(description = REASON)]
-    pub reason: String,
-}
-
-/// As a lead, agree a channel between an agent of your hamlet and
-/// one of another. It opens once both leads agree.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct AgreeChannel {
-    #[schemars(description = ADDRESS)]
-    pub mine: String,
-    #[schemars(description = ADDRESS)]
-    pub theirs: String,
     #[serde(default)]
     #[schemars(description = REASON)]
     pub reason: String,
@@ -453,7 +568,7 @@ pub(crate) struct NameHamlet {
     pub name: String,
 }
 
-/// Set a hamlet down elsewhere on the hamlet island.
+/// Set a hamlet down elsewhere on the island.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct MoveHamlet {
     #[schemars(description = HAMLET)]
@@ -494,21 +609,19 @@ pub(crate) struct ResetBudget {
 /// Set one limit of a hamlet, or of the realm, by its section and key
 /// in the Settings; a chief approves it first. A hamlet's: `budget`
 /// `cost` (dollars or null), `minutes` (whole number or null),
-/// `period` (`day` or `month`); `channel` `price` (dollars), `most`,
-/// `growsOverDays` (whole numbers); `reserved` `add`, `channels`,
-/// `end`, `merge` (true or false); `asking` `questions`, `refusals`
-/// (whole numbers), `review` (`always`, `remote` or `never`); and
-/// with no section `model` (a model or null), `toldDays`,
-/// `protectedMinutes` (whole numbers). The realm's: the `budget`
-/// keys, and `channelsBetween` (true or false) with no section. An
-/// agent's permissions are not limits: `set_permissions` sets them.
+/// `period` (`day` or `month`); `reserved` `add`, `end`, `merge`
+/// (true or false); `asking` `questions`, `refusals` (whole numbers),
+/// `review` (`always`, `remote` or `never`); and with no section
+/// `model` (a model or null), `toldDays`, `protectedMinutes` (whole
+/// numbers). The realm's: the `budget` keys. An agent's permissions
+/// are not limits: `set_permissions` sets them.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditLimits {
     /// The hamlet's id; the realm's limits when left out.
     #[serde(default)]
     pub hamlet: String,
-    /// The section, such as `budget`, `channel`, `reserved` or
-    /// `asking`; empty for a key outside every section.
+    /// The section, such as `budget`, `reserved` or `asking`; empty
+    /// for a key outside every section.
     #[serde(default)]
     pub section: String,
     /// The limit, such as `cost` of `budget`.
@@ -603,7 +716,7 @@ pub(crate) struct Purge {
     pub path: String,
 }
 
-/// Let a profile waiting at the harbor into the city.
+/// Let a profile waiting at the harbor into the Hall.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Welcome {
     #[schemars(description = PROFILE)]
@@ -614,7 +727,7 @@ pub(crate) struct Welcome {
 }
 
 /// Keep a profile at the harbor, or send one back there from the
-/// city. Its agents work all the same.
+/// Hall. Its agents work all the same.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct TurnAway {
     #[schemars(description = PROFILE)]
@@ -631,18 +744,6 @@ pub(crate) struct NameProfile {
     pub profile: String,
     /// One line, up to 40 characters, no colon.
     pub name: String,
-}
-
-/// Set a profile's house down elsewhere in the city.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct MoveHouse {
-    #[schemars(description = PROFILE)]
-    pub profile: String,
-    pub x: f64,
-    pub z: f64,
-    /// Which way its door faces.
-    #[serde(default)]
-    pub degrees: Option<f64>,
 }
 
 /// Archive a profile and end its agents; a chief approves it first.
@@ -786,18 +887,27 @@ pub(crate) struct ReadPapers {
 /// approves it first.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditSettings {
-    /// The realm's model, as `provider::id`.
+    /// The realm's model, as `provider::id`, which the Hand and new
+    /// leads run.
     #[serde(default)]
     pub model: Option<String>,
+    /// The model new agents under a parent run; empty for `model`.
+    #[serde(default)]
+    pub agent_model: Option<String>,
+    /// The model workers run unless given one; empty for their
+    /// starter's.
+    #[serde(default)]
+    pub worker_model: Option<String>,
     #[serde(default)]
     #[schemars(extend("enum" = [
         "off", "minimal", "low", "medium", "high", "xhigh", "max", "none"
     ]))]
     pub effort: Option<String>,
-    /// Turns of a chat before its agent reflects; 0 never.
+    /// The tokens a conversation holds before it is compacted, at
+    /// most; 0 for the model's window alone.
     #[serde(default)]
-    pub reflect_every: Option<u64>,
-    /// Who lets a newcomer into the city.
+    pub context_cap: Option<u64>,
+    /// Who lets a newcomer into the Hall.
     #[serde(default)]
     #[schemars(extend("enum" = ["open", "chief", "hand"]))]
     pub newcomers: Option<String>,
@@ -881,12 +991,20 @@ called!(
     SubmitSkill,
     RequestLibrarian,
     RequestMcpServer,
+    Watch,
+    ReadWatches,
+    CancelWatch,
     ReadBudget,
     ReadRealm,
+    ReadHistory,
+    ReadAgents,
+    ReadWaits,
+    AnswerWait,
     Object,
     ProposeFolder,
     CreateProfile,
     MakeProfile,
+    Adopt,
     AddAgent,
     EndAgent,
     MergeAgents,
@@ -896,10 +1014,7 @@ called!(
     SetAllowance,
     RenameAgent,
     SetPurpose,
-    OpenChannel,
-    CloseChannel,
     ReparentAgent,
-    AgreeChannel,
     FoundHamlet,
     SetLead,
     RemoveHamlet,
@@ -922,7 +1037,6 @@ called!(
     Welcome,
     TurnAway,
     NameProfile,
-    MoveHouse,
     RemoveProfile,
     RestoreProfile,
     EraseProfile,
@@ -1102,9 +1216,7 @@ mod tests {
             fields(Society::MergeAgents),
             ["absorbed", "into"]
         );
-        assert_eq!(fields(Society::OpenChannel), ["a", "b"]);
-        assert_eq!(fields(Society::CloseChannel), ["a", "b"]);
-        assert_eq!(fields(Society::AgreeChannel), ["mine", "theirs"]);
+        assert!(fields(Society::ReadAgents).is_empty());
         assert_eq!(fields(Society::Notify), ["to"]);
         assert_eq!(fields(Society::Request), ["to"]);
         assert_eq!(
@@ -1112,6 +1224,7 @@ mod tests {
             ["agent", "under"]
         );
         assert_eq!(fields(Society::AddAgent), ["under"]);
+        assert_eq!(fields(Society::Adopt), ["agent"]);
         assert_eq!(fields(Society::EraseAgent), ["agent"]);
         assert_eq!(fields(Society::RestoreAgent), ["agent"]);
         assert!(fields(Society::StartWorker).is_empty());

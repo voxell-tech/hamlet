@@ -83,7 +83,8 @@ async fn start_login(
     }
 }
 
-/// Answers the login's prompt with `value`, and gives its last step.
+/// Answers the login's prompt with `value`, and returns its last
+/// step.
 async fn finish_login(
     c: &mut Client,
     login: &str,
@@ -253,14 +254,8 @@ async fn signs_in_with_a_key_without_sending_it_to_any_client() {
             ClientMessage::Edit(Edit::Settings {
                 id,
                 set: EditSettingsSet {
-                    model: None,
-                    character: None,
-                    effort: None,
-                    newcomers: None,
-                    reflect_every: None,
-                    allow_net: None,
                     endpoints: Some(endpoints),
-                    workspace: None,
+                    ..EditSettingsSet::default()
                 },
             })
         }
@@ -472,8 +467,8 @@ async fn the_faux_model_answers_every_agents_check() {
     );
 }
 
-/// What the faux provider last told of its limits, as the chief sees
-/// it.
+/// What the faux provider last reported of its limits, as the chief
+/// sees it.
 fn faux_limits(c: &Client) -> Option<ProviderLimits> {
     c.realm()
         .providers

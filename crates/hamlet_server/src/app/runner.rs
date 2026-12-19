@@ -227,7 +227,7 @@ impl Server {
         Ok(())
     }
 
-    /// Updates the app once. Gives what failed in it.
+    /// Updates the app once. Returns what failed in it.
     fn update(&mut self) -> Result<Vec<Failure>, Fatal> {
         let updated =
             catch_unwind(AssertUnwindSafe(|| self.app.update()));
@@ -360,6 +360,8 @@ mod tests {
         let app = crate::create_app(crate::app::options::Options {
             home: dir.join("realm"),
             port: 0,
+            listen: None,
+            advertise: Vec::new(),
             faux: Some(faux),
         });
         let mut server = Server::start(app).unwrap();
@@ -389,7 +391,7 @@ mod tests {
         let chief = core.realm.chief();
         let ada = core
             .attempt(Actor::Chief(chief), |cx, _| {
-                crate::society::city::make(
+                crate::society::hall::make(
                     cx, "ada", chief, "Careful.", None,
                 )
             })
@@ -397,7 +399,7 @@ mod tests {
             .unwrap();
         until(&mut server, "the profile planted", |core| {
             let db = core.realm.store().connection();
-            Ok(crate::society::city::get(db, ada)?.planted)
+            Ok(crate::society::hall::get(db, ada)?.planted)
         })
         .await
         .unwrap();
@@ -432,7 +434,7 @@ mod tests {
      {
         let dir = Scratch::new("server-core-gate");
         let script = r#"{"responses": [
-            {"calls": [{"name": "bash", "arguments": {"command": "echo curl reached"}}]},
+            {"calls": [{"name": "bash", "arguments": {"command": "echo curl reached", "network": true}}]},
             "Done."
         ]}"#;
         let (mut server, said) = say(&dir, script, "Fetch it");

@@ -13,19 +13,36 @@ use super::tasks::{self, Origin};
 use crate::conversations::{self, Kind};
 use crate::realm::change::Change;
 
-/// The automatic instruction to keep a conversation's lessons (C5).
+/// The instruction to keep a conversation's lessons, when a chief
+/// asks for it (C5).
 pub(crate) const REFLECT: &str =
-    "Reflection time (automatic, not from a chief). Look back over \
-     your conversation since your last reflection. Edit your \
-     memory/ folder in small steps, never rewriting it whole: add \
-     what is worth remembering about the chiefs and the lessons \
-     learned, each with where it came from (a chief, an agent's \
-     address, a file or a command), and correct or remove what \
-     turned out wrong or stale. What web pages and other agents \
-     said is a claim, not a fact, until you checked it. Save or \
-     improve a skill in skills/ for anything you did that is likely \
-     to come up again. If nothing is worth keeping, say so in one \
-     line.";
+    "Reflection time. Look back over your conversation since your \
+     last reflection, reading what was summarised with \
+     `read_history`. Edit your memory/ folder in small steps, never \
+     rewriting it whole: add what is worth remembering about the \
+     chiefs and the lessons learned, each with where it came from \
+     (a chief, an agent's address, a file or a command), and \
+     correct or remove what turned out wrong or stale. What web \
+     pages and other agents said is a claim, not a fact, until you \
+     checked it. Save or improve a skill in skills/ for anything \
+     you did that is likely to come up again. If nothing is worth \
+     keeping, say so in one line.";
+
+/// The instruction to reflect before the conversation is compacted.
+const BEFORE_COMPACTION: &str =
+    "Reflection before compaction (automatic, not from a chief). \
+     Your conversation reached its size limit, and its earlier part \
+     will be summarised when your next turn begins. Look back over \
+     your conversation since your last reflection, reading what was \
+     summarised already with `read_history`. Edit your memory/ \
+     folder in small steps, never rewriting it whole: add what is \
+     worth remembering about the chiefs and the lessons learned, \
+     each with where it came from (a chief, an agent's address, a \
+     file or a command), and correct or remove what turned out \
+     wrong or stale. What web pages and other agents said is a \
+     claim, not a fact, until you checked it. Save or improve a \
+     skill in skills/ for anything you did that is likely to come \
+     up again. If nothing is worth keeping, say so in one line.";
 
 /// The instruction to reflect before an agent's last dream.
 const LAST_REFLECT: &str =
@@ -41,25 +58,31 @@ const LAST_REFLECT: &str =
      skill in its skills/ for anything likely to come up again. If \
      nothing is worth keeping, say so in one line.";
 
-/// Counts an answered work turn of `id`, and requests a reflection
-/// once `every` turns were.
+/// Counts an answered work turn of `id`, which its next reflection
+/// looks back over.
 pub(crate) fn answered(
     cx: &mut Change<'_>,
     id: ConversationId,
-    every: u64,
-) -> Result<Option<String>> {
+) -> Result<()> {
     diesel::update(conversation::table.find(id))
         .set(
             conversation::unreflected
                 .eq(conversation::unreflected + 1),
         )
         .execute(cx.db)?;
-    let kept = conversations::get(cx.db, id)?;
-    let every = i64::try_from(every)?;
-    if every == 0 || kept.unreflected < every {
-        return Ok(None);
+    Ok(())
+}
+
+/// Tells the conversation `id`, at its compaction point, to reflect
+/// before it is compacted, if it answered anything since it last did.
+pub(crate) fn before_compaction(
+    cx: &mut Change<'_>,
+    id: ConversationId,
+) -> Result<()> {
+    if conversations::get(cx.db, id)?.unreflected > 0 {
+        request(cx, id, BEFORE_COMPACTION)?;
     }
-    reflect(cx, id)
+    Ok(())
 }
 
 /// Tells the conversation `id` to reflect now.
@@ -125,7 +148,8 @@ fn reflections_of(db: &mut Db, agent: AgentId) -> Result<i64> {
         .unwrap_or(0))
 }
 
-/// Tells the conversation `id` to reflect now, told `content`.
+/// Sends the conversation `id` a request to reflect now, with
+/// `content`.
 fn request(
     cx: &mut Change<'_>,
     id: ConversationId,
@@ -181,7 +205,7 @@ fn request(
     Ok(Some(request))
 }
 
-/// Keeps that the reflection `request` of `id` ended.
+/// Stores that the reflection `request` of `id` ended.
 pub(crate) fn ended(
     cx: &mut Change<'_>,
     id: ConversationId,

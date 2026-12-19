@@ -107,7 +107,7 @@ pub(crate) struct Pinned(pub f32);
 #[derive(Component)]
 struct Dot(f32);
 
-/// Lets each pin run out.
+/// Removes each `Pinned` once its time runs out.
 pub(super) fn unpin(
     mut commands: Commands,
     time: Res<Time>,

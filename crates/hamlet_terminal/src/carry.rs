@@ -396,7 +396,7 @@ fn spawn_ghost(
             position_type: PositionType::Absolute,
             left: px(cursor.x - GRAB.x),
             top: px(cursor.y - GRAB.y),
-            height: px(theme.row()),
+            height: px(theme.row_height()),
             padding: UiRect::horizontal(px(theme.tab_padding())),
             align_items: AlignItems::Center,
             border_radius: BorderRadius::all(px(theme.radius())),
@@ -447,7 +447,7 @@ fn spawn_hint(
         .id()
 }
 
-/// Puts `node` over `rect`.
+/// Positions `node` over `rect`.
 fn place(node: &mut Node, rect: Rect) {
     node.left = px(rect.min.x);
     node.top = px(rect.min.y);

@@ -139,6 +139,14 @@ pub(crate) enum Pending {
     Create(ConversationId),
     Submit(ConversationId, String),
     Cancel(ConversationId),
+    /// A chief's steering line taken back from the runtime's inbox,
+    /// and the client request that asked.
+    Withdraw {
+        conversation: ConversationId,
+        request: String,
+        client: u64,
+        reply: hamlet_protocol::client::RequestId,
+    },
     /// The tools a conversation offers, as told.
     Configure(ConversationId, String),
 }
@@ -535,6 +543,29 @@ impl Runtimes<'_, '_> {
                     Some((*conversation, request.clone()))
                 }
                 _ => None,
+            })
+            .collect()
+    }
+
+    /// The clients, and their requests, whose withdrawal `runtime`
+    /// has yet to answer.
+    pub fn withdrawing(
+        &self,
+        runtime: Entity,
+    ) -> Vec<(u64, hamlet_protocol::client::RequestId)> {
+        let Ok((.., Some(lines))) = self.list.get(runtime) else {
+            return Vec::new();
+        };
+        lines
+            .iter()
+            .filter_map(|line| {
+                let (.., found) = self.lines.get(line).ok()?;
+                match &found.awaited_reply {
+                    Some(Pending::Withdraw {
+                        client, reply, ..
+                    }) => Some((*client, reply.clone())),
+                    _ => None,
+                }
             })
             .collect()
     }

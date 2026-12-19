@@ -32,7 +32,7 @@ pub(super) struct Listing {
     #[serde(deserialize_with = "fitting")]
     pub max_tokens: Option<u64>,
     /// The price the catalogue shows, in place of the cost. An
-    /// endpoint's listing always gives it, null when the endpoint
+    /// endpoint's listing always returns it, null when the endpoint
     /// lists no price, since pi then makes up the cost.
     #[serde(deserialize_with = "given")]
     listed_price: Option<Option<ListedPrice>>,
@@ -47,7 +47,7 @@ pub(super) struct Listing {
     /// The API it is called through.
     #[serde(deserialize_with = "fitting")]
     pub api: Option<String>,
-    /// The kinds of input it takes: text, images.
+    /// The kinds of input it accepts: text, images.
     #[serde(deserialize_with = "fitting")]
     input: Vec<String>,
     #[serde(deserialize_with = "fitting")]
@@ -114,7 +114,7 @@ impl Listing {
     }
 
     /// The price the catalogue shows: as listed, else its input and
-    /// output cost when its listing gives no listed price.
+    /// output cost when its listing carries no listed price.
     pub fn shown_price(&self) -> Option<ListedPrice> {
         match &self.listed_price {
             Some(listed) => listed.clone(),
@@ -125,7 +125,7 @@ impl Listing {
         }
     }
 
-    /// The images it takes, none when it takes none.
+    /// The images it accepts, none when it accepts none.
     pub fn images(&self) -> Option<ImageInput> {
         let takes = self.input.iter().any(|kind| kind == "image");
         let limits = &self.input_limits.images;

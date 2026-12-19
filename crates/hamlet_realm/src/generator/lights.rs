@@ -55,10 +55,11 @@ pub(super) fn light_roads(
             KeeperState::Fault => (inlay::fault(), 4.0, 7.0),
             _ => continue,
         };
-        let Some(town) = society.town(agent.town) else {
+        // On the road to the agent it answers to.
+        let Some(up) = agent.parent else {
             continue;
         };
-        let pair = Pair::new(agent.id, town.lead);
+        let pair = Pair::new(agent.id, up);
         let Some(road) = drawn.roads.get(&pair) else {
             continue;
         };
@@ -83,8 +84,8 @@ pub(super) fn light_roads(
             continue;
         };
         let total = road.route.total();
-        let forward = (road.first == trip.walker) != trip.back;
-        let mote = if road.first == trip.walker {
+        let forward = (road.first == trip.from) != trip.back;
+        let mote = if road.first == trip.from {
             trip.gone
         } else {
             total - trip.gone
@@ -197,7 +198,7 @@ fn spill_colour(state: KeeperState) -> Color {
     Color::linear_rgb(hue.x, hue.y, hue.z)
 }
 
-/// Puts a lantern's state in its glass and in the light it throws.
+/// Applies a lantern's state to its glass and to the light it throws.
 pub(super) fn show_lamp(
     lamp: On<Insert<Lamp>>,
     mut commands: Commands,

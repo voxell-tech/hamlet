@@ -157,9 +157,12 @@ Restart hands the file to `hamlet_launch --update <file>`, which stops
 the realm's server and puts the update in place. The launcher and the
 installer are given no `HAMLET_SERVER` or `HAMLET_TOKEN` the window was
 opened on, which would make `hamlet stop` refuse, and Hamlet opens again
-on the realm's own server, started anew. On Windows the window passes
-its process as `--after <pid>` and the launcher waits for it to end,
-thirty seconds at most, before it stops the server:
+on the realm's own server, started anew. On macOS and Linux the launcher
+then hands on to the launcher the update put at its own path, so the new
+build starts the server and opens the window; when that launcher cannot
+run, the old one opens Hamlet. On Windows the window passes its process
+as `--after <pid>` and the launcher waits for it to end, thirty seconds
+at most, before it stops the server:
 
 - macOS: the new app takes the old one's place once `codesign` finds it
   whole and, when the old app was signed by a developer, signed by the

@@ -27,7 +27,7 @@ pub struct MagicSettings {
     /// Seconds a rune circle lasts, and how bright it is.
     pub rune_time: f32,
     pub rune_light: f32,
-    /// Number of embers a falling house gives off, the seconds over
+    /// Number of embers a falling house emits, the seconds over
     /// which they set out, and the seconds each lasts.
     pub embers: u32,
     pub ember_spread: f32,

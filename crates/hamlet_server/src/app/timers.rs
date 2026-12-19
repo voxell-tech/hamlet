@@ -51,7 +51,7 @@ pub(crate) struct Timers(Vec<(TimerDueTime, TimerSystem)>);
 
 /// Adds timers to an app.
 pub(crate) trait AddTimer {
-    /// Runs `fire` when `due` says.
+    /// Runs `fire` when `due` elapses.
     fn add_timer<M, N>(
         &mut self,
         due: impl IntoSystem<(), Option<Instant>, M> + 'static,

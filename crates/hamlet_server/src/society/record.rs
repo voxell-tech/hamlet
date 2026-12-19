@@ -47,11 +47,10 @@ pub(crate) enum DecisionKind {
     Access,
     Limits,
     ProfileMade,
-    /// A newcomer let into the city.
+    /// A newcomer let into the Hall.
     Welcomed,
     /// A newcomer, or a profile sent back, kept at the harbor.
     TurnedAway,
-    HouseMoved,
     ProfileArchived,
     ProfileRestored,
     ProfileErased,
@@ -60,7 +59,7 @@ pub(crate) enum DecisionKind {
     Tagged,
     Reverted,
     Forked,
-    /// A profile of the city made of what an agent has become.
+    /// A profile of the Hall made of what an agent has become.
     MadeProfile,
     Purged,
     Added,
@@ -76,7 +75,12 @@ pub(crate) enum DecisionKind {
     Allowance,
     Pinned,
     AgentNamed,
+    Adopted,
     Purpose,
+    /// A chief took back a message another agent sent.
+    Withdrew,
+    // Channels are gone; their decisions are kept and read as they
+    // were.
     Channel,
     Unchannel,
     ChannelAgreed,
@@ -261,9 +265,11 @@ impl DecisionKind {
             Self::ChannelAgreed => "agreed a channel from",
             Self::ChannelRefused => "refused a channel for",
             Self::Pinned => "pinned",
+            Self::Adopted => "changed the profile of",
             Self::AgentNamed | Self::ProfileNamed => "renamed",
             Self::Purpose => "changed the purpose of",
-            Self::MadeProfile => "made a profile of the city of",
+            Self::MadeProfile => "made a profile of the Hall of",
+            Self::Withdrew => "took back a message to",
             _ => "changed",
         }
     }

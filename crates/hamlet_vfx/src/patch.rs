@@ -105,7 +105,7 @@ pub fn grid(quads: u32) -> Mesh {
     }
     // Each quad is cut from its first corner to the one across, as
     // the realm's `Land::surface` cuts it, so the ground drawn up
-    // close is the ground it stands things on.
+    // close is the ground the objects on it stand on.
     let mut indices =
         Vec::with_capacity((quads * quads * 6) as usize);
     for j in 0..quads {

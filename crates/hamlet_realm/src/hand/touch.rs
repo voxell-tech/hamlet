@@ -48,7 +48,8 @@ pub(super) struct Rest {
     turns: u32,
 }
 
-/// Tells the world of a thing that was selected, or asked about.
+/// Writes a `Played` message for a thing that was selected, or asked
+/// about.
 pub(super) fn tell(
     click: On<PointerClick>,
     things: Query<&GlobalTransform, With<Thing>>,
@@ -93,7 +94,7 @@ pub(super) fn tap(
         && !shift
         && !taken.click
         && travel.0 <= camera.click_slop
-        // A profile's figure in the city as well as a hamlet's robot.
+        // A profile's figure as well as a hamlet's robot.
         && matches!(
             thing,
             Thing::Keeper | Thing::Agent(_) | Thing::Profile(_)
@@ -157,7 +158,7 @@ pub(super) fn finished(
     }
 }
 
-/// Lets the time for a cheer run out.
+/// Removes `Proud` once its time is up or its agent is busy.
 pub(super) fn fade(
     mut commands: Commands,
     clock: Res<Clock>,

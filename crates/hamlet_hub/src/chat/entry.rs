@@ -24,7 +24,7 @@ use hamlet_core::ui::styles::{
 };
 use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::ellipsis::{Keep, cut, one_line};
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::widgets::platform::MonoText;
 use hamlet_core::ui::widgets::shimmer::shimmer;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
@@ -179,7 +179,7 @@ struct Step {
     agent: Option<Entity>,
     /// A command or a tool's own name, set as code.
     code: bool,
-    /// The lines an edit adds and takes out.
+    /// The lines an edit adds and removes.
     counts: Option<Change>,
 }
 
@@ -191,8 +191,8 @@ fn file_name(path: &str) -> String {
         .to_string()
 }
 
-/// The agent `to` names, and `to` with its name, as `agent#4
-/// (Mira)`. A call still running has no `agent` yet, so its address
+/// The agent `to` names, and the name it is shown by, else `to`. A
+/// call still running has no `agent` yet, so its address
 /// finds it.
 fn whom(
     world: &World,
@@ -209,8 +209,8 @@ fn whom(
         .map(|agent| shown_of(world, agent))
         .filter(|shown| !shown.is_empty() && shown != to);
     let words = match shown {
-        Some(shown) => format!("{to} ({shown})"),
-        None => to.to_string(),
+        Some(shown) => shown,
+        None => hamlet_client::names::say(world, to),
     };
     (found, words)
 }
@@ -570,18 +570,12 @@ fn thought_row(
     };
     let head = button(
         row((
-            glyph(Glyph::Chevron, 10.0).rotation(resource::<
-                OpenTools,
-                _,
-            >(
-                move |open| {
-                    if open.0.contains(&turned) {
-                        180.0
-                    } else {
-                        90.0
-                    }
-                },
-            )),
+            fold_mark(
+                10.0,
+                resource::<OpenTools, _>(move |open| {
+                    open.0.contains(&turned)
+                }),
+            ),
             label(words).wrap(false).rules(small_rules),
         ))
         .gap(6.0)

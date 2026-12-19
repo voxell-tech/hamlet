@@ -60,10 +60,7 @@ fn the_leads_name_names_its_things_and_a_profile_house_its_lodging() {
     assert_eq!(Thing::Cottage.sign(&names), "Lead");
     assert_eq!(Thing::Profile(house).sign(&names), "Countess");
     assert_eq!(Thing::Profile(bare).sign(&names), "bea");
-    assert_eq!(
-        Thing::Profile(house).name(&names),
-        "Countess's House"
-    );
+    assert_eq!(Thing::Profile(house).name(&names), "Countess");
     world
         .entity_mut(lead)
         .insert(AgentName("Chief of Staff".into()));

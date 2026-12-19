@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 use super::environment::Reach;
 use super::truncate::{MAX_BYTES, MAX_LINES, Tail};
 use super::{Arguments, Outcome, Place, diagnostic, number_words};
+use crate::society::oversight::overview::{REASON, reason_schema};
 
 /// Seconds a command may run, which a model can request to shorten
 /// and never to lengthen: an hour, so a build of a large project
@@ -59,7 +60,7 @@ $ProgressPreference = 'SilentlyContinue'
 ";
 
 /// Run after a PowerShell script, which on its own exits 1 for any
-/// failure: the last native command's exit code, as bash gives.
+/// failure: the last native command's exit code, as bash reports.
 const EPILOGUE: &str = r"
 if ($?) { exit 0 }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -202,6 +203,7 @@ impl Shell {
                     "description":
                         "True when the command needs the network.",
                 },
+                (REASON): reason_schema(),
             },
         });
         ToolSpec {
@@ -388,7 +390,7 @@ impl Shells {
     }
 
     /// The dialect of the first shell offered.
-    pub(super) fn dialect(&self) -> Option<Dialect> {
+    pub(crate) fn dialect(&self) -> Option<Dialect> {
         self.0.first().map(|shell| shell.dialect)
     }
 }

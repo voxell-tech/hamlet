@@ -16,9 +16,7 @@ use crate::society::hamlet_agents::{
 };
 use crate::society::hamlets::{self, Founding};
 use crate::society::rejection::Rejection;
-use crate::society::{
-    authority, channels, city, record, spend, workers,
-};
+use crate::society::{authority, hall, hand, record, spend, workers};
 
 /// The word that stands in place of a profile for a blank agent.
 const BLANK: &str = "blank";
@@ -47,7 +45,7 @@ pub(super) const SOCIETY: &[Command] = &[
     Command {
         name: "move-hamlet",
         usage: "/move-hamlet <hamlet> <x> <z>",
-        does: "Set a hamlet down elsewhere on the hamlet island",
+        does: "Set a hamlet down elsewhere on the island",
         run: move_hamlet,
     },
     Command {
@@ -92,7 +90,7 @@ pub(super) const SOCIETY: &[Command] = &[
         usage: "/add-agent <profile#id>[@<version>]|blank [in \
                 <hamlet>] [under <address>] [purpose]",
         does: "Add an agent of a profile to this hamlet, or a blank \
-               agent that is not a profile of the city",
+               agent that is not a profile of the Hall",
         run: add_agent,
     },
     Command {
@@ -165,18 +163,6 @@ pub(super) const SOCIETY: &[Command] = &[
         run: allowance,
     },
     Command {
-        name: "channel",
-        usage: "/channel <address> <address> [reason]",
-        does: "Open a channel between two agents",
-        run: |core, line| channel(core, line, Channelwork::Open),
-    },
-    Command {
-        name: "unchannel",
-        usage: "/unchannel <address> <address> [reason]",
-        does: "Close a channel",
-        run: |core, line| channel(core, line, Channelwork::Close),
-    },
-    Command {
         name: "folder",
         usage: "/folder <add <folder>|drop <folder>|none>",
         does: "Add a folder this hamlet works on, drop one, or drop \
@@ -211,13 +197,13 @@ pub(super) const SOCIETY: &[Command] = &[
     Command {
         name: "profiles",
         usage: "/profiles",
-        does: "List the city's profiles",
+        does: "List the Hall's profiles",
         run: list_profiles,
     },
     Command {
         name: "profile",
         usage: "/profile new <name>[: <character>]",
-        does: "Make a profile in the city; a name is a label with \
+        does: "Make a profile in the Hall; a name is a label with \
                no colon, and the character follows the colon",
         run: new_profile,
     },
@@ -246,23 +232,24 @@ pub(super) const SOCIETY: &[Command] = &[
         run: |core, line| profile_fate(core, line, Housing::Erase),
     },
     Command {
-        name: "move-house",
-        usage: "/move-house <profile#id> <x> <z> [degrees]",
-        does: "Set a profile's house down elsewhere in the city",
-        run: move_house,
-    },
-    Command {
         name: "make-profile",
         usage: "/make-profile <address> [name]",
-        does: "Make a profile of the city of what an agent learned: \
-               a blank agent's own profile joins the city, and any \
+        does: "Make a profile of the Hall of what an agent learned: \
+               a blank agent's own profile joins the Hall, and any \
                other agent starts a new one",
         run: super::promotion::make_profile,
     },
     Command {
+        name: "adopt",
+        usage: "/adopt <address> <profile#id> [reason]",
+        does: "Make an agent an agent of another profile of yours, \
+               keeping only what it learned",
+        run: super::promotion::adopt,
+    },
+    Command {
         name: "welcome",
         usage: "/welcome <profile#id> [reason]",
-        does: "Let a profile waiting at the harbor into the city",
+        does: "Let a profile waiting at the harbor into the Hall",
         run: |core, line| profile_fate(core, line, Housing::Welcome),
     },
     Command {
@@ -273,7 +260,7 @@ pub(super) const SOCIETY: &[Command] = &[
     },
 ];
 
-/// The fate a command gives a hamlet or an agent that may end.
+/// The fate a command applies to a hamlet or an agent that may end.
 #[derive(Clone, Copy, PartialEq)]
 enum Fate {
     Remove,
@@ -281,7 +268,7 @@ enum Fate {
     Erase,
 }
 
-/// The place a command gives a profile in the city.
+/// The place a command assigns a profile in the Hall.
 #[derive(Clone, Copy)]
 enum Housing {
     Remove,
@@ -289,13 +276,6 @@ enum Housing {
     Erase,
     Welcome,
     TurnAway,
-}
-
-/// A command's work on a channel.
-#[derive(Clone, Copy)]
-enum Channelwork {
-    Open,
-    Close,
 }
 
 fn by(core: &Core<'_, '_>) -> Actor {
@@ -848,39 +828,6 @@ fn allowance(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     }))
 }
 
-/// Opens a channel between two agents, or closes it.
-fn channel(
-    core: &mut Core<'_, '_>,
-    line: &Line,
-    work: Channelwork,
-) -> Answer {
-    let words = line.words();
-    let (Some(a), Some(b)) = (words.first(), words.get(1)) else {
-        return usage(core, line);
-    };
-    let here = line.here.as_ref();
-    let a = done!(core.resolve(a, here, Reach::Living));
-    let b = done!(core.resolve(b, here, Reach::Living));
-    for end in [a, b] {
-        done!(core.directs(end));
-    }
-    let reason = line.tail(2);
-    match work {
-        Channelwork::Open => {
-            let done = core.attempt(by(core), |cx, _| {
-                channels::open(cx, a, b, &reason, None)
-            })?;
-            Ok(done.map(|_| "The channel is open.".into()))
-        }
-        Channelwork::Close => {
-            let done = core.attempt(by(core), |cx, _| {
-                channels::close(cx, a, b, &reason)
-            })?;
-            Ok(done.map(|()| "The channel is closed.".into()))
-        }
-    }
-}
-
 fn folder(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     let Some(id) = line.here.clone() else {
         return Ok(Err(core.no_hamlet()));
@@ -933,11 +880,13 @@ fn permissions(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         return Ok(Err(Rejection::NoAccess));
     };
     let db = core.realm.store().connection();
-    if agents::get(db, agent)?.kind != AgentKind::Hamlet {
+    let kind = agents::get(db, agent)?.kind;
+    if kind == AgentKind::Worker {
         return Ok(Err(Rejection::NoPermissionsHere));
     }
-    let done = core.attempt(by(core), |cx, _| {
-        hamlet_agents::set_access(cx, agent, access)
+    let done = core.attempt(by(core), |cx, _| match kind {
+        AgentKind::Hand => hand::set_access(cx, access),
+        _ => hamlet_agents::set_access(cx, agent, access),
     })?;
     Ok(done.map(|()| {
         format!("`{text}` has {} permissions.", access.label())
@@ -976,7 +925,7 @@ fn history(core: &mut Core<'_, '_>, line: &Line) -> Answer {
 
 fn list_profiles(core: &mut Core<'_, '_>, _: &Line) -> Answer {
     let db = core.realm.store().connection();
-    let list = city::all(db)?
+    let list = hall::all(db)?
         .into_iter()
         .filter(|s| s.apart().is_none())
         .map(|s| {
@@ -987,7 +936,7 @@ fn list_profiles(core: &mut Core<'_, '_>, _: &Line) -> Answer {
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Ok(if list.is_empty() {
-        "The city has no profile yet.".into()
+        "The Hall has no profile yet.".into()
     } else {
         list
     }))
@@ -1007,11 +956,11 @@ fn new_profile(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         },
     );
     let id = done!(core.attempt(by(core), |cx, _| {
-        city::make(cx, &profile, chief, &character, None)
+        hall::make(cx, &profile, chief, &character, None)
     }));
     let db = core.realm.store().connection();
     Ok(Ok(format!(
-        "The profile `{}` lives in the city.",
+        "The profile `{}` lives in the Hall.",
         addresses::profile_name_of(db, id)?
     )))
 }
@@ -1030,7 +979,7 @@ fn name_profile(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         }));
     }
     let new = line.tail(1);
-    done!(core.attempt(by, |cx, _| city::rename(cx, profile, &new)));
+    done!(core.attempt(by, |cx, _| hall::rename(cx, profile, &new)));
     let db = core.realm.store().connection();
     Ok(Ok(format!(
         "The profile is now named `{}`.",
@@ -1073,47 +1022,21 @@ fn profile_fate(
     let (profile, text) = done!(kept_profile(core, line, reach));
     let reason = line.tail(1);
     let done = core.attempt(by(core), |cx, _| match housing {
-        Housing::Remove => city::archive(cx, profile, &reason),
-        Housing::Restore => city::restore(cx, profile, &reason),
-        Housing::Welcome => city::welcome(cx, profile, &reason),
-        Housing::TurnAway => city::turn_away(cx, profile, &reason),
-        Housing::Erase => city::erase(cx, profile),
+        Housing::Remove => hall::archive(cx, profile, &reason),
+        Housing::Restore => hall::restore(cx, profile, &reason),
+        Housing::Welcome => hall::welcome(cx, profile, &reason),
+        Housing::TurnAway => hall::turn_away(cx, profile, &reason),
+        Housing::Erase => hall::erase(cx, profile),
     })?;
     Ok(done.map(|()| match housing {
         Housing::Remove => {
-            format!("`{text}` left the city, with its agents.")
+            format!("`{text}` left the Hall, with its agents.")
         }
-        Housing::Restore => format!("`{text}` is back in the city."),
+        Housing::Restore => format!("`{text}` is back in the Hall."),
         Housing::Welcome => {
-            format!("`{text}` moved into its house in the city.")
+            format!("`{text}` moved into the Hall.")
         }
         Housing::TurnAway => format!("`{text}` waits at the harbor."),
         Housing::Erase => format!("`{text}` was erased for good."),
     }))
-}
-
-fn move_house(core: &mut Core<'_, '_>, line: &Line) -> Answer {
-    let (profile, text) =
-        done!(kept_profile(core, line, Reach::Living));
-    let words = line.words();
-    let number =
-        |at: usize| words.get(at).map(|w| w.parse::<f64>().ok());
-    let (Some(Some(x)), Some(Some(z)), turn) =
-        (number(1), number(2), number(3))
-    else {
-        return usage(core, line);
-    };
-    let Some(turn) = turn.map_or(Some(None), |t| {
-        t.map(|degrees| Some(degrees.to_radians()))
-    }) else {
-        return usage(core, line);
-    };
-    let done = core.attempt(by(core), |cx, _| {
-        city::place(cx, profile, x, z, turn)
-    })?;
-    Ok(
-        done.map(|()| {
-            format!("`{text}`'s house stands at {x}, {z}.")
-        }),
-    )
 }

@@ -215,8 +215,8 @@ fn scratch() -> PathBuf {
 }
 
 /// Claude, ChatGPT and OpenRouter signed in, each with what its
-/// provider told of its limits: a week used faster than it lasts, a
-/// plan used slowly, and a key with no cap of its own.
+/// provider reported of its limits: a week used faster than it lasts,
+/// a plan used slowly, and a key with no cap of its own.
 fn plans(providers: &mut Vec<protocol::ProviderView>) {
     let now = jiff::Timestamp::now().as_millisecond();
     let (hour, minute) = (3_600_000, 60_000);

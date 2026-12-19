@@ -44,7 +44,7 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     Binding, Dragging, FynixSystems, OverrideCursor, ScopedExt,
     Signal, ViewExt, component, derived, each, every_frame, keyed,
-    resource, style,
+    style,
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
@@ -55,7 +55,7 @@ use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::{Edge, Variant, Wash};
 use hamlet_core::ui::widgets::ellipsis::{cut, one_line};
 use hamlet_core::ui::widgets::hint::search;
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::widgets::rect_of;
 use hamlet_core::ui::widgets::tabs::{self, Spread};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
@@ -95,6 +95,9 @@ const FILTER_LIST: f32 = 320.0;
 /// The height of a worker's row and the side of its icon.
 const WORKER_ROW: f32 = 24.0;
 const WORKER_ICON: f32 = 12.0;
+
+/// The pencil of an unsent draft.
+const DRAFT_ICON: f32 = 12.0;
 
 /// The size of the time since a row last moved, at its end.
 const AGE_TEXT: f32 = 12.0;
@@ -218,7 +221,7 @@ pub(super) fn follow(world: &mut World, hub: Entity, thing: Thing) {
         Target::Agent(_) | Target::Gone(_) | Target::Hamlet(_) => {
             Some(Tab::Hamlets)
         }
-        Target::Profile(_) => Some(Tab::City),
+        Target::Profile(_) => Some(Tab::Hall),
         Target::Realm
         | Target::Hand
         | Target::Library
@@ -407,7 +410,7 @@ impl Default for Width {
 pub enum Tab {
     #[default]
     Hamlets,
-    City,
+    Hall,
 }
 
 /// Whether `group` starts folded, kept in `opened` once opened.
@@ -579,7 +582,7 @@ pub(super) enum Group {
     Parent(Entity),
     /// The workers an agent or a chief started, folded into one row.
     Workers(Entity),
-    City,
+    Hall,
     /// Newcomers waiting to be let in, and those turned away.
     Harbor,
     Left,
@@ -619,7 +622,7 @@ pub(super) struct Line {
     pub target: Target,
     pub glyph: Glyph,
     pub name: String,
-    /// The profile of the city its agent is of.
+    /// The profile of the Hall its agent is of.
     pub tag: Option<ProfileTag>,
     /// What its tooltip says beside what it is.
     pub detail: String,
@@ -642,6 +645,10 @@ pub(super) struct Line {
     pub fold: Option<(Group, bool)>,
     /// Whether it is a worker's, or its group's.
     pub worker: bool,
+    /// Whether it finished a turn the chief has not read.
+    pub unread: bool,
+    /// Whether a chat with it holds an unsent draft.
+    pub drafted: bool,
 }
 
 /// A group, its header and its rows.
@@ -676,6 +683,10 @@ struct Agent {
     /// What it is doing, while it works.
     doing: String,
     since: u64,
+    /// Whether it finished a turn the chief has not read.
+    unread: bool,
+    /// Whether a chat with it holds an unsent draft.
+    drafted: bool,
 }
 
 /// How long ago `then` was at `now`, short.
@@ -733,7 +744,9 @@ pub(crate) fn under_name(
         .map_or((None, 0), |id| thread(world, id.0));
     let words = world
         .get::<Activity>(agent)
-        .map(|activity| activity.words.clone())
+        .map(|activity| {
+            hamlet_core::client::names::say(world, &activity.words)
+        })
         .unwrap_or_default();
     let title = world
         .get::<Busy>(agent)
@@ -799,7 +812,12 @@ fn agents(world: &World) -> Vec<Agent> {
                 let doing = world
                     .get::<Busy>(entity)
                     .and_then(|_| world.get::<Activity>(entity))
-                    .map(|activity| activity.words.clone())
+                    .map(|activity| {
+                        hamlet_core::client::names::say(
+                            world,
+                            &activity.words,
+                        )
+                    })
                     .unwrap_or_default();
                 Agent {
                     entity,
@@ -821,6 +839,10 @@ fn agents(world: &World) -> Vec<Agent> {
                     tag: ProfileTag::of(world, entity),
                     doing,
                     since: last.max(lived.since),
+                    unread: crate::unread::is_unread(world, entity),
+                    drafted: crate::drafted::is_drafted(
+                        world, entity,
+                    ),
                 }
             },
         )
@@ -1011,6 +1033,8 @@ fn workers_line(
         current: false,
         fold: Some((group, !open)),
         worker: true,
+        unread: false,
+        drafted: false,
     }
 }
 
@@ -1080,6 +1104,8 @@ fn agent_line(
         current: is_current(world, hub, target),
         fold: None,
         worker: agent.kind == protocol::AgentKind::Worker,
+        unread: agent.unread,
+        drafted: agent.drafted,
     }
 }
 
@@ -1157,6 +1183,8 @@ fn page_line(
         current: is_current(world, hub, target),
         fold: None,
         worker: false,
+        unread: false,
+        drafted: false,
     }
 }
 
@@ -1200,7 +1228,7 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
                 glyph: Glyph::Profile,
                 name: format!("{name} · harbor"),
                 tag: None,
-                detail: "Wants to move into the city".into(),
+                detail: "Wants to move into the Hall".into(),
                 since: wait.since,
                 mark: Some(Standing::Waits),
                 address: name,
@@ -1211,6 +1239,8 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
                 current: false,
                 fold: None,
                 worker: false,
+                unread: false,
+                drafted: false,
             });
             counts.push(1);
             continue;
@@ -1266,6 +1296,8 @@ fn needs(world: &World, all: &[Agent]) -> (Vec<Line>, usize) {
             fold: None,
             // What waits is never set lighter.
             worker: false,
+            unread: false,
+            drafted: false,
         });
         counts.push(1);
     }
@@ -1284,10 +1316,10 @@ fn capitalised(text: &str) -> String {
     })
 }
 
-/// The city's profiles, the harbor, the library and those that left,
+/// The Hall's profiles, the harbor, the library and those that left,
 /// in `hub`'s rail.
 fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
-    let mut city = Vec::new();
+    let mut hall = Vec::new();
     let mut harbor = Vec::new();
     let mut gone = Vec::new();
     // A newcomer waits for the chief only while the chief holds the
@@ -1319,7 +1351,7 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
             let (title, mark) = match (&profile.left, profile.arrival)
             {
                 (Some(_), _) => {
-                    ("Left the city".into(), Some(Standing::Gone))
+                    ("Left the Hall".into(), Some(Standing::Gone))
                 }
                 (None, protocol::Arrival::Waiting) => (
                     "Waits to be let in".into(),
@@ -1340,7 +1372,7 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
                 (None, protocol::Arrival::Housed) => {
                     (format!("In {}", hamlets.join(", ")), None)
                 }
-                // A blank agent's profile is not the city's.
+                // A blank agent's profile is not the Hall's.
                 (None, protocol::Arrival::Apart) => continue,
             };
             let line = page_line(
@@ -1355,13 +1387,13 @@ fn society(world: &World, hub: Entity, sections: &mut Vec<Section>) {
             match (&profile.left, profile.arrival) {
                 (Some(_), protocol::Arrival::Apart) => {}
                 (Some(_), _) => gone.push(line),
-                (None, protocol::Arrival::Housed) => city.push(line),
+                (None, protocol::Arrival::Housed) => hall.push(line),
                 (None, _) => harbor.push(line),
             }
         }
     }
     for (group, title, lines) in [
-        (Group::City, "City", city),
+        (Group::Hall, "Hall", hall),
         (Group::Harbor, "At the harbor", harbor),
     ] {
         sections.push(Section {
@@ -1462,7 +1494,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         world,
         hub,
         Target::Realm,
-        Glyph::Globe,
+        Glyph::Mountains,
         "Realm",
         match waiting {
             0 => String::new(),
@@ -1583,7 +1615,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         // Every part with a header folds, but never over a wait.
         if matches!(
             section.group,
-            Group::City | Group::Harbor | Group::Left
+            Group::Hall | Group::Harbor | Group::Left
         ) {
             let shut = match starts_folded(section.group) {
                 true => !opened.contains(&section.group),
@@ -1602,7 +1634,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
         if section.group == Group::Left {
             section.lines.retain(|line| {
                 matches!(line.target, Target::Profile(_))
-                    == (tab == Tab::City)
+                    == (tab == Tab::Hall)
             });
             section.count = section.lines.len();
         }
@@ -1622,7 +1654,7 @@ pub(super) fn sections(world: &World, hub: Entity) -> Vec<Section> {
                     && (!hides
                         || section.mark == Some(Standing::Waits))
             }
-            Group::City | Group::Harbor => tab == Tab::City,
+            Group::Hall | Group::Harbor => tab == Tab::Hall,
         };
         shown && !section.lines.is_empty()
     });
@@ -1644,11 +1676,11 @@ fn hamlet_names(world: &World) -> Vec<(Entity, String)> {
     found
 }
 
-/// The tabs of `hub`'s rail between the hamlets and the city.
+/// The tabs of `hub`'s rail between the hamlets and the Hall.
 fn tabs_of(hub: Entity) -> [((Entity, Tab), Glyph, &'static str); 2] {
     [
         ((hub, Tab::Hamlets), Glyph::Hamlet, "Hamlets"),
-        ((hub, Tab::City), Glyph::Profile, "City"),
+        ((hub, Tab::Hall), Glyph::Profile, "Hall"),
     ]
 }
 
@@ -1705,7 +1737,7 @@ fn search_row(hub: Entity) -> impl View {
             }),
         ),
         on(
-            Tab::City,
+            Tab::Hall,
             tool(
                 Glyph::Plus,
                 "Make a profile",
@@ -1974,7 +2006,7 @@ fn tabs_and_search(hub: Entity) -> impl View {
         column((
             tabs::tipped_strip(
                 &tabs_of(hub),
-                &[words::HAMLET, words::CITY],
+                &[words::HAMLET, words::HALL],
                 Spread::Shared,
                 |world, (hub, tab)| turn(world, hub, tab),
             ),
@@ -2082,15 +2114,11 @@ fn chevron(
     shut: bool,
     says: &'static str,
 ) -> AnyView {
-    button(
-        glyph(Glyph::Chevron, 10.0)
-            .tone(if group == Group::Left {
-                Tone::Dim
-            } else {
-                Tone::Faint
-            })
-            .rotation(if shut { 90.0 } else { 180.0 }),
-    )
+    button(fold_mark(10.0, !shut).tone(if group == Group::Left {
+        Tone::Dim
+    } else {
+        Tone::Faint
+    }))
     .width(px(CHEVRON))
     .shrink(0.0)
     .padding(UiRect::all(px(0.0)))
@@ -2111,9 +2139,18 @@ fn row_height(line: &Line) -> f32 {
 
 /// A row of one line in `hub`'s rail. A `dimmed` row, of those that
 /// left, is grey.
-fn expanded(hub: Entity, line: &Line, dimmed: bool) -> AnyView {
-    let (target, since, worker) =
-        (line.target, line.since, line.worker);
+///
+/// Its age is read from the rail as it stands, not from `line`, so a
+/// new message, which only moves the age, does not draw the row
+/// again.
+fn expanded(
+    hub: Entity,
+    place: Place,
+    group: Group,
+    line: &Line,
+    dimmed: bool,
+) -> AnyView {
+    let (target, worker) = (line.target, line.worker);
     let name_tone = if line.current {
         Tone::Accent
     } else if dimmed || worker {
@@ -2125,13 +2162,47 @@ fn expanded(hub: Entity, line: &Line, dimmed: bool) -> AnyView {
         column((one_line(label(line.name.clone()).tone(name_tone)),))
             .min_width(px(0.0))
             .overflow(Overflow::clip());
-    let mut words = vec![name.boxed(), frame().grow(1.0).boxed()];
+    let mut words = vec![name.boxed()];
+    if line.unread {
+        words.push(
+            crate::unread::dot()
+                .tooltip(|| note(crate::unread::words()))
+                .boxed(),
+        );
+    }
+    if line.drafted {
+        words.push(
+            glyph(Glyph::Rename, DRAFT_ICON)
+                .tone(Tone::Dim)
+                .tooltip(|| note("Unsent draft"))
+                .boxed(),
+        );
+    }
+    words.push(frame().grow(1.0).boxed());
     words.push(
-        label(resource::<Minute, _>(move |_| age(now_ms(), since)))
-            .wrap(false)
-            .size(AGE_TEXT)
-            .tone(Tone::Dim)
-            .boxed(),
+        label(
+            derived(move |world: &World| {
+                let _ = world.resource::<Minute>();
+                let since = world
+                    .get::<Parts>(hub)
+                    .and_then(|parts| {
+                        place(parts)
+                            .iter()
+                            .find(|section| section.group == group)?
+                            .lines
+                            .iter()
+                            .find(|line| line.target == target)
+                            .map(|line| line.since)
+                    })
+                    .unwrap_or_default();
+                age(now_ms(), since)
+            })
+            .when(every_frame()),
+        )
+        .wrap(false)
+        .size(AGE_TEXT)
+        .tone(Tone::Dim)
+        .boxed(),
     );
     words.push(mark_icon(line.mark));
     // The profile's badge sits on the icon's top-left corner.
@@ -2258,7 +2329,7 @@ fn group_meaning(group: Group) -> Option<&'static str> {
     match group {
         Group::Needs => Some(words::NEEDS),
         Group::Hamlet(_) => Some(words::HAMLET),
-        Group::City => Some(words::CITY),
+        Group::Hall => Some(words::HALL),
         Group::Harbor => Some(words::HARBOR),
         Group::Left => Some(words::LEFT),
         Group::Top | Group::Parent(_) | Group::Workers(_) => None,
@@ -2417,6 +2488,8 @@ impl Stale {
 /// the realm's for every rail, a Hub's own for its rail alone.
 fn note_stale(
     seen: Option<Res<Seen>>,
+    read: Option<Res<crate::unread::Unread>>,
+    drafts: Option<Res<crate::drafted::Drafted>>,
     hidden: Res<super::HiddenHamlets>,
     hubs: Query<
         Entity,
@@ -2440,6 +2513,8 @@ fn note_stale(
     if unwatched
         || !transcripts.is_empty()
         || hidden.is_changed()
+        || changed(read.map(|read| read.is_changed()))
+        || changed(drafts.map(|drafts| drafts.is_changed()))
         || changed(seen.map(|seen| seen.is_changed()))
     {
         stale.all = true;
@@ -2447,7 +2522,7 @@ fn note_stale(
     stale.hubs.extend(hubs.iter());
 }
 
-/// Keeps the [`Parts`] of each Hub whose rail is stale up to date,
+/// Updates the [`Parts`] of each Hub whose rail is stale,
 /// changed only when a section is.
 fn gather(world: &World, mut commands: Commands) {
     let Some(mut hubs) =
@@ -2562,8 +2637,12 @@ fn section_view(
                 .filter(|section| !section.folded)
                 .map_or_else(Vec::new, |section| section.lines)
         }),
-        Line::clone,
-        move |line| expanded(hub, line, dimmed),
+        // Without its age, which each message moves.
+        |line: &Line| Line {
+            since: 0,
+            ..line.clone()
+        },
+        move |line| expanded(hub, place, group, line, dimmed),
     )
     .within(hamlet_core::ui::styles::bare());
     with_cx(move |cx| {

@@ -13,8 +13,9 @@ use bevy::render::render_resource::{
 };
 use bevy::time::Time;
 use bevy_fynix::dock::DockIcons;
+use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{Icon, icon};
-use bevy_fynix::{derived, every_frame};
+use bevy_fynix::{Prop, derived, every_frame};
 
 use self::Shape::{
     Arc, Curve, Dot, Fill, Line, Loop, Path, Ring, Round,
@@ -205,7 +206,7 @@ pub enum Glyph {
     ZoomIn,
     /// A triangle: go on.
     Play,
-    /// A globe: the world and the realm.
+    /// A globe: the world, and the web.
     Globe,
     /// A chevron that points up, for a dropdown to turn.
     Chevron,
@@ -242,9 +243,9 @@ pub enum Glyph {
     Tree,
     /// A face: who an agent is, its character.
     Face,
-    /// A tower: the Hand, from its tower in the city.
+    /// A tower: the Hand, from its Lighthouse.
     Tower,
-    /// A mortarboard: a profile, and the city they live in.
+    /// A mortarboard: a profile, and the Hall they live in.
     Profile,
     /// A key: a provider's API key.
     Key,
@@ -276,6 +277,8 @@ pub enum Glyph {
     ShieldCheck,
     /// A shield struck through: no sandbox.
     ShieldOff,
+    /// A shield with an exclamation mark: a risky request.
+    ShieldAlert,
     /// Two corners crossing: a part of what shows, cut out.
     Crop,
     /// Angle brackets around a slash: a page's code, as its
@@ -295,6 +298,8 @@ pub enum Glyph {
     Filter,
     /// Chevrons apart: lines folded away, to be shown.
     Unfold,
+    /// A microphone: speech to be dictated.
+    Mic,
 }
 
 /// A part of an icon, in the units of its square, y downward. Angles
@@ -323,7 +328,7 @@ enum Shape {
 
 impl Glyph {
     /// Every icon.
-    pub const ALL: [Glyph; 89] = [
+    pub const ALL: [Glyph; 91] = [
         Glyph::Plus,
         Glyph::Cross,
         Glyph::Check,
@@ -404,6 +409,7 @@ impl Glyph {
         Glyph::Lock,
         Glyph::ShieldCheck,
         Glyph::ShieldOff,
+        Glyph::ShieldAlert,
         Glyph::Crop,
         Glyph::Code,
         Glyph::Tag,
@@ -413,6 +419,7 @@ impl Glyph {
         Glyph::Copy,
         Glyph::Filter,
         Glyph::Unfold,
+        Glyph::Mic,
     ];
 
     /// Its image for a side of `size`, to be tinted.
@@ -949,6 +956,13 @@ impl Glyph {
                 Curve(13.0, 4.0, 13.5, 11.0, 8.0, 14.25),
                 Line(2.75, 2.5, 13.25, 13.5),
             ],
+            Glyph::ShieldAlert => &[
+                Path(&[[3.0, 4.0], [8.0, 2.0], [13.0, 4.0]]),
+                Curve(3.0, 4.0, 2.5, 11.0, 8.0, 14.25),
+                Curve(13.0, 4.0, 13.5, 11.0, 8.0, 14.25),
+                Line(8.0, 5.25, 8.0, 8.25),
+                Dot(8.0, 10.75, 0.9),
+            ],
             Glyph::Crop => &[
                 Path(&[[4.5, 1.5], [4.5, 11.5], [14.5, 11.5]]),
                 Path(&[[1.5, 4.5], [11.5, 4.5], [11.5, 14.5]]),
@@ -988,8 +1002,22 @@ impl Glyph {
                 Path(&[[5.0, 5.5], [8.0, 2.5], [11.0, 5.5]]),
                 Path(&[[5.0, 10.5], [8.0, 13.5], [11.0, 10.5]]),
             ],
+            Glyph::Mic => &[
+                Round(6.0, 1.75, 10.0, 9.0, 2.0),
+                Arc(8.0, 7.0, 4.75, 0.0, 180.0),
+                Line(8.0, 11.75, 8.0, 14.25),
+                Line(5.5, 14.25, 10.5, 14.25),
+            ],
         }
     }
+}
+
+/// The chevron of a part that folds: right while shut, down while
+/// `open`, turned in place so what holds it is never built again.
+pub fn fold_mark(size: f32, open: impl Into<Prop<bool>>) -> Icon {
+    glyph(Glyph::Chevron, size).tone(Tone::Faint).rotation(
+        open.into().map(|open| if open { 180.0 } else { 90.0 }),
+    )
 }
 
 /// `which` as an icon with a side of `size`. The open ring of

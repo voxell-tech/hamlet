@@ -13,7 +13,7 @@ use hamlet_store::schema::{
 use serde_json::json;
 
 use super::agents::{self, EndHow};
-use super::city;
+use super::hall;
 use super::hamlet_agents::{
     self, LastDream, NewAgent, ProfileChoice, Spec,
 };
@@ -165,7 +165,7 @@ pub(crate) fn chiefs(
         .load(db)?)
 }
 
-/// Gives `id` another name to be shown by (H32).
+/// Sets the display name of `id` (H32).
 pub(crate) fn rename(
     cx: &mut Change<'_>,
     id: &HamletId,
@@ -185,7 +185,7 @@ pub(crate) fn rename(
     Ok(Ok(()))
 }
 
-/// Sets where the hamlet `id` stands on the hamlet island (H32).
+/// Sets where the hamlet `id` stands on the island (H32).
 pub(crate) fn place(
     cx: &mut Change<'_>,
     id: &HamletId,
@@ -448,7 +448,7 @@ pub(crate) fn restore(
         .select((hamlet_agent::agent, hamlet_agent::profile))
         .load::<(AgentId, ProfileId)>(cx.db)?;
     for (_, profile) in &ended {
-        let profile = city::get(cx.db, *profile)?;
+        let profile = hall::get(cx.db, *profile)?;
         if let Some(rejection) = profile.gone() {
             reject!(rejection);
         }

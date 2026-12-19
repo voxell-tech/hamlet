@@ -22,7 +22,7 @@ pub(super) const SKIPPED: [&str; 9] = [
 /// The most files a walk looks at.
 pub(super) const VISITED: usize = 20_000;
 
-/// The most hits or names a search gives.
+/// The most hits or names a search returns.
 pub(super) const FOUND: usize = 100;
 
 /// A search or listing rejected before it looked.

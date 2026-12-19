@@ -101,6 +101,7 @@ pub struct People<'w, 's> {
     >,
     roster: Roster<'w, 's>,
     me: Option<Res<'w, hamlet_core::client::realm::Chief>>,
+    names: Option<Res<'w, hamlet_core::client::names::Names>>,
     paints: Option<Res<'w, Paints>>,
     theme: Themed<'w>,
     changed: Query<
@@ -121,6 +122,14 @@ pub struct People<'w, 's> {
 }
 
 impl People<'_, '_> {
+    /// `words` with the addresses in them said as names.
+    fn said(&self, words: &str) -> String {
+        self.names.as_ref().map_or_else(
+            || words.to_string(),
+            |names| names.say(words),
+        )
+    }
+
     /// An agent's name, look or place, or the name this window's
     /// chief signs in with, may have changed.
     pub(super) fn has_moved(&self) -> bool {
@@ -220,7 +229,7 @@ impl Cast<'_, '_, '_> {
         self.place(Id::Agent(agent), || {
             people.agent(agent).unwrap_or_else(|| match name {
                 Some(name) => Who {
-                    name: name.to_string(),
+                    name: people.said(name),
                     ..Who::default()
                 },
                 None => Who {
@@ -247,8 +256,9 @@ impl Cast<'_, '_, '_> {
             return self.agent(agent, Some(name));
         }
         let paint = self.people.theme.palette.mark;
+        let said = self.people.said(name);
         self.place(Id::Peer(name.into()), || Who {
-            name: name.into(),
+            name: said,
             tag: "Agent".into(),
             kind: Kind::Agent,
             paint,

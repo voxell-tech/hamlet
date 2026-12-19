@@ -132,6 +132,8 @@ pub(super) struct Item {
     pub(super) last: Option<String>,
     /// Whether a command is running in it.
     pub(super) running: bool,
+    /// The shell call a Cancel button ends, while one runs.
+    pub(super) call: Option<String>,
     /// The hamlet and agents it is under, the outermost first.
     pub(super) crumbs: Vec<String>,
 }
@@ -226,6 +228,7 @@ pub(super) fn list(world: &mut World) {
                     .map(|agent| format!("agent#{}", agent.0)),
                 last: view.last.clone(),
                 running: view.running,
+                call: view.call.clone(),
                 crumbs: Vec::new(),
             },
             agent: view.agent,
@@ -688,7 +691,11 @@ fn heading(
         let words = vec![
             glyph(mark, ICON).tone(Tone::Faint).boxed(),
             glyph(
-                if home { Glyph::Globe } else { Glyph::Hamlet },
+                if home {
+                    Glyph::Mountains
+                } else {
+                    Glyph::Hamlet
+                },
                 ICON,
             )
             .tone(Tone::Dim)
@@ -745,6 +752,22 @@ fn entry(shown: &Shown, item: Item, last: bool) -> AnyView {
                     .size(theme.text.small)
                     .tone(Tone::Critical)
                     .wrap(false)
+                    .boxed(),
+            );
+        } else if let Some(call) = item.call.clone() {
+            let terminal = item.terminal;
+            marks.push(
+                button(glyph(Glyph::Stop, ICON).tone(Tone::Critical))
+                    .padding(UiRect::all(px(4.0)))
+                    .rules(link_row)
+                    .tooltip(|| note("Cancel this command"))
+                    .on_activate(move |world| {
+                        terminals::cancel(
+                            world,
+                            terminal,
+                            call.clone(),
+                        );
+                    })
                     .boxed(),
             );
         } else if item.running {

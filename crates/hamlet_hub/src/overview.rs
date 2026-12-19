@@ -44,7 +44,7 @@ use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::widgets::tabs;
 use hamlet_core::ui::{AnyView, Cx, View, kinds, rules, with_cx};
 use hamlet_society::chief::GoHome;
-use hamlet_society::pick::{CrossHarbor, Thing};
+use hamlet_society::pick::{GlideToTerrace, Thing};
 use hamlet_society::standing::{Standing, need_you, of_hamlet};
 use hamlet_society::words;
 
@@ -103,10 +103,15 @@ pub fn overview(hub: Entity) -> impl View {
                 })
                 .tooltip(|| note(words::HEARTH))
                 .boxed(),
-                action(Glyph::Anchor, "Harbor", |world| {
-                    world.trigger(CrossHarbor);
+                action(Glyph::Anchor, "Terrace", |world| {
+                    world.trigger(GlideToTerrace);
                 })
-                .tooltip(|| note("Cross to the other island"))
+                .tooltip(|| {
+                    note(
+                        "The Lighthouse, the Hall and the \
+                         library",
+                    )
+                })
                 .boxed(),
                 action(
                     Glyph::Profile,

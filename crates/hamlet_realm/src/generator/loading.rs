@@ -35,9 +35,9 @@ pub struct Loading {
     /// The views the tiles were last chosen for: the camera's, and
     /// the one it is being taken to.
     sight: Option<(Sight, Sight)>,
-    /// The place of each site at that time, and the ground then
-    /// held.
-    sites: Vec<Vec2>,
+    /// The place and radius of each site at that time, and the
+    /// ground then held.
+    sites: Vec<(Vec2, f32)>,
     holds: Vec<(Vec2, f32)>,
     /// The points the islands then reached about.
     shores: Vec<Vec2>,

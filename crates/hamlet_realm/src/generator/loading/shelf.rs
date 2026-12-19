@@ -84,7 +84,7 @@ impl Shelf {
         }
     }
 
-    /// Lets go of the tiles within `hold` of `at`, whose land
+    /// Releases the tiles within `hold` of `at`, whose land
     /// changed.
     pub(super) fn redo(&mut self, chunk: f32, at: Vec2, hold: f32) {
         let near = self
@@ -101,7 +101,7 @@ impl Shelf {
         }
     }
 
-    /// Lets go of every tile.
+    /// Releases every tile.
     pub(super) fn clear(&mut self) {
         *self = Self {
             seed: self.seed,

@@ -3,14 +3,12 @@
 use bevy::picking::Pickable;
 use bevy::picking::hover::HoverMap;
 use bevy::prelude::*;
-use hamlet_core::client::realm::{
-    self, Channel, ChannelsFrom, ChannelsTo, Lead,
-};
+use hamlet_core::client::realm::Lead;
 use hamlet_society::pick::{Hovered, Taken, Thing};
 
 use super::{
-    Hand, Held, Mood, PlaySettings, Wish, is_free, liftable, met,
-    toward, yaw_of,
+    Hand, Held, Mood, PlaySettings, is_free, liftable, met, toward,
+    yaw_of,
 };
 use crate::Clock;
 use crate::generator::land::Land;
@@ -108,13 +106,8 @@ pub(super) fn carry(
     boxes: Query<(Entity, &Thing, &ChildOf)>,
     plain: Query<&Robot>,
     agents: Query<(Entity, &Housed, Has<Lead>)>,
-    channels: Query<&Channel>,
-    ends: Query<(Option<&ChannelsFrom>, Option<&ChannelsTo>)>,
     mut robots: Query<(&Robot, &mut Transform, &mut Mood)>,
-    (mut played, mut wishes): (
-        MessageWriter<Played>,
-        MessageWriter<Wish>,
-    ),
+    mut played: MessageWriter<Played>,
 ) {
     let Some(Held { robot, lifted }) = hand.held else {
         if taken.drag {
@@ -199,20 +192,7 @@ pub(super) fn carry(
             to: here.xz(),
             meets: None,
         };
-        if let (Some((other, their)), Some((me, lead))) = (other, me)
-        {
-            let known = ends.get(me).is_ok_and(|(from, to)| {
-                realm::channels(from, to).any(|channel| {
-                    channels
-                        .get(channel)
-                        .is_ok_and(|channel| channel.has_end(other))
-                })
-            });
-            let office = lead
-                || agents.get(other).is_ok_and(|(.., lead)| lead);
-            if !known && !office {
-                wishes.write(Wish::Channel { a: me, b: other });
-            }
+        if let Some((_, their)) = other {
             // It comes down a step from the other, on the
             // side it came from.
             let them = their

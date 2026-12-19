@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use hamlet_acceptance::{Faux, Home, QUIET, Wire, chat, fold, realm};
+use hamlet_acceptance::{Faux, Home, Wire, chat, fold, realm};
 use hamlet_protocol::client::{
     AgentId, ClientMessage, Item, RequestId, ServerMessage, State,
     VERSION,
@@ -10,7 +10,7 @@ use hamlet_protocol::client::{
 use hamlet_testing::Server;
 use serde_json::{Value, json};
 
-/// The Hand's id, which every realm gives the same.
+/// The Hand's id, which every realm assigns the same.
 pub const HAND: u64 = 1;
 
 /// The recorder owns the process and captures both directions in
@@ -32,7 +32,7 @@ impl Capture {
 
     /// Serves `home`, for a scenario that needs its paths first.
     pub async fn start_in(mut home: Home, faux: Faux) -> Self {
-        let server = home.serve(&faux, QUIET).await;
+        let server = home.serve(&faux, &[]).await;
         Self::join(home, server).await
     }
 
@@ -61,7 +61,7 @@ impl Capture {
     }
 
     /// Sends `value`, with a fresh id unless it is a hello or a
-    /// close; gives that id.
+    /// close; returns that id.
     pub async fn send(
         &mut self,
         mut value: Value,
@@ -159,7 +159,7 @@ impl Capture {
             .0
     }
 
-    /// Makes the profile `name` in the city and waits for it.
+    /// Makes the profile `name` in the Hall and waits for it.
     pub async fn make(&mut self, name: &str) -> u64 {
         self.say(HAND, &format!("/profile new {name}")).await;
         self.until(|c| {

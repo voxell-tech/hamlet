@@ -147,7 +147,7 @@ fn text(need: &NeedTag) -> String {
     }
 }
 
-/// Keeps one tag for each agent with something waiting.
+/// Maintains one tag for each agent with something waiting.
 fn hang(
     mut commands: Commands,
     waiting: Query<(Entity, &Waiting, &RaisedBy)>,
@@ -337,7 +337,7 @@ fn hang(
     }
 }
 
-/// Holds each tag over the house of its agent.
+/// Positions each tag over the house of its agent.
 fn place(
     settings: Res<TagSettings>,
     lens: Lens,

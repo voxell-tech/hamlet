@@ -24,6 +24,10 @@ pub(crate) enum Mark {
         /// The files the line carried, at their places in `text`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<AttachedFile>,
+        /// Whether the chief put off compaction for this line's
+        /// turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        defer_compaction: bool,
     },
     /// A failed or stopped turn carried on.
     #[serde(rename = "hamlet.retry")]
@@ -35,6 +39,9 @@ pub(crate) enum Mark {
     Notice { text: String, at: i64 },
     #[serde(rename = "hamlet.notification")]
     Notification(From),
+    /// A watch of the agent's own ended, which wakes it.
+    #[serde(rename = "hamlet.watch")]
+    Watch(From),
     #[serde(rename = "hamlet.request")]
     Request(From),
     #[serde(rename = "hamlet.response")]
@@ -48,6 +55,14 @@ pub(crate) enum Mark {
     /// A worker's task, from whoever started it.
     #[serde(rename = "hamlet.worker")]
     Worker { author: String, at: i64 },
+    /// A parent's or the Hand's reply to a failed turn.
+    #[serde(rename = "hamlet.reply")]
+    Reply {
+        from: AgentId,
+        author: String,
+        text: String,
+        at: i64,
+    },
     #[serde(rename = "hamlet.dream")]
     Dream { at: i64 },
     /// A chief's message in a conversation brought in from another
@@ -144,9 +159,18 @@ impl Mark {
 
     /// The words a model reads for a message from another agent.
     pub fn heading(&self) -> Option<String> {
+        if let Self::Reply { author, text, .. } = self {
+            return Some(format!(
+                "[A reply from {author}]\n\n{text}"
+            ));
+        }
         let (heading, from) = match self {
             Self::Notification(from) => (
                 format!("[A notification from {}]", from.author),
+                from,
+            ),
+            Self::Watch(from) => (
+                format!("[A watch of yours ended: {}]", from.author),
                 from,
             ),
             Self::Request(from) => (
@@ -172,12 +196,25 @@ impl Mark {
     /// What it is, when it is a message from another agent.
     pub fn message(&self) -> Option<ItemMessage> {
         Some(match self {
-            Self::Notification(_) => ItemMessage::Notification,
+            Self::Notification(_) | Self::Watch(_) => {
+                ItemMessage::Notification
+            }
             Self::Request(_) => ItemMessage::Request,
             Self::Response(_) => ItemMessage::Response,
             Self::ErrorResponse(_) => ItemMessage::ErrorResponse,
             _ => return None,
         })
+    }
+
+    /// Whether a chief put off compaction for its turn (C28).
+    pub fn defers_compaction(&self) -> bool {
+        matches!(
+            self,
+            Self::Chief {
+                defer_compaction: true,
+                ..
+            }
+        )
     }
 
     /// Whether its turn is one a chief asked for.
@@ -192,8 +229,10 @@ impl Mark {
             || matches!(
                 self,
                 Self::Notification(_)
+                    | Self::Watch(_)
                     | Self::Request(_)
                     | Self::Response(_)
+                    | Self::Reply { .. }
             )
     }
 
@@ -206,6 +245,7 @@ impl Mark {
             | Self::Notice { at, .. }
             | Self::Errand { at }
             | Self::Worker { at, .. }
+            | Self::Reply { at, .. }
             | Self::Dream { at }
             | Self::Earlier { at, .. }
             | Self::Step { at, .. }
@@ -213,6 +253,7 @@ impl Mark {
             | Self::Merged { at, .. }
             | Self::Event { at, .. } => *at,
             Self::Notification(from)
+            | Self::Watch(from)
             | Self::Request(from)
             | Self::Response(from)
             | Self::ErrorResponse(from) => from.at,

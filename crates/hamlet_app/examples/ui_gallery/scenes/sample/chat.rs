@@ -16,6 +16,7 @@ pub(super) fn conversation(lines: &[(&str, &str)]) -> Transcript {
                 id: format!("entry-{at}:0"),
                 at: 1_791_374_400_000 + at as u64 * 60_000,
                 queued: false,
+                steering: false,
                 entry: match *by {
                     "" => Entry::Assistant((*text).into()),
                     by => Entry::Chief {
@@ -68,6 +69,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                         id: format!("turn-{turn}-tool-{step}"),
                         at: 0,
                         queued: false,
+                        steering: false,
                         entry: Entry::Tool {
                             name: "bash".into(),
                             call: protocol::ToolCall::Command {
@@ -108,6 +110,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: "edit:0".into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Tool {
                     name: "edit".into(),
                     call: protocol::ToolCall::Path {
@@ -193,6 +196,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: id.into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Tool {
                     name: name.into(),
                     call,
@@ -208,6 +212,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: "summary:0".into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Summary(
                     "The chief wants the orchard ready before the \
                      frost: straw at the roots and the gate mended."
@@ -248,6 +253,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: "pip:0".into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Agent {
                     name: "Pip".into(),
                     from: None,
@@ -259,6 +265,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: "reply:0".into(),
                 at: 1_791_374_580_000,
                 queued: false,
+                steering: false,
                 entry: Entry::Chief {
                     name: "chief".into(),
                     text: "(Replying to Pip: \"The key is by the \
@@ -273,6 +280,7 @@ pub(super) fn setup(world: &mut World, scene: Scene) -> Transcript {
                 id: "queued:chief:1".into(),
                 at: 1_791_374_640_000,
                 queued: true,
+                steering: false,
                 entry: Entry::Chief {
                     name: "chief".into(),
                     text: "And ask Pip to oil the hinge.".into(),
@@ -446,6 +454,7 @@ fn every_step() -> Vec<Item> {
                     n => 6_000 + n as u64 * 1_000,
                 },
             queued: false,
+            steering: false,
             entry,
         })
         .collect()

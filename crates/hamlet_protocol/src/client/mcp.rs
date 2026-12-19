@@ -201,7 +201,7 @@ pub enum McpAct {
     },
     /// Begins a sign-in with OAuth to the server `name`, reached by a
     /// url; its address shows in [`McpServerView::sign_in`]. With
-    /// `pasted`, hands the waiting sign-in the address the chief's
+    /// `pasted`, passes the waiting sign-in the address the chief's
     /// browser ended on, when it could not reach the server's
     /// machine.
     #[serde(rename = "sign-in")]

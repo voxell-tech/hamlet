@@ -27,13 +27,13 @@ use hamlet_protocol::client::{
     self as protocol, ChatRef, RequestId, ServerMessage, Update,
 };
 use hamlet_store::ids::ConversationId;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinSet};
 
 use self::check::Protocol;
-use self::connection::Connection;
+use self::connection::{Connection, Incoming};
 use self::handlers::ClientConnected;
 use crate::app::input::InputSender;
 use crate::realm::credentials::Credentials;
@@ -398,18 +398,18 @@ impl Clients {
         })
     }
 
-    /// Keeps `state`, composed whole now, as the state the clients
+    /// Stores `state`, composed whole now, as the state the clients
     /// were sent last.
     pub fn sent_whole(&mut self, state: protocol::State) {
         self.last_sent_state = Some(state);
         self.composed_at = Some(Instant::now());
     }
 
-    /// Starts carrying `stream`; gives the connection to spawn.
-    pub fn accept(&mut self, stream: TcpStream) -> Connection {
+    /// Starts carrying `stream`; returns the connection to spawn.
+    pub fn accept(&mut self, incoming: Incoming) -> Connection {
         self.next_client_id += 1;
         connection::accept(
-            stream,
+            incoming,
             self.next_client_id,
             self.inputs.clone(),
             self.closing_signal.subscribe(),
@@ -454,12 +454,27 @@ impl Drop for Sockets {
     }
 }
 
-/// The task taking clients' connections on `address`, each an input;
-/// it stops taking them when this goes.
+/// The tasks taking clients' connections: on this machine's
+/// loopback address in plain, and, when the server is told where, on
+/// a network address in TLS alone (S36). They stop taking them when
+/// this goes.
 #[derive(Resource)]
 pub(crate) struct Listening {
+    /// The loopback address of the plain WebSocket.
     pub address: SocketAddr,
-    accepting: AbortHandle,
+    /// Where clients on the network reach the server.
+    pub network: Option<Network>,
+    accepting: Vec<AbortHandle>,
+}
+
+/// The listener for clients on the network.
+#[derive(Clone, Debug)]
+pub(crate) struct Network {
+    pub address: SocketAddr,
+    /// The `wss://` addresses an invitation gives for it.
+    pub advertised: Vec<String>,
+    /// The pin of the key it presents.
+    pub pin: hamlet_tls::Pin,
 }
 
 impl Listening {
@@ -471,32 +486,108 @@ impl Listening {
         inputs: InputSender,
     ) -> Result<Self> {
         let address = listener.local_addr()?;
-        listener.set_nonblocking(true)?;
-        // Registered with the sockets' runtime, so its streams are
-        // driven there.
-        let listener = {
-            let _entered = sockets.enter();
-            TcpListener::from_std(listener)?
-        };
-        let accepting = sockets.spawn(async move {
-            loop {
-                if let Ok((stream, _)) = listener.accept().await
-                    && inputs.send(ClientConnected(stream)).is_err()
-                {
-                    return;
-                }
-            }
-        });
+        let accepting = accept_on(listener, None, sockets, inputs)?
+            .abort_handle();
         Ok(Self {
             address,
-            accepting: accepting.abort_handle(),
+            network: None,
+            accepting: vec![accepting],
         })
     }
+
+    /// Also takes clients' connections from `listener`, in TLS with
+    /// `identity`'s certificate.
+    pub fn and_network(
+        mut self,
+        listener: std::net::TcpListener,
+        identity: &hamlet_tls::Identity,
+        advertise: &[String],
+        sockets: &Handle,
+        inputs: InputSender,
+    ) -> Result<Self> {
+        let address = listener.local_addr()?;
+        let tls = hamlet_tls::acceptor(identity)?;
+        let accepting =
+            accept_on(listener, Some(tls), sockets, inputs)?;
+        self.accepting.push(accepting.abort_handle());
+        self.network = Some(Network {
+            address,
+            advertised: advertised(address, advertise),
+            pin: identity.pin()?,
+        });
+        Ok(self)
+    }
+}
+
+/// Takes the connections of `listener` as inputs, each into TLS first
+/// when `tls` is given.
+fn accept_on(
+    listener: std::net::TcpListener,
+    tls: Option<hamlet_tls::TlsAcceptor>,
+    sockets: &Handle,
+    inputs: InputSender,
+) -> Result<tokio::task::JoinHandle<()>> {
+    listener.set_nonblocking(true)?;
+    // Registered with the sockets' runtime, so its streams are
+    // driven there.
+    let listener = {
+        let _entered = sockets.enter();
+        TcpListener::from_std(listener)?
+    };
+    Ok(sockets.spawn(async move {
+        loop {
+            if let Ok((stream, _)) = listener.accept().await
+                && inputs
+                    .send(ClientConnected(Incoming {
+                        stream,
+                        tls: tls.clone(),
+                    }))
+                    .is_err()
+            {
+                return;
+            }
+        }
+    }))
+}
+
+/// The `wss://` addresses clients reach a listener on `address` by:
+/// `given`, else the address itself, else for one bound to every
+/// address the one this machine reaches the network by.
+fn advertised(address: SocketAddr, given: &[String]) -> Vec<String> {
+    if !given.is_empty() {
+        return given
+            .iter()
+            .map(|each| format!("wss://{each}"))
+            .collect();
+    }
+    if !address.ip().is_unspecified() {
+        return vec![format!("wss://{address}")];
+    }
+    primary_address()
+        .map(|ip| SocketAddr::new(ip, address.port()))
+        .map(|at| format!("wss://{at}"))
+        .into_iter()
+        .collect()
+}
+
+/// The address of the interface this machine's route to the network
+/// leaves by, found by asking the system which it would use: nothing
+/// is sent.
+fn primary_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    socket
+        .local_addr()
+        .ok()
+        .map(|at| at.ip())
+        .filter(|ip| !ip.is_unspecified() && !ip.is_loopback())
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        self.accepting.abort();
+        for each in &self.accepting {
+            each.abort();
+        }
     }
 }
 

@@ -93,6 +93,26 @@ pub(crate) struct Updates {
     pub declined: Option<Version>,
     /// Whether a look the chief asked for is on its way.
     pub checking: bool,
+    /// Whether any look is on its way, asked for or not.
+    pub busy: bool,
+    /// The release being downloaded, and the whole percent of it
+    /// fetched.
+    pub fetching: Option<(Version, u8)>,
+}
+
+/// What a look is doing, for the menu.
+enum Step {
+    /// A look began.
+    Began,
+    /// A look ended.
+    Ended,
+    /// The release `version` of `channel` is a whole `percent`
+    /// fetched.
+    Fetching {
+        channel: Channel,
+        version: Version,
+        percent: u8,
+    },
 }
 
 /// The way to the looks: what they found, a look asked for now, and
@@ -100,6 +120,7 @@ pub(crate) struct Updates {
 #[derive(Resource)]
 struct Looks {
     rx: UnboundedReceiver<Look>,
+    steps: UnboundedReceiver<Step>,
     asks: UnboundedSender<()>,
     channel: watch::Sender<Channel>,
 }
@@ -146,13 +167,19 @@ fn begin(
         return;
     };
     let (tx, rx) = unbounded_channel();
+    let (steps_tx, steps) = unbounded_channel();
     let (asks, asked) = unbounded_channel();
     let (picked, followed) = watch::channel(channel.followed());
-    tokio
-        .0
-        .spawn(keep_looking(Install::here(), tx, asked, followed));
+    tokio.0.spawn(keep_looking(
+        Install::here(),
+        tx,
+        steps_tx,
+        asked,
+        followed,
+    ));
     commands.insert_resource(Looks {
         rx,
+        steps,
         asks,
         channel: picked,
     });
@@ -165,6 +192,7 @@ fn begin(
 async fn keep_looking(
     install: Install,
     tx: UnboundedSender<Look>,
+    steps: UnboundedSender<Step>,
     mut asks: UnboundedReceiver<()>,
     mut channel: watch::Receiver<Channel>,
 ) {
@@ -182,13 +210,16 @@ async fn keep_looking(
             },
         };
         let looked_in = *channel.borrow_and_update();
-        let found =
-            look(looked_in, &install).await.map_err(|error| {
+        let _ = steps.send(Step::Began);
+        let found = look(looked_in, &install, &steps).await.map_err(
+            |error| {
                 bevy::log::warn!(
                     "Cannot look for updates: {error:#}"
                 );
                 format!("{error:#}")
-            });
+            },
+        );
+        let _ = steps.send(Step::Ended);
         // What was asked during this look is answered by it.
         while asks.try_recv().is_ok() {
             asked = true;
@@ -210,6 +241,7 @@ async fn keep_looking(
 async fn look(
     channel: Channel,
     install: &Install,
+    steps: &UnboundedSender<Step>,
 ) -> Result<Option<Offer>> {
     let feed =
         Feed::of(channel).context("This copy does not update")?;
@@ -222,9 +254,38 @@ async fn look(
         return Ok(None);
     };
     let ready = match (found.asset, hamlet_update::folder()) {
-        (Some(asset), Some(folder)) => Ready::File(
-            hamlet_update::download(client, &asset, &folder).await?,
-        ),
+        (Some(asset), Some(folder)) => {
+            let version = found.version.clone();
+            let mut last = None;
+            let _ = steps.send(Step::Fetching {
+                channel,
+                version: version.clone(),
+                percent: 0,
+            });
+            Ready::File(
+                hamlet_update::download_with(
+                    client,
+                    &asset,
+                    &folder,
+                    |done, whole| {
+                        let percent = (done * 100)
+                            .checked_div(whole)
+                            .unwrap_or(0)
+                            .min(100)
+                            as u8;
+                        if last != Some(percent) {
+                            last = Some(percent);
+                            let _ = steps.send(Step::Fetching {
+                                channel,
+                                version: version.clone(),
+                                percent,
+                            });
+                        }
+                    },
+                )
+                .await?,
+            )
+        }
         _ => Ready::Page(found.page),
     };
     Ok(Some(Offer {
@@ -233,7 +294,7 @@ async fn look(
     }))
 }
 
-/// Keeps and toasts what the looks found: an offer unless it was
+/// Stores and toasts what the looks found: an offer unless it was
 /// declined, and for a look the chief asked for, also that Hamlet is
 /// up to date or why it could not look.
 fn hear(
@@ -245,6 +306,23 @@ fn hear(
     let Some(mut looks) = looks else {
         return;
     };
+    while let Ok(step) = looks.steps.try_recv() {
+        match step {
+            Step::Began => updates.busy = true,
+            Step::Ended => {
+                updates.busy = false;
+                updates.fetching = None;
+            }
+            Step::Fetching {
+                channel: fetched,
+                version,
+                percent,
+            } if fetched == channel.followed() => {
+                updates.fetching = Some((version, percent));
+            }
+            Step::Fetching { .. } => {}
+        }
+    }
     while let Ok(Look {
         found,
         channel: looked_in,
@@ -341,6 +419,7 @@ fn follow(
         moved
     });
     if moved {
+        updates.fetching = None;
         updates.offer = None;
         updates.declined = None;
         commands.trigger(Withdraw(OFFER));
@@ -405,7 +484,7 @@ fn decline_offered(world: &mut World) {
     }
 }
 
-/// The update the window hands over as it closes.
+/// The update the window passes on as it closes.
 #[derive(Resource)]
 struct Restarting {
     version: Version,
@@ -413,7 +492,7 @@ struct Restarting {
 }
 
 /// Closes the window and, once its editor saves are confirmed or the
-/// chief closes with copies, hands the update in `file` to the
+/// chief closes with copies, passes the update in `file` to the
 /// launcher beside it, which stops the server, puts it in place and
 /// opens Hamlet again.
 pub(crate) fn restart(
@@ -425,7 +504,7 @@ pub(crate) fn restart(
     crate::saving::close_then(world, Some(hand));
 }
 
-/// Hands the update over, or keeps the window open with the reason
+/// Passes the update on, or keeps the window open with the reason
 /// it could not.
 fn hand(world: &mut World) -> bool {
     let Some(Restarting { version, file }) =
@@ -522,6 +601,9 @@ mod tests {
         assert_eq!(args.len(), 2);
     }
 
+    #[derive(Resource)]
+    struct StepSender(UnboundedSender<Step>);
+
     /// The heads of the toasts raised and the offers on show.
     #[derive(Resource, Default)]
     struct Heard {
@@ -570,7 +652,14 @@ mod tests {
         let (tx, rx) = unbounded_channel();
         let (asks, asked) = unbounded_channel();
         let (channel, _) = watch::channel(Channel::built());
-        app.insert_resource(Looks { rx, asks, channel });
+        let (steps_tx, steps) = unbounded_channel();
+        app.insert_resource(Looks {
+            rx,
+            steps,
+            asks,
+            channel,
+        });
+        app.insert_resource(StepSender(steps_tx));
         app.world_mut().resource_mut::<Updates>().looking = true;
         app.update();
         (app, tx, asked)
@@ -593,6 +682,31 @@ mod tests {
             channel: Channel::built(),
             asked,
         }
+    }
+
+    #[test]
+    fn a_look_and_its_download_show_while_they_run() {
+        let (mut app, _tx, _asked) = looking();
+        let steps = app.world().resource::<StepSender>().0.clone();
+        steps.send(Step::Began).unwrap();
+        app.update();
+        assert!(app.world().resource::<Updates>().busy);
+        steps
+            .send(Step::Fetching {
+                channel: Channel::built(),
+                version: Version::new(0, 2, 0),
+                percent: 42,
+            })
+            .unwrap();
+        app.update();
+        assert_eq!(
+            app.world().resource::<Updates>().fetching,
+            Some((Version::new(0, 2, 0), 42))
+        );
+        steps.send(Step::Ended).unwrap();
+        app.update();
+        let updates = app.world().resource::<Updates>();
+        assert!(!updates.busy && updates.fetching.is_none());
     }
 
     #[test]

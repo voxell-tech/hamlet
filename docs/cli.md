@@ -26,8 +26,13 @@ Bare `hamlet` starts the realm's server in the background, or reuses its
 running server, and opens a window. The realm's folder is `HAMLET_HOME`,
 else `~/.hamlet`; the server appends output to `<folder>/server.log`.
 Closing the window or terminal stops no agent; `hamlet stop` stops the
-server. An installed app opens `hamlet_launch`, which does the same
-(see [releases](releases.md#the-launcher) and
+server, whichever build it is. A running server is the realm's when it
+takes the realm's token, and its build is the version in `server.json`.
+Bare `hamlet` reuses a server of its own build, stops one of an older
+version, of no version or of its version with a state it cannot read,
+and starts its own; a server of a newer version keeps running, and
+`hamlet` fails, naming both versions. An installed app opens `hamlet_launch`, which does
+the same (see [releases](releases.md#the-launcher) and
 [updates](releases.md#updates)).
 
 | Command | Does |
@@ -37,7 +42,7 @@ server. An installed app opens `hamlet_launch`, which does the same
 | `hamlet status` | Reports whether it runs |
 | `hamlet server [--port <n>] [--faux <script.json>]` | Starts a server on a realm; a faux script answers offline for tests and demos |
 | `hamlet chat [--to <hand\|agent#<id>\|lead@<hamlet>>] [--attach <path>]...` | Chats in the terminal; each `--attach` goes with the first line |
-| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels |
+| `hamlet dev [--port <n>] [--faux <script.json>] [--home <dir>] [--hot] [--web] [--dictation]` | Serves a scratch realm and opens its window; `--hot` reloads saved shaders and tuning files; `--web` builds one with Web panels; `--dictation` builds one that dictates into the composer |
 | `hamlet window` | Opens a window connected to a running server |
 | `hamlet import [--file <export>] [--all] [--sessions]` | Lists projects other programs worked on; `--file` reads a ChatGPT or Claude export |
 | `hamlet import [--file <export>] [--all] --suggested \| <project or conversation id>...` | Brings in projects, each as a hamlet with an agent per conversation, or one conversation by id (C35) |
@@ -54,7 +59,9 @@ Import finds Claude Code's conversations under `CLAUDE_CONFIG_DIR` or
 
 `hamlet server` listens on `127.0.0.1` at port 7313 unless given another
 port; bare `hamlet` uses a free port. Remote clients use `HAMLET_SERVER`
-and `HAMLET_TOKEN` through an SSH tunnel.
+and `HAMLET_TOKEN` through an SSH tunnel. With `HAMLET_LISTEN=<address:port>`
+in its environment the server also takes clients on the network, in TLS
+alone ([the protocol](protocol.md#transport-and-handshake)).
 
 A server starts on any machine. Where MXC cannot run, the sandbox is
 unavailable and the commands of agents without Full access are refused
@@ -71,6 +78,12 @@ The server advertises its actions in the state it sends and
 [`society.md`](society.md) and [`spec/hamlet.md`](spec/hamlet.md#chiefs).
 The terminal handles only `/hand`, `/hamlet <hamlet>`, `/agent
 <address>`, `/attach` and `/unsend`.
+
+The server takes `/permissions hand <supervised|accept-edits|auto|full>`,
+which sets how far the Hand goes without asking, from its next call (S39):
+Supervised and Auto-accept edits make its commands wait, Supervised also its
+edits outside its own worktree, and Full access runs with no sandbox; the
+terminal does not type it, and the window sends it.
 
 `/attach <path>` attaches an image, a file or a folder to the next line
 (C33). More than 32 MiB or 1000 files, images aside, asks `y/N` first.

@@ -46,8 +46,8 @@ use crate::core::{Core, ModelTools};
 use crate::realm::Realm;
 use crate::realm::layout::Layout;
 use crate::runtimes::Runtimes;
-use crate::society::oversight::Asked;
-use crate::society::oversight::gate::Reach;
+use crate::society::oversight::gate::{Added, Reach};
+use crate::society::oversight::{Asked, overview};
 use crate::society::rejection::Rejection;
 use crate::tools::builtin::{Outcome, Sight};
 
@@ -69,7 +69,7 @@ const DESCRIPTION: usize = 4096;
 /// The longest schema of a tool's arguments offered, as JSON.
 const SCHEMA: usize = 16 * 1024;
 
-/// Takes in what the servers' sessions report, and follows their
+/// Receives what the servers' sessions report, and follows their
 /// list.
 pub(crate) fn plugin(app: &mut App) {
     app.add_handler::<Report, _>(take_in_reports)
@@ -119,7 +119,7 @@ pub(crate) fn follow_list(
     super::custom::refresh(&mut tools, &mut runtimes, &mut changed);
 }
 
-/// Takes in the reports of the sessions; the catalogue and the
+/// Receives the reports of the sessions; the catalogue and the
 /// prompts follow what they change.
 fn take_in_reports(
     mut reports: ResMut<Messages<Report>>,
@@ -142,7 +142,7 @@ fn take_in_reports(
     }
 }
 
-/// Takes in how the chief's sign-ins go: a server signed in to starts
+/// Receives how the chief's sign-ins go: a server signed in to starts
 /// again on its tokens.
 fn take_in_sign_ins(
     mut steps: ResMut<Messages<SignInStep>>,
@@ -251,6 +251,15 @@ struct Listed {
     tool: String,
     /// The server says it only reads.
     read_only: bool,
+}
+
+impl Running {
+    /// Whether `listed` is offered with [`overview::REASON`] beside
+    /// its own arguments.
+    fn asks_reason(&self, listed: &Listed) -> bool {
+        self.server.acts(&listed.tool, listed.read_only)
+            && overview::takes_reason(&listed.spec.parameters)
+    }
 }
 
 impl Mcp {
@@ -516,11 +525,17 @@ impl Mcp {
 
     /// The tools offered.
     pub(crate) fn specs(&self) -> Vec<ToolSpec> {
-        self.running
-            .values()
-            .flat_map(|running| &running.tools)
-            .map(|listed| listed.spec.clone())
-            .collect()
+        let mut specs = Vec::new();
+        for running in self.running.values() {
+            for listed in &running.tools {
+                let mut spec = listed.spec.clone();
+                if running.asks_reason(listed) {
+                    overview::ask_reason(&mut spec.parameters);
+                }
+                specs.push(spec);
+            }
+        }
+        specs
     }
 
     /// What in the list failed, for the prompts of the agents that
@@ -558,13 +573,18 @@ impl Mcp {
         self.running.contains_key(name)
     }
 
-    /// What the tool `name` reaches, as the gate weighs it; none when
-    /// no MCP server offers it. A server's network is the chief's,
-    /// given when it was listed, so it holds no call.
-    pub(crate) fn reach_of(&self, name: &str) -> Option<Reach> {
-        self.owner(name).map(|(_, running, listed)| Reach {
-            net: false,
-            acts: running.server.acts(&listed.tool, listed.read_only),
+    /// The tool `name` as the gate weighs it; none when no MCP server
+    /// offers it. A server's network is the chief's, given when it
+    /// was listed, so it holds no call.
+    pub(crate) fn added(&self, name: &str) -> Option<Added> {
+        self.owner(name).map(|(_, running, listed)| Added {
+            reach: Reach {
+                net: false,
+                acts: running
+                    .server
+                    .acts(&listed.tool, listed.read_only),
+            },
+            asks_reason: running.asks_reason(listed),
         })
     }
 
@@ -585,6 +605,7 @@ impl Mcp {
             server: server.to_owned(),
             name: name.to_owned(),
             tool: listed.tool.clone(),
+            asks_reason: running.asks_reason(listed),
             parameters: serde_json::to_value(&listed.spec.parameters)
                 .unwrap_or_default(),
             timeout: running.server.timeout,
@@ -901,7 +922,7 @@ impl Core<'_, '_> {
     }
 }
 
-/// The server an agent asks for, as the list would hold it: its
+/// The server an agent requests, as the list would hold it: its
 /// environment's values empty, for a chief to give. Why it would not
 /// load, when it would not.
 pub(crate) fn asked(
@@ -1068,6 +1089,9 @@ pub(crate) struct Route {
     name: String,
     /// Its name on the server.
     tool: String,
+    /// It is offered with [`overview::REASON`], which the server
+    /// knows nothing of.
+    asks_reason: bool,
     /// The JSON Schema of its arguments.
     parameters: Value,
     timeout: Duration,
@@ -1079,15 +1103,18 @@ pub(crate) struct Route {
 }
 
 impl Route {
-    /// Calls the tool with `arguments`, and gives its result without
-    /// `secrets` or the server's own, with the images the model of
-    /// `sight` takes.
+    /// Calls the tool with `arguments`, and returns its result
+    /// without `secrets` or the server's own, with the images the
+    /// model of `sight` takes.
     pub(crate) async fn run(
         self,
         secrets: &[String],
-        arguments: Map<String, Value>,
+        mut arguments: Map<String, Value>,
         sight: &Sight,
     ) -> Outcome {
+        if self.asks_reason {
+            arguments.remove(overview::REASON);
+        }
         let secrets = secrets
             .iter()
             .chain(&self.secrets)

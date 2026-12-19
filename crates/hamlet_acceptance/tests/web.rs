@@ -1,5 +1,5 @@
 //! The agents' web tools: the server asks the window the chief used
-//! last that draws Web panels to act on the agent's page, and gives
+//! last that draws Web panels to act on the agent's page, and returns
 //! the agent the window's answer.
 
 use hamlet_acceptance::*;

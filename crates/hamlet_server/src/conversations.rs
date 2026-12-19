@@ -4,6 +4,7 @@
 pub(crate) mod activity;
 pub(crate) mod briefs;
 pub(crate) mod chats;
+pub(crate) mod compaction;
 pub(crate) mod completion;
 pub(crate) mod dreams;
 pub(crate) mod errands;
@@ -41,7 +42,7 @@ use crate::realm::change::Change;
 pub(crate) const QUEUED: &str = "queued:";
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
-    app.add_plugins(dreams::plugin);
+    app.add_plugins((compaction::plugin, dreams::plugin));
 }
 
 #[derive(
@@ -320,7 +321,7 @@ pub(crate) fn errand(
         .optional()?)
 }
 
-/// Keeps the runtime's id for `id` and the versions it began with.
+/// Stores the runtime's id for `id` and the versions it began with.
 pub(crate) fn bound(
     db: &mut Db,
     id: ConversationId,
@@ -420,7 +421,7 @@ pub(crate) fn set_tools(
     Ok(())
 }
 
-/// Keeps that the runtime was told the tools `told`.
+/// Stores that the runtime was told the tools `told`.
 pub(crate) fn told_tools(
     db: &mut Db,
     id: ConversationId,

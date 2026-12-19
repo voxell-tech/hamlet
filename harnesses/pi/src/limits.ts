@@ -2,7 +2,7 @@
 import { getPiUserAgent } from "@earendil-works/pi-ai/utils/pi-user-agent";
 import type { Limits, LimitWindow } from "./protocol.ts";
 
-/** Takes what a turn learnt of `provider`'s limits. */
+/** Records what a turn learnt of `provider`'s limits. */
 type Listener = (provider: string, limits: Limits) => void;
 
 const listeners = new Set<Listener>();
@@ -33,7 +33,7 @@ export function chatgptRefused(now = Date.now()): Limits {
 /** Where ChatGPT tells a plan's use, the address Codex reads it from. */
 export const CHATGPT_USAGE = "https://chatgpt.com/backend-api/wham/usage";
 
-/** A ChatGPT window as its usage answer gives it. */
+/** A ChatGPT window as its usage answer returns it. */
 type ChatgptWindow = {
     used_percent?: number | null;
     limit_window_seconds?: number | null;
@@ -247,7 +247,7 @@ const CLAUDE_WINDOWS: Record<string, { name: string; length: number }> = {
     seven_day_sonnet: { name: "Weekly · Sonnet", length: 10_080 },
 };
 
-/** A Claude window as Claude's `/usage` gives it: use in percent and an ISO reset. */
+/** A Claude window as Claude's `/usage` returns it: use in percent and an ISO reset. */
 type ClaudeWindow = {
     utilization: number | null;
     resets_at: string | null;

@@ -154,18 +154,28 @@ impl Feed {
     }
 
     /// Notes `command` as the last its terminal ran.
-    pub(crate) fn command(&self, command: &str) {
+    pub(crate) fn command(&self, call: &str, command: &str) {
         let command = command.trim();
+        let mut screen = lock(&self.screen);
         if !command.is_empty() {
-            let mut screen = lock(&self.screen);
             screen.last = Some(command.chars().take(LAST).collect());
-            screen.running = true;
         }
+        screen.calls.push(call.to_owned());
+        screen.running = true;
     }
 
     /// Prints the end of a command that ran, on a line of its own.
-    pub(crate) fn ended_run(&self, code: Option<i64>) {
-        lock(&self.screen).running = false;
+    pub(crate) fn ended_run(&self, call: &str, code: Option<i64>) {
+        {
+            let mut screen = lock(&self.screen);
+            // Ending twice, as a cancelled run's drop does, shows
+            // once.
+            if !screen.calls.iter().any(|kept| kept == call) {
+                return;
+            }
+            screen.calls.retain(|kept| kept != call);
+            screen.running = !screen.calls.is_empty();
+        }
         let fresh =
             lock(&self.screen).parser.screen().cursor_position().1
                 == 0;
@@ -302,6 +312,7 @@ impl Terminals {
                     named: false,
                     rows: 30,
                     running: false,
+                    call: None,
                     title: String::new(),
                 };
                 let id = view.id.clone();
@@ -407,6 +418,10 @@ impl Terminals {
                 terminal.view.running = screen.running;
                 changed = true;
             }
+            if screen.calls.last() != terminal.view.call.as_ref() {
+                terminal.view.call = screen.calls.last().cloned();
+                changed = true;
+            }
             if screen.last.is_some()
                 && screen.last != terminal.view.last
             {
@@ -503,7 +518,7 @@ fn take_in_printed(
     mut connections: Connections,
     mut effects: ResMut<InputEffects>,
 ) {
-    // One pass takes in all that was printed, however many wakes
+    // One pass consumes all that was printed, however many wakes
     // came.
     woken.clear();
     let printed = std::mem::take(
@@ -571,6 +586,7 @@ impl Core<'_, '_> {
         &mut self,
         agent: hamlet_store::ids::AgentId,
         at: &Workplace,
+        call: &str,
         command: &str,
     ) -> anyhow::Result<Feed> {
         let db = self.realm.store().connection();
@@ -586,7 +602,7 @@ impl Core<'_, '_> {
             &self.inputs,
         );
         let command = self.credentials.scrub_text(command);
-        feed.command(&command);
+        feed.command(call, &command);
         feed.print_lines(&format!("\x1b[1;36m$\x1b[0m {command}\n"));
         Ok(feed)
     }

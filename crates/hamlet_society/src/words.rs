@@ -2,7 +2,7 @@
 
 /// Everything one chief keeps.
 pub const REALM: &str =
-    "Everything you keep: the Hand, the city and every hamlet.";
+    "Everything you keep: the Hand, the Hall and every hamlet.";
 
 pub const HAND: &str =
     "Your own agent. Ask it anything, or to set things up for you.";
@@ -22,11 +22,11 @@ pub const WORKER: &str =
 pub const PROFILE: &str = "A saved agent with its own memory and \
                            skills, which hamlets can add as agents.";
 
-pub const CITY: &str =
+pub const HALL: &str =
     "Where the profiles live while they are not at work.";
 
 pub const HARBOR: &str =
-    "New profiles wait here until you let them into the city.";
+    "New profiles wait here until you let them into the Hall.";
 
 pub const LIBRARY: &str = "Skills every agent can use.";
 
@@ -43,7 +43,7 @@ pub const LIMITS: &str = "What the hamlet may spend, and what its \
 
 pub const AGENTS: &str = "Everyone working in the hamlet.";
 
-/// An agent or lead that is no profile of the city.
+/// An agent or lead that is no profile of the Hall.
 pub const BLANK: &str = "A fresh agent made for this job alone. \
                          What it learns stays with the job.";
 

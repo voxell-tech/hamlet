@@ -1,6 +1,7 @@
 //! An MCP server for the suite, over its standard input and output:
-//! `echo` gives back its `text` and keeps it in the file `echoed`,
-//! and `token` gives its `TOKEN`. Its file is in its working folder.
+//! `echo` returns its `text` and writes it to the file `echoed`,
+//! and `token` returns its `TOKEN`. Its file is in its working
+//! folder.
 
 use std::io::{BufRead, Write};
 

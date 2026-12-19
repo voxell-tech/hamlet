@@ -36,7 +36,7 @@ use crate::runtimes::leases::Authority;
 
 /// The time a closing server waits for a credential rotation begun.
 const ROTATING: Duration = Duration::from_secs(15);
-/// The time a stopping server gives each runtime to stop.
+/// The time a stopping server allows each runtime to stop.
 const STOPPING: Duration = Duration::from_secs(30);
 
 pub(crate) fn plugin(app: &mut App) {

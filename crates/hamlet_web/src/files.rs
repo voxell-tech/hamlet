@@ -478,9 +478,9 @@ fn forget_on_reconnect(
     *was = connected;
 }
 
-/// Asks for the web IDE of the hamlet shown while the panel is open,
+/// Requests the web IDE of the hamlet shown while the panel is open,
 /// and again when the hamlet, its folders or the theme change. One
-/// asked for is kept while the panel is closed, as its page is.
+/// requested is kept while the panel is closed, as its page is.
 fn ask(world: &mut World) {
     let open = world
         .resource::<DockTree>()

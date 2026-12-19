@@ -5,7 +5,7 @@
 
 mod reading;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::app::{App, PreUpdate};
 use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
@@ -73,8 +73,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Each signed-in provider that told its limits, as the chief reads
-/// them now.
+/// Each signed-in provider that reported its limits, as the chief
+/// reads them now.
 #[derive(Resource, Default, Clone, PartialEq)]
 pub struct Plans(pub Vec<Plan>);
 
@@ -90,7 +90,7 @@ pub struct Plan {
 }
 
 impl Plans {
-    /// The plan of `provider`, once it told its limits.
+    /// The plan of `provider`, once it reported its limits.
     pub fn of(&self, provider: &str) -> Option<&Plan> {
         self.0.iter().find(|plan| plan.provider == provider)
     }
@@ -137,8 +137,8 @@ fn answered(response: On<Response>, mut asking: ResMut<Asking>) {
 
 /// Reads each provider's limits again when they change, and as the
 /// minutes pass, since a reset's words count down. A window that
-/// reset since its limits were told asks the server for them again,
-/// so that a used up one does not stay so.
+/// reset since its limits were reported asks the server for them
+/// again, so that a used up one does not stay so.
 fn follow(
     providers: Option<Res<Providers>>,
     mut plans: ResMut<Plans>,
@@ -179,24 +179,29 @@ fn follow(
 }
 
 /// Raises a toast when a plan starts refusing, and when it runs low:
-/// each once a window, until it resets. What stood when the window
-/// began is not new.
+/// each once for a limit, until it resets. How a plan stood when it
+/// was first read is not new.
 fn warn(
     plans: Res<Plans>,
     mut commands: Commands,
-    mut told: Local<HashSet<(String, String, i64)>>,
-    mut primed: Local<bool>,
+    // Each limit reported, and when it resets.
+    mut told: Local<HashMap<(String, Mood, String), i64>>,
+    mut known: Local<HashSet<String>>,
 ) {
     if !plans.is_changed() {
         return;
     }
+    let today = Timestamp::now().as_millisecond();
+    told.retain(|_, resets| today < *resets);
     for plan in &plans.0 {
         let reading = &plan.reading;
+        let first = known.insert(plan.provider.clone());
+        // What it reported is from before a reset.
+        if reading.due {
+            continue;
+        }
         let near =
             reading.nearest.and_then(|at| reading.rows.get(at));
-        let key = near.map_or((String::new(), 0), |row| {
-            (row.id.clone(), row.resets.unwrap_or(0))
-        });
         let (kind, head) = match reading.mood {
             Mood::Out => (
                 StatusKind::Danger,
@@ -215,13 +220,18 @@ fn warn(
             ),
             Mood::Unknown | Mood::Plenty | Mood::Fair => continue,
         };
-        // Running low and then used up are each told once.
+        // Running low and then used up are each toasted once.
         let key = (
-            format!("{}/{:?}", plan.provider, reading.mood),
-            key.0,
-            key.1,
+            plan.provider.clone(),
+            reading.mood,
+            near.map(|row| row.id.clone()).unwrap_or_default(),
         );
-        if told.insert(key) && *primed {
+        // A provider tells a reset a little differently each time, so
+        // the time is kept beside the limit and the latest one holds.
+        let resets =
+            near.and_then(|row| row.resets).unwrap_or(i64::MAX);
+        let before = told.insert(key, resets);
+        if before.is_none() && !first {
             commands.trigger(Toast {
                 kind,
                 head,
@@ -229,7 +239,6 @@ fn warn(
             });
         }
     }
-    *primed = true;
 }
 
 /// Opens `provider`'s limits under it in Settings' endpoints.
@@ -448,8 +457,8 @@ fn detail(plan: &Plan) -> AnyView {
         .boxed()
 }
 
-/// The limits of `provider` under its row in Settings, once it told
-/// them.
+/// The limits of `provider` under its row in Settings, once it
+/// reported them.
 pub fn of_provider(provider: String) -> AnyView {
     keyed(
         resource::<Plans, _>(move |plans| {
@@ -465,7 +474,7 @@ pub fn of_provider(provider: String) -> AnyView {
 }
 
 /// The name of `provider`'s plan beside the provider's name in
-/// Settings, once it told it.
+/// Settings, once it reported it.
 pub fn plan_name(provider: String) -> AnyView {
     keyed(
         resource::<Plans, _>(move |plans| {
@@ -558,7 +567,7 @@ fn line(plan: &Plan) -> AnyView {
 }
 
 /// The plans at a glance, for the Hub's realm page: one line each,
-/// drawn only while a subscription told its limits, with when the
+/// drawn only while a subscription reported its limits, with when the
 /// oldest of them was read.
 pub fn part() -> AnyView {
     keyed(resource::<Plans, _>(glanced), |plans| {

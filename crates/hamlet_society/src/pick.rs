@@ -14,6 +14,7 @@ use bevy::math::Vec2;
 use hamlet_core::client::realm::{
     AgentName, Identity, Lead, Left, Lodging, Shown,
 };
+use hamlet_core::protocol::client::ProfileId;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Hovered>()
@@ -22,6 +23,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Asked>()
         .init_resource::<AskedGround>()
         .init_resource::<Taken>()
+        .init_resource::<Staged>()
         .init_resource::<Following>();
 }
 
@@ -48,10 +50,12 @@ pub enum Thing {
     ChiefPlace(Entity),
     /// The library every agent shares.
     Library,
-    /// The Hand's tower, at the middle of the city.
+    /// The Lighthouse, where the Hand works.
     Hand,
-    /// The house of a profile: the entity that carries its `Profile`
-    /// and `Name`.
+    /// The Hall, where the profiles live.
+    Hall,
+    /// The figure of a profile, on the pier or the stage: the entity
+    /// that carries its `Profile` and `Name`.
     Profile(Entity),
 }
 
@@ -115,10 +119,9 @@ impl Thing {
                 format!("{}'s Hearth", named(chief))
             }
             Thing::Library => "The Library".into(),
-            Thing::Hand => "The Hand's Tower".into(),
-            Thing::Profile(profile) => {
-                format!("{}'s House", lodged(profile, names))
-            }
+            Thing::Hand => "The Lighthouse".into(),
+            Thing::Hall => "The Hall".into(),
+            Thing::Profile(profile) => lodged(profile, names),
         }
     }
 
@@ -139,7 +142,7 @@ impl Thing {
             }
             // A hamlet is known by the name over its common.
             Thing::Common(hamlet) => Thing::Agent(hamlet).name(names),
-            // A profile's house carries what it is lodged under.
+            // A profile's figure carries what it is lodged under.
             Thing::Profile(profile) => match names.get(profile) {
                 Ok((_, _, Some(lodging), ..)) => lodging.0.clone(),
                 _ => Thing::Agent(profile).name(names),
@@ -161,7 +164,7 @@ pub struct Selected(pub Option<Thing>);
 #[derive(Resource, Default, PartialEq)]
 pub struct Also(pub Option<Thing>);
 
-/// Selects `thing`, or nothing, and lets go of any second choice.
+/// Selects `thing`, or nothing, and clears any second choice.
 pub fn select(world: &mut World, thing: Option<Thing>) {
     world.resource_mut::<Selected>().0 = thing;
     world.resource_mut::<Also>().0 = None;
@@ -209,10 +212,15 @@ pub struct TagOpened {
     pub item: Entity,
 }
 
-/// Glides the camera to the pier of the island it is not over,
-/// letting go of any thing it was following.
+/// Glides the camera to the terrace, letting go of any thing it was
+/// following.
 #[derive(Event, Clone, Copy, Debug, PartialEq)]
-pub struct CrossHarbor;
+pub struct GlideToTerrace;
+
+/// The profile chosen on the Hall tab, whose hologram stands on the
+/// stage; none while no profile is chosen there.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Staged(pub Option<ProfileId>);
 
 /// Brings a thing into view, chosen from a panel: where it is already
 /// well inside the view nothing moves, and otherwise the view slides

@@ -123,7 +123,7 @@ const MARK_GAP: f32 = 4.0;
 
 /// A dial showing `amount` on `face`, `icon` and the amount in its
 /// middle, and a smaller dot at `trail`, where what it sets has got
-/// to. It never turns itself: a drag around it hands the amount
+/// to. It never turns itself: a drag around it passes the amount
 /// turned to to `change`, and a bound `amount` follows what that
 /// writes. The knob sits on the rim and keeps the angle to the
 /// pointer it had when the drag began, so it never jumps. While

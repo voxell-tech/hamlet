@@ -16,7 +16,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(PostStartup, show);
 }
 
-/// Puts the logo on the Dock. A bundle's own icon is the same
+/// Sets the logo on the Dock. A bundle's own icon is the same
 /// picture, so this changes nothing for a packaged app.
 #[cfg(target_os = "macos")]
 pub fn show(_main: NonSendMarker) {
@@ -38,7 +38,7 @@ pub fn show(_main: NonSendMarker) {
     }
 }
 
-/// Puts the logo on the window, which the taskbar shows too.
+/// Sets the logo on the window, which the taskbar shows too.
 #[cfg(not(target_os = "macos"))]
 pub fn show(
     _main: NonSendMarker,

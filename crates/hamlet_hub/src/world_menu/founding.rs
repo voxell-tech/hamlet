@@ -17,8 +17,7 @@ use hamlet_core::client::realm::{
 use hamlet_core::desktop::folder::{ChooseFolder, FolderChosen};
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, column, dropdown, frame, label, popup,
-    row,
+    BehaviorExt, FrameProps, column, frame, label, popup, row,
 };
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
@@ -26,7 +25,7 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
-    ICON, Looks, action, button, description, lettered, section,
+    Looks, action, button, description, lettered, pick, section,
 };
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
@@ -94,7 +93,7 @@ impl Founding {
     }
 }
 
-/// The living city profiles that can be the lead, by name.
+/// The living profiles of the Hall that can be the lead, by name.
 fn candidates(world: &World) -> Vec<(protocol::ProfileId, String)> {
     let Some(mut profiles) = world.try_query::<&Profile>() else {
         return Vec::new();
@@ -136,7 +135,7 @@ fn lead() -> impl View {
             hamlet_core::ui::styles::close((
                 section("Its lead"),
                 description(meaning),
-                dropdown(
+                pick(
                     shown,
                     Binding::new(at, move |world, picked: usize| {
                         world.resource_mut::<Founding>().lead =
@@ -145,7 +144,6 @@ fn lead() -> impl View {
                                 .and_then(|at| found.get(at))
                                 .map(|(id, _)| *id);
                     }),
-                    Glyph::Chevron.image(ICON),
                 ),
             ))
             .boxed()
@@ -198,7 +196,7 @@ fn now(world: &World) -> f64 {
         .map_or(0.0, Time::elapsed_secs_f64)
 }
 
-/// Puts the folder chosen in the form's dialog in the form.
+/// Sets the form's folder to the one chosen in its dialog.
 pub(crate) fn chosen(
     chosen: On<FolderChosen>,
     mut commands: Commands,

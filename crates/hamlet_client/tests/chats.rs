@@ -45,6 +45,7 @@ fn a_chat_is_watched_until_removed_and_reopens_without_losing_its_items()
             id: "kept:0".into(),
             at: 1000,
             queued: false,
+            steering: false,
             entry: Entry::Assistant("kept while reconnecting".into()),
         }]));
     app.world_mut().trigger(Reconnected);
@@ -558,6 +559,7 @@ fn a_rejected_page_can_be_requested_again() {
                 id: "first:0".into(),
                 at: 0,
                 queued: false,
+                steering: false,
                 entry: Entry::Notice("A page".into()),
             }])
             .with_earlier(Some("first:0".into())),
@@ -616,6 +618,7 @@ fn item_kinds_chief_fallback_and_structural_changes_survive_text_streaming()
             event: None,
             from: None,
             queued: false,
+            steering: false,
             rewindable: None,
             tool: None,
             files: Vec::new(),

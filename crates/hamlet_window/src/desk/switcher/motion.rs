@@ -25,7 +25,7 @@ use bevy::ui::{
     ZIndex, px,
 };
 use bevy::window::SystemCursorIcon;
-use hamlet_core::fynix::scroll::{ScrollGoal, wheel};
+use hamlet_core::fynix::scroll::{ScrollGoal, wheel_delta};
 use hamlet_core::fynix::{Dragging, OverrideCursor, ReducedMotion};
 use hamlet_core::ui::theme::Themed;
 use hamlet_core::ui::widgets::effects::EffectSettings;
@@ -284,8 +284,8 @@ fn preview(
     }
 }
 
-/// Shows a closed hand while a tab is dragged, and puts back only the
-/// cursor this set once it is let go.
+/// Sets a closed hand while a tab is dragged, and restores only the
+/// cursor this set once it is released.
 fn grab(
     dragged: Res<TabDrag>,
     mut shown: ResMut<OverrideCursor>,
@@ -422,7 +422,7 @@ fn wheel_across(
     else {
         return;
     };
-    let (turned, notched) = wheel(&scroll, *per_line);
+    let (turned, notched) = wheel_delta(&scroll, *per_line);
     if turned.y.abs() <= turned.x.abs() {
         return;
     }

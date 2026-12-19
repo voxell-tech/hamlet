@@ -11,7 +11,7 @@ use super::worker::RepositoryWriteLock;
 use super::{CHARACTER, branch, outside_git, worktree};
 use crate::realm::jobs::{Fork, Job};
 use crate::realm::layout::Layout;
-use crate::society::{city, hamlet_agents, library as shelf};
+use crate::society::{hall, hamlet_agents, library as shelf};
 
 /// The longest a failed job waits before it runs again.
 const MOST_WAIT: i64 = 300_000;
@@ -114,6 +114,9 @@ pub(crate) fn run(
         Job::BringHome { agent } => {
             bring_home(db, layout, *agent, at)
         }
+        Job::Adopt { agent, from } => {
+            super::adoption::graft(db, layout, *agent, *from, at)
+        }
         Job::Shelve { offer } => shelve(db, layout, *offer, at),
         Job::DreamEnd {
             dream,
@@ -125,7 +128,7 @@ pub(crate) fn run(
     }
 }
 
-/// Shelves the skill of `offer` once, and takes it out of the
+/// Shelves the skill of `offer` once, and removes it from the
 /// offerer's worktree while it is as offered.
 fn shelve(
     db: &mut Db,
@@ -201,7 +204,7 @@ fn plant(
     if let Ok(repo) = Repository::open(&path)
         && repo.tip(MAIN)?.is_some()
     {
-        return city::planted(db, profile);
+        return hall::planted(db, profile);
     }
     remove_folder(&path)?;
     let repo = Repository::create(&path)?;
@@ -229,7 +232,7 @@ fn plant(
             )?;
         }
     }
-    city::planted(db, profile)
+    hall::planted(db, profile)
 }
 
 /// Starts the branch of `agent` when it has none, and checks out its
@@ -240,7 +243,7 @@ fn make_worktree(
     agent: AgentId,
 ) -> Result<()> {
     let found = worktree(db, layout, agent)?;
-    if !city::get(db, found.profile)?.planted {
+    if !hall::get(db, found.profile)?.planted {
         bail!("its profile's repository is not made yet");
     }
     let repo = Repository::open(&layout.repository(found.profile))?;
@@ -317,10 +320,22 @@ pub(crate) fn commit(
     at: i64,
 ) -> Result<Option<CommitId>> {
     let found = worktree(db, layout, agent)?;
-    let Ok(folder) = Folder::open(&found.path) else {
+    commit_to(layout, found.profile, agent, &found.path, at)
+}
+
+/// Commits the worktree at `path` of `agent` to its branch in the
+/// repository of `profile`, returning the new tip when it changed.
+pub(super) fn commit_to(
+    layout: &Layout,
+    profile: ProfileId,
+    agent: AgentId,
+    path: &std::path::Path,
+    at: i64,
+) -> Result<Option<CommitId>> {
+    let Ok(folder) = Folder::open(path) else {
         return Ok(None);
     };
-    let repo = Repository::open(&layout.repository(found.profile))?;
+    let repo = Repository::open(&layout.repository(profile))?;
     let branch = branch(agent);
     if repo.tip(&branch)?.is_none() {
         return Ok(None);

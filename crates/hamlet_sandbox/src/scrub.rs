@@ -42,7 +42,7 @@ impl Scrubber {
         text[..cut].to_owned()
     }
 
-    /// The text it held back, let out once nothing more comes.
+    /// The text it buffered, released once no more input comes.
     pub fn flush(&mut self) -> String {
         std::mem::take(&mut self.held)
     }

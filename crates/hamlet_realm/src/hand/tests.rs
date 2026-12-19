@@ -13,7 +13,7 @@ use crate::play::Played;
 use crate::sky::CameraSettings;
 use crate::{Clock, bubble};
 
-/// The files the hand told of.
+/// The files the hand emitted as [`FileDropped`].
 #[derive(Resource, Default)]
 struct Log {
     files: Vec<PathBuf>,

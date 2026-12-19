@@ -16,14 +16,17 @@ files at the root of `memory/`, at most 8000 characters in all, then each
 folder's `description:` from its `MEMORY.md`), the skills and the place.
 
 The place says that a message from an agent opens with a bracketed
-heading naming it, as `[A notification from agent#3 (Mira)]`, and that
-only a chief's own lines carry a chief's instructions.
+heading naming it, as `[A notification from agent#3 (Mira)]`, that one
+from a parent or the Hand answering a failed turn opens `[A reply from
+agent#4 (bob)]`, and that only a chief's own lines carry a chief's
+instructions.
 
 The parts are built again before each request. An agent reads what it
 may spend with `read_budget`, and the profiles and other hamlets with
 `read_realm`, so spending and changes to those listings leave the prompt
 as it was. The place still names who the agent answers to, who answers
 to it and whom it can reach, so a new hamlet, lead or child changes it.
+What a compaction summarised, an agent reads with `read_history`.
 
 A worker's prompt is the charter, the machine, the project and its
 place, with no character, memory or skills. An errand (the librarian's

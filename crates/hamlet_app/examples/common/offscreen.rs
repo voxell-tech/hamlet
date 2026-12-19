@@ -41,7 +41,7 @@ pub fn plugins(size: UVec2) -> PluginGroupBuilder {
 pub struct Target(Handle<Image>, f32);
 
 impl Target {
-    /// Gives `app` an image of `pixels` to draw into.
+    /// Inserts into `app` an image of `pixels` to draw into.
     pub fn insert(app: &mut App, pixels: UVec2, scale: f32) {
         let image = Image::new_target_texture(
             pixels.x,

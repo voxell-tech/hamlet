@@ -66,6 +66,7 @@ impl ClientMessage {
             | Self::Rewind(Rewind { id, .. })
             | Self::Compact(Compact { id, .. })
             | Self::Withdraw(Withdraw { id, .. })
+            | Self::SteerNow(SteerNow { id, .. })
             | Self::ImportProject(ImportProject { id, .. })
             | Self::Retry(Retry { id, .. })
             | Self::Mcp(Mcp { id, .. })
@@ -106,6 +107,7 @@ impl ClientMessage {
                 Terminal::Open { id, .. }
                 | Terminal::Watch { id, .. }
                 | Terminal::Close { id, .. }
+                | Terminal::Cancel { id, .. }
                 | Terminal::Rename { id, .. },
             )
             | Self::WebIde(WebIde { id, .. }) => Some(id),
@@ -171,6 +173,8 @@ pub enum ClientMessage {
     Compact(Compact),
     #[serde(rename = "withdraw")]
     Withdraw(Withdraw),
+    #[serde(rename = "steer-now")]
+    SteerNow(SteerNow),
     #[serde(rename = "import-project")]
     ImportProject(ImportProject),
     #[serde(rename = "retry")]

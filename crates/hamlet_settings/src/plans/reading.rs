@@ -14,7 +14,7 @@ pub const CHATGPT_USAGE: &str = "https://chatgpt.com/settings/usage";
 const PACE_FROM: f64 = 0.02;
 const PACE_USED: f64 = 5.0;
 
-/// Minutes after which what a provider told may have changed.
+/// Minutes after which what a provider reported may have changed.
 const STALE_MINUTES: i64 = 10;
 
 /// The percent left above which a window has plenty, and above which
@@ -24,7 +24,9 @@ const SOME: f64 = 25.0;
 
 /// How a plan, or one of its windows, stands, from least to most in
 /// need of the chief.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 pub enum Mood {
     /// The provider does not say how much is used.
     Unknown,
@@ -81,11 +83,11 @@ pub struct Reading {
     pub nearest: Option<usize>,
     /// "Checked 2 min ago", or "Refused at 14:28".
     pub when: String,
-    /// When it was told, in milliseconds since the epoch.
+    /// When it was reported, in milliseconds since the epoch.
     pub checked: i64,
-    /// What it told is old enough to have changed.
+    /// What it reported is old enough to have changed.
     pub stale: bool,
-    /// A window reset since it was told, so it is read again.
+    /// A window reset since it was reported, so it is read again.
     pub due: bool,
 }
 
@@ -169,8 +171,8 @@ fn row(
         }
         _ => None,
     };
-    // The pace is the use told over the time gone when it was told,
-    // so it holds until the next check.
+    // The pace is the use reported over the time gone when it was
+    // reported, so it holds until the next check.
     let elapsed = into(checked.min(now));
     // What would be used by the reset at the pace so far.
     let projected = match (used, elapsed) {

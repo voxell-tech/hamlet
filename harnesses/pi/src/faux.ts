@@ -25,7 +25,7 @@ import type { Limits } from "./protocol.ts";
 
 type ToolArguments = Parameters<typeof fauxToolCall>[1];
 
-/** A provider's limits as a script gives them: what a read answers, or what a turn learns. */
+/** A provider's limits as a script provides them: what a read answers, or what a turn learns. */
 const ScriptLimits = Type.Object(
     {
         plan: Type.Optional(Type.String()),
@@ -292,10 +292,10 @@ export function scriptedProvider(
     return made;
 }
 
-/** The limits each faux provider's script gives a read. */
+/** The limits each faux provider's script provides to a read. */
 const told = new WeakMap<Provider, Static<typeof ScriptLimits>>();
 
-/** What a read of `provider`'s limits answers, when it is a faux provider whose script gives them. */
+/** What a read of `provider`'s limits answers, when it is a faux provider whose script provides them. */
 export function fauxLimits(provider: Provider): Limits | undefined {
     const limits = told.get(provider);
     return limits === undefined

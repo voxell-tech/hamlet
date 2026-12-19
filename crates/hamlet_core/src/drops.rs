@@ -12,7 +12,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// A node, or any node in it, that takes the files dropped on it,
-/// which the world's hand tells as [`FileDropped`].
+/// which the world's hand emits as [`FileDropped`].
 #[derive(Component)]
 pub struct FileDrop;
 

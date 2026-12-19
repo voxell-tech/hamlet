@@ -6,6 +6,8 @@ pub mod asking;
 pub mod chat;
 mod clock;
 pub mod convo;
+pub(crate) mod dictation;
+mod drafted;
 mod folder;
 pub mod hub;
 pub mod links;
@@ -21,6 +23,7 @@ mod sounds;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod toasts;
+mod unread;
 pub mod viewer;
 pub mod wait;
 pub mod world_menu;
@@ -50,6 +53,9 @@ pub fn plugin(app: &mut App) {
         reference::plugin,
         sounds::plugin,
         toasts::plugin,
+        dictation::plugin,
+        drafted::plugin,
+        unread::plugin,
     ))
     .add_systems(
         PreUpdate,

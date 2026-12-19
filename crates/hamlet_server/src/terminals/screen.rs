@@ -45,6 +45,8 @@ pub(crate) struct Screen {
     pub(super) seq: u64,
     /// Whether a command run in it has not yet ended.
     pub(super) running: bool,
+    /// The keys of the shell calls running in it, oldest first.
+    pub(super) calls: Vec<String>,
     pub(super) ended: Option<i64>,
 }
 
@@ -164,6 +166,7 @@ impl Screen {
             entered: None,
             last: None,
             running: false,
+            calls: Vec::new(),
             seq: 0,
             ended: None,
         }

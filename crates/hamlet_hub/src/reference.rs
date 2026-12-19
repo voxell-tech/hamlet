@@ -14,7 +14,6 @@ use bevy::ecs::system::{Commands, Local, Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::pointer::PointerButton;
-use bevy::ui::{AlignItems, UiRect, px};
 use bevy::window::SystemCursorIcon;
 use hamlet_core::client::realm::{
     self as agents, HamletId, Identity, Kind, Lead, Left, Profile,
@@ -22,18 +21,15 @@ use hamlet_core::client::realm::{
 };
 use hamlet_core::desktop::clipboard::CopyRich;
 use hamlet_core::fynix::EntityCursor;
-use hamlet_core::fynix::tokens::Tone;
-use hamlet_core::fynix::views::{
-    Atom, FrameProps, TooltipExt, label, row,
-};
+use hamlet_core::fynix::views::{Atom, TooltipExt};
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::address::{Address, is_address};
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::sound::{Cue, Sound};
 use hamlet_core::ui::markdown::AgentLinks;
-use hamlet_core::ui::styles::{note, raised};
+use hamlet_core::ui::styles::{note, reference_chip};
 use hamlet_core::ui::theme::HamletTheme;
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, Cx, View};
 
 use crate::convo::{talk_to, talk_to_hand};
@@ -41,9 +37,6 @@ use crate::hub;
 
 /// The attribute rich text carries the words of a reference in.
 const ATTRIBUTE: &str = "data-hamlet-reference";
-
-/// The size of a chip's glyph and words.
-const CHIP_TEXT: f32 = 12.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.insert_resource(links())
@@ -179,19 +172,7 @@ fn mark_of(world: &World, agent: Entity) -> Option<Glyph> {
 
 /// The face of a chip: its mark and name on the reference fill.
 fn face(cx: &mut Cx, mark: Glyph, name: String) -> impl View + use<> {
-    let theme = cx.theme();
-    row((
-        raised(glyph(mark, CHIP_TEXT).tone(Tone::Reference)),
-        label(name)
-            .size(CHIP_TEXT)
-            .wrap(false)
-            .tone(Tone::Reference),
-    ))
-    .gap(4.0)
-    .align(AlignItems::Center)
-    .padding(UiRect::axes(px(6.0), px(1.0)))
-    .fill(theme.palette.status.info.fill)
-    .radius(theme.space.round)
+    reference_chip(cx, Some(mark), name)
 }
 
 /// The chip of `agent` as the chat draws it, to be read only: a press

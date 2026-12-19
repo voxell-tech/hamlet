@@ -31,6 +31,7 @@ pub(super) fn conversation() -> Transcript {
             id: "entry-0:0".into(),
             at: 1_791_374_400_000,
             queued: false,
+            steering: false,
             entry: Entry::Chief {
                 name: "chief".into(),
                 text: "Is this the pear tree, or this one? Notes:"
@@ -58,6 +59,7 @@ pub(super) fn conversation() -> Transcript {
             id: "entry-1:0".into(),
             at: 1_791_374_460_000,
             queued: false,
+            steering: false,
             entry: Entry::Assistant(
                 "The one on the left has pears on it.".into(),
             ),
@@ -82,7 +84,8 @@ fn thumbnail(n: u8) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Gives each thumbnail asked for a picture, as the server would.
+/// Supplies a picture to each thumbnail requested, as the server
+/// would.
 fn answer(request: On<Download>, mut commands: Commands) {
     let n = request.image.as_bytes()[0];
     let n = (n as char).to_digit(16).unwrap_or(0) as u8;

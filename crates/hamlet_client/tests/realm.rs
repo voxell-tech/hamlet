@@ -121,10 +121,12 @@ fn recorded_approvals_join_the_founders_needs_until_closed() {
                     ..
                 } = &wait.detail
                 {
-                    assert_eq!(says, "wants to run");
+                    assert_eq!(says, "wants to run a command");
                     let line = wait.line(80);
                     assert!(
-                        line.starts_with("ada wants to run `printf"),
+                        line.starts_with(
+                            "ada wants to run a command `printf"
+                        ),
                         "{line}"
                     );
                 } else {

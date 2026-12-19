@@ -69,7 +69,7 @@ fn paint_scrollbars(
     let ink = theme.palette.text;
     let painted = ScrollbarStyle {
         rest: ink.with_alpha(BAR_REST),
-        hot: ink.with_alpha(BAR_HOT),
+        highlight: ink.with_alpha(BAR_HOT),
         ..*style
     };
     style.set_if_neq(painted);
@@ -400,7 +400,7 @@ impl StatusKind {
             Self::Danger => Tone::Critical,
             Self::Info => Tone::Info,
             Self::Attention => Tone::Attention,
-            Self::Rest => Tone::Rest,
+            Self::Rest => Tone::Neutral,
         }
     }
 }
@@ -782,7 +782,7 @@ impl TextTokens for HamletTheme {
             Tone::Warning => palette.status.warning.mark,
             Tone::Info => palette.status.info.mark,
             Tone::Attention => palette.status.attention.mark,
-            Tone::Rest => palette.status.rest.mark,
+            Tone::Neutral => palette.status.rest.mark,
             Tone::Reference => palette.status.info.ink,
             Tone::OnSolid => palette.status.success.on_solid,
             Tone::SuccessText => palette.status.success.ink,
@@ -851,7 +851,7 @@ impl SurfaceTokens for HamletTheme {
     /// A slider's groove, from a button toward the edge of a field
     /// until an unfilled track stands out from the panel as a
     /// control's edge does.
-    fn groove(&self) -> Color {
+    fn slider_track(&self) -> Color {
         let (fill, edge) = (self.palette.button_hover, self.edge());
         (0..=20)
             .map(|step| GROOVE + (1.0 - GROOVE) * step as f32 / 20.0)
@@ -991,7 +991,7 @@ impl SpacingTokens for HamletTheme {
         self.space.gap
     }
 
-    fn row(&self) -> f32 {
+    fn row_height(&self) -> f32 {
         self.space.row
     }
 
@@ -999,11 +999,11 @@ impl SpacingTokens for HamletTheme {
         self.space.round
     }
 
-    fn divider(&self) -> f32 {
+    fn divider_thickness(&self) -> f32 {
         self.space.divider
     }
 
-    fn divider_grip(&self) -> f32 {
+    fn divider_hit_thickness(&self) -> f32 {
         self.space.divider_grip
     }
 

@@ -66,9 +66,10 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
 | `hamlet_desktop` | File and link openers, editor files, dialogs, clipboard, wake locks and window icon |
 | `hamlet_import` | Other programs' conversations found on the chief's machine or in an export, read as the `Imported` a client sends (C35), and the MCP servers they list (C36) |
+| `hamlet_dictation` | Speech to text from the microphone: capture, resampling, voice activity, whisper.cpp and the model download; the window uses it through `hamlet_app`'s `dictation` feature (`dev --dictation`) |
 | `hamlet_update` | A release updating itself; its `check` feature, the window's alone, touches the network |
 | `hamlet_assets` | Embedded assets and Bevy asset loading |
-| `hamlet_realm` | The islands, the city, the harbor, hamlets, houses, roads, robots, the Hand, the library, chief, sound and camera; in the window, the world's panel, the card over its things, the chief's page and the Sight page (`panels.rs`) |
+| `hamlet_realm` | The island, the terrace (Lighthouse, Hall, Library, Hearth), the harbor, hamlets, houses, roads, robots, the Hand, chief, sound and camera; in the window, the world's panel, the card over its things, the chief's page and the Sight page (`panels.rs`) |
 | `hamlet_ui` | The widget kit: theme, styles, controls and effects, with no client state |
 | `hamlet_vfx` | Visual effects |
 | `hamlet_testing` | Fixtures shared by tests, including a server process on a scratch realm |
@@ -176,6 +177,7 @@ and serves the realm again.
 | `knowledge/` | What agents know, on disk: the jobs on their own thread, edits, papers, merges, dreams, library, promotion and versions |
 | `runtimes/` | The harness runtime processes, their lines, and what each is sent |
 | `conversations/` | Conversations, inputs and turns, prompts, chats, dreams, imports and what follows an input's end |
+| `watches.rs`, `society/watches.rs` | Watches an agent registers and the wake they owe its conversation ([`watches.md`](watches.md)) |
 | `calls/` | What a runtime asks during a turn: permissions, execution once per key, tool runs, and the society's tools |
 | `clients/` | Connections, request handlers, the state and its changes, transcripts, documents and the chief's `/` commands |
 | `attachments/` | Images and files on a chief's line, and the inbox (C33, S29, H30) |
@@ -223,9 +225,10 @@ Search the module names above first. The ones that are not obvious:
 | The Files panel | `hamlet_web/src/files.rs`; `hamlet_server/src/web_ide.rs` |
 | The Files panel's colours | `hamlet_web/src/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
 | Add to chat from a page | `hamlet_web/src/files/context.rs`, `AddToChat` in `hamlet_society/src/chat.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
-| The two islands | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
+| The island | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
 | Robot motion | `hamlet_realm/src/keeper/acts/`; [`robots.md`](robots.md) |
 | Panels' colors, sizes and icons | `assets/themes/`, `hamlet_ui/src/theme.rs`, `styles.rs` |
+| A part that folds, an icon button, a rail row, a side that scrolls | `hamlet_ui/src/widgets/icons.rs::fold_mark`, `widgets/disclosure.rs`, `styles.rs::{ghost_icon, rail_icon, side_scroll, Told}`: build a new one from these, not by hand |
 | World colors, size or timing | `assets/palette.toml`, `world.toml`, `vfx.toml`, `ui.toml`, `chat.toml` |
 
 ## Tuning and previewing the window

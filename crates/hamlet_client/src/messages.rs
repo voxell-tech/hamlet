@@ -23,9 +23,11 @@ pub fn plugin(app: &mut App) {
                 let message = message.event();
                 outbox.push(protocol::ClientMessage::Say(
                     protocol::Say {
+                        defer_compaction: message.defer_compaction,
                         files: message.files.clone(),
                         id: message.request.clone(),
                         images: message.images.clone(),
+                        queue: message.queue,
                         to: message.to,
                         text: message.text.clone(),
                     },
@@ -124,6 +126,22 @@ pub fn plugin(app: &mut App) {
             },
         )
         .add_observer(
+            |steer: On<SteerNow>,
+             chats: Query<&Chat>,
+             mut outbox: ResMut<Outbox>| {
+                let steer = steer.event();
+                if let Ok(chat) = chats.get(steer.chat) {
+                    outbox.push(protocol::ClientMessage::SteerNow(
+                        protocol::SteerNow {
+                            id: steer.request.clone(),
+                            chat: chat.0.clone(),
+                            item: steer.item.clone(),
+                        },
+                    ));
+                }
+            },
+        )
+        .add_observer(
             |withdraw: On<Withdraw>,
              chats: Query<&Chat>,
              mut outbox: ResMut<Outbox>| {
@@ -151,6 +169,11 @@ pub struct ChiefMessage {
     pub images: Vec<protocol::AttachedImage>,
     /// The files the line carries, already uploaded (C33).
     pub files: Vec<protocol::AttachedFile>,
+    /// Whether the line waits for the agent's running turn to end,
+    /// instead of steering it.
+    pub queue: bool,
+    /// Whether the line's turn keeps the whole conversation (C28).
+    pub defer_compaction: bool,
 }
 
 impl ChiefMessage {
@@ -162,6 +185,8 @@ impl ChiefMessage {
             text,
             images: Vec::new(),
             files: Vec::new(),
+            queue: false,
+            defer_compaction: false,
         }
     }
 }
@@ -217,6 +242,16 @@ pub struct Compact {
 /// A request to take back the chief's queued line `item` of a chat.
 #[derive(EntityEvent, Clone, Debug)]
 pub struct Withdraw {
+    #[event_target]
+    pub chat: Entity,
+    pub request: RequestId,
+    pub item: String,
+}
+
+/// A request to send the chief's queued line `item` of a chat into
+/// the agent's running turn now.
+#[derive(EntityEvent, Clone, Debug)]
+pub struct SteerNow {
     #[event_target]
     pub chat: Entity,
     pub request: RequestId,

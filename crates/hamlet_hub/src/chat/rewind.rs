@@ -110,7 +110,7 @@ pub(super) fn mark(
 pub(super) fn withdraw(chat: Entity, entry: String) -> impl View {
     let back = button(glyph(Glyph::Cross, ICON))
         .padding(UiRect::all(px(AROUND)))
-        .tip("Take back")
+        .tip("Cancel")
         .variant(Variant::Text)
         .on_activate(move |world| {
             world.trigger(Withdraw {

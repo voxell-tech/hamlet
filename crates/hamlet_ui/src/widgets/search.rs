@@ -25,7 +25,7 @@ pub fn plugin(app: &mut App) {
 #[derive(Component, Clone)]
 struct Typed(Arc<dyn Fn(&mut World, String) + Send + Sync>);
 
-/// Hands each search field's new text to its [`Typed`].
+/// Writes each search field's new text to its [`Typed`].
 fn follow(
     texts: Query<(&EditableText, &ChildOf), Changed<EditableText>>,
     fields: Query<&Typed>,

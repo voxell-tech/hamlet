@@ -19,7 +19,6 @@ use hamlet_core::toasts::WatchRequest;
 use hamlet_core::ui::styles::ICON;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
-use hamlet_society::orders::{CarryHearth, CarryHouse, CarryLibrary};
 use hamlet_society::pick::{Also, FocusOn, Selected, Thing, select};
 use hamlet_society::thing_items::ThingItems;
 
@@ -120,7 +119,7 @@ fn add_under(world: &World, parent: Entity) -> Option<AnyView> {
     })
 }
 
-/// The items about the city profile `agent` is of.
+/// The items about the profile of the Hall `agent` is of.
 fn of_profile(world: &World, agent: Entity) -> Vec<AnyView> {
     let Some(tag) = ProfileTag::of(world, agent) else {
         return Vec::new();
@@ -152,7 +151,7 @@ fn of_profile(world: &World, agent: Entity) -> Vec<AnyView> {
     items
 }
 
-/// Makes a city profile of what the agent `agent` learned.
+/// Makes a profile of the Hall of what the agent `agent` learned.
 fn make_profile(world: &World, agent: Entity) -> Option<AnyView> {
     let of_hamlet = world.get::<Kind>(agent).map(|kind| kind.0)
         == Some(protocol::AgentKind::Hamlet);
@@ -176,27 +175,6 @@ fn make_profile(world: &World, agent: Entity) -> Option<AnyView> {
 fn focus(thing: Thing) -> AnyView {
     item(Glyph::Aim, Tone::Dim, "Focus", move |w| {
         w.trigger(FocusOn { thing, stay: false });
-    })
-}
-
-/// Opens a channel from `agent`, an agent of a hamlet, while there is
-/// one it may have.
-fn channel(world: &World, agent: Entity) -> Option<AnyView> {
-    let of_hamlet = world.get::<Kind>(agent).map(|kind| kind.0)
-        == Some(protocol::AgentKind::Hamlet);
-    (of_hamlet
-        && world.get::<Left>(agent).is_none()
-        && Actions::is_allowed(world, "channel")
-        && !super::channel::choices(world, agent, "").is_empty())
-    .then(|| {
-        item(
-            Glyph::Signpost,
-            Tone::Reference,
-            "Open a Channel",
-            move |world| {
-                super::ask_channel(world, agent);
-            },
-        )
     })
 }
 
@@ -270,7 +248,6 @@ fn for_agent(
     at: Vec2,
 ) -> Vec<AnyView> {
     let mut items = Vec::from_iter(add_under(world, agent));
-    items.extend(channel(world, agent));
     items.extend(from_parts(world, thing));
     if world.get::<Busy>(agent).is_some() {
         let head =
@@ -279,6 +256,7 @@ fn for_agent(
     }
     items.extend(of_profile(world, agent));
     items.extend(make_profile(world, agent));
+    items.extend(unread_item(world, agent));
     items.push(item(
         Glyph::Notes,
         Tone::Dim,
@@ -298,7 +276,6 @@ fn for_agent(
         .flatten()
         .filter_map(|thing| plain_agent(world, thing))
         .find(|other| *other != agent);
-    // Its channels are opened and closed in its details.
     if let Some(them) =
         other.filter(|_| Actions::is_allowed(world, "merge"))
     {
@@ -462,29 +439,27 @@ fn for_chief(thing: Thing, chief: Entity) -> Vec<AnyView> {
                 });
             },
         ),
-        item(Glyph::Move, Tone::Dim, "Move the Hearth", |w| {
-            w.trigger(CarryHearth);
-        }),
     ]
 }
 
-fn for_library(thing: Thing) -> Vec<AnyView> {
-    vec![
-        focus(thing),
-        item(Glyph::Move, Tone::Dim, "Move", |w| {
-            w.trigger(CarryLibrary);
+/// Marks `agent` unread again, or read, when it has finished a turn
+/// to read.
+fn unread_item(world: &World, agent: Entity) -> Option<AnyView> {
+    if !crate::unread::has_finished(world, agent) {
+        return None;
+    }
+    match crate::unread::is_unread(world, agent) {
+        true => Some(item(
+            Glyph::Eye,
+            Tone::Dim,
+            "Mark as Read",
+            move |w| crate::unread::mark_read_now(w, agent),
+        )),
+        false => world.get::<Busy>(agent).is_none().then(|| {
+            item(Glyph::Moon, Tone::Dim, "Mark as Unread", move |w| {
+                crate::unread::mark_unread(w, agent);
+            })
         }),
-    ]
-}
-
-/// Whether [`items`] holds anything for `thing`.
-pub(super) fn has_items(world: &World, thing: Thing) -> bool {
-    match (thing, agents::hand(world)) {
-        (Thing::Hand, Some(hand)) => {
-            world.get::<Busy>(hand).is_some()
-        }
-        (Thing::Hand, None) => false,
-        _ => true,
     }
 }
 
@@ -512,29 +487,18 @@ pub(super) fn items(
         Thing::Chief(chief) | Thing::ChiefPlace(chief) => {
             for_chief(thing, chief)
         }
-        Thing::Library => for_library(thing),
-        // Its tower stays where the city puts it.
+        // What stands on the terrace stays where it is.
+        Thing::Library | Thing::Hall => vec![focus(thing)],
         Thing::Hand => match agents::hand(world) {
-            Some(hand) => Vec::from_iter(stop_hand(world, hand)),
+            Some(hand) => {
+                let mut items =
+                    Vec::from_iter(stop_hand(world, hand));
+                items.extend(unread_item(world, hand));
+                items
+            }
             None => Vec::new(),
         },
         // Selecting it already opens its page.
-        Thing::Profile(profile) => {
-            let mut items = Vec::new();
-            let housed = world
-                .get::<hamlet_core::client::realm::Profile>(profile)
-                .is_some_and(|s| s.0.house.is_some());
-            if housed && Actions::is_allowed(world, "move-house") {
-                items.push(item(
-                    Glyph::Move,
-                    Tone::Dim,
-                    "Move",
-                    move |w| {
-                        w.trigger(CarryHouse(profile));
-                    },
-                ));
-            }
-            items
-        }
+        Thing::Profile(_) => Vec::new(),
     }
 }

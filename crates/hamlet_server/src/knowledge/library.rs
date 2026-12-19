@@ -28,6 +28,7 @@ const STARTERS: &[Starter] = &[
     starter!("read-webpage", ["SKILL.md", "scripts/read.py"]),
     starter!("write-skill", ["SKILL.md"]),
     starter!("manage-memory", ["SKILL.md"]),
+    starter!("reorganize-subtree", ["SKILL.md", "scripts/survey.py"]),
 ];
 
 /// The most a skill's files may hold, together.
@@ -177,7 +178,7 @@ pub(crate) fn shelve(
     Ok(commit)
 }
 
-/// Takes the skill `name` off the shelf, by `by`, and checks the
+/// Removes the skill `name` from the shelf, by `by`, and checks the
 /// library out.
 pub(crate) fn unshelve(
     layout: &Layout,
@@ -209,7 +210,7 @@ pub(crate) fn unshelve(
 }
 
 impl Core<'_, '_> {
-    /// Takes `skill` off the library's shelves, as `by` asks.
+    /// Removes `skill` from the library's shelves, as `by` asks.
     pub(crate) fn unshelve_skill(
         &mut self,
         by: Actor,

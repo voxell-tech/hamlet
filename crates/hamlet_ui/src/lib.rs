@@ -63,7 +63,7 @@ pub fn built(
     Built(build)
 }
 
-/// The view `make` gives with the context in hand, for one made
+/// The view `make` returns with the context in hand, for one made
 /// where there is none, as in a `keyed` view.
 pub fn with_cx<V: View>(
     make: impl FnOnce(&Cx) -> V + 'static,

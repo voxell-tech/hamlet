@@ -6,7 +6,6 @@ use super::wickstep::Rune;
 use super::*;
 use crate::Clock;
 use crate::generator::Passage;
-use crate::generator::land::IslandId;
 use crate::generator::society::{AgentId, Society};
 use crate::generator::testing::{rehearse, stand_in};
 use crate::hamlet::Housed;
@@ -14,7 +13,7 @@ use crate::keeper::Act;
 use crate::play::{Play, Played};
 use crate::sky::Quality;
 
-/// The actions the world was told of.
+/// The actions the world received.
 #[derive(Resource, Default)]
 struct Log(Vec<Play>);
 
@@ -124,6 +123,8 @@ fn talking_to_an_agent_sends_the_mascot_beside_it_by_wickstep() {
         cast.at(mascot).xz().distance(cast.waystone().xz()) < 0.1
     );
 
+    // However near the agent stands, it is too far to walk.
+    cast.app.world_mut().resource_mut::<ChiefSettings>().afoot = 1.0;
     cast.talk_to(Some(cast.agent));
     cast.run(2.0 / 60.0);
     assert!(matches!(cast.mascot().phase, Phase::Out { .. }));
@@ -217,15 +218,13 @@ fn a_look_is_kept_and_read_back() {
 }
 
 #[test]
-fn a_kept_look_or_place_that_does_not_parse_is_refused_and_left() {
+fn a_kept_look_that_does_not_parse_is_refused_and_left() {
     let home = Scratch::new("chief-unparsed");
     let file = Look::file(&home, "wren");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     for (file, text) in [
         (file.clone(), "hat = \"crown\"\n"),
         (file.clone(), "hat = \"helmet\"\n"),
-        (file.with_extension("place"), "12.5\n"),
-        (Stood::file(&home), "north 3\n"),
     ] {
         std::fs::write(&file, text).unwrap();
         let error = Kept::read(&home).unwrap_err().to_string();
@@ -245,45 +244,23 @@ fn a_kept_look_or_place_that_does_not_parse_is_refused_and_left() {
 }
 
 #[test]
-fn a_place_set_down_elsewhere_stands_there_and_is_remembered() {
-    let mut cast = Cast::new();
-    let was = cast.at(cast.settled().place).xz();
-    let to = was + Vec2::new(40.0, 25.0);
-    let chief = cast.chief;
-    cast.app.world_mut().entity_mut(chief).insert(Stands(to));
-    cast.run(0.2);
-    let now = cast.at(cast.settled().place).xz();
-    assert!(now.distance(to) < 0.01, "{now} {to}");
-    // The ground it holds went with it.
-    let society = cast.app.world().resource::<Society>();
-    assert_eq!(society.claims.len(), 1);
-    assert_eq!(society.claims[0].at, to);
-
-    let home = Scratch::new("chief-kept-place");
-    assert_eq!(Kept::read(&home).unwrap().place("wren"), None);
-    Stands(to).write(&home, "wren").unwrap();
-    assert_eq!(
-        Kept::read(&home).unwrap().place("wren"),
-        Some(Stands(to))
-    );
-}
-
-#[test]
-fn a_chief_keeps_a_spot_of_its_own_beside_the_tower() {
+fn the_first_chief_has_the_hearth_on_the_terrace() {
     let mut cast = Cast::new();
     let land = cast.app.world().resource::<Land>().clone();
     let spacing = land.set.land.site_spacing;
     let place = cast.at(cast.settled().place).xz();
-    assert_eq!(land.island_at(place), IslandId::City);
-    assert!((place.length() - land.set.land.city_ring).abs() < 1e-3);
+    let hearth = land.terrace().place(crate::terrace::HEARTH);
+    assert!(place.distance(hearth) < 1e-3);
     assert_eq!(place::stand(&land, &[]), Some(place));
 
-    // A second chief stands somewhere else.
+    // A second chief stands somewhere else, off the terrace.
     let other =
         arrive(cast.app.world_mut(), "robin", Look::default());
     cast.run(0.1);
     let settled = *cast.app.world().get::<Settled>(other).unwrap();
     let second = cast.at(settled.place).xz();
     assert!(second.distance(place) > spacing * 0.5);
-    assert_eq!(land.island_at(second), IslandId::City);
+    assert!(
+        second.distance(land.terrace().at) > land.terrace().radius
+    );
 }

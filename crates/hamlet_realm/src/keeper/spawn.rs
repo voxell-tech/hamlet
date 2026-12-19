@@ -45,7 +45,7 @@ fn part(
 /// Spawns a robot standing at `at`. It stays where it is put unless
 /// it is given a `Trip`. With `born`, the clock time of its
 /// creation, it plays its first appearance from then; without, it is
-/// simply there, idle.
+/// there, idle.
 pub fn spawn_agent(
     commands: &mut Commands,
     kit: &Kit,

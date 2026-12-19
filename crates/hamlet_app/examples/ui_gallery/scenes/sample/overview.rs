@@ -154,10 +154,8 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         .collect();
     let mut moss = hamlet_testing::realm::profile(90, "moss", &[]);
     moss.arrival = protocol::Arrival::Waiting;
-    moss.house = None;
     let mut burr = hamlet_testing::realm::profile(91, "burr", &[]);
     burr.arrival = protocol::Arrival::Turned;
-    burr.house = None;
     state.profiles.extend([moss, burr]);
     if scene != Scene::Toasts {
         // The chief holds the door, so moss is a wait
@@ -192,11 +190,6 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
         for profile in &mut next.profiles {
             if profile.name == "moss" {
                 profile.arrival = protocol::Arrival::Housed;
-                profile.house = Some(protocol::HouseAt {
-                    turn: 0.0,
-                    x: 40.0,
-                    z: 12.0,
-                });
             }
         }
         let mut wait = hamlet_testing::realm::wait("toast");

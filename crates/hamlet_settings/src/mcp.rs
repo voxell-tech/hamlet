@@ -388,7 +388,7 @@ fn browse(world: &mut World, address: &str) {
 }
 
 /// Opens the page of the sign-in the chief began, once its server
-/// gives its address.
+/// reports its address.
 fn open_sign_in(world: &mut World) {
     let Some(name) = world.resource::<McpPage>().opening.clone()
     else {

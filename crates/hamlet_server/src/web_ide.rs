@@ -1,5 +1,5 @@
 //! The web IDE on a hamlet's folders: one OpenVSCode Server for each
-//! hamlet, started when a window first asks for it, under the
+//! hamlet, started when a window first requests it, under the
 //! sandbox with the folders it works on alone to write. The folders
 //! it worked on before show too, read-only. It listens on this
 //! machine only and takes a token, which the address it gives holds.

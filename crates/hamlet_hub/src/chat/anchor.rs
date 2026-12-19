@@ -262,6 +262,7 @@ mod tests {
             event: None,
             from: None,
             queued,
+            steering: false,
             rewindable: None,
             tool: None,
             images: Vec::new(),

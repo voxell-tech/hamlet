@@ -23,8 +23,8 @@ use bevy::ui_widgets::popover::{
     PopoverAlign, PopoverPlacement, PopoverSide,
 };
 use hamlet_core::client::realm::{
-    Account, Bylaws, Fast, Kind, LivesIn, OwnEffort, Settings,
-    name_of,
+    Account, Bylaws, Fast, Kind, LivesIn, OwnEffort, Parent,
+    Settings, name_of,
 };
 use hamlet_core::fynix::shortcut::{
     CommandId, CommandSpec, Invoke, Layer, Scope, ScopeId, ScopeSpec,
@@ -41,8 +41,8 @@ use hamlet_core::fynix::{
 use hamlet_core::protocol::{Effort, client as protocol};
 use hamlet_core::remember::RememberAppExt;
 use hamlet_core::ui::styles::{
-    ICON, RailRow, description, hairline, note, radio, rail_item,
-    small_rules, upright,
+    ICON, RailRow, description, hairline, note, radio, rail_icon,
+    scroll_area, side_scroll, small_rules, upright,
 };
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::ellipsis::one_line;
@@ -53,15 +53,15 @@ use hamlet_core::ui::widgets::switch::labelled_switch;
 use hamlet_core::ui::{AnyView, Cx, View, kinds, with_cx};
 use hamlet_settings::models::{
     Detail, ModelRow, Shelf, legend, mark, model_name, model_row,
-    model_title, over_rows, provider_name, provider_of, tag,
-    title_of,
+    model_title, more_models, newest, over_rows, provider_name,
+    provider_of, tag, title_of, version,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{Open, close};
 
 /// The width of the providers down the side.
-const RAIL: f32 = 108.0;
+const RAIL: f32 = 40.0;
 
 /// The least width of the search and its models.
 const LIST: f32 = 230.0;
@@ -274,6 +274,8 @@ pub(crate) struct Picking {
     search: String,
     side: Side,
     focus: Option<Want>,
+    /// Whether a provider's older generations are listed too.
+    more: bool,
 }
 
 impl Default for Picking {
@@ -282,6 +284,7 @@ impl Default for Picking {
             search: String::new(),
             side: Side::Favorites,
             focus: None,
+            more: false,
         }
     }
 }
@@ -316,6 +319,7 @@ pub fn open(world: &mut World, agent: Entity) {
         search: String::new(),
         side,
         focus: Some(Want::Part(Part::Search)),
+        more: false,
     };
     *world.resource_mut::<Open>() = Open::Model(agent);
 }
@@ -396,16 +400,43 @@ impl Now {
     }
 }
 
+/// The model of the agent whose popup is open, which no list hides.
+fn now_model(world: &World) -> String {
+    match world.get_resource::<Open>() {
+        Some(Open::Model(agent)) => now(world, *agent).model,
+        _ => String::new(),
+    }
+}
+
 fn now(world: &World, agent: Entity) -> Now {
     let settings = world.get_resource::<Settings>();
-    let realm_model = settings
-        .map(|settings| settings.0.model.clone())
-        .unwrap_or_default();
+    // The realm's default for its office, as the server reads it
+    // (H29): a worker's worker model, an agent under a parent its
+    // agent model, else the realm's model.
+    let named = |pick: fn(&Settings) -> &str| {
+        settings
+            .map(pick)
+            .filter(|model| !model.is_empty())
+            .map(String::from)
+    };
+    let realm_model = named(|s| &s.0.model).unwrap_or_default();
+    let office = match world.get::<Kind>(agent).map(|kind| kind.0) {
+        Some(protocol::AgentKind::Worker) => {
+            named(|s| &s.0.worker_model)
+        }
+        Some(protocol::AgentKind::Hamlet)
+            if world.get::<Parent>(agent).is_some() =>
+        {
+            named(|s| &s.0.agent_model)
+        }
+        _ => None,
+    }
+    .unwrap_or(realm_model);
     let fallback = world
         .get::<LivesIn>(agent)
         .and_then(|lives| world.get::<Bylaws>(lives.0))
         .and_then(|limits| limits.0.model.clone())
-        .unwrap_or(realm_model);
+        .unwrap_or(office);
     Now {
         model: world
             .get::<Account>(agent)
@@ -533,34 +564,51 @@ fn listed(world: &World) -> Vec<String> {
     }
     match &picking.side {
         Side::Favorites => favourites(world),
-        // Its newest first.
         Side::Provider(id) => {
-            let mut models = names
-                .filter(|name| provider_of(name) == id)
-                .collect::<Vec<_>>();
-            models.sort_by_cached_key(|name| {
-                Reverse(version(&model_title(world, name)))
-            });
+            let models = of_provider(world, id);
+            if picking.more {
+                return models;
+            }
+            let newest = newest(world, &models, &[now_model(world)]);
             models
+                .into_iter()
+                .filter(|name| newest.contains(name))
+                .collect()
         }
     }
 }
 
-/// The version in a model's title, as `[5, 5]` in `Opus 5.5`.
-fn version(title: &str) -> Option<Vec<u32>> {
-    title
-        .split(|c: char| c.is_whitespace() || c == '-')
-        .rev()
-        .find_map(|word| {
-            word.split('.')
-                .map(|part| {
-                    part.parse::<u32>().ok().filter(|n| *n < 1000)
-                })
-                .collect::<Option<Vec<_>>>()
-        })
+/// The models of the provider `id`, its newest first.
+fn of_provider(world: &World, id: &str) -> Vec<String> {
+    let mut models = world
+        .get_resource::<Shelf>()
+        .into_iter()
+        .flat_map(|shelf| shelf.models.iter())
+        .map(|model| model.name.clone())
+        .filter(|name| provider_of(name) == id)
+        .collect::<Vec<_>>();
+    models.sort_by_cached_key(|name| {
+        Reverse(version(&model_title(world, name)))
+    });
+    models
 }
 
-/// Gives `agent` the model `model` and focuses its efforts.
+/// Whether the provider side open has older generations than it
+/// lists, else none; true once they are listed.
+fn older(world: &World) -> Option<bool> {
+    let picking = world.resource::<Picking>();
+    let Side::Provider(id) = &picking.side else {
+        return None;
+    };
+    if !picking.search.trim().is_empty() {
+        return None;
+    }
+    let models = of_provider(world, id);
+    let shown = newest(world, &models, &[now_model(world)]);
+    (shown.len() < models.len()).then_some(picking.more)
+}
+
+/// Sets the model of `agent` to `model` and focuses its efforts.
 fn choose(world: &mut World, agent: Entity, model: &str) {
     let to = address(world, agent);
     let given = if model == now(world, agent).fallback {
@@ -609,7 +657,7 @@ fn focused_part(world: &mut World) -> Part {
     }
 }
 
-/// Asks for the focus in the part `by` places along from its own.
+/// Requests the focus in the part `by` places along from its own.
 fn step(world: &mut World, by: isize) {
     let from = focused_part(world);
     let at = PARTS.iter().position(|part| *part == from).unwrap_or(1);
@@ -655,7 +703,7 @@ fn leave_search(
     picking.focus = Some(Want::Part(to));
 }
 
-/// Gives the focus where it was asked for once that is shown.
+/// Sets the focus where it was requested once that is shown.
 fn take_focus(world: &mut World) {
     let Some(want) = world.resource::<Picking>().focus.clone() else {
         return;
@@ -755,11 +803,12 @@ fn rail() -> impl View {
                 } else {
                     RailRow::Plain
                 };
-                let item = rail_item(face, name, state).on_activate(
+                let item = rail_icon(face, name, state).on_activate(
                     move |world| {
                         let mut picking =
                             world.resource_mut::<Picking>();
                         picking.side = side.clone();
+                        picking.more = false;
                         picking.focus = Some(Want::Part(Part::Rail));
                         world
                             .resource_mut::<LastSide>()
@@ -803,9 +852,7 @@ fn rail() -> impl View {
                 ));
             }
             row((
-                column(tabs)
-                    .gap(2.0)
-                    .width(px(RAIL))
+                side_scroll(RAIL, (column(tabs).gap(2.0),))
                     .tagged(Part::Rail),
                 upright(),
             ))
@@ -817,7 +864,7 @@ fn rail() -> impl View {
     .within(row(()))
 }
 
-/// A star that adds `name` to the favourites, or takes it off.
+/// A star that adds `name` to the favourites, or removes it.
 fn star(name: String, at: Option<usize>) -> AnyView {
     let starred = at.is_some();
     let face = if starred {
@@ -894,10 +941,11 @@ fn models(agent: Entity, search: String) -> impl View {
                 now(world, agent),
                 favourites(world),
                 (!searching).then(|| picking.side.clone()),
+                older(world),
             )
         })
         .when(every_frame()),
-        move |(models, now, favorites, side)| {
+        move |(models, now, favorites, side, older)| {
             if models.is_empty() {
                 return match side {
                     None => nothing(
@@ -950,10 +998,17 @@ fn models(agent: Entity, search: String) -> impl View {
                     )
                 })
                 .collect::<Vec<_>>();
+            let toggle = match *older {
+                Some(more) => more_models(more, |world, more| {
+                    world.resource_mut::<Picking>().more = more;
+                }),
+                None => frame().boxed(),
+            };
             column((
                 legend(Detail::Source),
                 over,
                 column(rows).gap(2.0),
+                toggle,
             ))
             .gap(4.0)
             .width(percent(100.0))
@@ -963,7 +1018,7 @@ fn models(agent: Entity, search: String) -> impl View {
     .within(column(()).width(percent(100.0)));
     column((
         column((search,)).tagged(Part::Search),
-        hamlet_core::ui::styles::scroll_area((list,)),
+        scroll_area((list,)),
     ))
     .gap(8.0)
     .width(px(LIST))
@@ -1172,10 +1227,12 @@ pub(super) fn picker(agent: Entity) -> impl View {
                 rail(),
                 models(agent, search),
                 upright(),
-                column((reasoning(agent), tier(agent)))
-                    .gap(GAP)
-                    .width(px(LEVELS))
-                    .shrink(0.0),
+                side_scroll(
+                    LEVELS,
+                    (column((reasoning(agent), tier(agent)))
+                        .gap(GAP),),
+                )
+                .shrink(0.0),
             ))
             .gap(GAP)
             .align(AlignItems::Stretch)
@@ -1333,7 +1390,7 @@ mod tests {
         arrow(&mut app, window, KeyCode::ArrowLeft);
         assert_eq!(focus_in(&mut app), Some(Part::Rail));
         press(&mut app, "wren-large");
-        // The server gives her the model.
+        // The server sets her model.
         app.world_mut().get_mut::<Account>(ada).unwrap().model =
             "lantern::wren-large".into();
         app.update();
@@ -1346,6 +1403,66 @@ mod tests {
         .find_map(|at| world.get::<LevelsOf>(at))
         .map(|of| of.0.clone());
         assert_eq!(levels.as_deref(), Some("lantern::wren-large"));
+    }
+
+    #[test]
+    fn the_rail_and_the_levels_scroll_and_the_rail_names_its_icons() {
+        use bevy::ui::{Node, OverflowAxis};
+        use hamlet_core::ui::widgets::spoken::Spoken;
+
+        let (mut app, _) = picking();
+        let world = app.world_mut();
+        let under = |world: &World, root: Entity| {
+            let mut found = vec![root];
+            let mut at = 0;
+            while at < found.len() {
+                if let Some(children) =
+                    world.get::<Children>(found[at])
+                {
+                    found.extend(children.iter());
+                }
+                at += 1;
+            }
+            found
+        };
+        let scrolls = |world: &World, nodes: &[Entity]| {
+            nodes.iter().any(|node| {
+                world.get::<Node>(*node).is_some_and(|node| {
+                    node.overflow.y == OverflowAxis::Scroll
+                })
+            })
+        };
+        let rail = world
+            .query::<(Entity, &Part)>()
+            .iter(world)
+            .find(|(_, part)| **part == Part::Rail)
+            .map(|(entity, _)| entity)
+            .expect("the rail is shown");
+        let rail = under(world, rail);
+        assert!(scrolls(world, &rail), "the rail scrolls");
+        let names = rail
+            .iter()
+            .filter_map(|node| world.get::<Spoken>(*node))
+            .map(|spoken| spoken.0.clone())
+            .collect::<Vec<_>>();
+        assert!(
+            names.contains(&"Favourites".to_string()),
+            "{names:?}"
+        );
+        assert!(names.len() >= 2, "a provider is named: {names:?}");
+        let levels = world
+            .query::<(Entity, &Part)>()
+            .iter(world)
+            .find(|(_, part)| **part == Part::Levels)
+            .map(|(entity, _)| entity)
+            .expect("the levels are shown");
+        let mut up = vec![levels];
+        while let Some(parent) =
+            world.get::<ChildOf>(*up.last().unwrap())
+        {
+            up.push(parent.parent());
+        }
+        assert!(scrolls(world, &up), "the levels scroll");
     }
 
     /// The popup of `agent#2`'s model over a catalogue of two.

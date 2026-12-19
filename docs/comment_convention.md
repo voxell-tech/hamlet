@@ -1,6 +1,6 @@
 # Comment convention
 
-## As less as possible
+## As few as possible
 
 No comment if the code already explains itself, and when it is a toss-up
 whether one earns its place, remove it. Public APIs need doc comments, but
@@ -16,6 +16,13 @@ Just: `/// Inspector for a [`Resource`].`
 
 Do not restate a signature, return type, trait bound or visibility; write
 what tooling cannot show: intent, a non-obvious constraint, a reason.
+
+## Name each operation by its technical term
+
+A function returns, a value is passed, requested or released, a component is
+inserted or removed, a rule applies or overrides, a handler is notified. No
+plain-speech stand-ins such as "gives", "asks for", "hands to", "lets go of"
+or "is told"; Hamlet's own glossary words stay as they are.
 
 ## Describe the current code
 

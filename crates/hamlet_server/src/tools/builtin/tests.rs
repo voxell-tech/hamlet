@@ -73,7 +73,7 @@ async fn a_tool_makes_the_worktree_it_works_in() {
 }
 
 // It asserts confinement, or a hand tool started as `bash`, which
-// only a sandbox gives.
+// only a sandbox provides.
 #[cfg(unix)]
 #[tokio::test]
 async fn hand_tools_keep_declared_limits_environment_and_private_scratch()
@@ -122,7 +122,7 @@ async fn hand_tools_keep_declared_limits_environment_and_private_scratch()
 }
 
 // It asserts confinement, or a hand tool started as `bash`, which
-// only a sandbox gives.
+// only a sandbox provides.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_hand_tool_gets_its_argv_as_written_and_its_arguments_on_stdin()
@@ -152,7 +152,7 @@ async fn a_hand_tool_gets_its_argv_as_written_and_its_arguments_on_stdin()
 }
 
 // It asserts confinement, or a hand tool started as `bash`, which
-// only a sandbox gives.
+// only a sandbox provides.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_command_writes_only_in_its_house_and_reaches_the_network_only_with_leave()

@@ -269,7 +269,7 @@ async fn read_text(
             truncation.json(),
         )]));
     } else if let Some(end) = end.filter(|end| *end < total) {
-        // pi gives this remark no code.
+        // pi assigns this remark no code.
         out.diagnostics.push(diagnostic(
             DiagnosticSeverity::Info,
             "",
@@ -438,8 +438,8 @@ pub(super) async fn write(
 }
 
 /// The text of the file a `write` to `path` would replace, or `None`
-/// where there is none; a file that cannot be read as text is told
-/// of in brackets.
+/// where there is none; a file that cannot be read as text is
+/// reported of in brackets.
 pub(super) async fn preview(
     env: &mut impl Reach,
     path: &str,

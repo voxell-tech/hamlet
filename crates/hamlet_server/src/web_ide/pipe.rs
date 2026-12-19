@@ -100,7 +100,7 @@ async fn relay(listener: Listener, name: String) {
     loop {
         let Ok((mut stream, _)) = listener.accept().await else {
             // Paced, so an error that lasts, such as no handles
-            // left, does not spin.
+            // left, does not busy-loop.
             sleep(Duration::from_millis(50)).await;
             continue;
         };

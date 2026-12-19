@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use hamlet_core::assets::tint;
-use hamlet_society::orders::{CarryHearth, CarryLibrary};
+use hamlet_society::orders::CarryLibrary;
 use hamlet_society::pick::Taken;
 
 use super::generator::land::{Land, Unfit};
@@ -30,11 +30,6 @@ pub(super) fn plugin(app: &mut App) {
                 });
             },
         )
-        .add_observer(|_: On<CarryHearth>, mut commands: Commands| {
-            commands.queue(|world: &mut World| {
-                pick_up(world, Ground::Chief);
-            });
-        })
         .add_systems(Startup, prepare)
         .add_systems(
             Update,
@@ -42,14 +37,21 @@ pub(super) fn plugin(app: &mut App) {
                 keys,
                 reach,
                 (
-                    show.run_if(
-                        resource_changed::<Carrying>
-                            .or_else(resource_changed::<Society>)
-                            .or_else(resource_changed::<Land>)
-                            .or_else(
-                                resource_changed::<CarrySettings>,
-                            ),
-                    ),
+                    (
+                        light_houses.run_if(
+                            resource_changed::<Carrying>
+                                .or_else(resource_changed::<Society>),
+                        ),
+                        show.run_if(
+                            resource_changed::<Carrying>
+                                .or_else(resource_changed::<Society>)
+                                .or_else(resource_changed::<Land>)
+                                .or_else(
+                                    resource_changed::<CarrySettings>,
+                                ),
+                        ),
+                    )
+                        .chain(),
                     tell,
                 ),
             )
@@ -154,13 +156,32 @@ struct Word;
 struct Lights {
     fits: Handle<StandardMaterial>,
     unfit: Handle<StandardMaterial>,
+    /// The mesh of a light that lies on the ground.
+    pad: Handle<Mesh>,
+}
+
+/// A part of the ghost `ghost`, lit as fitting.
+fn part(
+    mark: Mark,
+    mesh: &Handle<Mesh>,
+    lights: &Lights,
+    ghost: Entity,
+) -> impl Bundle {
+    (
+        mark,
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(lights.fits.clone()),
+        NotShadowCaster,
+        Transform::default(),
+        Visibility::Inherited,
+        ChildOf(ghost),
+    )
 }
 
 fn prepare(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    land: Res<Land>,
     pal: Res<Palette>,
     set: Res<CarrySettings>,
 ) {
@@ -174,32 +195,24 @@ fn prepare(
     let lights = Lights {
         fits: light(pal.place_fits),
         unfit: light(pal.place_unfit),
+        pad: meshes.add(Cylinder::new(1.0, set.pad)),
     };
     let band = meshes.add(Torus::new(1.0 - set.band, 1.0));
     let beam = meshes.add(Cylinder::new(set.beam.0, set.beam.1));
-    let pad = meshes.add(Cylinder::new(1.0, set.pad));
     let ghost = commands
         .spawn((Ghost, Transform::default(), Visibility::Hidden))
         .id();
-    let part = |mark: Mark, mesh: &Handle<Mesh>| {
-        (
-            mark,
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(lights.fits.clone()),
-            NotShadowCaster,
-            Transform::default(),
-            Visibility::Inherited,
-            ChildOf(ghost),
-        )
-    };
     for i in 0..set.beads {
-        commands.spawn(part(Mark::Rim(i), &pad));
+        commands.spawn(part(
+            Mark::Rim(i),
+            &lights.pad,
+            &lights,
+            ghost,
+        ));
     }
-    commands.spawn(part(Mark::Common, &band));
-    commands.spawn(part(Mark::Beam, &beam));
-    for k in 0..land.set.town.plots {
-        commands.spawn(part(Mark::House(k), &pad));
-    }
+    commands.spawn(part(Mark::Common, &band, &lights, ghost));
+    commands.spawn(part(Mark::Beam, &beam, &lights, ghost));
+    // A light for each house is added as the carried town needs.
     commands.spawn((
         Word,
         Node {
@@ -259,6 +272,46 @@ fn reach(
     let next = Carry { to, fits, ..carry };
     if carrying.0 != Some(next) {
         carrying.0 = Some(next);
+    }
+}
+
+/// Spawns a light on the ghost for every plot up to the last house of
+/// the carried town, before `show` places them.
+fn light_houses(
+    mut commands: Commands,
+    carrying: Res<Carrying>,
+    society: Res<Society>,
+    lights: Res<Lights>,
+    ghost: Query<Entity, With<Ghost>>,
+    marks: Query<&Mark>,
+) {
+    let Ok(ghost) = ghost.single() else {
+        return;
+    };
+    let town = match carrying.0.map(|carry| carry.place) {
+        Some(Ground::Town(id)) => society.town(id),
+        _ => None,
+    };
+    let houses = town.map_or(0, |town| {
+        society
+            .agents
+            .iter()
+            .filter(|a| a.town == town.id && !a.cleared)
+            .map(|a| a.plot + 1)
+            .max()
+            .unwrap_or(0)
+    });
+    let lit = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::House(_)))
+        .count() as u32;
+    for k in lit..houses {
+        commands.spawn(part(
+            Mark::House(k),
+            &lights.pad,
+            &lights,
+            ghost,
+        ));
     }
 }
 
@@ -375,8 +428,8 @@ fn show(
     }
 }
 
-/// Says beside the pointer what a click would do, or why the place
-/// cannot stand there.
+/// Displays beside the pointer what a click would do, or why the
+/// place cannot stand there.
 fn tell(
     carrying: Res<Carrying>,
     reach: Res<Reach>,
@@ -413,8 +466,8 @@ fn tell(
         (_, Err(Unfit::Crowded)) => {
             ("Too close to another place", pal.place_unfit)
         }
-        (_, Err(Unfit::Elsewhere)) => {
-            ("Not on this island", pal.place_unfit)
+        (_, Err(Unfit::Terrace)) => {
+            ("Too close to the terrace", pal.place_unfit)
         }
     };
     let colour = Color::LinearRgba(LinearRgba::from_vec3(colour));
@@ -489,7 +542,6 @@ fn keys(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generator::land::IslandId;
     use crate::generator::society::TownId;
     use crate::generator::testing;
 
@@ -563,17 +615,11 @@ mod tests {
     /// Open ground far from every town.
     fn meadow(app: &App) -> Vec2 {
         let land = app.world().resource::<Land>();
-        let centre = land.hamlet_centre();
         (0..600)
             .map(|i| {
-                centre
-                    + Vec2::from_angle(i as f32)
-                        * (150.0 + i as f32 * 0.4)
+                Vec2::from_angle(i as f32) * (150.0 + i as f32 * 0.4)
             })
-            .find(|&p| {
-                land.suits(p).is_ok()
-                    && land.island_at(p) == IslandId::Hamlet
-            })
+            .find(|&p| land.suits(p).is_ok())
             .unwrap()
     }
 
@@ -607,11 +653,10 @@ mod tests {
         pick_up(app.world_mut(), Ground::Town(town));
         let land = app.world().resource::<Land>().clone();
         let river = (0..4000)
-            .map(|i| {
-                land.hamlet_centre()
-                    + Vec2::new(i as f32 * 0.5 - 1000.0, 40.0)
+            .map(|i| Vec2::new(i as f32 * 0.5 - 1000.0, 40.0))
+            .find(|&p| {
+                land.river_dist(p) < 1.0 && !land.by_terrace(p)
             })
-            .find(|&p| land.river_dist(p) < 1.0)
             .unwrap();
         point(&mut app, river);
         assert_eq!(carried(&app).unwrap().fits, Err(Unfit::Water));
@@ -619,7 +664,12 @@ mod tests {
         assert!(carried(&app).is_some());
         assert!(set_down(&mut app).is_empty());
 
-        let other = land.sites[1].at + Vec2::new(9.0, 4.0);
+        let society = app.world().resource::<Society>();
+        let there = land.sites[society.towns[1].site].at;
+        let other = (0..16)
+            .map(|k| there + Vec2::from_angle(k as f32 * 0.4) * 9.0)
+            .find(|&p| land.suits(p).is_ok())
+            .unwrap();
         point(&mut app, other);
         assert_eq!(carried(&app).unwrap().fits, Err(Unfit::Crowded));
         press(&mut app, PointerButton::Primary);

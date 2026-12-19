@@ -113,7 +113,7 @@ export function answer(
         reply.fail("The call was stopped.", true);
         return;
     }
-    // A summary pi asks for runs apart, leaving the conversation's query be.
+    // A summary pi requests runs apart, leaving the conversation's query be.
     const session =
         options?.cacheRetention === "none" || options?.sessionId === undefined
             ? undefined
@@ -630,7 +630,7 @@ class Reply {
             });
     }
 
-    /** Takes one event of the streamed message. */
+    /** Processes one event of the streamed message. */
     event(event: StreamEvent): void {
         switch (event.type) {
             case "message_start":
@@ -667,7 +667,7 @@ class Reply {
         }
     }
 
-    /** Takes a message Claude Code delivered whole, without streaming it. */
+    /** Processes a message Claude Code delivered whole, without streaming it. */
     whole(message: SDKAssistantMessage["message"]): void {
         for (const block of message.content) {
             const index = -1 - this.#message.content.length;
@@ -907,7 +907,7 @@ function parsed(json: string): JsonObject {
     }
 }
 
-/** How hard `model` thinks at pi's `reasoning`: off when pi asks for none and the model can stop thinking. */
+/** How hard `model` thinks at pi's `reasoning`: off when pi requests none and the model can stop thinking. */
 function thinking(
     model: Model<Api>,
     reasoning: SimpleStreamOptions["reasoning"],
@@ -969,7 +969,7 @@ class Input implements AsyncIterable<SDKUserMessage> {
 
 /**
  * The Claude plan's limits, asked of the Claude program: the call is the SDK's `/usage`, which the SDK names
- * experimental, so a program that lacks it, or answers with something else, gives none.
+ * experimental, so a program that lacks it, or answers with something else, returns none.
  */
 export async function limits(
     claude: Program,

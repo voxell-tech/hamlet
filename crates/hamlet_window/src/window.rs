@@ -93,8 +93,8 @@ fn sync(
     }
 }
 
-/// Holds the end of a frame until the cap's interval has passed since
-/// the last one.
+/// Delays the end of a frame until the cap's interval has passed
+/// since the last one.
 fn limit_frames(cap: Res<FrameCap>, mut due: Local<Option<Instant>>) {
     let Some(interval) = cap.interval() else {
         *due = None;
@@ -105,7 +105,7 @@ fn limit_frames(cap: Res<FrameCap>, mut due: Local<Option<Instant>>) {
     let start = due.map_or(now, |due| due.max(now));
     if start > now {
         // The thread's sleep can overshoot by milliseconds, notably
-        // on Windows, so the last of the wait spins.
+        // on Windows, so the last of the wait is a spin-wait.
         const SPIN: Duration = Duration::from_millis(2);
         if let Some(rest) = (start - now).checked_sub(SPIN) {
             std::thread::sleep(rest);
@@ -171,7 +171,7 @@ fn saved_size(view: &Path) -> Result<(u32, u32)> {
     })
 }
 
-/// Keeps the size once resizing has settled.
+/// Saves the size once resizing has stopped.
 pub(crate) fn remember_size(
     time: Res<Time>,
     view: Res<ViewFolder>,
@@ -235,7 +235,7 @@ fn winit_settings() -> WinitSettings {
     }
 }
 
-/// Wakes the reactive loop when the connection hands over a frame,
+/// Wakes the reactive loop when the connection delivers a frame,
 /// rather than at the loop's next timeout.
 fn wake_on_frames(
     proxy: Res<EventLoopProxyWrapper>,

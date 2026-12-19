@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::house::TownStyle;
 use super::land::Land;
+use super::society::AgentId;
 use crate::lantern::lantern_cage;
 use crate::meshes::{Meshing, Rng};
 
@@ -18,122 +19,21 @@ pub fn mesh(land: &Land, site: usize, style: &TownStyle) -> Meshing {
         (town.plaza_radius, town.plaza_lift, town.lamp);
     let mut rng = Rng::seeded(&format!("common {seed} {site}"));
     let mut meshing = Meshing::new();
-
-    // Flagstones in rings, each a little off level, over a dark bed
-    // that shows in the joints.
-    let bed = pal.limestone_shade * 0.55;
-    let rim = 28;
-    let centre = meshing.v(Vec3::Y * (lift - 0.03), Vec3::Y, bed);
-    let ring = (0..rim)
-        .map(|i| {
-            let a = i as f32 / rim as f32 * TAU;
-            let r = radius * (1.0 + rng.sym(0.025));
-            let p = Vec3::new(a.cos() * r, 0.0, a.sin() * r);
-            (
-                meshing.v(p + Vec3::Y * (lift - 0.03), Vec3::Y, bed),
-                meshing.v(
-                    p - Vec3::Y * 0.3,
-                    p.normalize(),
-                    bed * 0.8,
-                ),
-            )
-        })
-        .collect::<Vec<_>>();
-    for i in 0..rim {
-        let (a, b) = (ring[i], ring[(i + 1) % rim]);
-        meshing.tri(centre, a.0, b.0);
-        meshing.quad(a.0, b.0, b.1, a.1);
-    }
-    let rings = 7;
-    for k in 0..rings {
-        let (r0, r1) = (
-            radius * k as f32 / rings as f32,
-            radius * (k + 1) as f32 / rings as f32,
-        );
-        let count = if k == 0 { 1 } else { k * 6 };
-        let phase = rng.f();
-        for i in 0..count {
-            let (a0, a1) = (
-                (i as f32 + phase) / count as f32 * TAU,
-                (i as f32 + 1.0 + phase) / count as f32 * TAU,
-            );
-            let col = pal
-                .limestone
-                .lerp(pal.limestone_shade, rng.f() * 0.4)
-                * rng.value(0.05);
-            let y = lift - rng.range(0.0, 0.018);
-            let at = |a: f32, r: f32| {
-                Vec3::new(a.cos() * r, y, a.sin() * r)
-            };
-            if k == 0 {
-                let rim = (0..8)
-                    .map(|j| {
-                        let p = at(j as f32 / 8.0 * TAU, r1 - 0.04);
-                        meshing.v(p, Vec3::Y, col)
-                    })
-                    .collect::<Vec<_>>();
-                let m = meshing.v(at(0.0, 0.0), Vec3::Y, col);
-                for j in 0..8 {
-                    meshing.tri(m, rim[j], rim[(j + 1) % 8]);
-                }
-                continue;
-            }
-            let gap = 0.035 / r1;
-            let mid = (a0 + a1) * 0.5;
-            meshing.face(
-                [
-                    at(a0 + gap, r0 + 0.035),
-                    at(mid, r0 + 0.035),
-                    at(mid, r1 - 0.035),
-                    at(a0 + gap, r1 - 0.035),
-                ],
-                Vec3::Y,
-                col,
-            );
-            meshing.face(
-                [
-                    at(mid, r0 + 0.035),
-                    at(a1 - gap, r0 + 0.035),
-                    at(a1 - gap, r1 - 0.035),
-                    at(mid, r1 - 0.035),
-                ],
-                Vec3::Y,
-                col,
-            );
-        }
-    }
+    let paving = Paving {
+        at: Vec3::ZERO,
+        radius,
+        lift,
+        skirt: 0.3,
+        rings: 7,
+    };
+    paving.lay(&mut meshing, &mut rng, land);
 
     // A ring of groove at the rim, where the roads' grooves end, and
     // a spoke from the hall's door to a roundel in the middle.
     let y = lift + 0.014;
     let (slate, pewter) = (pal.bed, pal.steel);
-    let arc = |meshing: &mut Meshing, r: f32, n: usize| {
-        for i in 0..n {
-            let (a0, a1) = (
-                i as f32 / n as f32 * TAU,
-                (i + 1) as f32 / n as f32 * TAU,
-            );
-            let at = |a: f32, r: f32, lift: f32| {
-                Vec3::new(a.cos() * r, y + lift, a.sin() * r)
-            };
-            for (half, lift, col) in
-                [(0.12, 0.0, slate), (0.04, 0.004, pewter)]
-            {
-                meshing.face(
-                    [
-                        at(a0, r - half, lift),
-                        at(a1, r - half, lift),
-                        at(a1, r + half, lift),
-                        at(a0, r + half, lift),
-                    ],
-                    Vec3::Y,
-                    col,
-                );
-            }
-        }
-    };
-    arc(&mut meshing, radius - 0.3, 40);
-    arc(&mut meshing, 0.8, 14);
+    groove_ring(&mut meshing, land, Vec3::Y * y, radius - 0.3, 40);
+    groove_ring(&mut meshing, land, Vec3::Y * y, 0.8, 14);
     for (half, lift, col) in
         [(0.12, 0.0, slate), (0.04, 0.004, pewter)]
     {
@@ -223,6 +123,185 @@ pub fn mesh(land: &Land, site: usize, style: &TownStyle) -> Meshing {
         |_, _| pal.brass,
     );
     meshing
+}
+
+/// The small paved round in front of the door of a cluster's middle
+/// (`layout::pad`), in the house's frame: `at` is its middle at the
+/// height of its paving, and its skirt reaches `skirt` below that.
+pub fn pad(
+    meshing: &mut Meshing,
+    land: &Land,
+    agent: AgentId,
+    at: Vec3,
+    skirt: f32,
+) {
+    let town = &land.set.town;
+    let mut rng =
+        Rng::seeded(&format!("pad {} {}", land.seed, agent.0));
+    let lift = town.pad_lift;
+    let paving = Paving {
+        at: at - Vec3::Y * lift,
+        radius: town.pad_radius,
+        lift,
+        skirt: skirt - lift,
+        rings: 3,
+    };
+    paving.lay(meshing, &mut rng, land);
+    // Where the roads' grooves end.
+    groove_ring(
+        meshing,
+        land,
+        at + Vec3::Y * 0.014,
+        town.pad_radius - 0.25,
+        20,
+    );
+}
+
+/// A paved round: flagstones in `rings` rings, each a little off
+/// level, over a dark bed that shows in the joints.
+#[derive(Clone, Copy)]
+struct Paving {
+    /// Its middle, on the ground.
+    at: Vec3,
+    radius: f32,
+    /// The height of its flagstones above `at`, and the depth of its
+    /// skirt below it.
+    lift: f32,
+    skirt: f32,
+    rings: usize,
+}
+
+impl Paving {
+    fn lay(self, meshing: &mut Meshing, rng: &mut Rng, land: &Land) {
+        let Self {
+            at,
+            radius,
+            lift,
+            skirt,
+            rings,
+        } = self;
+        let pal = &land.pal;
+        let bed = pal.limestone_shade * 0.55;
+        let rim = 28;
+        let centre =
+            meshing.v(at + Vec3::Y * (lift - 0.03), Vec3::Y, bed);
+        let ring = (0..rim)
+            .map(|i| {
+                let a = i as f32 / rim as f32 * TAU;
+                let r = radius * (1.0 + rng.sym(0.025));
+                let p = Vec3::new(a.cos() * r, 0.0, a.sin() * r);
+                (
+                    meshing.v(
+                        at + p + Vec3::Y * (lift - 0.03),
+                        Vec3::Y,
+                        bed,
+                    ),
+                    meshing.v(
+                        at + p - Vec3::Y * skirt,
+                        p.normalize(),
+                        bed * 0.8,
+                    ),
+                )
+            })
+            .collect::<Vec<_>>();
+        for i in 0..rim {
+            let (a, b) = (ring[i], ring[(i + 1) % rim]);
+            meshing.tri(centre, a.0, b.0);
+            meshing.quad(a.0, b.0, b.1, a.1);
+        }
+        for k in 0..rings {
+            let (r0, r1) = (
+                radius * k as f32 / rings as f32,
+                radius * (k + 1) as f32 / rings as f32,
+            );
+            let count = if k == 0 { 1 } else { k * 6 };
+            let phase = rng.f();
+            for i in 0..count {
+                let (a0, a1) = (
+                    (i as f32 + phase) / count as f32 * TAU,
+                    (i as f32 + 1.0 + phase) / count as f32 * TAU,
+                );
+                let col = pal
+                    .limestone
+                    .lerp(pal.limestone_shade, rng.f() * 0.4)
+                    * rng.value(0.05);
+                let y = lift - rng.range(0.0, 0.018);
+                let at = |a: f32, r: f32| {
+                    at + Vec3::new(a.cos() * r, y, a.sin() * r)
+                };
+                if k == 0 {
+                    let rim = (0..8)
+                        .map(|j| {
+                            let p =
+                                at(j as f32 / 8.0 * TAU, r1 - 0.04);
+                            meshing.v(p, Vec3::Y, col)
+                        })
+                        .collect::<Vec<_>>();
+                    let m = meshing.v(at(0.0, 0.0), Vec3::Y, col);
+                    for j in 0..8 {
+                        meshing.tri(m, rim[j], rim[(j + 1) % 8]);
+                    }
+                    continue;
+                }
+                let gap = 0.035 / r1;
+                let mid = (a0 + a1) * 0.5;
+                meshing.face(
+                    [
+                        at(a0 + gap, r0 + 0.035),
+                        at(mid, r0 + 0.035),
+                        at(mid, r1 - 0.035),
+                        at(a0 + gap, r1 - 0.035),
+                    ],
+                    Vec3::Y,
+                    col,
+                );
+                meshing.face(
+                    [
+                        at(mid, r0 + 0.035),
+                        at(a1 - gap, r0 + 0.035),
+                        at(a1 - gap, r1 - 0.035),
+                        at(mid, r1 - 0.035),
+                    ],
+                    Vec3::Y,
+                    col,
+                );
+            }
+        }
+    }
+}
+
+/// A ring of groove of radius `r` about `at`, in `n` pieces.
+fn groove_ring(
+    meshing: &mut Meshing,
+    land: &Land,
+    at: Vec3,
+    r: f32,
+    n: usize,
+) {
+    let (slate, pewter) = (land.pal.bed, land.pal.steel);
+    for i in 0..n {
+        let (a0, a1) = (
+            i as f32 / n as f32 * TAU,
+            (i + 1) as f32 / n as f32 * TAU,
+        );
+        let on = |a: f32, r: f32, lift: f32| {
+            at + Vec3::new(a.cos() * r, lift, a.sin() * r)
+        };
+        for (half, lift, col) in
+            [(0.12, 0.0, slate), (0.04, 0.004, pewter)]
+        {
+            meshing.face(
+                [
+                    on(a0, r - half, lift),
+                    on(a1, r - half, lift),
+                    on(a1, r + half, lift),
+                    on(a0, r + half, lift),
+                ],
+                Vec3::Y,
+                col,
+            );
+        }
+    }
 }
 
 /// The common as one disc, for towns seen from far away.

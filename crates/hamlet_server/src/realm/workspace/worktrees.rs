@@ -106,8 +106,8 @@ async fn write_pieces(
 
 /// Sends the remote copy what the server's worktree at `worktree`
 /// changed since `base`, or all of it, replacing what is there, with
-/// no `base`; gives what both hold alike after. A file past what one
-/// request carries goes in pieces.
+/// no `base`; returns what both hold alike after. A file past what
+/// one request carries goes in pieces.
 pub(crate) async fn push(
     session: &Session,
     worktree: &Path,
@@ -200,7 +200,7 @@ impl Pulled {
 }
 
 /// The changes of the remote copy since `base`, which the server's
-/// worktree takes in, and what both hold alike after.
+/// worktree receives, and what both hold alike after.
 pub(crate) async fn pull(
     session: &Session,
     base: &Synced,

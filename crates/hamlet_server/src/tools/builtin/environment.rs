@@ -507,7 +507,7 @@ impl Reach for Remote {
         self.session.call(walk).await.unwrap_or_default()
     }
 
-    /// The workspace gives the output whole, so it reaches `output`
+    /// The workspace returns the output whole, so it reaches `output`
     /// once, and what is spilled is written to the worktree.
     async fn exec(
         &mut self,

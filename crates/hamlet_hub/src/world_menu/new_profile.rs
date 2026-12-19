@@ -1,4 +1,4 @@
-//! The form a profile is made in the city with: its name, and folded
+//! The form a profile of the Hall is made with: its name, and folded
 //! under it who it is, which may be left out.
 
 use bevy::ecs::resource::Resource;
@@ -71,7 +71,7 @@ pub(super) fn new_profile(at: Vec2) -> impl View {
         };
         let body = column((
             label("New profile").size(heading).bold(true),
-            description("It gets a house in the city at once."),
+            description("It moves into the Hall at once."),
             asks_first::<Making>(
                 "Its name",
                 |m| &m.name,

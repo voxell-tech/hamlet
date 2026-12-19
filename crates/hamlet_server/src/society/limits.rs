@@ -22,7 +22,6 @@ pub(crate) type Micros = i64;
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Limits {
     pub budget: Budget,
-    pub channel: ChannelRules,
     pub reserved: Reserved,
     /// The hamlet's own model, else the realm's.
     pub model: Option<String>,
@@ -38,7 +37,6 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             budget: Budget::default(),
-            channel: ChannelRules::default(),
             reserved: Reserved::default(),
             model: None,
             told_days: 7,
@@ -52,12 +50,6 @@ impl Limits {
     /// What is wrong with these limits, in words.
     pub fn fault(&self) -> Option<String> {
         let negative = [
-            ("a channel's price", self.channel.price),
-            ("the most channels", self.channel.most),
-            (
-                "the days a channel stays",
-                self.channel.grows_over_days,
-            ),
             ("the days of decisions told", self.told_days),
             ("the questions a turn puts", self.asking.questions),
             ("the refusals a turn takes", self.asking.refusals),
@@ -115,25 +107,6 @@ pub(crate) enum Period {
     Month,
 }
 
-/// What channels cost and how many a hamlet holds (H3).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub(crate) struct ChannelRules {
-    pub price: Micros,
-    pub most: i64,
-    pub grows_over_days: i64,
-}
-
-impl Default for ChannelRules {
-    fn default() -> Self {
-        Self {
-            price: 10_000,
-            most: 24,
-            grows_over_days: 7,
-        }
-    }
-}
-
 /// The parents' acts a chief keeps for itself, so they wait for a
 /// chief (H22).
 #[derive(
@@ -142,7 +115,6 @@ impl Default for ChannelRules {
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Reserved {
     pub add: bool,
-    pub channels: bool,
     pub end: bool,
     pub merge: bool,
 }
@@ -180,23 +152,14 @@ pub(crate) enum Review {
 }
 
 /// The realm's own limits.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Serialize, Deserialize,
+)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RealmLimits {
-    /// Whether leads may agree channels between their hamlets.
-    pub channels_between: bool,
     /// The budget of the Hand and of the workers it and the chiefs
     /// start outside a hamlet.
     pub budget: Budget,
-}
-
-impl Default for RealmLimits {
-    fn default() -> Self {
-        Self {
-            channels_between: true,
-            budget: Budget::default(),
-        }
-    }
 }
 
 /// The limits of `id`.
@@ -227,11 +190,7 @@ pub(crate) enum Limit {
     BudgetCost(Option<Micros>),
     BudgetMinutes(Option<i64>),
     BudgetPeriod(Period),
-    ChannelPrice(Micros),
-    ChannelMost(i64),
-    ChannelGrowsOverDays(i64),
     ReservedAdd(bool),
-    ReservedChannels(bool),
     ReservedEnd(bool),
     ReservedMerge(bool),
     AskingQuestions(i64),
@@ -240,7 +199,6 @@ pub(crate) enum Limit {
     Model(Option<String>),
     ToldDays(i64),
     ProtectedMinutes(i64),
-    ChannelsBetween(bool),
 }
 
 impl Limit {
@@ -263,17 +221,7 @@ impl Limit {
             ),
             ("budget", "minutes") => Self::BudgetMinutes(of(value)?),
             ("budget", "period") => Self::BudgetPeriod(of(value)?),
-            ("channel", "price") => {
-                Self::ChannelPrice(micros(of::<f64>(value)?))
-            }
-            ("channel", "most") => Self::ChannelMost(of(value)?),
-            ("channel", "growsOverDays") => {
-                Self::ChannelGrowsOverDays(of(value)?)
-            }
             ("reserved", "add") => Self::ReservedAdd(of(value)?),
-            ("reserved", "channels") => {
-                Self::ReservedChannels(of(value)?)
-            }
             ("reserved", "end") => Self::ReservedEnd(of(value)?),
             ("reserved", "merge") => Self::ReservedMerge(of(value)?),
             ("asking", "questions") => {
@@ -288,14 +236,11 @@ impl Limit {
             ("", "protectedMinutes") => {
                 Self::ProtectedMinutes(of(value)?)
             }
-            ("", "channelsBetween") => {
-                Self::ChannelsBetween(of(value)?)
-            }
             _ => return Err(Rejection::LimitsUnfit),
         })
     }
 
-    /// Sets this limit in `budget`, or gives it back when it is not
+    /// Sets this limit in `budget`, or returns it when it is not
     /// a budget's.
     fn set_budget(self, budget: &mut Budget) -> Result<(), Self> {
         match self {
@@ -315,15 +260,7 @@ impl Limits {
             return Ok(());
         };
         match limit {
-            Limit::ChannelPrice(price) => self.channel.price = price,
-            Limit::ChannelMost(most) => self.channel.most = most,
-            Limit::ChannelGrowsOverDays(days) => {
-                self.channel.grows_over_days = days;
-            }
             Limit::ReservedAdd(on) => self.reserved.add = on,
-            Limit::ReservedChannels(on) => {
-                self.reserved.channels = on;
-            }
             Limit::ReservedEnd(on) => self.reserved.end = on,
             Limit::ReservedMerge(on) => self.reserved.merge = on,
             Limit::AskingQuestions(most) => {
@@ -342,8 +279,7 @@ impl Limits {
             }
             Limit::BudgetCost(_)
             | Limit::BudgetMinutes(_)
-            | Limit::BudgetPeriod(_)
-            | Limit::ChannelsBetween(_) => {
+            | Limit::BudgetPeriod(_) => {
                 return Err(Rejection::LimitsUnfit);
             }
         }
@@ -354,14 +290,9 @@ impl Limits {
 impl RealmLimits {
     /// Sets `limit`, rejected when it is not the realm's.
     pub fn set(&mut self, limit: Limit) -> Result<(), Rejection> {
-        match limit.set_budget(&mut self.budget) {
-            Ok(()) => {}
-            Err(Limit::ChannelsBetween(on)) => {
-                self.channels_between = on;
-            }
-            Err(_) => return Err(Rejection::LimitsUnfit),
-        }
-        Ok(())
+        limit
+            .set_budget(&mut self.budget)
+            .map_err(|_| Rejection::LimitsUnfit)
     }
 }
 

@@ -53,7 +53,7 @@ impl Home {
             .unwrap_or_else(|failure| panic!("{failure}"))
     }
 
-    /// Starts a server that is expected to fail, and gives what it
+    /// Starts a server that is expected to fail, and returns what it
     /// printed.
     pub async fn try_serve(
         &mut self,

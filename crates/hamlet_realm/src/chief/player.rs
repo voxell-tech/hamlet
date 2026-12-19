@@ -47,7 +47,7 @@ use self::portrait::{Portrait, Sitter};
 use crate::chief::{
     self, Beside, Cloak, Hat, Holds, Kept, Light, Look, Player,
 };
-use crate::library::{Library, Stood};
+use crate::library::Library;
 use crate::palette::Palette;
 
 mod portrait;
@@ -86,15 +86,6 @@ pub(crate) fn enter(world: &mut World) {
     let kept = world.resource::<Kept>().clone();
     let chief = chief::arrive(world, &name, kept.look(&name));
     world.entity_mut(chief).insert(Player);
-    if let Some(stands) = kept.place(&name) {
-        world.entity_mut(chief).insert(stands);
-    }
-    // The place the library was last set down, too.
-    if let (Some(at), Some(mut stood)) =
-        (kept.library, world.get_resource_mut::<Stood>())
-    {
-        stood.0 = Some(at);
-    }
 }
 
 /// Selects the place of the chief this window belongs to, and
@@ -496,7 +487,6 @@ mod tests {
         app.add_plugins(ClientPlugin { server: None })
             .insert_resource(ViewFolder(view.to_path_buf()))
             .init_resource::<Kept>()
-            .init_resource::<Stood>()
             .init_resource::<Selected>()
             .init_resource::<Talking>()
             .add_plugins(plugin);
@@ -518,13 +508,7 @@ mod tests {
         use hamlet_core::client::ViewFolder;
         use hamlet_core::testing::Scratch;
 
-        use crate::chief::Stands;
-
         let dir = Scratch::new("chief-look");
-        let stands = Stands(bevy::math::Vec2::new(123.5, -96.0));
-        stands.write(&dir.join("view"), "wren").unwrap();
-        let library = Stands(bevy::math::Vec2::new(-400.0, 72.5));
-        library.write_at(&Stood::file(&dir.join("view"))).unwrap();
         let make = || {
             let mut app = App::new();
             app.insert_resource(ViewFolder(dir.join("view")))
@@ -532,7 +516,6 @@ mod tests {
                     Kept::read(&dir.join("view")).unwrap(),
                 )
                 .insert_resource(SignedIn("wren".into()))
-                .init_resource::<Stood>()
                 .init_resource::<Selected>()
                 .init_resource::<Talking>()
                 .add_plugins(plugin);
@@ -556,14 +539,6 @@ mod tests {
         let mut relaunched = make();
         relaunched.update();
         let chief = named(relaunched.world_mut(), "wren").unwrap();
-        assert_eq!(
-            relaunched.world().get::<Stands>(chief),
-            Some(&stands)
-        );
-        assert_eq!(
-            relaunched.world().resource::<Stood>().0,
-            Some(library.0)
-        );
         let look = relaunched.world().get::<Look>(chief).unwrap();
         assert_eq!(look.hat, Hat::Crown);
         assert_eq!(look.light, Light::Moon);

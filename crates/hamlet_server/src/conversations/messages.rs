@@ -1,4 +1,4 @@
-//! Messages between agents along channels (H30, H31).
+//! Messages between agents (H30, H31).
 
 use anyhow::Result;
 use diesel::deserialize::FromSqlRow;
@@ -81,9 +81,12 @@ pub(crate) struct Send<'a> {
     pub text: &'a str,
     /// The images sent with it, kept as images.
     pub images: &'a [ImageId],
+    /// It steers the receiver's running turn, when one runs (C25a).
+    pub steer: bool,
 }
 
-/// Keeps `send` once per call: its row and its input to the receiver.
+/// Stores `send` once per call: its row and its input to the
+/// receiver.
 pub(crate) fn send(
     cx: &mut Change<'_>,
     env: &EffectiveSettings,
@@ -93,6 +96,12 @@ pub(crate) fn send(
         return Ok(found);
     }
     let to = chats::current(cx, env, send.receiver)?;
+    // Not into a turn a chief is stopping.
+    let steer = send.steer && {
+        let kept = conversations::get(cx.db, to)?;
+        !(kept.stopped || kept.cancelling)
+            && inputs::running_turn(cx.db, to)?.is_some()
+    };
     let id: i64 = diesel::insert_into(message::table)
         .values((
             message::kind.eq(send.kind),
@@ -134,7 +143,7 @@ pub(crate) fn send(
             task: Some(send.task),
             content: mark.heading().unwrap_or_default(),
             mark,
-            steer: false,
+            steer,
             boundary: false,
         },
     )?;
@@ -224,8 +233,11 @@ pub(crate) fn awaited(
         .load(db)?)
 }
 
-/// Gives the sender the response to the request whose input `request`
-/// of `conversation` ended, once.
+/// Why a chief's taking a queued request back is its sender's answer.
+pub(crate) const WITHDRAWN: &str = "withdrawn by a chief";
+
+/// Delivers to the sender the response to the request whose input
+/// `request` of `conversation` ended, once.
 pub(crate) fn responded(
     cx: &mut Change<'_>,
     conversation: ConversationId,
@@ -310,8 +322,8 @@ pub(crate) struct Carry<'a> {
     pub author: Option<&'a str>,
 }
 
-/// Gives the words of `carry` to its call if it still waits, else as
-/// a response to the caller's conversation.
+/// Delivers the words of `carry` to its call if it still waits, else
+/// as a response to the caller's conversation.
 pub(crate) fn carry(
     cx: &mut Change<'_>,
     carry: Carry<'_>,

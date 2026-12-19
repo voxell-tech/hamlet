@@ -46,7 +46,7 @@ impl Musing {
     }
 }
 
-/// Gives a house that has begun to come or go its magic: runes
+/// Adds magic to a house that has begun to come or go: runes
 /// under one that rises, embers over one that falls.
 pub(super) fn charm(
     mut commands: Commands,

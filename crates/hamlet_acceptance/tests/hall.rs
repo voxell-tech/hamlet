@@ -1,11 +1,11 @@
-//! The city of profiles, the hamlets founded in it and the agents in
+//! The Hall of profiles, the hamlets founded in it and the agents in
 //! their trees, by a chief's commands.
 
 use hamlet_acceptance::*;
 use hamlet_protocol::client::*;
 
 #[tokio::test]
-async fn a_new_realm_holds_the_hand_and_an_empty_city() {
+async fn a_new_realm_holds_the_hand_and_an_empty_hall() {
     let mut s = Session::start(Faux::new()).await;
     let realm = s.chief.realm();
     assert_eq!(realm.agents.len(), 1);
@@ -21,7 +21,7 @@ async fn a_new_realm_holds_the_hand_and_an_empty_city() {
     );
     assert_eq!(
         s.chief.command(hand, "/profiles").await,
-        "The city has no profile yet."
+        "The Hall has no profile yet."
     );
 }
 
@@ -88,7 +88,7 @@ async fn agents_form_a_tree_and_ending_one_can_be_undone() {
     let bob = s.add_agent(ada, "bob", "write tests").await;
     assert_eq!(s.chief.agent("agent#3").unwrap().parent, Some(ada));
 
-    // The same profile twice is two agents, told apart by id.
+    // The same profile twice is two agents, distinguished by id.
     let deep = s.add_agent(ada, "ada", "more words").await;
     assert_eq!(s.chief.agent("agent#4").unwrap().id, deep);
     let reply = s.chief.rejected(ada, "/end ada gone").await;
@@ -135,7 +135,7 @@ async fn agents_form_a_tree_and_ending_one_can_be_undone() {
 }
 
 #[tokio::test]
-async fn the_city_keeps_profiles_until_they_are_erased() {
+async fn the_hall_keeps_profiles_until_they_are_erased() {
     let mut s = Session::start(Faux::new()).await;
     let hand = s.hand();
     let ada = s.found("docs", "ada", "keep the docs").await;
@@ -158,7 +158,7 @@ async fn the_city_keeps_profiles_until_they_are_erased() {
         s.chief.rejected(hand, "/profile new : no name").await;
     assert!(reply.contains("1 to 40 characters"), "{reply}");
 
-    // Adding an agent of a profile of the city, then removing the
+    // Adding an agent of a profile of the Hall, then removing the
     // profile ends its agents.
     let agent = s.add_agent(ada, "sam", "read the docs").await;
     let sam = format!("profile#{}", sam.id.0);
@@ -280,31 +280,16 @@ async fn a_chief_runs_a_hamlet_by_commands() {
         s.chief.rejected(ada, "/permissions agent#2 root").await;
     assert!(reply.contains("supervised"), "{reply}");
 
-    // A channel is opened between two agents and closed again.
-    let eve = s.add_agent(ada, "eve", "write").await;
+    // The Hand's permissions are a chief's to set as well.
+    s.chief.command(ada, "/permissions hand supervised").await;
     s.chief
-        .command(ada, "/channel agent#4 agent#3 they share a file")
-        .await;
-    s.chief
-        .until("the opened channel", |c| {
-            c.hamlet("The Docs").unwrap().channels.iter().any(|r| {
-                r.kind == ChannelKind::Opened
-                    && [r.a, r.b] == [bob, eve]
-            })
+        .until("the Hand's permissions", |c| {
+            c.agent("hand")
+                .is_some_and(|a| a.access == Access::Supervised)
         })
         .await;
-    s.chief
-        .command(ada, "/unchannel agent#4 agent#3 done")
-        .await;
-    s.chief
-        .until("the channel gone", |c| {
-            c.hamlet("The Docs")
-                .unwrap()
-                .channels
-                .iter()
-                .all(|r| r.kind != ChannelKind::Opened)
-        })
-        .await;
+    s.chief.command(ada, "/permissions hand auto").await;
+
     // The lead's office passes to another agent.
     s.chief.command(ada, "/lead agent#3 handing over").await;
     s.chief

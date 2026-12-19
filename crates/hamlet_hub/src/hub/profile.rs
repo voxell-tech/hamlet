@@ -29,7 +29,6 @@ use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::{AnyView, View, with_cx};
-use hamlet_society::orders::CarryHouse;
 use hamlet_society::standing::Standing;
 
 use super::details::{section, section_line};
@@ -39,11 +38,10 @@ use crate::convo::talk_to;
 use crate::{chat, world_menu};
 
 /// The server's names of the actions a profile's page offers.
-const ACTIONS: [&str; 13] = [
+const ACTIONS: [&str; 12] = [
     "name-profile",
     "welcome",
     "turn-away",
-    "move-house",
     "tag",
     "pin",
     "revert",
@@ -211,7 +209,7 @@ fn shown(
     })
 }
 
-/// Gives the Hand a command about the profile.
+/// Sends the Hand a command about the profile.
 pub(super) fn tell_hand(world: &mut World, text: String) {
     chat::command(world, text);
 }
@@ -229,7 +227,7 @@ pub(super) fn ask(world: &mut World, hub: Entity, act: Act) {
     });
 }
 
-/// Lets go of what `hub`'s form asks.
+/// Resets the form of `hub`, discarding what it asks.
 fn drop_form(world: &mut World, hub: Entity) {
     world.entity_mut(hub).insert(Form::default());
 }
@@ -528,7 +526,7 @@ fn standing(profile: &protocol::Profile) -> (&'static str, Tone) {
     match (&profile.left, profile.arrival) {
         (Some(_), _) => ("Archived", Tone::Dim),
         (None, protocol::Arrival::Housed) => {
-            ("In the city", Tone::Dim)
+            ("In the Hall", Tone::Dim)
         }
         (None, protocol::Arrival::Waiting) => {
             ("Waits at the harbor", Standing::Waits.words())
@@ -542,10 +540,10 @@ fn standing(profile: &protocol::Profile) -> (&'static str, Tone) {
     }
 }
 
-/// The side of the tile of the profile's house.
-const HOUSE: f32 = 44.0;
+/// The side of the tile beside the profile's name.
+const TILE: f32 = 44.0;
 
-/// Its house, name and counts, the action for where it stands, and
+/// Its tile, name and counts, the action for where it stands, and
 /// the menu of the rest.
 fn head(hub: Entity, shown: &Shown) -> AnyView {
     let profile = &shown.profile;
@@ -581,20 +579,19 @@ fn head(hub: Entity, shown: &Shown) -> AnyView {
                 .boxed()
             })
             .collect::<Vec<_>>();
-        let house =
-            row((glyph(Glyph::Hamlet, 22.0).tone(Tone::Accent),))
-                .width(px(HOUSE))
-                .height(px(HOUSE))
+        let tile =
+            row((glyph(Glyph::Profile, 22.0).tone(Tone::Accent),))
+                .width(px(TILE))
+                .height(px(TILE))
                 .shrink(0.0)
                 .justify(JustifyContent::Center)
                 .align(AlignItems::Center)
                 .fill(theme.palette.card)
                 .border(theme.space.border)
                 .border_color(theme.palette.mark)
-                .radius(theme.space.round_card)
-                .tooltip(|| note("Its house in the city"));
+                .radius(theme.space.round_card);
         let mut parts = vec![
-            house.boxed(),
+            tile.boxed(),
             column((
                 label(name.clone()).size(theme.text.title).bold(true),
                 row(stats).gap(10.0).tagged(Wraps),
@@ -632,25 +629,10 @@ fn arrival(shown: &Shown) -> AnyView {
                 ));
             }
         }
-        // Moved in the world, or sent back to the harbor.
-        (None, protocol::Arrival::Housed) => {
-            if can("move-house") {
-                let profile = shown.entity;
-                buttons_row.push(
-                    action(Glyph::Move, "Move", move |world| {
-                        world.trigger(CarryHouse(profile));
-                    })
-                    .tooltip(|| {
-                        note(
-                            "Pick its house up and set it down \
-                             elsewhere in the city",
-                        )
-                    })
-                    .boxed(),
-                );
-            }
-        }
-        (None, protocol::Arrival::Apart) => {}
+        (
+            None,
+            protocol::Arrival::Housed | protocol::Arrival::Apart,
+        ) => {}
         (None, _) => {
             if can("welcome") {
                 let address = address.clone();
@@ -959,8 +941,8 @@ fn careful(hub: Entity, shown: &Shown) -> AnyView {
             })
             .tooltip(|| {
                 note(
-                    "Takes its house out of the city. It waits at \
-                     the harbor until it is welcomed back",
+                    "Sends it out of the Hall. It waits at the \
+                     harbor until it is welcomed back",
                 )
             })
             .boxed(),
@@ -1073,14 +1055,17 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
                     })
                     .boxed(),
                     crumb_slash().boxed(),
-                    crumb("City", move |world| {
+                    crumb("Hall", move |world| {
                         show(world, hub, Showing::Realm);
-                        // The city is the rail's tab that lists it.
-                        rail::turn(world, hub, rail::Tab::City);
+                        // The Hall is the rail's tab that lists it.
+                        rail::turn(world, hub, rail::Tab::Hall);
                     })
                     .boxed(),
                     crumb_slash().boxed(),
-                    crate::naming::name_crumb(profile, name.clone()),
+                    crate::naming::name_crumb(profile, {
+                        let name = name.clone();
+                        move |_| name.clone()
+                    }),
                 ]),))
                 .grow(1.0)
                 .min_width(px(0.0)),
@@ -1113,7 +1098,7 @@ fn body(hub: Entity, shown: &Shown) -> AnyView {
     .boxed()
 }
 
-/// Does the action the form of the profile `hub` shows asks for.
+/// Applies the action the form of the profile `hub` shows requests.
 pub(super) fn submit(world: &mut World, hub: Entity) {
     let Some(profile) = history::profile_shown(world, hub) else {
         return;
@@ -1151,7 +1136,7 @@ pub(super) fn page(hub: Entity, profile: Entity) -> impl View {
             .when(every_frame()),
         move |shown| match shown {
             Some(shown) => body(hub, shown),
-            None => dim("That profile is not in the city.").boxed(),
+            None => dim("That profile is not in the Hall.").boxed(),
         },
     )
     .within(filling())

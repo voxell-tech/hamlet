@@ -21,6 +21,16 @@ struct Stored {
     models: serde_json::Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<WorkspaceAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tls: Option<TlsKept>,
+}
+
+/// The key and certificate the server presents to clients that reach
+/// it over the network (S36), as base64 of their DER.
+#[derive(Serialize, Deserialize)]
+struct TlsKept {
+    certificate: String,
+    key: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,6 +84,7 @@ impl Credentials {
                     },
                     models: Default::default(),
                     workspace: None,
+                    tls: None,
                 }
             }
             Err(error) => return Err(error.into()),
@@ -113,6 +124,34 @@ impl Credentials {
             reason = "ring's is the only constant-time compare here"
         )]
         ring::constant_time::verify_slices_are_equal(&a, &b).is_ok()
+    }
+
+    /// The key and certificate the server presents over the network:
+    /// made and kept on first use, and the same after.
+    pub(crate) fn tls_identity(
+        &mut self,
+    ) -> Result<hamlet_tls::Identity> {
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        if let Some(kept) = &self.stored.tls {
+            return hamlet_tls::Identity::from_der(
+                STANDARD.decode(&kept.certificate)?,
+                STANDARD.decode(&kept.key)?,
+            )
+            .context("credentials.json holds a broken TLS identity");
+        }
+        let made = hamlet_tls::Identity::make()?;
+        let kept = TlsKept {
+            certificate: STANDARD.encode(made.certificate_der()),
+            key: STANDARD.encode(made.key_der()),
+        };
+        self.remember(&kept.key);
+        self.stored.tls = Some(kept);
+        if let Err(error) = self.write() {
+            self.stored.tls = None;
+            return Err(error);
+        }
+        Ok(made)
     }
 
     pub(crate) fn workspace_url(&self) -> Option<&str> {
@@ -234,6 +273,8 @@ impl Credentials {
         secrets.extend(
             self.stored.workspace.as_ref().map(|w| w.token.as_str()),
         );
+        secrets
+            .extend(self.stored.tls.as_ref().map(|t| t.key.as_str()));
         for model in self.stored.models.values() {
             for key in ["key", "access", "refresh"] {
                 secrets.extend(model[key].as_str());
@@ -392,5 +433,26 @@ mod tests {
             fs::read_to_string(dir.join("credentials.json")).unwrap();
         assert!(!disk.contains("workspace-token"));
         assert!(!disk.contains("access-token"));
+    }
+
+    #[test]
+    fn the_tls_identity_is_made_once_and_its_key_is_scrubbed() {
+        let dir = Scratch::new("credential-tls");
+        let mut credentials = Credentials::open(&dir).unwrap();
+        let made = credentials.tls_identity().unwrap();
+        let again = credentials.tls_identity().unwrap();
+        assert_eq!(made.pin().unwrap(), again.pin().unwrap());
+        drop(credentials);
+        let mut credentials = Credentials::open(&dir).unwrap();
+        let reopened = credentials.tls_identity().unwrap();
+        assert_eq!(made.pin().unwrap(), reopened.pin().unwrap());
+        let key = base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            made.key_der(),
+        );
+        assert_eq!(
+            credentials.scrub_text(&format!("the key is {key}")),
+            "the key is [REDACTED]"
+        );
     }
 }

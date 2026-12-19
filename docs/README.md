@@ -20,13 +20,14 @@ the decisions that are hard to reverse.
 | [`sandbox.md`](sandbox.md) | What an agent's tools can reach |
 | [`mcp.md`](mcp.md) | The MCP servers whose tools agents are offered |
 | [`prompt.md`](prompt.md) | What an agent is told every turn |
-| [`islands.md`](islands.md) | The islands, the harbor and the ground |
+| [`islands.md`](islands.md) | The island, the terrace, the harbor and the ground |
 | [`robots.md`](robots.md) | How the robots move |
 | [`working-alone.md`](working-alone.md) | A robot in its yard |
 | [`chief.md`](chief.md) | The Hearth, the mascot and Wickstep |
 | [`sound.md`](sound.md) | The sounds and the music |
 | [`ui-warmth.md`](ui-warmth.md) | How the panels glow |
-| [`society.md`](society.md) | The Hand, profiles, hamlets, channels, dreams, the library |
+| [`society.md`](society.md) | The Hand, profiles, hamlets, messages, dreams, the library |
+| [`watches.md`](watches.md) | Watches: an agent ends its turn and is woken once |
 | [`harness.md`](harness.md) | Runtimes and the runtime protocol |
 | [`protocol.md`](protocol.md) | The client protocol |
 | [`chat.md`](chat.md) | An agent's conversation |

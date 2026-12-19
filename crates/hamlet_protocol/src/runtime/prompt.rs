@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::Version;
 
-/// Asks for a conversation's prompt sections before each model call.
+/// Requests a conversation's prompt sections before each model call.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]

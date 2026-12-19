@@ -58,6 +58,7 @@ mod tools;
 mod attachments;
 mod clients;
 mod terminals;
+mod watches;
 mod web;
 mod web_ide;
 
@@ -114,6 +115,7 @@ pub fn create_app(options: Options) -> App {
         conversations::plugin,
         attachments::plugin,
         terminals::plugin,
+        watches::plugin,
         tools::plugin,
         web::plugin,
         web_ide::plugin,
@@ -151,7 +153,7 @@ pub fn create_app(options: Options) -> App {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FollowUpSystems {
     /// The input's changes are kept, or rolled back when a system for
-    /// it failed, and whoever sent it is told.
+    /// it failed, and whoever sent it is notified.
     KeepOrRollBackInput,
     /// The inputs that ended are followed.
     FollowEndedInputs,
@@ -171,8 +173,8 @@ pub enum FollowUpSystems {
 /// `Last`.
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SendSystems {
-    /// Each ready runtime is sent what it is owed, and told of the
-    /// held calls whose waits were answered.
+    /// Each ready runtime is sent what it is owed, and notified of
+    /// the held calls whose waits were answered.
     SendRuntimesWhatTheyAreOwed,
     /// The clients are sent the realm's state.
     PublishState,

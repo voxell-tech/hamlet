@@ -173,7 +173,7 @@ impl Meshing {
         }
     }
 
-    /// Gives the vertices from `from` on `alpha` as their colours'
+    /// Sets the vertices from `from` on to `alpha` as their colours'
     /// alpha, for a material that reads it as a mark of its own.
     /// Every vertex not marked has 1.
     pub fn mark(&mut self, from: usize, alpha: f32) {
@@ -289,6 +289,37 @@ impl Meshing {
         let i: Vec<u32> =
             (0..4).map(|k| self.v(p[k], n, c[k])).collect();
         self.quad(i[0], i[1], i[2], i[3]);
+    }
+
+    /// A flat quad given a thickness: the quad `p`, `thick` deep
+    /// behind it away from `toward`, closed all round, so that it
+    /// shows from either side.
+    pub fn slab(
+        &mut self,
+        p: [Vec3; 4],
+        toward: Vec3,
+        thick: f32,
+        c: Vec3,
+    ) {
+        let mut n =
+            (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+        if n.dot(toward) < 0.0 {
+            n = -n;
+        }
+        let back = p.map(|q| q - n * thick);
+        self.face(p, n, c);
+        self.face([back[3], back[2], back[1], back[0]], -n, c);
+        let middle =
+            (p[0] + p[1] + p[2] + p[3]) * 0.25 - n * thick * 0.5;
+        for k in 0..4 {
+            let j = (k + 1) % 4;
+            let edge = (p[k] + p[j]) * 0.5 - n * thick * 0.5;
+            self.face(
+                [p[k], p[j], back[j], back[k]],
+                edge - middle,
+                c,
+            );
+        }
     }
 
     /// A box with every edge chamfered. Bevel faces share the flat
@@ -560,8 +591,8 @@ impl Meshing {
     /// indices if they fit.
     pub fn build(mut self) -> Mesh {
         // A mesh of nothing is given one point-sized triangle, which
-        // draws nothing. Bevy's mesh allocator gives a mesh without
-        // vertices no room and then logs a use-after-free as it
+        // draws nothing. Bevy's mesh allocator reserves no room for a
+        // mesh without vertices and then logs a use-after-free as it
         // copies it in.
         if self.positions.is_empty() {
             self.transform = Affine3A::IDENTITY;

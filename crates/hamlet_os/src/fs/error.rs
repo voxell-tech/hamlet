@@ -7,7 +7,7 @@ use windows_sys::Win32::Foundation::ERROR_CANT_RESOLVE_FILENAME;
 
 use super::BadName;
 
-/// A system error's name and words, as Node gives them.
+/// A system error's name and words, as Node reports them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SystemError {
     pub name: &'static str,

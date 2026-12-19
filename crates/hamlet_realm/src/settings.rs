@@ -29,7 +29,7 @@ use crate::sky::{
 };
 use crate::sound::SoundSettings;
 
-/// Keeps the settings in step with `assets/world.toml`. Add it before
+/// Synchronises the settings with `assets/world.toml`. Add it before
 /// the plugins that own them.
 pub fn plugin(app: &mut App) {
     app.add_plugins(TuningPlugin::<WorldTuning>::default());

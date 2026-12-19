@@ -42,7 +42,7 @@ export type Permit =
 
 /** The server's say over model calls: each is allowed first, and its usage charged before its answer is kept. */
 export interface Gate {
-    /** Asks for the call of the conversation whose provider session is `sessionId`. */
+    /** Requests the call of the conversation whose provider session is `sessionId`. */
     attempt(sessionId: string | undefined, model: ModelRef): Promise<Permit>;
     /** Resolves once the server has charged `usage` to the attempt `key`. */
     charge(key: string, usage: Usage): Promise<void>;
@@ -86,7 +86,7 @@ const FAST_APIS: readonly string[] = [
     "openai-codex-responses",
 ];
 
-/** `options` whose request asks for the provider's priority tier, when `fast` is on and the model's `api` has one. */
+/** `options` whose request requests the provider's priority tier, when `fast` is on and the model's `api` has one. */
 export function withFast<O extends StreamOptions>(
     options: O,
     fast: boolean | undefined,

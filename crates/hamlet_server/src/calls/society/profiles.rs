@@ -1,4 +1,5 @@
-//! The Hand's reads and changes of a profile.
+//! The Hall's profiles: the Hand's reads and changes of one, and
+//! an agent adopted into another (H47).
 
 use anyhow::Result;
 use hamlet_git::{
@@ -7,7 +8,7 @@ use hamlet_git::{
 use hamlet_store::ids::{Actor, ProfileId};
 
 use super::args::{
-    Called, EditProfile, EraseProfile, Fork, MoveHouse, NameProfile,
+    Adopt, Called, EditProfile, EraseProfile, Fork, NameProfile,
     Purge, ReadProfile, RemoveProfile, RestoreProfile, Revert, Tag,
     TurnAway, Versions, Welcome,
 };
@@ -18,9 +19,9 @@ use crate::knowledge::versions::versions;
 use crate::realm::change::{Done, done, reject};
 use crate::realm::jobs;
 use crate::society::addresses::{self, Reach};
-use crate::society::city::{self, CHARACTER_MOST};
+use crate::society::hall::{self, CHARACTER_MOST};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, names};
+use crate::society::{authority, hamlet_agents, names};
 
 impl Core<'_, '_> {
     /// The profile at `address` within `reach`, which `call`'s agent
@@ -39,13 +40,56 @@ impl Core<'_, '_> {
             id,
         )? {
             return Ok(Err(Rejection::ProfileNotOwn {
-                name: city::get(db, id)?.label(),
+                name: hall::get(db, id)?.label(),
             }));
         }
         Ok(Ok(id))
     }
 
-    /// Carries out the Hand's `called` on a profile of the city.
+    /// `adopt`: makes `call`'s agent, or for a parent or the Hand an
+    /// agent under it, an agent of another profile of the Hall
+    /// (H47).
+    pub(super) fn adopt_tool(
+        &mut self,
+        call: &Call<'_>,
+        args: Adopt,
+    ) -> Done<String> {
+        let Adopt {
+            profile,
+            agent: address,
+            reason,
+        } = args;
+        let caller = call.conversation.agent;
+        let here = self.hamlet_of(caller)?;
+        let db = self.realm.store().connection();
+        let target = done!(hamlet_agents::adopt_target(
+            db,
+            caller,
+            &address,
+            here.as_ref(),
+        ));
+        let profile =
+            done!(addresses::profile_at(db, &profile, Reach::Kept));
+        let label = hall::get(db, profile)?.label();
+        let name = addresses::name_of(db, target)?;
+        let words = if target == caller {
+            format!(
+                "You are of {label} now: you keep what you learned, \
+                 and take in the rest from its main."
+            )
+        } else {
+            format!(
+                "{name} is of {label} now: it keeps what it \
+                 learned, and takes in the rest from its main."
+            )
+        };
+        self.carry(call, |cx, _| {
+            Ok(hamlet_agents::adopt(cx, target, profile, &reason)?
+                .map(|()| words))
+        })
+    }
+
+    /// Carries out the Hand's `called` on a profile of the Hall.
     pub(super) fn profile_tool(
         &mut self,
         call: &Call<'_>,
@@ -65,7 +109,6 @@ impl Core<'_, '_> {
             | Called::Welcome(Welcome { profile, .. })
             | Called::TurnAway(TurnAway { profile, .. })
             | Called::NameProfile(NameProfile { profile, .. })
-            | Called::MoveHouse(MoveHouse { profile, .. })
             | Called::RemoveProfile(RemoveProfile {
                 profile, ..
             }) => (profile.clone(), Reach::Living),
@@ -95,7 +138,7 @@ impl Core<'_, '_> {
                         from: profile,
                         commit: commit.to_string(),
                     };
-                    let made = done!(city::make(
+                    let made = done!(hall::make(
                         cx,
                         &name,
                         owner,
@@ -109,40 +152,21 @@ impl Core<'_, '_> {
             }
             Called::NameProfile(NameProfile { name, .. }) => self
                 .carry(call, |cx, _| {
-                    done!(city::rename(cx, profile, &name));
+                    done!(hall::rename(cx, profile, &name));
                     let named =
                         addresses::profile_name_of(cx.db, profile)?;
                     Ok(Ok(format!("The profile is {named} now.")))
                 }),
-            Called::MoveHouse(MoveHouse {
-                x, z, degrees, ..
-            }) => {
-                let turn = degrees.map(f64::to_radians);
-                self.carry(call, |cx, _| {
-                    Ok(city::place(cx, profile, x, z, turn)?.map(
-                        |()| {
-                            format!(
-                                "{shown}'s house stands at {x}, {z}."
-                            )
-                        },
-                    ))
-                })
-            }
             Called::Welcome(Welcome { reason, .. }) => {
                 self.carry(call, |cx, _| {
-                    Ok(city::welcome(cx, profile, &reason)?.map(
-                        |()| {
-                            format!(
-                                "{shown} moved into its house in \
-                                 the city."
-                            )
-                        },
+                    Ok(hall::welcome(cx, profile, &reason)?.map(
+                        |()| format!("{shown} moved into the Hall."),
                     ))
                 })
             }
             Called::TurnAway(TurnAway { reason, .. }) => {
                 self.carry(call, |cx, _| {
-                    Ok(city::turn_away(cx, profile, &reason)?.map(
+                    Ok(hall::turn_away(cx, profile, &reason)?.map(
                         |()| format!("{shown} waits at the harbor."),
                     ))
                 })
@@ -150,19 +174,19 @@ impl Core<'_, '_> {
             Called::RemoveProfile(RemoveProfile {
                 reason, ..
             }) => self.carry(call, |cx, _| {
-                Ok(city::archive(cx, profile, &reason)?.map(|()| {
-                    format!("{shown} left the city, with its agents.")
+                Ok(hall::archive(cx, profile, &reason)?.map(|()| {
+                    format!("{shown} left the Hall, with its agents.")
                 }))
             }),
             Called::RestoreProfile(RestoreProfile {
                 reason, ..
             }) => self.carry(call, |cx, _| {
-                Ok(city::restore(cx, profile, &reason)?.map(|()| {
-                    format!("{shown} is back in the city.")
+                Ok(hall::restore(cx, profile, &reason)?.map(|()| {
+                    format!("{shown} is back in the Hall.")
                 }))
             }),
             _ => self.carry(call, |cx, _| {
-                Ok(city::erase(cx, profile)?.map(|()| {
+                Ok(hall::erase(cx, profile)?.map(|()| {
                     format!("{shown} was erased for good.")
                 }))
             }),

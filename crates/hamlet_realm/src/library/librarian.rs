@@ -96,7 +96,7 @@ pub(super) fn sage(
 }
 
 /// The librarian's spot, from the library's middle.
-pub(super) const STANDS: Vec3 = Vec3::new(0.0, 0.6, 5.05);
+pub(super) const STANDS: Vec3 = Vec3::new(1.0, 0.0, 3.4);
 
 /// Its size as a multiple of a chief's mascot.
 const GROWN: f32 = 1.18;

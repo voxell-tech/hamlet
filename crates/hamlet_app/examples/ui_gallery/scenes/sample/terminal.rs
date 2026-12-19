@@ -121,8 +121,8 @@ fn view(
     .expect("a terminal")
 }
 
-/// Gives the agents of the overview's realm that ran commands a log
-/// each.
+/// Adds a log to each agent of the overview's realm that ran
+/// commands.
 pub(super) fn logs(state: &mut protocol::State) {
     for (id, hamlet, agent) in
         [("l2", "home", 2), ("l10", "home", 10)]
@@ -254,7 +254,8 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
 #[derive(Resource)]
 pub(crate) struct Printed(Vec<(Entity, String)>);
 
-/// Gives each watched terminal what it printed, as a server would.
+/// Delivers to each watched terminal what it printed, as a server
+/// would.
 pub(crate) fn print(world: &mut World) {
     let Some(Printed(mut left)) = world.remove_resource::<Printed>()
     else {

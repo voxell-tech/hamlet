@@ -7,7 +7,7 @@ use super::*;
 const TOKEN: &str = "worker-test-token-123456";
 const ID: &str = "5b0f3f7e-8a52-4c2b-9d1e-7f6a3c2b1a09";
 
-/// The shared protocol fixture, whose replies the worker gives.
+/// The shared protocol fixture, whose replies the worker returns.
 const FIXTURE: &str = include_str!(
     "../../../hamlet_workspace_wire/fixtures/protocol.json"
 );

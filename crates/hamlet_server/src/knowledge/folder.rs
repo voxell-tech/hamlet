@@ -48,7 +48,7 @@ impl Folder {
     }
 
     /// Every regular file under the folder `under`, by its path from
-    /// this folder, as [`Folder::list`] gives them; none when there
+    /// this folder, as [`Folder::list`] returns them; none when there
     /// is no such folder or it is a link.
     pub fn list_under(&self, under: &str) -> Result<Vec<Entry>> {
         let tree = TreePath::parse(under)?;

@@ -38,8 +38,8 @@ use hamlet_core::fynix::shortcut::{
 };
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, TooltipExt, column, dropdown, frame,
-    label, number_field, row, scroll,
+    BehaviorExt, FrameProps, TooltipExt, column, frame, label,
+    number_field, row, scroll,
 };
 use hamlet_core::fynix::{
     Binding, Prop, ScopedExt, ViewExt, derived, keyed, resource,
@@ -53,7 +53,8 @@ use hamlet_core::saving::Saving;
 use hamlet_core::ui::styles::{
     Fills, ICON, action, bad_action, bare, beside, breadcrumb,
     buttons, close, description, filling, list, nav_list, note,
-    parts, pill, small_rules, text_input, title, valued_row,
+    parts, pick, pill, small_rules, text_input, title,
+    valued_row,
 };
 use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::ellipsis::cut;
@@ -65,7 +66,7 @@ use hamlet_core::ui::{AnyView, View, built, with_cx};
 use hamlet_core::welcome::{OpenProjects, OpenWelcome};
 
 use crate::pages::{
-    ENDPOINTS, MODELS, PANEL, SettingsAppExt, SettingsPage,
+    ENDPOINTS, PANEL, SettingsAppExt, SettingsPage,
     SettingsPages, SettingsPane, field, shown, told,
 };
 
@@ -136,17 +137,6 @@ pub fn plugin(app: &mut App) {
     )
     .add_settings_page(
         SettingsPage::new(
-            MODELS,
-            "Models",
-            Glyph::Chip,
-            20,
-            models::shelf,
-        )
-        .now(models_now)
-        .wide(),
-    )
-    .add_settings_page(
-        SettingsPage::new(
             MCP,
             "MCP Servers",
             Glyph::Bolt,
@@ -181,13 +171,16 @@ pub fn plugin(app: &mut App) {
             .boxed()
         }),
     )
-    .add_settings_page(SettingsPage::new(
-        REALM,
-        "Realm Limits",
-        Glyph::Globe,
-        70,
-        limits::realm,
-    ));
+    .add_settings_page(
+        SettingsPage::new(
+            REALM,
+            "Realm",
+            Glyph::Mountains,
+            70,
+            || realm_page().boxed(),
+        )
+        .now(realm_now),
+    );
 }
 
 /// The id of the page of the MCP servers whose tools agents are
@@ -223,7 +216,7 @@ fn endpoints_now() -> Prop<String> {
     .into()
 }
 
-fn models_now() -> Prop<String> {
+fn realm_now() -> Prop<String> {
     shown::<Settings>(|s| models::model_name(&s.0.model).to_string())
 }
 
@@ -236,9 +229,10 @@ fn mcp_now() -> Prop<String> {
 }
 
 fn agents_now() -> Prop<String> {
-    shown::<Settings>(|s| match s.0.reflect_every {
-        0 => "Reflection off".to_string(),
-        n => format!("Reflect every {n}"),
+    shown::<Settings>(|s| match s.0.context_cap {
+        0 => "Compact at the window".to_string(),
+        n if n < 1000 => format!("Compact at {n} tokens"),
+        n => format!("Compact at {}k", n / 1000),
     })
 }
 
@@ -282,7 +276,7 @@ fn sandbox_warning() -> AnyView {
 const EFFORTS: [(Option<Effort>, &str); 8] =
     models::efforts("Model's own");
 
-/// Who can let a profile into the city, as the pick shows them.
+/// Who can let a profile into the Hall, as the pick shows them.
 const NEWCOMERS: [(protocol::Newcomers, &str); 3] = [
     (protocol::Newcomers::Open, "Anyone"),
     (protocol::Newcomers::Chief, "A chief"),
@@ -322,24 +316,18 @@ fn default_character_saved(
     });
 }
 
-/// The settings of agents. Each applies when changed.
-fn agents() -> impl View {
+/// The realm's default models and how hard they think, over its
+/// limits.
+fn realm_page() -> impl View {
     parts((
         field(
-            "Reflect every N turns",
+            "Default models",
             told(
-                number_field(Binding::new(
-                    resource::<Settings, _>(|s| s.0.reflect_every),
-                    |world, turns| {
-                        save(world, |set| {
-                            set.reflect_every = Some(turns);
-                        });
-                    },
-                ))
-                .range(0i64, 1000i64)
-                .width(px(90.0))
-                .rules(text_input),
-                note("0 means never."),
+                models::defaults(),
+                note(
+                    "Search a model by its name. An agent or worker \
+                     with no model of its own runs these.",
+                ),
             ),
         ),
         field(
@@ -347,7 +335,7 @@ fn agents() -> impl View {
             told(
                 built(|cx| {
                     cx.build(
-                        dropdown(
+                        pick(
                             EFFORTS.map(|(_, name)| name),
                             Binding::new(
                                 resource::<Settings, _>(|s| {
@@ -365,7 +353,6 @@ fn agents() -> impl View {
                                     });
                                 },
                             ),
-                            Glyph::Chevron.image(ICON),
                         )
                         .width(px(160.0)),
                     )
@@ -376,12 +363,43 @@ fn agents() -> impl View {
                 ),
             ),
         ),
+        limits::realm(),
+    ))
+}
+
+/// The settings of agents. Each applies when changed.
+fn agents() -> impl View {
+    parts((
+        field(
+            "Compact conversations at",
+            told(
+                number_field(Binding::new(
+                    // A cap under a thousand shows as one, not as
+                    // none.
+                    resource::<Settings, _>(|s| {
+                        (s.0.context_cap + 999) / 1000
+                    }),
+                    |world, thousands: i64| {
+                        save(world, |set| {
+                            set.context_cap = Some(thousands * 1000);
+                        });
+                    },
+                ))
+                .range(0i64, 10_000i64)
+                .width(px(90.0))
+                .rules(text_input),
+                note(
+                    "Thousand tokens. 0 compacts at three quarters \
+                     of the model's window.",
+                ),
+            ),
+        ),
         field(
             "Newcomers",
             told(
                 built(|cx| {
                     cx.build(
-                        dropdown(
+                        pick(
                             NEWCOMERS.map(|(_, name)| name),
                             Binding::new(
                                 resource::<Settings, _>(|s| {
@@ -399,7 +417,6 @@ fn agents() -> impl View {
                                     });
                                 },
                             ),
-                            Glyph::Chevron.image(ICON),
                         )
                         .width(px(160.0)),
                     )
@@ -757,16 +774,7 @@ fn save(
     world: &mut World,
     change: impl FnOnce(&mut protocol::EditSettingsSet),
 ) {
-    let mut set = protocol::EditSettingsSet {
-        model: None,
-        endpoints: None,
-        character: None,
-        effort: None,
-        newcomers: None,
-        reflect_every: None,
-        allow_net: None,
-        workspace: None,
-    };
+    let mut set = protocol::EditSettingsSet::default();
     change(&mut set);
     world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Edit(protocol::Edit::Settings {
@@ -914,35 +922,34 @@ mod tests {
         assert!(app.world().resource::<KeepAwake>().0);
         assert!(requests(&mut app).is_empty());
 
-        let reflection = control::<EditableText>(
+        let cap = control::<EditableText>(
             &mut app,
-            "Reflect every N turns",
+            "Compact conversations at",
         );
         app.world_mut().trigger(bevy::input_focus::FocusGained {
-            entity: reflection,
+            entity: cap,
             cause: bevy::input_focus::FocusCause::Pressed,
         });
         app.world_mut().flush();
         app.world_mut()
-            .get_mut::<EditableText>(reflection)
+            .get_mut::<EditableText>(cap)
             .unwrap()
             .editor_mut()
-            .set_text("5");
-        app.world_mut().trigger(bevy::input_focus::FocusLost {
-            entity: reflection,
-        });
+            .set_text("150");
+        app.world_mut()
+            .trigger(bevy::input_focus::FocusLost { entity: cap });
         app.world_mut().flush();
         assert_eq!(
             requests(&mut app),
             [serde_json::json!({
-                "type": "edit", "doc": "settings", "set": {"reflectEvery": 5}
+                "type": "edit", "doc": "settings", "set": {"contextCap": 150000}
             })]
         );
 
         let mut settings =
             hamlet_core::testing::realm::state().settings;
         settings.allow_net = true;
-        settings.reflect_every = 7;
+        settings.context_cap = 120_000;
         hamlet_core::client::receive(
             app.world_mut(),
             protocol::ServerMessage::Change(protocol::Changes {
@@ -956,11 +963,8 @@ mod tests {
         settle(&mut app);
         assert!(app.world().get::<Checked>(network).is_some());
         assert_eq!(
-            app.world()
-                .get::<EditableText>(reflection)
-                .unwrap()
-                .value(),
-            "7"
+            app.world().get::<EditableText>(cap).unwrap().value(),
+            "120"
         );
     }
 }

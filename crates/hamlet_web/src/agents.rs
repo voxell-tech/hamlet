@@ -39,7 +39,7 @@ use super::{Addresses, AgentTabs, PANEL, bridge};
 /// loading: short of the server's own wait for the answer.
 const LOAD_WITHIN: Duration = Duration::from_secs(25);
 
-/// The error Chromium gives a load another load replaced.
+/// The error Chromium reports for a load another load replaced.
 const ABORTED: i32 = -3;
 
 /// The most console lines kept of a page, the newest.
@@ -591,7 +591,7 @@ fn name_agents(world: &mut World) {
         .filter_map(|(panel, agent)| {
             let entity: Entity =
                 realm::agent(world, protocol::AgentId(*agent))?;
-            Some((panel.clone(), realm::name_of(world, entity)))
+            Some((panel.clone(), realm::shown_of(world, entity)))
         })
         .collect::<BTreeMap<_, _>>();
     if world.resource::<AgentNames>().0 != names {

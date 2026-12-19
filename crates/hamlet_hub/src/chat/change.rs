@@ -27,7 +27,7 @@ use hamlet_core::ui::widgets::diff::{
     DiffLayout, DiffMark, diff_view, marked_rows,
 };
 use hamlet_core::ui::widgets::ellipsis::{Keep, one_line};
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::fold_mark;
 use hamlet_core::ui::widgets::platform::MonoText;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 
@@ -105,7 +105,7 @@ impl Changes {
     }
 }
 
-/// Adds `one` to `all`, or takes it out if it is there.
+/// Adds `one` to `all`, or removes it if it is there.
 fn flip(all: &mut Vec<Fold>, one: Fold) {
     match all.iter().position(|kept| *kept == one) {
         Some(at) => {
@@ -166,7 +166,7 @@ fn quiet(words: String) -> impl View {
         .rules(small_rules)
 }
 
-/// The lines a change adds and takes out.
+/// The lines a change adds and removes.
 pub(super) fn counted(change: &Change) -> AnyView {
     let words = change.count.clone();
     if change.added == 0 && change.removed == 0 {
@@ -233,12 +233,10 @@ pub(crate) fn change_view(
     let toggle_key = key.clone();
     let fold = button(
         row((
-            glyph(Glyph::Chevron, 10.0).tone(Tone::Faint).rotation(
-                resource::<Changes, _>(move |changes| match changes
-                    .extent(&fold_key)
-                {
-                    Extent::Shut => 90.0,
-                    _ => 180.0,
+            fold_mark(
+                10.0,
+                resource::<Changes, _>(move |changes| {
+                    changes.extent(&fold_key) != Extent::Shut
                 }),
             ),
             label(verb)

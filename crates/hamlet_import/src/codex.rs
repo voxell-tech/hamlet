@@ -16,8 +16,8 @@ use crate::{
 };
 
 /// How the parts Codex adds to a user message begin, each in a part
-/// of its own: the context it gives the model and what its window
-/// attached.
+/// of its own: the context it supplies to the model and what its
+/// window attached.
 const GENERATED: [&str; 14] = [
     "<environment_context>",
     "<user_instructions>",

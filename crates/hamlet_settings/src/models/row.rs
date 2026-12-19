@@ -246,3 +246,16 @@ fn row_look(cx: &mut Cx) {
         .transition(HamletTheme::interact)
         .apply(cx);
 }
+
+/// A text button that lists the older models while `more` is false
+/// and hides them again once it is true, `set` taking the new value.
+pub fn more_models(
+    more: bool,
+    set: impl Fn(&mut World, bool) + Send + Sync + 'static,
+) -> AnyView {
+    hamlet_core::ui::styles::more_toggle(
+        if more { "Show Less" } else { "Show More" },
+        more,
+        move |world| set(world, !more),
+    )
+}

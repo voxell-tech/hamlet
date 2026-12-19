@@ -10,15 +10,11 @@ use hamlet_vfx::leaves::Leaves;
 
 use super::dress::lit;
 use super::mascot::Rig;
-use super::{
-    ChiefSettings, Look, Mascot, Place, Settled, Stands, place,
-};
-use crate::city::{self, Level};
-use crate::generator::land::{IslandId, Land};
+use super::{ChiefSettings, Look, Mascot, Place, Settled, place};
+use crate::generator::land::Land;
 use crate::generator::society::{Claim, Ground, Society};
 use crate::generator::{flora, glow};
 use crate::lantern::lantern_glass;
-use crate::library::{self, Library};
 use crate::palette::Palette;
 use crate::pick::{self, Footprint, Named, hit_box};
 use crate::{Clock, Stock};
@@ -42,38 +38,21 @@ fn vacate(
     }
 }
 
-/// Takes up the place of a chief that has set it down elsewhere,
-/// so that it is settled anew where it now stands.
-pub(super) fn resettle(
-    mut commands: Commands,
-    moved: Query<(Entity, &Settled), Changed<Stands>>,
-    places: Query<&Place>,
-    mut society: ResMut<Society>,
-) {
-    for (chief, settled) in &moved {
-        vacate(&mut commands, settled, &places, &mut society);
-        commands.entity(chief).remove::<Settled>();
-    }
-}
-
-/// Keeps the ground of every chief's place level and clear of
-/// trees, as a town's site is.
+/// Keeps the ground of every chief's place below the terrace level
+/// and clear of trees, as a town's site is. The terrace keeps its
+/// own.
 pub(super) fn hold_ground(
     set: Res<ChiefSettings>,
     places: Query<&Place>,
-    libraries: Query<&Library>,
-    levels: Query<&Level>,
     mut land: ResMut<Land>,
 ) {
+    let terrace = *land.terrace();
     let mut rounds = places
         .iter()
+        .filter(|place| {
+            place.held.distance(terrace.at) > terrace.radius
+        })
         .map(|place| (place.held, set.grounds))
-        .chain(
-            libraries
-                .iter()
-                .map(|library| (library.held, library::GROUNDS)),
-        )
-        .chain(city::rounds(&levels))
         .collect::<Vec<_>>();
     rounds.sort_by(|a, b| {
         a.0.x.total_cmp(&b.0.x).then(a.0.y.total_cmp(&b.0.y))
@@ -83,7 +62,7 @@ pub(super) fn hold_ground(
     }
 }
 
-/// Gives every chief the world has not met a place and a mascot.
+/// Assigns every chief the world has not met a place and a mascot.
 pub(super) fn settle(
     mut commands: Commands,
     clock: Res<Clock>,
@@ -95,10 +74,7 @@ pub(super) fn settle(
     mut society: ResMut<Society>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    new: Query<
-        (Entity, Option<&Stands>),
-        (With<Chief>, Without<Settled>),
-    >,
+    new: Query<Entity, (With<Chief>, Without<Settled>)>,
     places: Query<&Transform, With<Place>>,
 ) {
     if new.is_empty() {
@@ -111,18 +87,13 @@ pub(super) fn settle(
         .chain(places.iter().map(|at| at.translation.xz()))
         .chain(society.claims.iter().map(|claim| claim.at))
         .collect::<Vec<_>>();
-    for (chief, stands) in &new {
-        // A place kept from before the islands may lie in the sea.
-        let chosen = stands
-            .map(|stands| stands.0)
-            .filter(|at| land.island_at(*at) == IslandId::City);
-        let Some(at) = chosen.or_else(|| place::stand(&land, &taken))
-        else {
+    for chief in &new {
+        let Some(at) = place::stand(&land, &taken) else {
             continue;
         };
         taken.push(at);
-        // The door faces the Hand's tower.
-        let toward = (-at).normalize_or(Vec2::Y);
+        // The door faces the terrace's middle.
+        let toward = (land.terrace().at - at).normalize_or(Vec2::Y);
         let yaw = toward.x.atan2(toward.y);
         let frame = Transform::from_translation(land.on_ground(at))
             .with_rotation(Quat::from_rotation_y(yaw));

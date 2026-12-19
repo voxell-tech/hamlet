@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::{HouseSignature, Pass};
 use crate::generator::building::{Cost, HouseRecipe};
-use crate::generator::layout::{HALL_PLOT, Plot, plot};
+use crate::generator::layout::{HALL_PLOT, Plot, pad, plot};
 use crate::generator::shift::{Folded, Prop, Way};
 use crate::generator::society::{Agent, AgentId, Town};
 use crate::generator::work::{Engine, Lot, Robot};
@@ -15,7 +15,7 @@ use crate::generator::{House, Passage, flora, house, state_index};
 use crate::keeper::{self, KeeperState};
 
 impl Pass<'_, '_, '_> {
-    /// Gives each agent the house the society has for it, and a
+    /// Assigns each agent the house the society has for it, and a
     /// living one its robot.
     pub(super) fn houses(&mut self) {
         let (society, land) = (self.society, self.land);
@@ -33,7 +33,8 @@ impl Pass<'_, '_, '_> {
                 plot: agent.plot,
                 archived: agent.archived,
                 cleared: agent.cleared,
-                lead: town.lead == agent.id,
+                banner: town.lead == agent.id
+                    || society.is_parent(agent.id),
                 wings: agent.wings,
             };
             let spot = plot(land, town.site, agent.plot);
@@ -144,7 +145,11 @@ impl Pass<'_, '_, '_> {
                 agent: agent.id,
                 site: town.site,
                 hall,
-                lead: signature.lead,
+                banner: signature.banner,
+                pad: pad(land, town.site, agent.plot).map(|pad| {
+                    let ground = land.on_ground(spot.at).y;
+                    (pad.top - ground, pad.skirt)
+                }),
                 remains: agent.remains(&land.set.house),
                 wings: agent.wings,
                 yard,

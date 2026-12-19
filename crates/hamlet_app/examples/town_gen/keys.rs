@@ -92,7 +92,7 @@ pub fn keys(
     }
     if input.just_pressed(KeyCode::KeyX) && !others.is_empty() {
         let id = others[hand.pick(others.len())];
-        world.remove_agent(id);
+        world.remove_agent(&land, id);
     }
     if input.just_pressed(KeyCode::KeyZ)
         && let Some(back) = world
@@ -132,7 +132,7 @@ pub fn keys(
     if input.just_pressed(KeyCode::KeyM) && others.len() > 1 {
         let kept = others[hand.pick(others.len())];
         let gone = others[hand.pick(others.len())];
-        world.merge(kept, gone);
+        world.merge(&land, kept, gone);
     }
     if input.just_pressed(KeyCode::KeyG) && !local.is_empty() {
         let r = &local[hand.pick(local.len())];

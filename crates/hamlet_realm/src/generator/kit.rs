@@ -5,6 +5,7 @@ use bevy::pbr::ExtendedMaterial;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderDevice;
 use bevy::render::settings::WgpuFeatures;
+use hamlet_vfx::boats::BoatMaterial;
 use hamlet_vfx::grass::GrassSettings;
 use hamlet_vfx::ground::{self, GroundMaterial, GroundSettings};
 use hamlet_vfx::inlay::{InlayExt, InlayMaterial, InlayUniform};
@@ -19,6 +20,7 @@ use super::flora::plants::{PAD_KINDS, pad_mesh};
 use super::land::Land;
 use super::loading::Bed;
 use super::{Tally, traffic, yard};
+use crate::harbor::BoatPaint;
 use crate::keeper::KeeperState;
 use crate::lantern::lantern_glass;
 use crate::palette::Palette;
@@ -173,19 +175,31 @@ pub(super) fn setup(
     });
 }
 
-/// Gives the lily pads the water's waves, so they ride them, and
-/// tells them how far into the night it is, so they glow.
+/// Sets the water's waves on the lily pads and the boats, so they
+/// ride them, and sets the pads' night level, so they glow.
 pub(super) fn float_pads(
     kit: Res<Kit>,
     waters: Res<Assets<WaterMaterial>>,
     set: Res<PadSettings>,
     grass: Res<GrassSettings>,
     view: Res<LeafView>,
+    boat: Option<Res<BoatPaint>>,
+    boats: Option<ResMut<Assets<BoatMaterial>>>,
     mut pads: ResMut<Assets<PadMaterial>>,
 ) {
     let Some(water) = waters.get(&kit.water) else {
         return;
     };
+    if let (Some(boat), Some(mut boats)) = (boat, boats)
+        && let Some(paint) = boats.get(&boat.0)
+    {
+        let mut next = paint.extension.clone();
+        if next.follow(&water.extension)
+            && let Some(mut paint) = boats.get_mut(&boat.0)
+        {
+            paint.extension = next;
+        }
+    }
     let Some(pad) = pads.get(&kit.pad) else {
         return;
     };

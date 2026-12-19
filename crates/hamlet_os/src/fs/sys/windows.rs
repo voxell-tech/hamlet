@@ -75,7 +75,7 @@ use crate::fs::{
 pub(crate) struct Windows;
 
 /// Every handle lets others read, write and delete, as a Unix
-/// descriptor stops nobody.
+/// descriptor blocks nobody.
 const SHARE_ALL: u32 =
     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 

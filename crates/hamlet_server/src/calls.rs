@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use bevy_ecs::entity::Entity;
 use hamlet_protocol::runtime::{self, ServerMessage};
-use hamlet_store::ids::{Actor, ConversationId};
+use hamlet_store::ids::Actor;
 use hamlet_store::marker::{Identity, Request};
 use serde_json::Value;
 
@@ -61,7 +61,31 @@ pub(crate) struct CallId {
     pub key: String,
 }
 
+use hamlet_protocol::client::CALL_LENGTH;
+
 impl CallId {
+    /// The call as a commands terminal names it for a chief's cancel
+    /// (C25b): the runtime and key, the runtime's length first so no
+    /// two calls share a name.
+    pub(crate) fn run_id(&self) -> String {
+        let name = format!(
+            "{}:{}:{}",
+            self.runtime.len(),
+            self.runtime,
+            self.key
+        );
+        if name.chars().count() <= CALL_LENGTH {
+            return name;
+        }
+        // A long key is named by a hash of both parts, so every call
+        // has a name that fits a cancel.
+        use std::hash::{Hash, Hasher};
+        let mut hasher =
+            std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        format!("h:{:016x}", hasher.finish())
+    }
+
     fn identity(&self) -> Identity<'_> {
         Identity {
             source: &self.runtime,
@@ -223,7 +247,7 @@ impl Core<'_, '_> {
         .and_then(|input| input.task))
     }
 
-    /// Puts the questions of `call` to the chief, or gives the
+    /// Puts the questions of `call` to the chief, or returns the
     /// chief's answer once there is one. `Err` is the runtime's
     /// answer while it waits or when it may put no more questions.
     fn request_chief(
@@ -318,6 +342,7 @@ impl Core<'_, '_> {
                     questions: Some(questions),
                     setup: None,
                     server: None,
+                    overview: None,
                 },
             )?;
             held::hold(cx.db, &runtime, &key, wait, None)
@@ -345,12 +370,4 @@ impl Core<'_, '_> {
         };
         Ok(matches!(input.mark()?, Mark::Chief { .. }))
     }
-}
-
-/// `conversation` when it is a chat session, whose edits and commands
-/// a chief may grant for its length.
-pub(crate) fn chat_session(
-    conversation: &Conversation,
-) -> Option<ConversationId> {
-    (conversation.kind == Kind::Chat).then_some(conversation.id)
 }

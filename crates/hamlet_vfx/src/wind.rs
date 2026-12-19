@@ -119,7 +119,7 @@ impl WindSettings {
         self.uniform(choice).strength(at, now)
     }
 
-    /// What the shaders are told of the wind, blowing as `choice`
+    /// What the shaders receive of the wind, blowing as `choice`
     /// has it, from which they find it at any time.
     pub fn uniform(&self, choice: WindChoice) -> WindUniform {
         // Turbulence narrows the bands evenly on a log scale, so each

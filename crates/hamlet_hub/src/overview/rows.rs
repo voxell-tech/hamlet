@@ -30,7 +30,8 @@ use crate::naming::Naming;
 use crate::profile_tag::ProfileTag;
 use crate::world_menu;
 
-/// A check that fires when the agents, hamlets or waits changed.
+/// A check that returns true when the agents, hamlets or waits
+/// changed.
 pub(crate) fn stale()
 -> impl FnMut(&World) -> bool + Send + Sync + 'static {
     let mut seen = None::<(Option<Roll>, Option<Entity>)>;
@@ -72,7 +73,7 @@ pub(super) struct AgentRow {
     pub id: AgentId,
     /// What it is shown by.
     pub name: String,
-    /// The profile of the city it is of.
+    /// The profile of the Hall it is of.
     pub tag: Option<ProfileTag>,
     pub lead: bool,
     pub worker: bool,

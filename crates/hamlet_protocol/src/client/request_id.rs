@@ -1,4 +1,5 @@
-//! The id a client gives each request, which the answers carry back.
+//! The id a client assigns each request, which the answers carry
+//! back.
 
 use std::borrow::Cow;
 use std::fmt;

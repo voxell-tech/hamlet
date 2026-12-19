@@ -26,11 +26,11 @@ use hamlet_core::ui::markdown::{
     Area, Block, Kind as Shape, Span, Style, is_address_in,
     parse_typed,
 };
-use hamlet_core::ui::styles::{note, small_rules, text_button};
+use hamlet_core::ui::styles::{small_rules, text_button};
 use hamlet_core::ui::theme::contrast::{self, TEXT};
 use hamlet_core::ui::theme::{Palette, StatusKind};
 use hamlet_core::ui::widgets::ellipsis::{cut, one_line};
-use hamlet_core::ui::widgets::icons::{Glyph, glyph};
+use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 
 use super::entry::{OpenTools, entry_view, toggle};
@@ -67,7 +67,7 @@ pub(super) fn inked(
             cx.build(label(text).size(size).bold(true).wrap(false));
         let mut entity = cx.world.entity_mut(node);
         if let Some(mut paint) = entity.get_mut::<Paint>() {
-            paint.ink = colour;
+            paint.foreground = colour;
         }
         if let Some(mut ink) = entity.get_mut::<TextColor>() {
             ink.0 = colour;
@@ -274,7 +274,6 @@ fn said<B: Board>(
         let chief_line =
             mine && own && matches!(entry, Some(Entry::Chief { .. }));
         let back = chief_line && !queued;
-        let withdraws = chief_line && queued;
         let palette = &cx.theme().palette;
         let border = cx.theme().space.border;
         let corner = cx.theme().space.round_card;
@@ -462,16 +461,12 @@ fn said<B: Board>(
         };
         let view =
             if mine {
-                let (mark, room) = match (back, withdraws) {
-                    (true, _) => (
+                let (mark, room) = match back {
+                    true => (
                         rewind::mark(hub, chat, id.clone()).boxed(),
                         reply::ROOM,
                     ),
-                    (_, true) => (
-                        rewind::withdraw(chat, id.clone()).boxed(),
-                        reply::ROOM,
-                    ),
-                    _ => (frame().boxed(), 0.0),
+                    false => (frame().boxed(), 0.0),
                 };
                 let marks = row((replying, mark))
                     .rules(rewind::hiding(hub, chat, id.clone()));
@@ -484,15 +479,7 @@ fn said<B: Board>(
                         above,
                         px(0.0),
                     ));
-                match queued {
-                    true => column((
-                        said,
-                        row((note("Queued"),))
-                            .justify(JustifyContent::FlexEnd),
-                    ))
-                    .boxed(),
-                    false => said.boxed(),
-                }
+                said.boxed()
             } else {
                 let picture = match line.named {
                     true => with_cx(move |cx| face(cx, &who, FACE))
@@ -649,12 +636,13 @@ fn message(hub: Entity, chat: Entity, id: String) -> AnyView {
             None => "Message from",
         };
         let heading = format!("{heading} {name}");
+        let said = hamlet_core::client::names::say(cx.world, &heading);
         let head = hamlet_core::ui::markdown::typed(
             &heading,
             "",
             is_address_in(cx.world),
         )
-        .unwrap_or_else(|| label(heading).bold(true).boxed());
+        .unwrap_or_else(|| label(said).bold(true).boxed());
         let key = (hub, chat, id.clone());
         let is_open = {
             let key = key.clone();
@@ -684,11 +672,13 @@ fn message(hub: Entity, chat: Entity, id: String) -> AnyView {
         let turned = is_open.clone();
         let head = button(
             row((
-                glyph(Glyph::Chevron, 10.0).tone(Tone::Dim).rotation(
+                fold_mark(
+                    10.0,
                     resource::<OpenTools, _>(move |open| {
-                        if turned(open) { 180.0 } else { 90.0 }
+                        turned(open)
                     }),
-                ),
+                )
+                .tone(Tone::Dim),
                 row((head,)).shrink(0.0),
                 preview,
             ))

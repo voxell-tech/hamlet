@@ -75,11 +75,14 @@ pub fn plugin(app: &mut App) {
                     (raise_fog, fit_fog)
                         .chain()
                         .run_if(
-                            |fog: Res<VolumetricFogSettings>, quality: Res<Quality>| {
-                                fog.is_changed() || quality.is_changed()
+                            |fog: Res<VolumetricFogSettings>,
+                             quality: Res<Quality>,
+                             sky: Res<Sky>| {
+                                fog.is_changed()
+                                    || quality.is_changed()
+                                    || sky.is_changed()
                             },
                         ),
-                    fit_fog.run_if(resource_changed::<Sky>),
                     lay_fog,
                 )
                     .in_set(Step::Scene),
@@ -200,7 +203,7 @@ pub struct SkySettings {
     pub door_lumens: f32,
     /// Reach of a door lantern's light.
     pub door_reach: f32,
-    /// Darkening where surfaces meet. It takes the place of MSAA,
+    /// Darkening where surfaces meet. It replaces MSAA,
     /// which the engine cannot combine with it.
     pub occlusion: bool,
     /// The engine's scattering sky in place of the plain haze.
@@ -325,8 +328,8 @@ pub struct CameraSettings {
     pub shadow_map: usize,
     /// Distance from the focus before anyone moves it.
     pub distance: f32,
-    /// Distance added for each unit the places of the city and the
-    /// hamlets lie from their middle, so that all of them are in
+    /// Distance added for each unit the terrace and the hamlets lie
+    /// from their middle, so that all of them are in
     /// view.
     pub spread_distance: f32,
     /// Degrees below the horizon before anyone moves it.
@@ -854,8 +857,8 @@ pub(crate) fn spend(
     }
 }
 
-/// Puts the darkening where surfaces meet on the camera or takes it
-/// off.
+/// Inserts the darkening where surfaces meet on the camera or
+/// removes it.
 pub(crate) fn occlude(
     mut commands: Commands,
     set: Res<SkySettings>,
@@ -875,7 +878,7 @@ pub(crate) fn occlude(
     }
 }
 
-/// Puts the engine's sky behind the world or takes it away.
+/// Inserts the engine's sky behind the world or removes it.
 pub(crate) fn sky_dome(
     mut commands: Commands,
     set: Res<SkySettings>,
@@ -927,32 +930,52 @@ fn fog_steps(set: &VolumetricFogSettings, quality: Quality) -> u32 {
 /// Lets the key light throw shafts through the volumetric fog, as
 /// many steps through it as the quality allows, or takes the fog
 /// away.
+///
+/// The fog is drawn only while the key light is low enough to have
+/// any density ([`FOG_RISES`]). The engine marches every step of a
+/// volume whose density is nought all the same, over the whole view,
+/// so the volume and the camera's [`VolumetricFog`] are taken away
+/// while it is clear.
 pub(crate) fn raise_fog(
     mut commands: Commands,
+    sky: Res<Sky>,
     set: Res<VolumetricFogSettings>,
     quality: Res<Quality>,
     mut images: ResMut<Assets<Image>>,
-    camera: Single<Entity, With<WorldCamera>>,
-    sun: Single<Entity, With<Sun>>,
+    camera: Single<
+        (Entity, Option<&VolumetricFog>),
+        With<WorldCamera>,
+    >,
+    sun: Single<(Entity, Has<VolumetricLight>), With<Sun>>,
     fog: Query<Entity, With<WorldFog>>,
 ) {
+    let (cam, lit) = (camera.0, camera.1.copied());
     let steps = fog_steps(&set, *quality);
-    if steps == 0 {
+    let risen = sunk(sky.key_height, FOG_RISES) > 0.0;
+    if steps == 0 || !risen {
         for fog in &fog {
             commands.entity(fog).despawn();
         }
-        commands.entity(*camera).try_remove::<VolumetricFog>();
-        commands.entity(*sun).try_remove::<VolumetricLight>();
+        if lit.is_some() {
+            commands.entity(cam).try_remove::<VolumetricFog>();
+        }
+        if sun.1 {
+            commands.entity(sun.0).try_remove::<VolumetricLight>();
+        }
         return;
     }
     // No ambient light: the engine fades it by how far a ray goes,
     // not by the fog it crosses, so over the land it shows nowhere.
-    commands.entity(*camera).try_insert(VolumetricFog {
-        step_count: steps,
-        ambient_intensity: 0.0,
-        ..default()
-    });
-    commands.entity(*sun).try_insert(VolumetricLight);
+    if lit.map(|fog| fog.step_count) != Some(steps) {
+        commands.entity(cam).try_insert(VolumetricFog {
+            step_count: steps,
+            ambient_intensity: 0.0,
+            ..default()
+        });
+    }
+    if !sun.1 {
+        commands.entity(sun.0).try_insert(VolumetricLight);
+    }
     if fog.is_empty() {
         commands.spawn((
             WorldFog::default(),
@@ -970,7 +993,7 @@ const FOG_MARGIN: f32 = 50.0;
 
 /// Fades the fill light out as the key light sinks through
 /// [`FILL_FADES`] while the volumetric fog is drawn, and puts it out
-/// once it gives no light, so that the fog can take the key light's.
+/// once it emits no light, so that the fog can take the key light's.
 pub(crate) fn dim_fill(
     sky: Res<Sky>,
     set: Res<VolumetricFogSettings>,
@@ -1069,7 +1092,7 @@ pub(crate) fn fit_fog(
     }
 }
 
-/// Keeps the volumetric fog about the camera as far as the sun's
+/// Centres the volumetric fog on the camera as far as the sun's
 /// shadows reach, thinning up from sea level, and lit as strongly
 /// however wide it is. Past the shadows the engine would light all of
 /// it, a bright wall with a hard edge.
@@ -1162,5 +1185,118 @@ mod tests {
             assert!(turn < 0.05, "fill jumped {turn} at {minute}");
             was = now;
         }
+    }
+
+    fn app_at(hour: f32) -> App {
+        let mut app = App::new();
+        app.init_resource::<VolumetricFogSettings>()
+            .init_resource::<Quality>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(
+                Update,
+                (raise_fog, fit_fog).chain().run_if(
+                    |fog: Res<VolumetricFogSettings>,
+                     quality: Res<Quality>,
+                     sky: Res<Sky>| {
+                        fog.is_changed()
+                            || quality.is_changed()
+                            || sky.is_changed()
+                    },
+                ),
+            );
+        let set = SkySettings::default();
+        let sky = Sky::at(&Looks::default(), &set, hour, North(0.0));
+        app.insert_resource(sky);
+        app.world_mut().spawn((WorldCamera, Camera3d::default()));
+        app.world_mut().spawn((Sun, DirectionalLight::default()));
+        app.update();
+        app
+    }
+
+    fn drawn(app: &mut App) -> (bool, usize) {
+        let world = app.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<WorldCamera>>()
+            .single(world)
+            .unwrap();
+        let has = world.get::<VolumetricFog>(camera).is_some();
+        let fog = world
+            .query_filtered::<Entity, With<WorldFog>>()
+            .iter(world)
+            .count();
+        (has, fog)
+    }
+
+    #[test]
+    fn the_fog_is_not_drawn_while_the_key_light_is_high() {
+        let mut noon = app_at(13.0);
+        assert_eq!(
+            drawn(&mut noon),
+            (false, 0),
+            "no fog pass at midday: its density is zero"
+        );
+        let mut night = app_at(23.0);
+        assert_eq!(drawn(&mut night), (false, 0), "nor at midnight");
+        let mut dusk = app_at(18.8);
+        assert_eq!(
+            drawn(&mut dusk),
+            (true, 1),
+            "drawn as the key light sinks"
+        );
+    }
+
+    /// A change of quality changes how many steps the drawn fog
+    /// takes, keeping the one volume it has.
+    #[test]
+    fn the_drawn_fog_takes_the_steps_of_its_quality() {
+        let mut app = app_at(18.8);
+        let steps = |app: &mut App| {
+            let world = app.world_mut();
+            let camera = world
+                .query_filtered::<Entity, With<WorldCamera>>()
+                .single(world)
+                .unwrap();
+            world
+                .get::<VolumetricFog>(camera)
+                .map(|fog| fog.step_count)
+        };
+        let high = steps(&mut app);
+        assert_eq!(high, Some(64), "at high quality");
+        app.insert_resource(Quality::Medium);
+        app.update();
+        assert_eq!(steps(&mut app), Some(32), "at medium quality");
+        assert_eq!(drawn(&mut app).1, 1, "still one volume");
+    }
+
+    /// The hour runs on: the fog comes in and goes out with it, one
+    /// of it at a time.
+    #[test]
+    fn the_fog_comes_and_goes_with_the_hour() {
+        let mut app = app_at(13.0);
+        assert_eq!(drawn(&mut app), (false, 0));
+        let set = SkySettings::default();
+        let looks = Looks::default();
+        let mut seen = 0;
+        for minute in 1..=(12 * 60) {
+            let hour = 13.0 + minute as f32 / 60.0;
+            let sky = Sky::at(
+                &looks,
+                &set,
+                hour.rem_euclid(24.0),
+                North(0.0),
+            );
+            if app.world().resource::<Sky>() != &sky {
+                app.insert_resource(sky);
+            }
+            app.update();
+            let (has, fog) = drawn(&mut app);
+            assert!(fog <= 1, "{fog} fog volumes at {hour}");
+            assert_eq!(has, fog == 1, "camera and volume disagree");
+            if has {
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "the fog never came in about dusk");
+        assert!(seen < 12 * 60, "the fog never went out again");
     }
 }

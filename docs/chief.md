@@ -13,7 +13,7 @@ draws all of it to stills.
 
 A chief's place is a **Hearth**: a round, plump house under a roof like a wide
 pointed hat, in a walled garden. It belongs to a chief and not to a hamlet,
-and stands on the city island ([`islands.md`](islands.md)). It answers the
+and stands on the terrace ([`islands.md`](islands.md)). It answers the
 pointer as `Thing::ChiefPlace`, and `chief::place::stand` is the one place
 that decides where it stands.
 

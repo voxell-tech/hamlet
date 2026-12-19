@@ -55,6 +55,10 @@ hamlet_testing.workspace = true
 # A saved change to a file under assets/ reaches the running app:
 # `cargo run -p hamlet_app --features hot-reload`.
 hot-reload = ["hamlet_assets/hot-reload"]
+# Dictation: a button in the composer that types what the microphone
+# hears, through a whisper model downloaded on first use. Building it
+# needs cmake and a C++ compiler for whisper.cpp.
+dictation = ["hamlet_hub/dictation"]
 
 [[example]]
 name = "style_test"

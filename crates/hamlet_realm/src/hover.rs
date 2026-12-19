@@ -107,9 +107,17 @@ pub(crate) struct Told<'w, 's> {
     spent: Query<'w, 's, &'static Treasury>,
     chiefs: Query<'w, 's, (Ref<'static, Look>, Ref<'static, Beside>)>,
     following: Res<'w, Following>,
+    said: Option<Res<'w, hamlet_core::client::names::Names>>,
 }
 
 impl Told<'_, '_> {
+    fn said(&self, words: &str) -> String {
+        self.said.as_ref().map_or_else(
+            || words.to_string(),
+            |names| names.say(words),
+        )
+    }
+
     fn name(&self, of: Entity) -> String {
         self.names
             .get(of)
@@ -137,6 +145,7 @@ impl Told<'_, '_> {
             | Thing::ChiefPlace(_)
             | Thing::Library
             | Thing::Hand
+            | Thing::Hall
             | Thing::Profile(_) => None,
         }
     }
@@ -265,7 +274,10 @@ impl Told<'_, '_> {
                     Standing::Rests
                 };
                 (
-                    activity.cloned().unwrap_or_default().words,
+                    // What the server says it does may name agents.
+                    self.said(
+                        &activity.cloned().unwrap_or_default().words,
+                    ),
                     standing.words(),
                 )
             }
@@ -315,7 +327,10 @@ impl Told<'_, '_> {
                 let (agent, ruin) = self.agent_of(thing)?;
                 self.of_agent(agent, ruin, thing)
             }
-            Thing::Library | Thing::Hand | Thing::Profile(_) => None,
+            Thing::Library
+            | Thing::Hand
+            | Thing::Hall
+            | Thing::Profile(_) => None,
         }
     }
 }

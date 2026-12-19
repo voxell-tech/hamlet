@@ -3,15 +3,13 @@
 
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use bevy::math::Rot2;
-use bevy::ui::{AlignItems, UiTransform, percent};
-use bevy_fynix::tokens::Tone;
+use bevy::ui::{AlignItems, percent};
 use bevy_fynix::views::{
     BehaviorExt, FrameProps, column, menu_item, row,
 };
 use bevy_fynix::{ViewExt, keyed, resource};
 
-use super::icons::{Glyph, glyph};
+use super::icons::fold_mark;
 use crate::styles::section;
 use crate::{AnyView, Cx, View};
 
@@ -30,28 +28,7 @@ pub fn disclosure<R: Resource>(
 ) -> impl View {
     AnyView::new(move |cx: &mut Cx| {
         let gap = cx.theme().space.gap;
-        let chevron = AnyView::new(move |cx: &mut Cx| {
-            let node = cx.build(
-                glyph(Glyph::Chevron, CHEVRON).tone(Tone::Faint),
-            );
-            // It points up as drawn: right while shut, down while
-            // open. Turned in place, so the header is never built
-            // again.
-            cx.effect(
-                node,
-                resource::<R, _>(open).into(),
-                |world, node, &open| {
-                    let turn = if open { 180.0 } else { 90.0 };
-                    if let Ok(mut entity) = world.get_entity_mut(node)
-                    {
-                        entity.insert(UiTransform::from_rotation(
-                            Rot2::degrees(turn),
-                        ));
-                    }
-                },
-            );
-            node
-        });
+        let chevron = fold_mark(CHEVRON, resource::<R, _>(open));
         let head = menu_item(
             row((chevron, section(title)))
                 .gap(gap)

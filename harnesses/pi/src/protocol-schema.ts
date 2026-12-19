@@ -156,7 +156,7 @@ export const schema = {
             ]
         },
         "Credential": {
-            "description": "A secret the server hands over for one model call, held in memory\nalone.",
+            "description": "A secret the server supplies for one model call, held in memory\nalone.",
             "oneOf": [
                 {
                     "additionalProperties": false,
@@ -523,7 +523,7 @@ export const schema = {
             "description": "How much of a provider's plan or key is used, as the provider\ntells it.",
             "properties": {
                 "checked": {
-                    "description": "When the provider told it, in milliseconds since the epoch.",
+                    "description": "When the provider reported it, in milliseconds since the\nepoch.",
                     "format": "double",
                     "type": "number"
                 },
@@ -1095,6 +1095,38 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
+                    "description": "The answer to `withdraw`.",
+                    "properties": {
+                        "how": {
+                            "$ref": "#/$defs/WithdrawnHow"
+                        },
+                        "id": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "re": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "type": {
+                            "const": "withdrawn",
+                            "type": "string"
+                        },
+                        "v": {
+                            "$ref": "#/$defs/Version"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "how",
+                        "id",
+                        "re",
+                        "v"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "additionalProperties": false,
                     "description": "A page of kept entries, and whether earlier ones remain.",
                     "properties": {
                         "earlier": {
@@ -1361,7 +1393,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "Asks for a conversation's prompt sections before each model call.",
+                    "description": "Requests a conversation's prompt sections before each model call.",
                     "properties": {
                         "conversation": {
                             "minLength": 1,
@@ -1627,7 +1659,7 @@ export const schema = {
                     "description": "How hard the model thinks; its own default when absent."
                 },
                 "fast": {
-                    "description": "Whether the call asks for the provider's fast tier.",
+                    "description": "Whether the call requests the provider's fast tier.",
                     "type": "boolean"
                 },
                 "images": {
@@ -1785,7 +1817,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "The server takes the runtime on, with the tools it runs for the\nruntime's conversations.",
+                    "description": "The server accepts the runtime, with the tools it runs for the\nruntime's conversations.",
                     "properties": {
                         "id": {
                             "minLength": 1,
@@ -1859,7 +1891,7 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "The server will not take the runtime on, in words for a chief; the\nruntime exits.",
+                    "description": "The server will not accept the runtime, in words for a chief; the\nruntime exits.",
                     "properties": {
                         "id": {
                             "minLength": 1,
@@ -2179,7 +2211,41 @@ export const schema = {
                 },
                 {
                     "additionalProperties": false,
-                    "description": "Asks for a page of a conversation's kept entries, newest last,\nbefore the entry `before`.",
+                    "description": "Takes back an input the runtime admitted and holds, before its\nconversation reads it. Answered by `withdrawn`.",
+                    "properties": {
+                        "conversation": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "id": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "submission": {
+                            "description": "The input's submission, as `admitted` named it.",
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "type": {
+                            "const": "withdraw",
+                            "type": "string"
+                        },
+                        "v": {
+                            "$ref": "#/$defs/Version"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "conversation",
+                        "id",
+                        "submission",
+                        "v"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "additionalProperties": false,
+                    "description": "Requests a page of a conversation's kept entries, newest last,\nbefore the entry `before`.",
                     "properties": {
                         "before": {
                             "type": "string"
@@ -2818,6 +2884,31 @@ export const schema = {
             "description": "A version in semver's major.minor.patch form.",
             "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
             "type": "string"
+        },
+        "WithdrawnHow": {
+            "description": "What became of a withdrawn input.",
+            "oneOf": [
+                {
+                    "const": "withdrawn",
+                    "description": "It is taken back and its submission ends unanswered; no\nentry holds it.",
+                    "type": "string"
+                },
+                {
+                    "const": "placed",
+                    "description": "The conversation placed it first: its entry stays.",
+                    "type": "string"
+                },
+                {
+                    "const": "ended",
+                    "description": "It had ended already.",
+                    "type": "string"
+                },
+                {
+                    "const": "unknown",
+                    "description": "The runtime does not know the submission.",
+                    "type": "string"
+                }
+            ]
         }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

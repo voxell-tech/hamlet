@@ -115,7 +115,7 @@ or OpenRouter. Credentials stay on the server.
   must allow unprivileged user namespaces. Linux also needs OpenSSL, and
   `slirp4netns`, `iptables`, iproute2 and util-linux for a command with
   the network open, which cannot reach the host's `localhost` there.
-- Without MXC the server still starts and says the sandbox is
+- Without MXC the server still starts and reports the sandbox is
   unavailable. Agents' commands, MCP servers, tools added by hand and the
   web IDE then refuse to run. Chat, git, providers and the file tools
   work, and you can give one agent Full access, which runs its commands

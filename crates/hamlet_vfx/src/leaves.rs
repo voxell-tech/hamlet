@@ -53,7 +53,7 @@ pub struct LeafSettings {
     /// against the sun on its face.
     pub glow: f32,
     /// How much more of the sky's light the leaves take than other
-    /// things do.
+    /// other materials do.
     pub sky: f32,
     /// The colour, in sRGB, of the rim the leaves keep at night, and
     /// how bright it is.

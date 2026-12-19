@@ -117,7 +117,10 @@ impl Chosen {
             }
             Thing::Chief(_) => Chosen::Chief,
             Thing::ChiefPlace(_) => Chosen::Hearth,
-            Thing::Library | Thing::Hand | Thing::Profile(_) => {
+            Thing::Library
+            | Thing::Hand
+            | Thing::Hall
+            | Thing::Profile(_) => {
                 return None;
             }
         })
@@ -194,7 +197,7 @@ pub(crate) fn reselect(world: &mut World) {
     }
 }
 
-/// Notes what is selected by its lasting names.
+/// Records what is selected by its lasting names.
 pub(crate) fn note_selected(
     selected: Res<Selected>,
     names: Query<&Name>,

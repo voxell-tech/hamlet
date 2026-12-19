@@ -247,7 +247,7 @@ pub fn glide_to(world: &mut World, at: Vec2) {
 }
 
 /// F brings the selected thing to the middle and comes in close,
-/// Shift and F stays on it, and Escape lets it go. Nothing happens
+/// Shift and F stays on it, and Escape releases it. Nothing happens
 /// while something is being typed.
 fn focus_keys(
     keys: Option<Res<ButtonInput<KeyCode>>>,
@@ -263,7 +263,7 @@ fn focus_keys(
     if typing.is_some_and(|focus| focus.get().is_some()) {
         return;
     }
-    // Escape lets go of what is followed, and then of what is
+    // Escape releases what is followed, and then of what is
     // selected.
     if keys.just_pressed(KeyCode::Escape)
         && !taken.escape
@@ -287,7 +287,7 @@ fn focus_keys(
     });
 }
 
-/// Keeps the view on the thing that is followed.
+/// Tracks the thing that is followed.
 fn follow(
     following: Res<Following>,
     centre: Res<Centre>,
@@ -377,7 +377,7 @@ pub(super) fn drag(
         PointerButton::Primary if taken.drag => {}
         PointerButton::Primary => {
             steer.set_if_neq(Steer::Slide);
-            // Sliding the ground by hand lets go of what was
+            // Sliding the ground by hand releases what was
             // followed.
             if following.0.is_some() {
                 following.0 = None;

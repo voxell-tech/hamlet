@@ -169,7 +169,7 @@ fn send_watch(outbox: &mut Outbox, terminal: String) {
     });
 }
 
-/// Stops watching `terminal` and lets go of its screen.
+/// Stops watching `terminal` and releases its screen.
 pub fn unwatch(world: &mut World, terminal: Entity) {
     if world.get::<Watched>(terminal).is_none() {
         return;
@@ -225,7 +225,7 @@ fn chunks(text: &str, most: usize) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Gives `terminal` a new size, here and on the server.
+/// Sets a new size for `terminal`, here and on the server.
 pub fn resize(
     world: &mut World,
     terminal: Entity,
@@ -266,6 +266,21 @@ pub fn close(
     }))
 }
 
+/// Ends the running shell call `call` of the commands terminal
+/// `terminal`; its agent's turn goes on.
+pub fn cancel(
+    world: &mut World,
+    terminal: Entity,
+    call: String,
+) -> Option<RequestId> {
+    let terminal = id_of(world, terminal)?;
+    Some(world.resource_mut::<Outbox>().send(|id| {
+        protocol::ClientMessage::Terminal(
+            protocol::Terminal::Cancel { call, id, terminal },
+        )
+    }))
+}
+
 /// Names `terminal` `name`, shown over the title its programs set.
 pub fn rename(
     world: &mut World,
@@ -284,7 +299,7 @@ pub fn rename(
     }))
 }
 
-/// Puts every terminal of a whole state in, and takes out those it
+/// Inserts every terminal of a whole state, and removes those it
 /// lacks.
 pub(crate) fn state(world: &mut World, terminals: Vec<TerminalView>) {
     let kept = terminals

@@ -68,9 +68,9 @@ fn sight(
 }
 
 /// Keeps the ground, the sea and the trees drawn about where the
-/// camera looks: lays the patches of the ground and the sea, asks for
+/// camera looks: lays the patches of the ground and the sea, requests
 /// the tiles of trees the view calls for, puts those that are built
-/// into the world, and takes out those the view has left behind.
+/// into the world, and removes those the view has left behind.
 pub(in crate::generator) fn stream(
     mut commands: Commands,
     mut loading: ResMut<Loading>,
@@ -232,18 +232,20 @@ pub(in crate::generator) fn stream(
     // Ground a site came to or left is built anew, and so are the
     // trees about it.
     let mut changed = false;
-    if !land.sites.iter().map(|s| &s.at).eq(&loading.sites) {
-        let sites =
-            land.sites.iter().map(|s| s.at).collect::<Vec<_>>();
-        let hold = land.set.town.radius + 17.0;
+    let sites = land
+        .sites
+        .iter()
+        .map(|s| (s.at, s.radius))
+        .collect::<Vec<_>>();
+    if sites != loading.sites {
         for i in 0..sites.len().max(loading.sites.len()) {
             let (now, was) = (sites.get(i), loading.sites.get(i));
             if now == was {
                 continue;
             }
-            for at in [now, was].into_iter().flatten() {
-                loading.groves.redo(chunk, *at, hold);
-                loading.shelf.redo(chunk, *at, hold);
+            for &(at, radius) in [now, was].into_iter().flatten() {
+                loading.groves.redo(chunk, at, radius + 17.0);
+                loading.shelf.redo(chunk, at, radius + 17.0);
             }
         }
         loading.sites = sites;

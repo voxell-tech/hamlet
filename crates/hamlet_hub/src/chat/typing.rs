@@ -18,8 +18,8 @@ use crate::hub::{self, Showing};
 /// The keys that make a chord of the one pressed with them.
 const MODIFIERS: [Key; 3] = [Key::Control, Key::Super, Key::Alt];
 
-/// Gives the field of the Hub under the pointer the keyboard when a
-/// letter is typed and no text field has it, before the key is
+/// Sets keyboard focus on the field of the Hub under the pointer
+/// when a letter is typed and no text field has it, before the key is
 /// handed to whatever has the focus.
 pub(super) fn type_into_field(
     world: &mut World,

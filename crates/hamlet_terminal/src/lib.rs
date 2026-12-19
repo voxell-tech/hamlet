@@ -976,6 +976,7 @@ mod tests {
             key: None,
             last: Some("cat notes/today.md".into()),
             running: false,
+            call: None,
             crumbs: Vec::new(),
         };
         assert_eq!(tab_name(None), "Terminal");
