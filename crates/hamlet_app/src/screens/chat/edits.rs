@@ -15,7 +15,7 @@ use hamlet_protocol::client::Change;
 use hamlet_ui::kinds::card;
 use hamlet_ui::styles::{note, small_rules, text_button};
 use hamlet_ui::widgets::ellipsis::{Keep, one_line};
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
 use super::change::{counted, diff};
@@ -118,11 +118,10 @@ fn total(files: &[File]) -> Change {
 
 /// A chevron that points down while the block `key` is open.
 fn chevron(key: Fold) -> impl View {
-    glyph(Glyph::Chevron, 10.0).rotation(resource::<OpenTools, _>(
-        move |open| {
-            if open.0.contains(&key) { 180.0 } else { 90.0 }
-        },
-    ))
+    fold_mark(
+        10.0,
+        resource::<OpenTools, _>(move |open| open.0.contains(&key)),
+    )
 }
 
 /// "2 changed files +13 -5", which opens to the tree of the files, in

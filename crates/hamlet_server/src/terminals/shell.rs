@@ -199,6 +199,7 @@ pub(super) fn open(core: &mut Core<'_, '_>, size: Size) -> String {
         name: format!("{shell} {number}"),
         rows: size.rows,
         running: false,
+        call: None,
         title: String::new(),
     };
     core.terminals.insert(

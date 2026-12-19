@@ -39,7 +39,7 @@ use hamlet_ui::styles::{
     small_rules,
 };
 use hamlet_ui::widgets::edges::faded;
-use hamlet_ui::widgets::icons::{Glyph, glyph};
+use hamlet_ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_ui::widgets::shimmer::shimmer;
 use hamlet_ui::{AnyView, Cx, View, with_cx};
 
@@ -635,12 +635,10 @@ fn worked<B: Board>(
     )
     .within(row(()));
     let words = row((
-        glyph(Glyph::Chevron, 10.0).rotation(board::<B, _>(
-            hub,
-            move |l| {
-                if l.is_open(&turn_key) { 180.0 } else { 90.0 }
-            },
-        )),
+        fold_mark(
+            10.0,
+            board::<B, _>(hub, move |l| l.is_open(&turn_key)),
+        ),
         row((
             label(board::<B, _>(hub, move |l| l.heading(&key)))
                 .wrap(false)

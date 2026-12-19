@@ -13,8 +13,9 @@ use bevy::render::render_resource::{
 };
 use bevy::time::Time;
 use bevy_fynix::dock::DockIcons;
+use bevy_fynix::tokens::Tone;
 use bevy_fynix::views::{Icon, icon};
-use bevy_fynix::{derived, every_frame};
+use bevy_fynix::{Prop, derived, every_frame};
 
 use self::Shape::{
     Arc, Curve, Dot, Fill, Line, Loop, Path, Ring, Round,
@@ -1009,6 +1010,14 @@ impl Glyph {
             ],
         }
     }
+}
+
+/// The chevron of a part that folds: right while shut, down while
+/// `open`, turned in place so what holds it is never built again.
+pub fn fold_mark(size: f32, open: impl Into<Prop<bool>>) -> Icon {
+    glyph(Glyph::Chevron, size).tone(Tone::Faint).rotation(
+        open.into().map(|open| if open { 180.0 } else { 90.0 }),
+    )
 }
 
 /// `which` as an icon with a side of `size`. The open ring of

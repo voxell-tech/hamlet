@@ -257,18 +257,6 @@ impl Core<'_, '_> {
             self.commands.spawn(running);
             return Ok(None);
         }
-        // A shell call shows in its agent's commands terminal.
-        let shown = match Dialect::of_tool(call.tool) {
-            Some(_) => {
-                let command = call
-                    .arguments
-                    .get("command")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                Some(self.commands_terminal(agent, &at, command)?)
-            }
-            None => None,
-        };
         let db = self.realm.store().connection();
         let change =
             held::kept(db, &call.call.runtime, &call.call.key)?
@@ -277,13 +265,44 @@ impl Core<'_, '_> {
                     serde_json::from_str::<Value>(&change).ok()
                 });
         let (session, worktree) =
-            self.tools_of(call, at.place, net)?;
+            self.tools_of(call, at.place.clone(), net)?;
         let session = session.seeing(self.sight_of(agent)?);
+        // Once the run's setup has succeeded, a shell call shows in
+        // its agent's commands terminal.
+        let shown = match Dialect::of_tool(call.tool) {
+            Some(_) => {
+                let command = call
+                    .arguments
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                Some(self.commands_terminal(
+                    agent,
+                    &at,
+                    &call.call.run_id(),
+                    command,
+                )?)
+            }
+            None => None,
+        };
         let secrets = self.credentials.secrets();
         let arguments =
             call.arguments.clone().into_iter().collect::<Map<_, _>>();
         let name = call.tool.to_owned();
-        let running = tool_run(
+        let ended = call.call.run_id();
+        let cancel = std::sync::Arc::new(tokio::sync::Notify::new());
+        let cancelled = cancel.clone();
+        let open = std::sync::Arc::new(
+            std::sync::atomic::AtomicBool::new(true),
+        );
+        let closing = open.clone();
+        // However the run ends, aborted included, its terminal stops
+        // showing it running (C25b).
+        let guard = shown.clone().map(|feed| RunEnd {
+            feed,
+            call: ended.clone(),
+        });
+        let (mut running, unstarted) = tool_run(
             &self.inputs,
             call.call.clone(),
             call.conversation.id,
@@ -306,17 +325,28 @@ impl Core<'_, '_> {
                         ),
                     );
                 }
-                let mut outcome = session
-                    .run(&secrets, &name, &arguments, shown.as_ref())
-                    .await;
-                if let Some(shown) = &shown {
-                    let code = outcome
-                        .details
-                        .as_ref()
-                        .and_then(|details| details.get("exitCode"))
-                        .and_then(Value::as_i64);
-                    shown.ended_run(code);
-                }
+                let _guard = guard;
+                // The chief's cancel (C25b) drops the run, which
+                // kills its command, and goes on to the steps below:
+                // what the command printed so far is not kept.
+                let mut outcome = tokio::select! {
+                    outcome = session.run(
+                        &secrets,
+                        &name,
+                        &arguments,
+                        shown.as_ref(),
+                    ) => outcome,
+                    () = cancelled.notified() => Outcome::failed(
+                        "The chief cancelled this command before it \
+                         ended.",
+                    ),
+                };
+                // From here the command is over: a cancel is refused
+                // rather than answered and then ignored.
+                closing.store(
+                    false,
+                    std::sync::atomic::Ordering::SeqCst,
+                );
                 if once
                     && let Some(worktree) = &worktree
                     && let Err(error) = worktree.pull().await
@@ -327,6 +357,17 @@ impl Core<'_, '_> {
                     );
                     warn!("could not bring a worktree home: {words}");
                 }
+                // The terminal shows the end once the worktree is
+                // home; a run dropped before here is ended by its
+                // guard.
+                if let Some(shown) = &shown {
+                    let code = outcome
+                        .details
+                        .as_ref()
+                        .and_then(|details| details.get("exitCode"))
+                        .and_then(Value::as_i64);
+                    shown.ended_run(&ended, code);
+                }
                 if let Some(change) = change {
                     outcome
                         .details
@@ -336,7 +377,9 @@ impl Core<'_, '_> {
                 outcome
             },
         );
-        self.commands.spawn(running);
+        running.cancel = Some(cancel);
+        running.open = open;
+        self.commands.spawn((running, unstarted));
         Ok(None)
     }
 
@@ -490,4 +533,17 @@ fn character_rejection(
              chief changes. Keep what you learn in memory/ instead."
         )
     })
+}
+
+/// Ends a shell call's show in its commands terminal when its run is
+/// dropped without ending, as a stopped turn drops it (C25b).
+struct RunEnd {
+    feed: crate::terminals::Feed,
+    call: String,
+}
+
+impl Drop for RunEnd {
+    fn drop(&mut self) {
+        self.feed.ended_run(&self.call, None);
+    }
 }

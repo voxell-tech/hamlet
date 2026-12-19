@@ -316,6 +316,187 @@ async fn a_running_command_shows_as_running_until_it_ends() {
         .await;
 }
 
+/// Whether the command writing a counter to `file` still runs: the
+/// counter moves. A pid would not do, as a sandbox may number its
+/// processes apart from the host.
+async fn beats(file: &Path) -> bool {
+    // Appended lines only grow, so a read between two writes cannot
+    // look like no change.
+    let size = || std::fs::metadata(file).map_or(0, |m| m.len());
+    let before = size();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    size() != before
+}
+
+/// Waits until the command writing to `file` has stopped.
+async fn gone(file: &Path) {
+    for _ in 0..50 {
+        if !beats(file).await {
+            return;
+        }
+    }
+    panic!("{} still changes", file.display());
+}
+
+/// Waits until a command has begun writing to `file`.
+async fn started(file: &Path) {
+    for _ in 0..100 {
+        if std::fs::read_to_string(file)
+            .is_ok_and(|text| !text.trim().is_empty())
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("nothing written to {}", file.display());
+}
+
+/// Cancels `call` of `terminal`.
+async fn cancel(
+    chief: &mut Client,
+    terminal: &str,
+    call: &str,
+) -> Reply {
+    chief
+        .request(|request| {
+            ClientMessage::Terminal(Terminal::Cancel {
+                call: call.into(),
+                id: request,
+                terminal: terminal.into(),
+            })
+        })
+        .await
+}
+
+/// The commands terminal of `agent`.
+fn commands_of(
+    chief: &Client,
+    agent: AgentId,
+) -> Option<TerminalView> {
+    chief
+        .realm()
+        .terminals
+        .into_iter()
+        .find(|t| t.agent == Some(agent))
+}
+
+#[tokio::test]
+async fn the_chief_cancels_one_running_command_and_the_turn_goes_on()
+{
+    // The agents' commands run in the hamlet's folder, the one place
+    // their sandbox lets them write that this test can read.
+    let mut home = Home::new();
+    let dir = home.side().join("work");
+    std::fs::create_dir_all(&dir).unwrap();
+    let one = dir.join("one");
+    let two = dir.join("two");
+    let sleeping = |file: &Path| {
+        format!(
+            "n=0; while :; do echo $n >> {}; n=$((n+1)); sleep 0.1; \
+             done",
+            file.display()
+        )
+    };
+    let faux = Faux::new()
+        .agent(
+            2,
+            [
+                call("bash", json!({"command": sleeping(&one)})),
+                words("Done."),
+            ],
+        )
+        .agent(
+            3,
+            [
+                call("bash", json!({"command": sleeping(&two)})),
+                words("Bob done."),
+            ],
+        );
+    let server = serve(&mut home, &faux).await;
+    let chief = Client::join(&server).await;
+    let mut s = Session {
+        home,
+        server,
+        chief,
+    };
+    let ada = s.found("docs", "ada", "keep the docs").await;
+    let bob = s.found("notes", "bob", "keep the notes").await;
+    // Commands run in a folder their hamlet works on, which they may
+    // write.
+    for agent in [ada, bob] {
+        let add = format!("/folder add {}", dir.display());
+        s.chief.command(agent, &add).await;
+        // A command that writes a file waits for approval in manual
+        // mode.
+        let auto = format!("/permissions agent#{} auto", agent.0);
+        s.chief.command(agent, &auto).await;
+    }
+    let now = chat(ada);
+    s.chief.open(&now).await;
+    s.chief.tell(ada, "Wait a bit.").await;
+    s.chief.tell(bob, "Wait too.").await;
+    started(&one).await;
+    started(&two).await;
+    s.chief
+        .until("both agents' commands running", |c| {
+            [ada, bob].iter().all(|a| {
+                commands_of(c, *a)
+                    .is_some_and(|t| t.running && t.call.is_some())
+            })
+        })
+        .await;
+    let ours = commands_of(&s.chief, ada).unwrap();
+    let theirs = commands_of(&s.chief, bob).unwrap();
+    let first = ours.call.clone().unwrap();
+
+    // Another agent's terminal does not take this agent's call, and
+    // a name that is no call is refused.
+    let wrong = cancel(&mut s.chief, &theirs.id, &first).await;
+    assert_eq!(wrong.kind, ReplyKind::Error, "{wrong:?}");
+    let unknown = cancel(&mut s.chief, &ours.id, "0::nothing").await;
+    assert_eq!(unknown.kind, ReplyKind::Error, "{unknown:?}");
+    assert!(beats(&one).await && beats(&two).await);
+
+    // The named call ends alone, and the terminal shows it.
+    let answer = cancel(&mut s.chief, &ours.id, &first).await;
+    assert_eq!(answer.kind, ReplyKind::Notice, "{answer:?}");
+    // Its process dies; the other agent's command goes on.
+    s.chief
+        .until("the command ended", |c| {
+            commands_of(c, ada)
+                .is_some_and(|t| !t.running && t.call.is_none())
+        })
+        .await;
+    gone(&one).await;
+    assert!(beats(&two).await);
+    watch(&mut s.chief, &ours.id).await;
+    s.chief
+        .until("the stopped mark", |c| {
+            printed(c, &ours.id).contains("[stopped]")
+        })
+        .await;
+    assert!(commands_of(&s.chief, bob).unwrap().running);
+
+    // A call that ended is refused, saying so.
+    let again = cancel(&mut s.chief, &ours.id, &first).await;
+    assert_eq!(again.kind, ReplyKind::Error, "{again:?}");
+    assert!(again.text.contains("already ended"), "{again:?}");
+
+    // The turn was never stopped: the agent answers after seeing
+    // the cancellation.
+    s.chief.shows(&now, "Done.").await;
+    let rest = commands_of(&s.chief, bob).unwrap().call.unwrap();
+    let last = cancel(&mut s.chief, &theirs.id, &rest).await;
+    assert_eq!(last.kind, ReplyKind::Notice, "{last:?}");
+    s.chief
+        .until("bob's command ended", |c| {
+            commands_of(c, bob)
+                .is_some_and(|t| !t.running && t.call.is_none())
+        })
+        .await;
+    gone(&two).await;
+}
+
 #[tokio::test]
 async fn a_worker_s_commands_close_when_it_answers() {
     let faux = Faux::new()
