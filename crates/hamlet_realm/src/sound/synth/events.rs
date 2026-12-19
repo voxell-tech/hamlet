@@ -342,8 +342,8 @@ fn chime() -> Vec<f32> {
 /// apart, the second a little warmer than the first.
 fn done() -> Vec<f32> {
     let mut out = empty(1.1);
-    tine(&mut out, 0.0, 72.0, 0.55);
-    tine(&mut out, 0.13, 76.0, 0.75);
+    tine(&mut out, 0.0, 74.0, 0.55);
+    tine(&mut out, 0.13, 78.0, 0.75);
     finish(out, 0.3, false)
 }
 
