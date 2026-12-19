@@ -23,6 +23,7 @@ pub mod models;
 mod naming;
 pub mod plans;
 mod profile_tag;
+mod qr;
 mod reference;
 pub mod relaunch;
 mod remember;
