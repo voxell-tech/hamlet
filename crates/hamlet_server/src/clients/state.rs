@@ -286,7 +286,8 @@ fn agent_view(
     };
     let access = match &row {
         KindRow::Hamlet(agent) => agent.access,
-        _ => Access::Auto,
+        KindRow::Hand => hand::access(db)?,
+        KindRow::Worker(_) => Access::Auto,
     };
     let own_model = match &row {
         KindRow::Hand => hand::model(db)?,

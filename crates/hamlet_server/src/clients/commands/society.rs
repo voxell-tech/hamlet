@@ -16,7 +16,7 @@ use crate::society::hamlet_agents::{
 };
 use crate::society::hamlets::{self, Founding};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, hall, record, spend, workers};
+use crate::society::{authority, hall, hand, record, spend, workers};
 
 /// The word that stands in place of a profile for a blank agent.
 const BLANK: &str = "blank";
@@ -880,11 +880,13 @@ fn permissions(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         return Ok(Err(Rejection::NoAccess));
     };
     let db = core.realm.store().connection();
-    if agents::get(db, agent)?.kind != AgentKind::Hamlet {
+    let kind = agents::get(db, agent)?.kind;
+    if kind == AgentKind::Worker {
         return Ok(Err(Rejection::NoPermissionsHere));
     }
-    let done = core.attempt(by(core), |cx, _| {
-        hamlet_agents::set_access(cx, agent, access)
+    let done = core.attempt(by(core), |cx, _| match kind {
+        AgentKind::Hand => hand::set_access(cx, access),
+        _ => hamlet_agents::set_access(cx, agent, access),
     })?;
     Ok(done.map(|()| {
         format!("`{text}` has {} permissions.", access.label())
