@@ -57,6 +57,8 @@ impl Served {
         let mut app = crate::create_app(Options {
             home: dir.join("realm"),
             port: 0,
+            listen: None,
+            advertise: Vec::new(),
             faux: Some(dir.join("faux.json")),
         });
         // `Startup` starts the runtimes, which run pi.
@@ -66,6 +68,7 @@ impl Served {
         let mut server = Server::start(app).unwrap();
         let (mut client, sent) = connection::open(1);
         client.welcomed = true;
+        client.level = crate::society::devices::Level::Full;
         server.app.world_mut().spawn(client);
         Self {
             server,
@@ -93,18 +96,29 @@ impl Served {
 
     /// What the client was sent since this was last asked.
     pub fn sent(&mut self) -> Vec<ServerMessage> {
-        let mut sent = Vec::new();
+        let (sent, closed) = self.sent_and_closed();
+        assert!(
+            closed.is_empty(),
+            "the client was closed: {closed:?}"
+        );
+        sent
+    }
+
+    /// What the client was sent since this was last asked, and the
+    /// codes it was closed with.
+    pub fn sent_and_closed(
+        &mut self,
+    ) -> (Vec<ServerMessage>, Vec<u16>) {
+        let (mut sent, mut closed) = (Vec::new(), Vec::new());
         while let Ok(out) = self.sent.try_recv() {
             match out {
                 Out::Message(text) => {
                     sent.push(serde_json::from_str(&text).unwrap());
                 }
-                Out::Close(code) => {
-                    panic!("the client was closed: {code}")
-                }
+                Out::Close(code) => closed.push(code),
             }
         }
-        sent
+        (sent, closed)
     }
 }
 

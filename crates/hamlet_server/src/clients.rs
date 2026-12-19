@@ -5,10 +5,13 @@
 pub(crate) mod check;
 pub(crate) mod commands;
 pub(crate) mod connection;
+mod devices;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
 mod history;
+pub(crate) mod levels;
+pub(crate) mod pairing;
 pub(crate) mod requests;
 pub(crate) mod state;
 
@@ -27,13 +30,13 @@ use hamlet_protocol::client::{
     self as protocol, ChatRef, RequestId, ServerMessage, Update,
 };
 use hamlet_store::ids::ConversationId;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinSet};
 
 use self::check::Protocol;
-use self::connection::Connection;
+use self::connection::{Connection, Incoming};
 use self::handlers::ClientConnected;
 use crate::app::input::InputSender;
 use crate::realm::credentials::Credentials;
@@ -167,6 +170,35 @@ impl Connections<'_, '_> {
             client,
             Box::new(message),
         ));
+    }
+
+    /// The devices that have a connection now.
+    pub fn online_devices(
+        &self,
+    ) -> std::collections::BTreeSet<hamlet_store::ids::DeviceId> {
+        self.connection_entities
+            .iter()
+            .filter(|(_, found)| found.welcomed && !found.refused)
+            .filter_map(|(_, found)| found.device)
+            .collect()
+    }
+
+    /// Closes every connection of `device` with `code`.
+    pub fn close_device(
+        &mut self,
+        device: hamlet_store::ids::DeviceId,
+        text: &str,
+        code: u16,
+    ) {
+        let clients = self
+            .connection_entities
+            .iter()
+            .filter(|(_, found)| found.device == Some(device))
+            .map(|(_, found)| found.id)
+            .collect::<Vec<_>>();
+        for client in clients {
+            self.refuse(client, text, code);
+        }
     }
 
     /// Queues a refusal of `client` in `text`, closing it with
@@ -375,6 +407,8 @@ pub(crate) struct Clients {
     pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
+    /// The invitations waiting to be used.
+    pub pairings: pairing::Pairings,
     pub repositories: state::RepositoryViews,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
@@ -393,6 +427,7 @@ impl Clients {
             composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
+            pairings: pairing::Pairings::default(),
             repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
@@ -406,10 +441,10 @@ impl Clients {
     }
 
     /// Starts carrying `stream`; returns the connection to spawn.
-    pub fn accept(&mut self, stream: TcpStream) -> Connection {
+    pub fn accept(&mut self, incoming: Incoming) -> Connection {
         self.next_client_id += 1;
         connection::accept(
-            stream,
+            incoming,
             self.next_client_id,
             self.inputs.clone(),
             self.closing_signal.subscribe(),
@@ -454,12 +489,27 @@ impl Drop for Sockets {
     }
 }
 
-/// The task taking clients' connections on `address`, each an input;
-/// it stops taking them when this goes.
+/// The tasks taking clients' connections: on this machine's
+/// loopback address in plain, and, when the server is told where, on
+/// a network address in TLS alone (S36). They stop taking them when
+/// this goes.
 #[derive(Resource)]
 pub(crate) struct Listening {
+    /// The loopback address of the plain WebSocket.
     pub address: SocketAddr,
-    accepting: AbortHandle,
+    /// Where clients on the network reach the server.
+    pub network: Option<Network>,
+    accepting: Vec<AbortHandle>,
+}
+
+/// The listener for clients on the network.
+#[derive(Clone, Debug)]
+pub(crate) struct Network {
+    pub address: SocketAddr,
+    /// The `wss://` addresses an invitation gives for it.
+    pub advertised: Vec<String>,
+    /// The pin of the key it presents.
+    pub pin: hamlet_tls::Pin,
 }
 
 impl Listening {
@@ -471,32 +521,125 @@ impl Listening {
         inputs: InputSender,
     ) -> Result<Self> {
         let address = listener.local_addr()?;
-        listener.set_nonblocking(true)?;
-        // Registered with the sockets' runtime, so its streams are
-        // driven there.
-        let listener = {
-            let _entered = sockets.enter();
-            TcpListener::from_std(listener)?
-        };
-        let accepting = sockets.spawn(async move {
-            loop {
-                if let Ok((stream, _)) = listener.accept().await
-                    && inputs.send(ClientConnected(stream)).is_err()
-                {
-                    return;
-                }
-            }
-        });
+        let accepting = accept_on(listener, None, sockets, inputs)?
+            .abort_handle();
         Ok(Self {
             address,
-            accepting: accepting.abort_handle(),
+            network: None,
+            accepting: vec![accepting],
         })
     }
+
+    /// Also takes clients' connections from `listener`, in TLS with
+    /// `identity`'s certificate.
+    pub fn and_network(
+        mut self,
+        listener: std::net::TcpListener,
+        identity: &hamlet_tls::Identity,
+        advertise: &[String],
+        sockets: &Handle,
+        inputs: InputSender,
+    ) -> Result<Self> {
+        let address = listener.local_addr()?;
+        let tls = hamlet_tls::acceptor(identity)?;
+        let accepting =
+            accept_on(listener, Some(tls), sockets, inputs)?;
+        self.accepting.push(accepting.abort_handle());
+        self.network = Some(Network {
+            address,
+            advertised: advertised(address, advertise),
+            pin: identity.pin()?,
+        });
+        Ok(self)
+    }
+
+    /// What an invitation says of how to reach this server: the
+    /// addresses, best first, and the pin the `wss://` ones must
+    /// present (S37). With a network listener its addresses come
+    /// first and the loopback one last, which a device on another
+    /// machine cannot reach and so skips.
+    pub fn invitation(&self) -> (Vec<String>, Option<String>) {
+        let loopback = format!("ws://{}", self.address);
+        match &self.network {
+            Some(network) => {
+                let mut addresses = network.advertised.clone();
+                addresses.push(loopback);
+                (addresses, Some(network.pin.to_string()))
+            }
+            None => (vec![loopback], None),
+        }
+    }
+}
+
+/// Takes the connections of `listener` as inputs, each into TLS first
+/// when `tls` is given.
+fn accept_on(
+    listener: std::net::TcpListener,
+    tls: Option<hamlet_tls::TlsAcceptor>,
+    sockets: &Handle,
+    inputs: InputSender,
+) -> Result<tokio::task::JoinHandle<()>> {
+    listener.set_nonblocking(true)?;
+    // Registered with the sockets' runtime, so its streams are
+    // driven there.
+    let listener = {
+        let _entered = sockets.enter();
+        TcpListener::from_std(listener)?
+    };
+    Ok(sockets.spawn(async move {
+        loop {
+            if let Ok((stream, _)) = listener.accept().await
+                && inputs
+                    .send(ClientConnected(Incoming {
+                        stream,
+                        tls: tls.clone(),
+                    }))
+                    .is_err()
+            {
+                return;
+            }
+        }
+    }))
+}
+
+/// The `wss://` addresses clients reach a listener on `address` by:
+/// `given`, else the address itself, else for one bound to every
+/// address the one this machine reaches the network by.
+fn advertised(address: SocketAddr, given: &[String]) -> Vec<String> {
+    if !given.is_empty() {
+        return given
+            .iter()
+            .map(|each| format!("wss://{each}"))
+            .collect();
+    }
+    if !address.ip().is_unspecified() {
+        return vec![format!("wss://{address}")];
+    }
+    primary_address()
+        .map(|ip| SocketAddr::new(ip, address.port()))
+        .map(|at| format!("wss://{at}"))
+        .into_iter()
+        .collect()
+}
+
+/// The address of the interface this machine's route to the network
+/// leaves by, found by asking the system which it would use: nothing
+/// is sent.
+fn primary_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    socket
+        .local_addr()
+        .ok()
+        .map(|at| at.ip())
+        .filter(|ip| !ip.is_unspecified() && !ip.is_loopback())
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        self.accepting.abort();
+        for each in &self.accepting {
+            each.abort();
+        }
     }
 }
 
@@ -590,6 +733,20 @@ pub(crate) fn changes(
             });
         }
     }
+    for device in &new.devices {
+        if old.devices.iter().find(|d| d.id == device.id)
+            != Some(device)
+        {
+            out.push(Update::Device {
+                device: device.clone(),
+            });
+        }
+    }
+    for gone in &old.devices {
+        if !new.devices.iter().any(|d| d.id == gone.id) {
+            out.push(Update::DeviceGone { id: gone.id });
+        }
+    }
     if old.grants != new.grants {
         out.push(Update::Grants {
             grants: new.grants.clone(),
@@ -606,4 +763,42 @@ pub(crate) fn changes(
         });
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listening(network: Option<Network>) -> Listening {
+        Listening {
+            address: "127.0.0.1:7000".parse().unwrap(),
+            network,
+            accepting: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invitation_to_a_loopback_server_has_no_pin() {
+        let (addresses, pin) = listening(None).invitation();
+        assert_eq!(addresses, ["ws://127.0.0.1:7000"]);
+        assert_eq!(pin, None);
+    }
+
+    #[test]
+    fn an_invitation_gives_the_network_addresses_first_and_the_pin() {
+        let identity = hamlet_tls::Identity::make().unwrap();
+        let pin = identity.pin().unwrap();
+        let network = Network {
+            address: "0.0.0.0:7001".parse().unwrap(),
+            advertised: vec!["wss://192.168.1.5:7001".to_owned()],
+            pin,
+        };
+        let (addresses, given) =
+            listening(Some(network)).invitation();
+        assert_eq!(
+            addresses,
+            ["wss://192.168.1.5:7001", "ws://127.0.0.1:7000"]
+        );
+        assert_eq!(given, Some(pin.to_string()));
+    }
 }

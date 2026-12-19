@@ -116,10 +116,23 @@ fn open_realm(
 /// Opens the realm's credentials, and the remote workspace they
 /// name, if any.
 fn open_credentials(
-    realm: Res<Realm>,
+    mut realm: ResMut<Realm>,
     mut commands: Commands,
 ) -> Result {
     let credentials = Credentials::open(realm.layout().root())?;
+    // This machine is the first device, which the connection token
+    // opens (S31).
+    let chief = realm.chief();
+    let db = realm.store().connection();
+    crate::society::devices::ensure_local(
+        db,
+        chief,
+        &machine_name(),
+        &crate::society::devices::hash(
+            credentials.connection_token(),
+        ),
+        clock::now(),
+    )?;
     let workspace = credentials
         .workspace()
         .cloned()
@@ -232,17 +245,31 @@ fn listen(
     options: Res<Options>,
     clients: Res<Clients>,
     inputs: Res<InputSender>,
+    mut credentials: ResMut<Credentials>,
     mut commands: Commands,
 ) -> Result {
     let listener = std::net::TcpListener::bind((
         Ipv4Addr::LOCALHOST,
         options.port,
     ))?;
-    commands.insert_resource(Listening::start(
+    let mut listening = Listening::start(
         listener,
         clients.sockets.handle(),
         inputs.clone(),
-    )?);
+    )?;
+    // Only in TLS, whatever the address: this server never takes a
+    // client off this machine in plain (S36).
+    if let Some(address) = options.listen {
+        let identity = credentials.tls_identity()?;
+        listening = listening.and_network(
+            std::net::TcpListener::bind(address)?,
+            &identity,
+            &options.advertise,
+            clients.sockets.handle(),
+            inputs.clone(),
+        )?;
+    }
+    commands.insert_resource(listening);
     Ok(())
 }
 
@@ -257,8 +284,16 @@ fn publish_address(
     let layout = core.realm.layout().clone();
     // RFC 3339 in UTC, to the millisecond.
     let started = format!("{:.3}", jiff::Timestamp::now());
+    let network = listening.network.as_ref().map(|network| {
+        json!({
+            "listen": network.address.to_string(),
+            "addresses": network.advertised,
+            "pin": network.pin.to_string(),
+        })
+    });
     let address = json!({
         "url": url,
+        "network": network,
         "pid": std::process::id(),
         "started": started,
         "confinement": confinement,
@@ -281,6 +316,36 @@ impl Drop for Published {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+
+/// The machine's own name, where the system keeps one.
+#[cfg(unix)]
+fn node_name() -> Option<String> {
+    rustix::system::uname()
+        .nodename()
+        .to_str()
+        .ok()
+        .map(str::to_owned)
+}
+
+#[cfg(not(unix))]
+fn node_name() -> Option<String> {
+    None
+}
+
+/// The name of this machine, for its device.
+fn machine_name() -> String {
+    ["HOSTNAME", "COMPUTERNAME"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok())
+        .filter(|name| !name.trim().is_empty())
+        .or_else(node_name)
+        .map(|name| {
+            let name = name.trim();
+            name.strip_suffix(".local").unwrap_or(name).to_owned()
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "This computer".into())
 }
 
 /// The chief's name (C7): `HAMLET_USER` when set, else the account

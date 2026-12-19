@@ -28,6 +28,10 @@ pub(crate) enum Mark {
         /// turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         defer_compaction: bool,
+        /// The device the line came from, which `chief` stays apart
+        /// from: lines are matched to a chief by its name (S34).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<Stamp>,
     },
     /// A failed or stopped turn carried on.
     #[serde(rename = "hamlet.retry")]
@@ -89,6 +93,13 @@ pub(crate) enum Mark {
     /// A change to the agent, for people alone, between its turns.
     #[serde(rename = "hamlet.event")]
     Event { event: ItemEvent, at: i64 },
+}
+
+/// The device a chief's line came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Stamp {
+    pub id: i64,
+    pub name: String,
 }
 
 /// Who a message from another agent is from.

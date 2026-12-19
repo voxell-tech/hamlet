@@ -1,0 +1,25 @@
+[package]
+name = "hamlet_tls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The TLS of the link between a server and the devices and hosts that reach it: a certificate it makes for itself, and a client that trusts the hash of its public key"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+rcgen.workspace = true
+ring.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio-rustls.workspace = true
+webpki.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

@@ -146,6 +146,7 @@ impl Store {
             .and_then(|()| grants_by_actor(&mut db))
             .and_then(|()| drop_channels(&mut db))
             .and_then(|()| add_watches(&mut db))
+            .and_then(|()| add_devices(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
         Self::ready(db)
     }
@@ -455,6 +456,27 @@ fn add_watches(db: &mut Db) -> Result<()> {
             version + 1
         ))?;
     }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Gives an older realm's database the `device` table and its
+/// indexes, once.
+fn add_devices(db: &mut Db) -> Result<()> {
+    let has = diesel::select(sql::<BigInt>(
+        "(SELECT count(*) FROM sqlite_schema WHERE type = 'table' \
+         AND name = 'device')",
+    ))
+    .get_result::<i64>(db)?
+        == 1;
+    if has {
+        return Ok(());
+    }
+    let from = SCHEMA
+        .find("CREATE TABLE device (")
+        .expect("the schema makes the device table");
+    let mut tx = Tx::begin(db, "BEGIN IMMEDIATE")?;
+    tx.batch_execute(&SCHEMA[from..])?;
     tx.commit()?;
     Ok(())
 }

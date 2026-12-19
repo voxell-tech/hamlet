@@ -10,11 +10,10 @@ use bevy_log::{info, warn};
 use hamlet_protocol::client::{
     self as protocol, ClientMessage, RequestId, ServerMessage,
 };
-use tokio::net::TcpStream;
 
 use super::check::{failed, fault, reply};
 use super::commands::ChiefCommand;
-use super::connection::Event;
+use super::connection::{Event, Incoming};
 use super::{Clients, Connections};
 use crate::app::input::{AddHandler, InputOrigin};
 use crate::core::Core;
@@ -62,6 +61,8 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_handler::<FromClient<protocol::Login>, _>(login)
         .add_handler::<FromClient<protocol::Check>, _>(check)
+        .add_handler::<FromClient<protocol::Pair>, _>(pair_again)
+        .add_handler::<FromClient<protocol::DeviceRequest>, _>(device)
         .add_handler::<FromClient<protocol::Mcp>, _>(mcp);
 }
 
@@ -71,7 +72,7 @@ pub(crate) struct ClientEvent(pub Event);
 
 /// A client connected.
 #[derive(Message)]
-pub(crate) struct ClientConnected(pub TcpStream);
+pub(crate) struct ClientConnected(pub Incoming);
 
 /// A request of the kind `M` from the client `client`.
 #[derive(Message)]
@@ -132,8 +133,8 @@ fn connect(
     mut clients: ResMut<Clients>,
     mut commands: Commands,
 ) {
-    for ClientConnected(stream) in connected.drain() {
-        commands.spawn(clients.accept(stream));
+    for ClientConnected(incoming) in connected.drain() {
+        commands.spawn(clients.accept(incoming));
     }
 }
 
@@ -189,8 +190,8 @@ fn write(
         ClientMessage::WebWindow(m) => to(commands, client, m),
         ClientMessage::Web(m) => to(commands, client, m),
         ClientMessage::WebIde(m) => to(commands, client, m),
-        // Not served yet: the devices are built in the server next.
-        ClientMessage::Pair(_) | ClientMessage::Device(_) => {}
+        ClientMessage::Pair(m) => to(commands, client, m),
+        ClientMessage::Device(m) => to(commands, client, m),
     }
 }
 
@@ -298,6 +299,34 @@ fn hello(
             fault(None, "This connection said hello already."),
         );
     }
+}
+
+/// A pair after the connection was welcomed already.
+fn pair_again(
+    mut received: ResMut<Messages<FromClient<protocol::Pair>>>,
+    mut connections: Connections,
+) {
+    for FromClient { client, .. } in received.drain() {
+        connections.send(
+            client,
+            fault(None, "This connection said hello already."),
+        );
+    }
+}
+
+/// A request about the devices.
+fn device(
+    mut received: ResMut<
+        Messages<FromClient<protocol::DeviceRequest>>,
+    >,
+    mut core: Core,
+) -> Result {
+    received
+        .drain()
+        .try_for_each(|FromClient { client, request }| {
+            core.device(client, request)?;
+            Ok(())
+        })
 }
 
 /// A chat watched from now on, with its last page.

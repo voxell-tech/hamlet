@@ -29,6 +29,7 @@ hamlet_os.workspace = true
 hamlet_protocol.workspace = true
 hamlet_sandbox.workspace = true
 hamlet_store.workspace = true
+hamlet_tls.workspace = true
 hamlet_update.workspace = true
 hamlet_workspace_wire.workspace = true
 anyhow.workspace = true
@@ -69,6 +70,9 @@ vt100.workspace = true
 hamlet_testing.workspace = true
 
 # Its fixtures stop servers with Unix signals.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["system"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 hamlet_acceptance.workspace = true
 

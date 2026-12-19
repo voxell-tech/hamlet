@@ -221,6 +221,8 @@ pub(crate) struct Core<'w, 's> {
     /// The chief's shells and the agents' commands terminals.
     pub terminals: ResMut<'w, Terminals>,
     pub learned: Res<'w, Learned>,
+    /// Where the server takes clients' connections.
+    pub listening: Option<Res<'w, crate::clients::Listening>>,
 }
 
 /// A conversation's transcript and activity, as kept and as running.
