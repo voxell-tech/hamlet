@@ -32,11 +32,12 @@ fn invitation_addresses(
 }
 
 impl Core<'_, '_> {
-    /// Whether `version` fits this server's; refuses `client` with
-    /// 4002 when it does not.
+    /// Whether the `version` of `client`'s `kind` message fits this
+    /// server's; refuses `client` with 4002 when it does not.
     pub(crate) fn is_compatible(
         &mut self,
         client: u64,
+        kind: &str,
         version: &Version,
     ) -> bool {
         let ours = protocol::VERSION;
@@ -44,8 +45,8 @@ impl Core<'_, '_> {
             return true;
         }
         let words = format!(
-            "This message does not fit the protocol: `v` {version} \
-             is not compatible with {ours}."
+            "This `{kind}` message does not fit the protocol: `v` \
+             {version} is not compatible with {ours}."
         );
         self.connections.refuse(client, &words, 4002);
         false
