@@ -152,6 +152,8 @@ windows-sys = "0.61"
 toml = "1"
 # A blocking download of the dictation model, on rustls with ring.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# The QR code of a pairing invitation.
+qrcodegen = "1.8"
 # whisper.cpp for dictation. Metal is added for macOS in the crate.
 whisper-rs = { version = "0.16", default-features = false }
 # The exports of other programs' conversations; deflate alone, on the
