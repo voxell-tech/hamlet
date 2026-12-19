@@ -396,7 +396,7 @@ mod tests {
         let mut land = testing::land(1);
         let mut society = Society::default();
         let town = society.found_town(&mut land);
-        let agent = society.add_agent(&mut land, town).unwrap();
+        let agent = society.add_agent(&land, town).unwrap();
         let mut app = App::new();
         app.add_message::<Cue>()
             .init_resource::<Drawn>()
