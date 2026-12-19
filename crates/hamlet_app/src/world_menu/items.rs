@@ -440,17 +440,6 @@ fn for_chief(thing: Thing, chief: Entity) -> Vec<AnyView> {
     ]
 }
 
-/// Whether [`items`] holds anything for `thing`.
-pub(super) fn has_items(world: &World, thing: Thing) -> bool {
-    match (thing, agents::hand(world)) {
-        (Thing::Hand, Some(hand)) => {
-            world.get::<Busy>(hand).is_some()
-        }
-        (Thing::Hand, None) => false,
-        _ => true,
-    }
-}
-
 /// Marks `agent` unread again, or read, when it has finished a turn
 /// to read.
 fn unread_item(world: &World, agent: Entity) -> Option<AnyView> {
