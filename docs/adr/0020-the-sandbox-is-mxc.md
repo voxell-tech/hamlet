@@ -44,10 +44,12 @@ This replaces ADR 0008.
   no sandbox, so no commands except for an agent with Full access. The
   Linux packages depend on OpenSSL as well as bubblewrap, since `mxc-sdk`
   links `native-tls`.
-- MXC has no CPU, process-count or file-size limits, except through
-  Windows job objects. Hamlet holds CPU, process and file limits on Unix
-  by wrapping the command in a `ulimit` script, and holds none on
-  Windows, which each result reports in `details.degraded`.
+- MXC has no process-count or file-size limits, except through Windows
+  job objects. Hamlet holds process and file limits on Unix by wrapping
+  the command in a `ulimit` script, and holds none on Windows, which each
+  result reports in `details.degraded`. Neither CPU time nor memory is
+  limited: like Claude Code's and Codex's sandboxes, this one confines
+  only files and the network.
 - A `fixed` root is one a command can rename or remove. The server's check
   of its pinned roots (the root is no longer its real directory) now only
   detects that, and no longer prevents it.

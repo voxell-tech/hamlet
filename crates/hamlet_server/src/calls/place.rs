@@ -149,7 +149,7 @@ pub(crate) fn of(
                 None => Vec::new(),
             };
             let access = access.unwrap_or(match hamlet {
-                Some(_) => Access::Supervised,
+                Some(_) => Access::Auto,
                 None => Access::Auto,
             });
             Workplace {

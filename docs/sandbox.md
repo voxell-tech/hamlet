@@ -134,7 +134,7 @@ Each agent has its own permissions, which a chief sets:
 
 With folders, commands also write the folders. A worker goes as
 far as the agent that started it. An agent a parent adds starts with its
-parent's permissions, lowered from Full access to Auto.
+parent's permissions, lowered from Full access to Auto. A lead starts at Auto.
 
 Agents use the chief's own git and machine credentials in the folders,
 and network still needs permission short of Full access. Agents can write
@@ -150,10 +150,11 @@ need no MXC. Shell commands run in MXC with bounded output and time;
 cancellation ends the command and every process it started. A command
 interrupted around an effect is not replayed as a safe transaction.
 
-MXC holds no CPU, process-count or file-size limit, except through
-Windows job objects. On Linux and macOS, Hamlet holds those limits by
-wrapping the command in a `ulimit` script. On Windows it holds none, and
-each result names them in `details.degraded`.
+MXC holds no process-count or file-size limit, except through Windows
+job objects. On Linux and macOS, Hamlet holds those limits by wrapping
+the command in a `ulimit` script. On Windows it holds none, and each
+result names them in `details.degraded`. Nothing limits a command's CPU
+time or memory: the sandbox confines only its files and network.
 
 A sandboxed command ends with all the processes it started: bubblewrap
 and the Windows container end them, and on macOS the command's process

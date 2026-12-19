@@ -47,7 +47,7 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOB_OBJECT_LIMIT_PROCESS_TIME, JOBOBJECT_BASIC_PROCESS_ID_LIST,
+    JOBOBJECT_BASIC_PROCESS_ID_LIST,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
     QueryInformationJobObject, SetInformationJobObject,
@@ -249,15 +249,10 @@ pub(crate) fn spawn(
 ) -> io::Result<(Group, Option<ChildStdin>, ChildStdout, ChildStderr)>
 {
     let mut info = limits_of(
-        JOB_OBJECT_LIMIT_PROCESS_TIME
-            | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+        JOB_OBJECT_LIMIT_ACTIVE_PROCESS
             | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
     );
     let basic = &mut info.BasicLimitInformation;
-    // In ticks of 100 ns, of user time.
-    basic.PerProcessUserTimeLimit =
-        i64::try_from(limits.cpu_secs.saturating_mul(10_000_000))
-            .unwrap_or(i64::MAX);
     basic.ActiveProcessLimit =
         u32::try_from(limits.max_procs).unwrap_or(u32::MAX);
     let job = Job::new(&info)?;
