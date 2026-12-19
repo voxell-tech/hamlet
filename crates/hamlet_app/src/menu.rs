@@ -279,6 +279,8 @@ enum Updating {
     Check,
     /// A look the chief asked for is on its way.
     Checking,
+    /// A release on its way, this whole percent of it fetched.
+    Downloading(hamlet_update::Version, u8),
     /// The release found, to take.
     Ready(hamlet_update::Version),
 }
@@ -286,11 +288,14 @@ enum Updating {
 impl Updating {
     fn of(world: &World) -> Self {
         let updates = world.resource::<Updates>();
-        match (&updates.offer, updates.checking) {
+        match (&updates.offer, &updates.fetching) {
             _ if !updates.looking => Self::Off,
+            (_, Some((version, percent))) => {
+                Self::Downloading(version.clone(), *percent)
+            }
+            _ if updates.checking || updates.busy => Self::Checking,
             (Some(offer), _) => Self::Ready(offer.version.clone()),
-            (None, true) => Self::Checking,
-            (None, false) => Self::Check,
+            (None, _) => Self::Check,
         }
     }
 
@@ -305,7 +310,13 @@ impl Updating {
             ),
             Self::Checking => item(
                 Glyph::Restore,
-                "Checking for Updates",
+                "Checking for Updates...",
+                None,
+                |_| {},
+            ),
+            Self::Downloading(version, percent) => item(
+                Glyph::Restore,
+                format!("Downloading {version}: {percent}%"),
                 None,
                 |_| {},
             ),
