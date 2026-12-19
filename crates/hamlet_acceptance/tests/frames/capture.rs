@@ -56,7 +56,9 @@ impl Capture {
             }))
             .await;
         result.next().await;
-        assert_eq!(result.frames[1]["message"]["type"], "state");
+        assert_eq!(result.frames[1]["message"]["type"], "welcome");
+        result.next().await;
+        assert_eq!(result.frames[2]["message"]["type"], "state");
         result
     }
 
