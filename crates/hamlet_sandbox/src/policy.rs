@@ -382,6 +382,6 @@ mod tests {
             env: BTreeMap::from([("LANG".into(), "C.UTF-8".into())]),
             ..Policy::default()
         };
-        assert_eq!(policy_hash(&open, "seatbelt"), "2888fdba2c83");
+        assert_eq!(policy_hash(&open, "seatbelt"), "9dfed085e1d5");
     }
 }
