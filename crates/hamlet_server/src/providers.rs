@@ -294,6 +294,9 @@ impl Providers {
             max_tokens: size(listed.max_tokens),
             effort: effort.map(Effort::wire),
             fast: fast && card.is_some_and(|card| card.fast),
+            // Claude's own tools stay off: an agent's tools are
+            // Hamlet's.
+            builtins: Vec::new(),
             images: card
                 .is_some_and(|card| card.takes(&listed).is_some()),
             model: ModelRef { base_url, ..model },
