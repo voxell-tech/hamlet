@@ -1,7 +1,7 @@
 use bevy::transform::TransformPlugin;
-use hamlet_client::ClientPlugin;
-use hamlet_client::realm::Profile;
-use hamlet_protocol::client as protocol;
+use hamlet_core::client::ClientPlugin;
+use hamlet_core::client::realm::Profile;
+use hamlet_core::protocol::client as protocol;
 
 use super::newcomers::{Homebound, Newcomer};
 use super::stage::Hologram;
