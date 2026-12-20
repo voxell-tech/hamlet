@@ -45,8 +45,8 @@ and `HOME`, so the chief's programs and toolchains are found. They write
 their own worktree, the hamlet's folders, and a private
 temporary space. Other worktrees, credentials and the database are in
 the realm's folder, and not readable. Network use is
-gated separately by the settings and permissions; a shell request that
-needs the network while it is off can wait for the chief's grant. An
+open by default and gated separately by the settings and permissions; a
+shell request that needs the network while a chief has turned it off can wait for the chief's grant. An
 approval does not remove filesystem confinement.
 
 `crates/hamlet_sandbox/src/mxc.rs` maps a `Policy` to MXC's:

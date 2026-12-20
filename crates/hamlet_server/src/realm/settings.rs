@@ -105,7 +105,7 @@ impl Default for Settings {
             worker_model: String::new(),
             endpoints: Vec::new(),
             context_cap: 200_000,
-            allow_net: false,
+            allow_net: true,
             effort: None,
             dreams: Dreams::default(),
             newcomers: Newcomers::default(),
