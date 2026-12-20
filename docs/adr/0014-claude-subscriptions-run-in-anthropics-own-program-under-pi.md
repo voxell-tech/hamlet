@@ -28,7 +28,10 @@ with those tool calls, and Claude Code's query waits in the MCP server. pi
 runs the tools as with any provider; its next call brings their results,
 which the waiting query takes. Claude Code makes its next request only once
 it has those results, so each of its requests is one call of pi, which the
-server allows first. Any other call starts a new query.
+server allows first. After a finished answer the query waits the same way
+for the conversation's next input, so a chat's next turn skips starting
+the program; it stops after two minutes without one, as a tool wait stops
+after five. Any other call starts a new query.
 
 **Sessions.** At a completed answer or a tool wait, the harness keeps a
 checkpoint linking pi's conversation to the Claude Code transcript. The

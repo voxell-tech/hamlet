@@ -1,6 +1,7 @@
-// One call of the provider `claude`: Claude's tool calls end the call and park its query
-// until pi brings their results in the next call; any other call starts a query. That query resumes the Claude Code
-// session the last one ended with while pi's history is still that session's, else one written from pi's history.
+// One call of the provider `claude`: Claude's tool calls end the call and park its query until pi brings their
+// results in the next call, and a finished answer parks it until the conversation's next input; any other call starts
+// a query. That query resumes the Claude Code session the last one ended with while pi's history is still that
+// session's, else one written from pi's history.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -66,6 +67,9 @@ import type { Limits } from "./protocol.ts";
 /** How long a query waits at its tool calls before it is stopped; their results then start a new one. */
 const IDLE_MS = 5 * 60_000;
 
+/** How long a query waits after its answer for the conversation's next input before it is stopped. */
+const TURN_IDLE_MS = 2 * 60_000;
+
 /** The prompt of a query whose history ends at tool results its own query no longer waits for. */
 const CONTINUE =
     "[Your session was interrupted and resumed. What precedes this ends with the tool result you were waiting for. Continue the task from there.]";
@@ -87,11 +91,12 @@ const EFFORTS: Record<string, EffortLevel> = {
 /** The Claude program and its folders. */
 export type Program = { readonly at: Folders; readonly program: string };
 
-/** A query stopped at Claude's tool calls, by the pi session it answers. */
+/** A query stopped at Claude's tool calls or after its answer, by the pi session it answers. */
 type Parked = {
     readonly run: Run;
-    /** Where pi keeps the answer that made the calls. */
+    /** Where pi keeps the answer the query stopped at. */
     readonly at: number;
+    /** The tool calls the query waits for; none after a finished answer. */
     readonly calls: readonly string[];
     readonly answer: string;
     readonly timer: NodeJS.Timeout;
@@ -146,13 +151,28 @@ export function answer(
             reply.fail(held.run.refusal);
             return;
         }
-        const results = toolResults(messages.slice(held.at + 1), held.calls);
-        if (
+        const after = messages.slice(held.at + 1);
+        const continues =
             !held.run.closed &&
-            results !== undefined &&
             messageDigests[held.at] === held.answer &&
-            held.run.accepts(model.id, instructions, messageDigests)
+            held.run.accepts(
+                model.id,
+                instructions,
+                options?.reasoning,
+                messageDigests,
+            );
+        if (
+            continues &&
+            held.calls.length === 0 &&
+            after.length > 0 &&
+            after.every((m) => m.role === "user")
         ) {
+            reply.sessionDecision = "continued-turn";
+            held.run.next(reply, messageDigests, after);
+            return;
+        }
+        const results = toolResults(after, held.calls);
+        if (continues && held.calls.length > 0 && results !== undefined) {
             reply.sessionDecision = "continued-query";
             held.run.resume(reply, messageDigests, results);
             return;
@@ -191,10 +211,11 @@ class Run {
     readonly #early = new Map<string, CallToolResult>();
     /** Messages already streamed as events, whose whole copies are passed over. */
     readonly #streamed = new Set<string>();
-    /** The Claude sessions this query wrote, removed once it ends but for the one it keeps. */
+    /** The Claude sessions this query wrote or superseded, removed at its next kept answer or once it ends. */
     readonly #sessions = new Set<string>();
     readonly #model: string;
     readonly #instructions: string;
+    readonly #reasoning: SimpleStreamOptions["reasoning"];
     /** Digests of pi's messages as of the call answered last. */
     #messageDigests: readonly string[];
     /** The Claude Code session the query writes. */
@@ -227,6 +248,7 @@ class Run {
         this.#messageDigests = messageDigests;
         this.#model = model.id;
         this.#instructions = instructions;
+        this.#reasoning = options?.reasoning;
         const turn = messages.findLastIndex((m) => m.role !== "user") + 1;
         const prompt = messages.slice(turn);
         const history =
@@ -241,18 +263,7 @@ class Run {
                 : importSession(history, claude.at, model.id));
         if (resume !== undefined) this.#sessions.add(resume);
         reply.sessionDecision = reason;
-        this.#input.push(
-            prompt.length === 0
-                ? CONTINUE
-                : // pi's images name their own media type, which Anthropic checks.
-                  (prompt.flatMap((m) => {
-                      if (m.role !== "user") return [];
-                      const content = userContent(m);
-                      return typeof content === "string"
-                          ? [{ type: "text" as const, text: content }]
-                          : content;
-                  }) as Exclude<Content, string>),
-        );
+        this.#input.push(prompt.length === 0 ? CONTINUE : inputOf(prompt));
         this.#query = query({
             prompt: this.#input,
             options: {
@@ -329,6 +340,18 @@ class Run {
         }
     }
 
+    /** Answers `reply` with Claude's answer to `prompt`, the conversation's next input. */
+    next(
+        reply: Reply,
+        messageDigests: readonly string[],
+        prompt: readonly Message[],
+    ): void {
+        this.#claim();
+        this.#messageDigests = messageDigests;
+        this.#attach(reply);
+        this.#input.push(inputOf(prompt));
+    }
+
     /** Stops the Claude program, failing the call it answers. */
     close(): void {
         if (this.#closed) return;
@@ -347,15 +370,18 @@ class Run {
         this.#reply = undefined;
     }
 
-    /** Whether a call of `model` under `instructions`, with the history `messageDigests`, continues this query. */
+    /** Whether a call of `model` under `instructions` at `reasoning`, with the history `messageDigests`, continues this query. */
     accepts(
         model: string,
         instructions: string,
+        reasoning: SimpleStreamOptions["reasoning"],
         messageDigests: readonly string[],
     ): boolean {
         return (
             this.#model === model &&
             this.#instructions === instructions &&
+            // The query's thinking is set when it starts.
+            this.#reasoning === reasoning &&
             this.#messageDigests.every(
                 (hash, index) => hash === messageDigests[index],
             )
@@ -421,8 +447,26 @@ class Run {
                 history: [...this.#messageDigests, answer],
                 ...(calls === undefined ? {} : { calls }),
             })
-        )
+        ) {
             this.#sessions.delete(id);
+            // The query outlives its answer, so the transcripts it superseded go now.
+            this.#remove();
+        }
+    }
+
+    /** Removes the Claude Code transcripts in `#sessions`. */
+    #remove(): void {
+        const { at } = this.#claude;
+        for (const id of this.#sessions) {
+            try {
+                deleteSession(id, at.work, at.config);
+            } catch {
+                process.stderr.write(
+                    "claude session: transcript cleanup failed\n",
+                );
+            }
+        }
+        this.#sessions.clear();
     }
 
     #attach(reply: Reply): void {
@@ -461,10 +505,7 @@ class Run {
 
     async #consume(): Promise<void> {
         try {
-            for await (const message of this.#query) {
-                this.#take(message);
-                if (message.type === "result") break;
-            }
+            for await (const message of this.#query) this.#take(message);
         } catch (error) {
             this.#reply?.fail(
                 error instanceof Error ? error.message : String(error),
@@ -472,16 +513,7 @@ class Run {
             this.#reply = undefined;
         } finally {
             this.close();
-            const { at } = this.#claude;
-            for (const id of this.#sessions) {
-                try {
-                    deleteSession(id, at.work, at.config);
-                } catch {
-                    process.stderr.write(
-                        "claude session: transcript cleanup failed\n",
-                    );
-                }
-            }
+            this.#remove();
         }
     }
 
@@ -526,10 +558,15 @@ class Run {
                 else if (message.is_error)
                     reply?.fail(message.result || "Claude reported an error.");
                 else if (reply !== undefined) {
-                    this.#keep(digest(reply.message));
+                    const answer = digest(reply.message);
+                    this.#keep(answer);
                     reply.finish();
+                    this.#reply = undefined;
+                    this.#wait(reply.at, [], answer, TURN_IDLE_MS);
+                    return;
                 }
                 this.#reply = undefined;
+                this.close();
                 return;
             default:
                 return;
@@ -544,6 +581,16 @@ class Run {
         const answer = digest(reply.message);
         this.#keep(answer, reply.calls);
         reply.finish("toolUse");
+        this.#wait(reply.at, reply.calls, answer, IDLE_MS);
+    }
+
+    /** Keeps the query for pi's next call of its session, stopping it after `idle` milliseconds without one. */
+    #wait(
+        at: number,
+        calls: readonly string[],
+        answer: string,
+        idle: number,
+    ): void {
         const session = this.#session;
         if (session === undefined) {
             this.close();
@@ -551,8 +598,8 @@ class Run {
         }
         parked.set(session, {
             run: this,
-            at: reply.at,
-            calls: reply.calls,
+            at,
+            calls,
             answer,
             timer: setTimeout(() => {
                 this.close();
@@ -560,7 +607,7 @@ class Run {
                     if (parked.get(session)?.run === this)
                         parked.delete(session);
                 });
-            }, IDLE_MS).unref(),
+            }, idle).unref(),
         });
     }
 }
@@ -856,6 +903,18 @@ class Reply {
             usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
         usage.cost = calculateCost(this.#model, usage);
     }
+}
+
+/** pi's user messages as one input of Claude's. */
+function inputOf(prompt: readonly Message[]): Exclude<Content, string> {
+    // pi's images name their own media type, which Anthropic checks.
+    return prompt.flatMap((m) => {
+        if (m.role !== "user") return [];
+        const content = userContent(m);
+        return typeof content === "string"
+            ? [{ type: "text" as const, text: content }]
+            : content;
+    }) as Exclude<Content, string>;
 }
 
 /** A digest of `value`: a system prompt, or what a message of pi's says, leaving out when and at what cost. */

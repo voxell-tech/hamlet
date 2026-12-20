@@ -160,7 +160,7 @@ const whole = (text: string) => [
     say({ type: "result", subtype: "success", is_error: false, result: text }),
 ];
 
-test("a tool call waits in its query for pi's result, and the next input resumes the same Claude Code session", async () => {
+test("a tool call waits in its query for pi's result, and the next input goes to the same query", async () => {
     const { call } = provider([
         [
             say({
@@ -233,15 +233,68 @@ test("a tool call waits in its query for pi's result, and the next input resumes
     } satisfies AssistantMessage;
     const thanks = await call([asked, calls, result, kept, user("Thanks")]);
     expect(text(thanks)).toBe("You're welcome.");
-    // The next input resumes the first query's own session, given only what is new.
+    // The process still running takes the next input, given only what is new.
+    const first = String(noted()[0]?.session);
+    expect(noted()[2]).toMatchObject({
+        run: 1,
+        prompt: [{ type: "text", text: "Thanks" }],
+        session: first,
+        resume: null,
+        config: join(home, "claude"),
+        apiKey: null,
+    });
+    // That session is kept for the input after, and no other is left.
+    await vi.waitFor(() => expect(sessions()).toEqual([`${first}.jsonl`]));
+});
+
+test("an input after the query stopped idle resumes its Claude Code session", async () => {
+    const { call } = provider([
+        [
+            say({
+                type: "assistant",
+                parent_tool_use_id: null,
+                message: {
+                    id: "msg_1",
+                    model: "claude-fake",
+                    content: [
+                        {
+                            type: "tool_use",
+                            id: "toolu_1",
+                            name: "mcp__hamlet__read",
+                            input: { path: "a" },
+                        },
+                    ],
+                    usage: { input_tokens: 20, output_tokens: 5 },
+                },
+            }),
+            { call: { id: "toolu_1", name: "read", arguments: { path: "a" } } },
+            ...streamed("It says hi."),
+        ],
+        whole("You're welcome."),
+    ]);
+    const asked = user("Read a");
+    const calls = await call([asked]);
+    const result: Message = {
+        role: "toolResult",
+        toolCallId: "toolu_1",
+        toolName: "read",
+        content: [{ type: "text", text: "hi" }],
+        isError: false,
+        timestamp: 0,
+    };
+    const idle = shortened(120_000);
+    const answered = await call([asked, calls, result]).finally(idle.restore);
+    await idle.expired;
+
+    const thanks = await call([asked, calls, result, answered, user("Thanks")]);
+    expect(text(thanks)).toBe("You're welcome.");
+    // A new process resumes the first query's own session, given only what is new.
     const first = String(noted()[0]?.session);
     const resumed = noted()[2];
     expect(resumed).toMatchObject({
         run: 1,
         prompt: [{ type: "text", text: "Thanks" }],
         resume: first,
-        config: join(home, "claude"),
-        apiKey: null,
     });
     const records = String(resumed?.resumed);
     for (const seen of [
@@ -251,7 +304,6 @@ test("a tool call waits in its query for pi's result, and the next input resumes
         "It says hi.",
     ])
         expect(records).toContain(seen);
-    // That session is kept for the input after, and no other is left.
     await vi.waitFor(() => expect(sessions()).toEqual([`${first}.jsonl`]));
 });
 
@@ -439,25 +491,11 @@ test("a tool wait can resume its saved Claude transcript after the runtime resta
         whole("You're welcome."),
     ]);
     // Shorten only the parking timer so the fake process closes before reloading the runtime.
-    const original = globalThis.setTimeout;
-    let expired!: () => void;
-    const timedOut = new Promise<void>((resolve) => {
-        expired = resolve;
-    });
-    const timer = vi
-        .spyOn(globalThis, "setTimeout")
-        .mockImplementation((fn, delay, ...args) =>
-            delay === 300_000
-                ? original(() => {
-                      fn(...args);
-                      expired();
-                  }, 20)
-                : original(fn, delay, ...args),
-        );
+    const idle = shortened(300_000);
     const asked = user("Read a");
-    const calls = await call([asked]).finally(() => timer.mockRestore());
+    const calls = await call([asked]).finally(idle.restore);
     expect(calls.stopReason).toBe("toolUse");
-    await timedOut;
+    await idle.expired;
     const first = noted()[0]?.session;
 
     vi.resetModules();
@@ -486,6 +524,26 @@ test("a tool wait can resume its saved Claude transcript after the runtime resta
         prompt: [{ type: "text", text: "Thanks" }],
     });
 });
+
+/** Runs the timers set for `delay` after 20 ms instead, until `restore`; `expired` resolves once one has run. */
+function shortened(delay: number) {
+    const original = globalThis.setTimeout;
+    let fired!: () => void;
+    const expired = new Promise<void>((resolve) => {
+        fired = resolve;
+    });
+    const timer = vi
+        .spyOn(globalThis, "setTimeout")
+        .mockImplementation((fn, ms, ...args) =>
+            ms === delay
+                ? original(() => {
+                      fn(...args);
+                      fired();
+                  }, 20)
+                : original(fn, ms, ...args),
+        );
+    return { expired, restore: () => timer.mockRestore() };
+}
 
 function text(message: AssistantMessage): string {
     return message.content

@@ -1,5 +1,5 @@
 // A fake Claude program for tests: it answers the Agent SDK's stream-json as the real one does, running the steps of
-// the script `FAKE_CLAUDE_SCRIPT` names, one run per process, and never reaches a network. Like the real one, it
+// the script `FAKE_CLAUDE_SCRIPT` names, one run per input, and never reaches a network. Like the real one, it
 // writes what each run says to its session, the one it resumes or a new one.
 import { randomUUID } from "node:crypto";
 import {
@@ -71,8 +71,6 @@ function record(what, uuid = randomUUID()) {
     parentUuid = uuid;
 }
 const counter = `${scriptFile}.runs`;
-const run = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
-writeFileSync(counter, String(run + 1));
 const waiting = new Map();
 let next = 0;
 
@@ -93,6 +91,8 @@ function mcp(method, params) {
 }
 
 async function steps(prompt) {
+    const run = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
+    writeFileSync(counter, String(run + 1));
     const file = resumed === undefined ? undefined : sessionFile(resumed);
     const history = file === undefined ? null : readFileSync(file, "utf8");
     if (history !== null)
