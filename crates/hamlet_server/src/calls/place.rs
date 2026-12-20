@@ -148,10 +148,7 @@ pub(crate) fn of(
                     .collect(),
                 None => Vec::new(),
             };
-            let access = access.unwrap_or(match hamlet {
-                Some(_) => Access::Supervised,
-                None => Access::Auto,
-            });
+            let access = access.unwrap_or(Access::Auto);
             Workplace {
                 caller: Caller::Worker,
                 place: placed(

@@ -183,7 +183,6 @@ pub(crate) fn limited(
     // bash counts file sizes in KiB. A lower machine limit stays in
     // force.
     let script = [
-        ("t", limits.cpu_secs),
         ("u", limits.max_procs),
         ("f", limits.max_file_mb * 1024),
         ("c", 0),

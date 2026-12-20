@@ -1121,7 +1121,7 @@ fn an_agent_starts_as_its_parent_is_but_never_with_full_access() {
     let db = realm.db();
     assert_eq!(
         hamlet_agents::get(db, lead).unwrap().access,
-        Access::Supervised
+        Access::Auto
     );
     realm
         .chief(|cx| hamlet_agents::set_access(cx, lead, Access::Full))

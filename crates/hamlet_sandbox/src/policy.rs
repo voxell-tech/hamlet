@@ -43,7 +43,6 @@ impl Policy {
     pub fn check_limits(&self) -> Result<(), LimitError> {
         let limits = &self.limits;
         for (name, value) in [
-            ("cpuSecs", limits.cpu_secs),
             ("wallSecs", limits.wall_secs),
             ("maxProcs", limits.max_procs),
             ("maxFileMb", limits.max_file_mb),
@@ -111,7 +110,6 @@ pub fn policy_hash(policy: &Policy, sandbox: &str) -> String {
         fields.push(("envv", value.clone()));
     }
     let limits = &policy.limits;
-    fields.push(("cpu", limits.cpu_secs.to_string()));
     fields.push(("wall", limits.wall_secs.to_string()));
     fields.push(("procs", limits.max_procs.to_string()));
     fields.push(("file", limits.max_file_mb.to_string()));
@@ -375,7 +373,7 @@ mod tests {
             ]),
             ..Policy::default()
         };
-        assert_eq!(policy_hash(&policy, "bwrap"), "92bff1be7aec");
+        assert_eq!(policy_hash(&policy, "bwrap"), "eb04df631a8f");
         let open = Policy {
             rw: vec!["/f".into(), "/h".into()],
             open: true,
@@ -384,6 +382,6 @@ mod tests {
             env: BTreeMap::from([("LANG".into(), "C.UTF-8".into())]),
             ..Policy::default()
         };
-        assert_eq!(policy_hash(&open, "seatbelt"), "2888fdba2c83");
+        assert_eq!(policy_hash(&open, "seatbelt"), "9dfed085e1d5");
     }
 }

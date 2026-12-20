@@ -249,7 +249,6 @@ struct Reach {
 #[serde(default)]
 struct Limits {
     wall_secs: Option<u64>,
-    cpu_secs: Option<u64>,
 }
 
 /// A map of texts, each value that is not text read as empty.
@@ -325,9 +324,6 @@ fn parse(
     policy.ro.push(dir.to_owned());
     if let Some(seconds) = sandbox.limits.wall_secs {
         policy.limits.wall_secs = seconds;
-    }
-    if let Some(seconds) = sandbox.limits.cpu_secs {
-        policy.limits.cpu_secs = seconds;
     }
     policy.check_limits()?;
     Ok(Manifest {

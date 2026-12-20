@@ -259,7 +259,7 @@ impl Env {
 
     /// Starts `argv` confined to the policy for as long as it is
     /// wanted, its input and outputs piped to the caller. The
-    /// policy's CPU and process limits hold for it, and no wall limit
+    /// policy's process limit holds for it, and no wall limit
     /// does; it ends when the child drops.
     pub fn spawn_piped(
         &self,
