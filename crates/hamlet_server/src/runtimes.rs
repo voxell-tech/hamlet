@@ -8,7 +8,7 @@ pub(crate) mod reconciliation;
 use std::time::{Duration, Instant};
 
 use agent_runtime_protocol::{
-    Capability, Hello, HelloStore, ServerMessage, VERSION, Version,
+    Hello, HelloRefusal, ServerMessage, VERSION, Version,
 };
 use anyhow::{Context, Result};
 use bevy_ecs::component::Component;
@@ -51,16 +51,6 @@ pub(crate) fn start(
     let layout = realm.layout().clone();
     runtimes.start(realm.store().connection(), &layout)
 }
-
-/// The capabilities every runtime must promise.
-const NEEDED: [Capability; 6] = [
-    Capability::Operations,
-    Capability::Attempts,
-    Capability::Admission,
-    Capability::Cancel,
-    Capability::Recovery,
-    Capability::Updates,
-];
 
 /// The first wait before a failed runtime starts again; it doubles.
 const FIRST_WAIT: Duration = Duration::from_millis(250);
@@ -314,34 +304,36 @@ impl Runtimes<'_, '_> {
                 runtime::version,
             ))
             .first::<(bool, Option<String>, Option<String>)>(db)?;
-        let rejection = if !hello
-            .versions
-            .iter()
-            .any(|version| VERSION.is_compatible(version))
-        {
-            let spoken = hello
-                .versions
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            Some(format!(
-                "The runtime {id} speaks protocol versions \
-                 {spoken}, none compatible with {VERSION}."
-            ))
-        } else if hello.runtime.as_deref() != Some(&id) {
-            Some(format!(
-                "The runtime's store does not belong to {id}."
-            ))
-        } else if hello.store == HelloStore::Missing {
-            Some(format!("The store of the runtime {id} is missing."))
-        } else if let Some(missing) =
-            NEEDED.iter().find(|c| !hello.capabilities.contains(c))
-        {
-            Some(format!(
-                "The runtime {id} cannot promise {missing:?}, which \
-                 Hamlet needs."
-            ))
+        let rejection = if let Some(refusal) = hello.refusal(&id) {
+            Some(match refusal {
+                HelloRefusal::Version => {
+                    let spoken = hello
+                        .versions
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!(
+                        "The runtime {id} speaks protocol versions \
+                         {spoken}, none compatible with {VERSION}."
+                    )
+                }
+                HelloRefusal::OtherRuntime => {
+                    format!(
+                        "The runtime's store does not belong to \
+                         {id}."
+                    )
+                }
+                HelloRefusal::MissingStore => {
+                    format!(
+                        "The store of the runtime {id} is missing."
+                    )
+                }
+                HelloRefusal::Lacks(missing) => format!(
+                    "The runtime {id} cannot promise {missing:?}, \
+                     which Hamlet needs."
+                ),
+            })
         } else if begun
             && (adapter.as_deref() != Some(&hello.adapter)
                 || version.as_deref() != Some(&hello.harness))

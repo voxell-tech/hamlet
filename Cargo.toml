@@ -42,6 +42,7 @@ bevy_fynix = { path = "vendor/fynix/crates/bevy_fynix" }
 
 # agent_runtime: pi and the runtime protocol
 agent_runtime_protocol = { path = "vendor/agent_runtime/crates/agent_runtime_protocol" }
+agent_runtime_host = { path = "vendor/agent_runtime/crates/agent_runtime_host" }
 
 # bevy
 bevy_app = { version = "0.20", default-features = false, features = ["std"] }

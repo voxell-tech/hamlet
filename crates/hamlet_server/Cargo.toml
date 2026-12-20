@@ -23,6 +23,7 @@ faults = []
 harness = ["faults"]
 
 [dependencies]
+agent_runtime_host.workspace = true
 agent_runtime_protocol.workspace = true
 hamlet_git.workspace = true
 hamlet_import.workspace = true

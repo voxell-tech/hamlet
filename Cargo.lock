@@ -102,6 +102,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "agent_runtime_host"
+version = "0.1.0"
+dependencies = [
+ "agent_runtime_protocol",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "agent_runtime_protocol"
 version = "0.1.0"
 dependencies = [
@@ -5207,6 +5217,7 @@ dependencies = [
 name = "hamlet_server"
 version = "0.1.4"
 dependencies = [
+ "agent_runtime_host",
  "agent_runtime_protocol",
  "anyhow",
  "async-trait",

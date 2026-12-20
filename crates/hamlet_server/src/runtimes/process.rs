@@ -3,12 +3,11 @@
 //! message per line.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use anyhow::{Context, Result, ensure};
 use bevy_ecs::entity::Entity;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::mpsc::{self, UnboundedSender};
 
 use super::handlers::RuntimeLineReceived;
@@ -113,37 +112,20 @@ impl Process {
         inputs: InputSender,
     ) -> Result<Self> {
         let pi = launch.pi;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "pi is the server's own runtime, not an \
-                      agent's command"
-        )]
-        let mut command = Command::new(&pi.node);
-        command
-            .env_remove("HAMLET_API_KEY")
-            .arg("--disable-warning=ExperimentalWarning")
-            .arg(&pi.entry)
-            .arg("--runtime")
-            .arg(launch.id)
-            .arg("--store")
-            .arg(launch.store)
-            .args(["--transport", "stdio"]);
-        if launch.fresh {
-            command.arg("--fresh");
-        }
-        if let Some(faux) = &pi.faux {
-            command.arg("--faux").arg(faux);
-        }
-        // CREATE_NO_WINDOW: a server `hamlet` starts in the
-        // background has no console, and Windows would open one for
-        // pi.
-        #[cfg(windows)]
-        command.creation_flags(0x0800_0000);
+        let store = if launch.fresh {
+            agent_runtime_host::Store::Make
+        } else {
+            agent_runtime_host::Store::Open
+        };
+        let mut command = agent_runtime_host::command(
+            &pi.node,
+            &pi.entry,
+            launch.id,
+            (launch.store, store),
+            pi.faux.as_deref(),
+        );
         let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true)
+            .env_remove("HAMLET_API_KEY")
             .spawn()
             .with_context(|| {
                 format!(
