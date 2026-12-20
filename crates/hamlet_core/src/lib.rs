@@ -10,6 +10,7 @@ pub mod confirm;
 pub mod decree;
 pub mod display;
 pub mod drops;
+pub mod files;
 pub mod menus;
 pub mod overlays;
 pub mod panels;

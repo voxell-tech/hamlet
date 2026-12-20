@@ -54,7 +54,7 @@ Linux releases have neither: web panels are not built on Linux.
   signed, with the helper's entitlements, before the framework's
   signature is sealed into the app.
 - The IDE is OpenVSCode Server, built from `voxell-tech/oss-code` and
-  published there as the release `hamlet-ide-v1.109.5-2`. It is the
+  published there as the release `hamlet-ide-v1.109.5-4`. It is the
   folder `web-ide/` beside the programs on Windows and
   `Contents/Resources/web-ide` on macOS, and runs on its own `node`.
 - Its viewer extensions come from Open VSX, pinned with a checksum in

@@ -32,7 +32,7 @@ esac
 
 # The web IDE is a pre-release of voxell-tech/oss-code, built from source
 # there. Raise the tag to take a newer one.
-ide_tag=hamlet-ide-v1.109.5-2
+ide_tag=hamlet-ide-v1.109.5-4
 
 # A commit is told by its first seven letters.
 case $version in

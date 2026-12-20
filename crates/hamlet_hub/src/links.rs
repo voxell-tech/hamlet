@@ -11,7 +11,7 @@ use bevy::ecs::query::{Changed, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::schedule::{IntoScheduleConfigs, SystemCondition};
-use bevy::ecs::system::{Local, Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::pointer::PointerButton;
@@ -19,6 +19,7 @@ use hamlet_core::client::chats::TalksTo;
 use hamlet_core::client::messages::JobFinished;
 use hamlet_core::client::realm::{LivesIn, RealmFolder, Works};
 use hamlet_core::desktop::open;
+use hamlet_core::files::{FilesPanel, OpenInFiles};
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::roll::{self, Roll};
 use hamlet_core::sound::{Cue, Sound};
@@ -220,6 +221,7 @@ fn tap(
 fn follow(
     click: On<PointerClick>,
     anchors: Query<&Anchor>,
+    mut commands: Commands,
     mut cues: MessageWriter<Cue>,
     mut turn: Local<u32>,
 ) {
@@ -229,13 +231,93 @@ fn follow(
     let Ok(anchor) = anchors.get(click.entity) else {
         return;
     };
-    let launch = match anchor {
-        Anchor::Web(address) => open::browse(address),
-        Anchor::File(path) => open::show_file(path),
-    };
-    if launch == open::Launch::Failed {
-        cues.write(Cue::next(Sound::Deny, &mut turn));
+    let under = click.entity;
+    match anchor {
+        Anchor::Web(address) => {
+            if open::browse(address) == open::Launch::Failed {
+                cues.write(Cue::next(Sound::Deny, &mut turn));
+            }
+        }
+        Anchor::File(path) => {
+            let path = path.clone();
+            commands.queue(move |world: &mut World| {
+                if show(world, under, path) == open::Launch::Failed {
+                    world.write_message(Cue::panel(Sound::Deny));
+                }
+            });
+        }
     }
+}
+
+/// Shows the file in the Files panel of the hamlet it belongs to;
+/// with no Files panel or hamlet, in the system's own program.
+fn show(
+    world: &mut World,
+    under: Entity,
+    path: PathBuf,
+) -> open::Launch {
+    let agent = if let Some(to) = world.get::<TalksTo>(under) {
+        Some(to.0)
+    } else {
+        crate::hub::holding(world, under)
+            .map(|hub| crate::convo::agent_of(world, hub))
+    };
+    let hamlet = world
+        .contains_resource::<FilesPanel>()
+        .then(|| hamlet_of(world, agent, &path))
+        .flatten();
+    let Some((hamlet, readonly)) = hamlet else {
+        return open::show_file(&path);
+    };
+    world.trigger(OpenInFiles {
+        hamlet,
+        path,
+        readonly,
+    });
+    open::Launch::Started
+}
+
+/// The hamlet whose Files panel shows `path`, and whether the file is
+/// read-only there: a hamlet that works on a folder holding it, the
+/// chat's `agent`'s first; then one that worked on such a folder,
+/// read only; else the `agent`'s hamlet, read-only.
+fn hamlet_of(
+    world: &mut World,
+    agent: Option<Entity>,
+    path: &Path,
+) -> Option<(Entity, bool)> {
+    let own = agent
+        .and_then(|agent| world.get::<LivesIn>(agent))
+        .map(|lives| lives.0);
+    let mut hamlets = world
+        .try_query::<(Entity, &Works)>()
+        .map(|mut query| {
+            query
+                .iter(world)
+                .map(|(hamlet, works)| (hamlet, works.clone()))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    hamlets.sort_by_key(|(hamlet, _)| Some(*hamlet) != own);
+    let holds = |folders: &[String]| {
+        folders.iter().any(|folder| {
+            Path::new(folder)
+                .canonicalize()
+                .is_ok_and(|folder| path.starts_with(folder))
+        })
+    };
+    if let Some((hamlet, _)) =
+        hamlets.iter().find(|(_, works)| holds(&works.folders))
+    {
+        return Some((*hamlet, false));
+    }
+    if let Some((hamlet, _)) =
+        hamlets.iter().find(|(_, works)| holds(&works.before))
+    {
+        return Some((*hamlet, true));
+    }
+    own.filter(|hamlet| world.get::<Works>(*hamlet).is_some())
+        .map(|hamlet| (hamlet, true))
 }
 
 /// Whether a Hub's chat changed.
@@ -318,5 +400,56 @@ mod tests {
                 None
             );
         }
+    }
+
+    fn works(folders: Vec<String>, before: Vec<String>) -> Works {
+        Works {
+            folders,
+            before,
+            supervised: false,
+            tier: 0,
+        }
+    }
+
+    #[test]
+    fn a_file_goes_to_the_hamlet_that_works_on_its_folder_else_the_chats_read_only()
+     {
+        let home = hamlet_core::testing::Scratch::new("files-links");
+        for folder in ["mine", "old", "outside"] {
+            std::fs::create_dir_all(home.join(folder)).unwrap();
+        }
+        let named = |folder: &str| {
+            home.join(folder).to_str().unwrap().to_owned()
+        };
+        let in_folder = |folder: &str| {
+            home.join(folder).canonicalize().unwrap().join("a.md")
+        };
+        let mut world = World::new();
+        let mine =
+            world.spawn(works(vec![named("mine")], vec![])).id();
+        let past =
+            world.spawn(works(vec![], vec![named("old")])).id();
+        let agent = world.spawn(LivesIn(past)).id();
+        assert_eq!(
+            hamlet_of(&mut world, Some(agent), &in_folder("mine")),
+            Some((mine, false))
+        );
+        assert_eq!(
+            hamlet_of(&mut world, Some(agent), &in_folder("old")),
+            Some((past, true))
+        );
+        assert_eq!(
+            hamlet_of(&mut world, Some(agent), &in_folder("outside")),
+            Some((past, true))
+        );
+        assert_eq!(
+            hamlet_of(&mut world, None, &in_folder("outside")),
+            None
+        );
+        let mut empty = World::new();
+        assert_eq!(
+            hamlet_of(&mut empty, None, &in_folder("mine")),
+            None
+        );
     }
 }

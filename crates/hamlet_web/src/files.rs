@@ -7,6 +7,10 @@
 
 mod context;
 mod look;
+#[cfg(test)]
+mod tests;
+
+use std::path::{Path, PathBuf};
 
 use bevy::app::{App, Update};
 use bevy::color::Alpha;
@@ -18,6 +22,7 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Local, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::math::{Rect, Vec2};
+use bevy::time::{Real, Time};
 use bevy::ui::{AlignItems, UiRect, px};
 use bevy::ui_widgets::popover::{
     PopoverAlign, PopoverPlacement, PopoverSide,
@@ -28,6 +33,8 @@ use hamlet_core::client::connection::Contact;
 use hamlet_core::client::messages::Response;
 use hamlet_core::client::outbox::Outbox;
 use hamlet_core::client::realm::{HamletId, LivesIn, Works};
+use hamlet_core::desktop::open;
+use hamlet_core::files::{FilesPanel, OpenInFiles};
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
 use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
@@ -37,7 +44,9 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{
     ScopedExt, ViewExt, derived, every_frame, keyed, resource, style,
 };
-use hamlet_core::panels::{PanelAppExt, flush_panel, on_a_desk};
+use hamlet_core::panels::{
+    PanelAppExt, ShowPanel, flush_panel, on_a_desk,
+};
 use hamlet_core::protocol::client::{
     ClientMessage, ReplyKind, RequestId, ServerMessage, WebIde,
 };
@@ -63,13 +72,17 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<Asked>()
         .init_resource::<Picking>()
         .init_resource::<Told>()
+        .init_resource::<Opening>()
+        .init_resource::<Loaded>()
+        .init_resource::<FilesPanel>()
         .add_plugins(context::plugin)
         .add_observer(answered)
         .add_observer(heard)
+        .add_observer(open_in_files)
         .add_systems(
             Update,
             (
-                (follow_chat, forget_on_reconnect, ask)
+                (follow_chat, forget_on_reconnect, ask, open_file)
                     .chain()
                     .before(page::Opening),
                 tell_heading,
@@ -168,6 +181,7 @@ fn heard(emitted: On<Receive<Value>>, mut commands: Commands) {
         match asks {
             Asks::HamletHeading {} => {
                 world.resource_mut::<Told>().0 = None;
+                world.resource_mut::<Loaded>().0 = true;
             }
             Asks::HamletPick {
                 x,
@@ -220,6 +234,76 @@ fn tell_heading(world: &mut World) {
         &json!({"name": name, "following": following.flatten()}),
     ));
     world.resource_mut::<Told>().0 = Some(heading);
+}
+
+/// The file the Files panel is to show, and whether it is read-only,
+/// until its page has been told.
+#[derive(Resource, Default)]
+struct Opening(Option<(PathBuf, bool)>);
+
+/// Whether the page has asked for its heading since its address was
+/// last loaded, which is when it listens for events.
+#[derive(Resource, Default)]
+struct Loaded(bool);
+
+/// The seconds an [`Opening`] waits for the page before the file is
+/// shown by the system's own program.
+const OPENING_WAIT: f32 = 30.0;
+
+/// Brings the Files panel forward on the hamlet that is to show the
+/// file.
+fn open_in_files(
+    request: On<OpenInFiles>,
+    mut browsing: ResMut<Browsing>,
+    mut opening: ResMut<Opening>,
+    mut commands: Commands,
+) {
+    browsing.0 = Some(request.hamlet);
+    opening.0 = Some((request.path.clone(), request.readonly));
+    commands.trigger(ShowPanel(FILES.to_owned()));
+}
+
+/// The path as the IDE's page reads it: forward slashes, with no
+/// verbatim prefix.
+fn written(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    match text.strip_prefix("//?/") {
+        Some(plain) => plain.to_owned(),
+        None => text,
+    }
+}
+
+/// Tells the page the file to open once, when it is ready. The
+/// system's own program shows the file when the server refuses the
+/// IDE, or no page is ready in time.
+fn open_file(world: &mut World, mut waited: Local<f32>) {
+    let Some((path, readonly)) =
+        world.resource::<Opening>().0.clone()
+    else {
+        *waited = 0.0;
+        return;
+    };
+    *waited += world
+        .get_resource::<Time<Real>>()
+        .map_or(0.0, Time::delta_secs);
+    let page = page::of(world, &id());
+    if page.is_none() {
+        world.resource_mut::<Loaded>().0 = false;
+    }
+    if let Some(page) = page.filter(|_| world.resource::<Loaded>().0)
+    {
+        world.trigger(HostEmitEvent::new(
+            page,
+            "hamletOpen",
+            &json!({"path": written(&path), "readonly": readonly}),
+        ));
+        world.resource_mut::<Opening>().0 = None;
+    } else if world.resource::<Asked>().refusal.is_some()
+        || *waited > OPENING_WAIT
+    {
+        world.resource_mut::<Opening>().0 = None;
+        open::show_file(&path);
+    }
 }
 
 /// The bar's end while the panel shows: opening the folder again.
@@ -528,6 +612,7 @@ fn ask(world: &mut World) {
     };
     if restart {
         world.resource_mut::<Addresses>().0.remove(FILES);
+        world.resource_mut::<Loaded>().0 = false;
     }
 }
 
@@ -551,6 +636,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     .0
                     .insert(FILES.to_owned(), reply.text.clone());
                 if shown.as_ref() != Some(&reply.text) {
+                    world.resource_mut::<Loaded>().0 = false;
                     page::navigate(world, &id(), reply.text);
                 }
             }

@@ -126,6 +126,11 @@ fault and the agent goes on from it (H34, H48).
 - A bare `https://..` in running text is always a link.
 - A path in running text or inline code is a link when its file is there.
 - Nothing in a fenced code block is a link.
+- Clicking a file link opens the file in the Files panel: on the hamlet
+  that works on a folder holding it, else read-only on the hamlet of the
+  chat's agent; with no hamlet, or no Files panel in the window, in the
+  system's own program. The system's program also shows it when the
+  server refuses the IDE, or its page is not ready in 30 seconds.
 
 **Which files.** Files resolve only on the window's machine. An absolute
 path must exist there. A relative path is looked for under the received
