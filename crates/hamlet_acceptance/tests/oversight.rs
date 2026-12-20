@@ -177,6 +177,10 @@ async fn a_manual_hamlet_asks_before_it_edits_or_runs_in_its_folder()
     s.chief
         .command(ada, &format!("/folder add {}", folder.display()))
         .await;
+    // A lead starts at Auto, so this test holds it first.
+    s.chief
+        .command(ada, "/permissions agent#2 supervised")
+        .await;
     let now = chat(ada);
     s.chief.open(&now).await;
     s.chief.tell(ada, "Write the notes.").await;
