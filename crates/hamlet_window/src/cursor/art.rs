@@ -1,7 +1,7 @@
 //! The cursors' pictures: each a few shapes with a dark edge around
 //! them, in a square of 32 pixels.
 
-use std::f32::consts::{FRAC_1_SQRT_2, TAU};
+use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::color::{Alpha, Color, ColorToPacked, Mix, Srgba};
@@ -303,6 +303,8 @@ pub fn hot(mode: Mode) -> (u16, u16) {
         Mode::Press => (13, 3),
         Mode::Grab => (16, 18),
         Mode::Carry => (16, 17),
+        Mode::Menu => (8, 6),
+        Mode::ZoomIn | Mode::ZoomOut => (14, 14),
         _ => (16, 16),
     }
 }
@@ -530,6 +532,137 @@ pub fn face(mode: Mode, frame: usize, inks: &Inks) -> Image {
                 art.add(disc(mid + out * 11.2, r), ink);
             }
         }
+        Mode::Link => {
+            // A bent arrow, the way a shortcut is drawn: up from the
+            // foot, round the corner and out to the right.
+            art.add(
+                line(Vec2::new(5.0, 26.0), Vec2::new(5.0, 22.0), 1.6),
+                inks.wax,
+            );
+            art.add(
+                Shape::Arc {
+                    at: Vec2::new(14.0, 22.0),
+                    r: 9.0,
+                    from: PI,
+                    sweep: FRAC_PI_2,
+                    half: 1.6,
+                },
+                inks.wax,
+            );
+            art.add(
+                line(
+                    Vec2::new(14.0, 13.0),
+                    Vec2::new(21.0, 13.0),
+                    1.6,
+                ),
+                inks.wax,
+            );
+            art.add(
+                head(Vec2::new(28.0, 13.0), Vec2::X, 8.0, 5.2),
+                inks.wax,
+            );
+        }
+        Mode::Duplicate => {
+            let sheet = |from: Vec2, to: Vec2| {
+                Shape::Poly(vec![
+                    from,
+                    Vec2::new(to.x, from.y),
+                    to,
+                    Vec2::new(from.x, to.y),
+                ])
+            };
+            art.add(
+                sheet(Vec2::new(6.0, 5.0), Vec2::new(20.0, 21.0)),
+                inks.shade,
+            );
+            art.add(
+                sheet(Vec2::new(12.0, 11.0), Vec2::new(26.0, 27.0)),
+                inks.wax,
+            );
+            // A plus on the copy.
+            let c = Vec2::new(19.0, 19.0);
+            art.add(
+                line(c - Vec2::X * 4.0, c + Vec2::X * 4.0, 1.1),
+                inks.edge,
+            );
+            art.add(
+                line(c - Vec2::Y * 4.0, c + Vec2::Y * 4.0, 1.1),
+                inks.edge,
+            );
+        }
+        Mode::Help => {
+            // A question mark: a hook that comes down to the middle,
+            // a stem, and a dot.
+            art.add(
+                Shape::Arc {
+                    at: Vec2::new(16.0, 11.5),
+                    r: 5.0,
+                    from: PI,
+                    sweep: PI * 1.5,
+                    half: 1.6,
+                },
+                inks.wax,
+            );
+            art.add(
+                line(
+                    Vec2::new(16.0, 16.5),
+                    Vec2::new(16.0, 19.5),
+                    1.6,
+                ),
+                inks.wax,
+            );
+            art.add(disc(Vec2::new(16.0, 25.5), 2.1), inks.brass);
+        }
+        Mode::Menu => {
+            // A menu with its first entry lit, hung from the pointer.
+            art.add(
+                Shape::Poly(vec![
+                    Vec2::new(8.5, 6.5),
+                    Vec2::new(25.5, 6.5),
+                    Vec2::new(25.5, 27.5),
+                    Vec2::new(8.5, 27.5),
+                ]),
+                inks.wax,
+            );
+            art.add(
+                line(
+                    Vec2::new(12.0, 11.0),
+                    Vec2::new(22.0, 11.0),
+                    1.7,
+                ),
+                inks.brass,
+            );
+            for y in [16.5, 21.5] {
+                art.add(
+                    line(Vec2::new(12.0, y), Vec2::new(22.0, y), 0.8),
+                    inks.edge,
+                );
+            }
+        }
+        Mode::ZoomIn | Mode::ZoomOut => {
+            lens(&mut art, inks);
+            let at = Vec2::splat(14.0);
+            art.add(
+                line(at - Vec2::X * 3.5, at + Vec2::X * 3.5, 1.0),
+                inks.wax,
+            );
+            if mode == Mode::ZoomIn {
+                art.add(
+                    line(at - Vec2::Y * 3.5, at + Vec2::Y * 3.5, 1.0),
+                    inks.wax,
+                );
+            }
+        }
     }
     art.paint(inks.edge, inks.lamp)
+}
+
+/// A magnifying glass with its lens on the pointer.
+fn lens(art: &mut Picture, inks: &Inks) {
+    let at = Vec2::splat(14.0);
+    art.add(
+        line(at + Vec2::splat(7.0), at + Vec2::splat(13.0), 2.0),
+        inks.brass,
+    );
+    art.add(ring(at, 8.0, 1.5), inks.wax);
 }
