@@ -223,6 +223,7 @@ Search the module names above first. The ones that are not obvious:
 | Web panels | `hamlet_web/src/`, `src/bin/hamlet_web_helper.rs`; [ADR 0016](adr/0016-web-panels-draw-chromium-through-cef-in-the-scene.md) |
 | Agents' web tools | `hamlet_server/src/web.rs`, `hamlet_protocol/src/client/web.rs`, `hamlet_web/src/agents.rs`, `bridge.rs`; [ADR 0017](adr/0017-agents-use-the-web-through-their-own-web-tab.md) |
 | The Files panel | `hamlet_web/src/files.rs`; `hamlet_server/src/web_ide.rs` |
+| Open a chat's file link in the Files panel | `hamlet_hub/src/links.rs` (`follow`, `hamlet_of`), `OpenInFiles` in `hamlet_core/src/files.rs`, `hamlet_web/src/files.rs` (`open_file`: the page's `hamletOpen` event); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The Files panel's colours | `hamlet_web/src/files/look.rs` (VS Code's colours from the palette); `hamlet_ui/src/theme/derive.rs` (the inks of code) |
 | Add to chat from a page | `hamlet_web/src/files/context.rs`, `AddToChat` in `hamlet_society/src/chat.rs`, `hamlet_hub/src/chat.rs` (`add_to_field`); the IDE fork's `hamlet/workbench/hamlet.js` |
 | The island | `hamlet_realm/src/generator/land.rs`; [`islands.md`](islands.md) |
