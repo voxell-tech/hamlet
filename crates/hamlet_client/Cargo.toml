@@ -11,6 +11,7 @@ description = "The window's components and requests, filled from the server"
 workspace = true
 
 [dependencies]
+agent_runtime_protocol.workspace = true
 anyhow.workspace = true
 base64.workspace = true
 bevy_app.workspace = true

@@ -2,7 +2,8 @@
 //! alone.
 //!
 //! It is a workspace of its own, so it builds before the vendored
-//! fynix that the main workspace needs has been fetched.
+//! fynix and agent_runtime that the main workspace needs have been
+//! fetched.
 
 use std::path::Path;
 use std::process::{Command, ExitCode, ExitStatus};
@@ -40,7 +41,7 @@ Usage: cargo xtask <task> [args]
                      docker build
 
 Every task but help and uninstall first fetches the vendored fynix
-when it is missing. Tasks that build, run or check pi install its
+and agent_runtime when they are missing. Tasks that build, run or check pi install its
 packages when they are missing or stale. The installed server finds
 pi in this checkout, so keep it where it was installed from, and run
 `cargo xtask install` again after pulling.
@@ -178,7 +179,7 @@ fn run(task: &str, rest: &[String]) -> Result<(), Failure> {
         .to_path_buf();
     env::set_current_dir(&root).map_err(Failure::EnterRoot)?;
     if !matches!(task, "" | "help" | "-h" | "--help" | "uninstall") {
-        fynix(&root)?;
+        submodules(&root)?;
     }
     if let Some(step) = Step::parse(task) {
         return step.run(&root);
@@ -404,23 +405,25 @@ fn workspace_image(rest: &[String]) -> Result<(), Failure> {
     status(build.args(rest).arg("."))
 }
 
-/// Fetches the vendored fynix, a submodule, when it is missing: every
-/// cargo command on the workspace needs its manifest.
-fn fynix(root: &Path) -> Result<(), Failure> {
-    if root.join("vendor/fynix/Cargo.toml").exists() {
-        return Ok(());
+/// Fetches the vendored submodules that are missing: every cargo
+/// command on the workspace needs their manifests.
+fn submodules(root: &Path) -> Result<(), Failure> {
+    for vendored in ["vendor/fynix", "vendor/agent_runtime"] {
+        if !root.join(vendored).join("Cargo.toml").exists() {
+            status(Command::new("git").args([
+                "submodule",
+                "update",
+                "--init",
+                vendored,
+            ]))?;
+        }
     }
-    status(Command::new("git").args([
-        "submodule",
-        "update",
-        "--init",
-        "vendor/fynix",
-    ]))
+    Ok(())
 }
 
 /// Installs pi's packages when they are missing or stale.
 fn prepare(root: &Path) -> Result<(), Failure> {
-    let pi = root.join("harnesses/pi");
+    let pi = root.join("vendor/agent_runtime/pi");
     // npm ci rewrites this file, so it is newer than the lockfile it
     // installed from.
     let installed =
@@ -463,7 +466,7 @@ fn locked(subcommand: &str, args: &[&str]) -> Command {
 fn npm(args: &[&str]) -> Command {
     let mut command =
         Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });
-    command.args(args).args(["--prefix", "harnesses/pi"]);
+    command.args(args).args(["--prefix", "vendor/agent_runtime/pi"]);
     command
 }
 

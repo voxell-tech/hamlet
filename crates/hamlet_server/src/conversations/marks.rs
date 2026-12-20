@@ -1,10 +1,10 @@
 //! What an input is, kept beside it by its runtime, untyped.
 
+use agent_runtime_protocol as runtime;
 use anyhow::{Context, Result};
 use hamlet_protocol::client::{
     AttachedFile, AttachedImage, ItemEvent, ItemMessage,
 };
-use hamlet_protocol::runtime;
 use hamlet_store::ids::AgentId;
 use serde::{Deserialize, Serialize};
 

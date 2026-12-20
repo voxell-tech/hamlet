@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use hamlet_protocol::Version;
+use agent_runtime_protocol::Version;
 use hamlet_protocol::client::{
     ClientMessage, ServerMessage, VERSION,
 };

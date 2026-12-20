@@ -7,7 +7,7 @@ The pi harness's files are in [the tour](tour.md#the-pi-harness).
 ## Harnesses, runtimes and bindings
 
 A harness is a kind of program that runs conversations; pi, in
-`harnesses/pi/`, is the only one. A runtime is one running process of a
+`vendor/agent_runtime/pi/`, is the only one. A runtime is one running process of a
 harness, with a stable ID and its own store under `harnesses/<instance>/`,
 which only it opens (ADR 0012).
 
@@ -24,9 +24,10 @@ which only it opens (ADR 0012).
 
 The server and a runtime talk over the runtime's standard input and
 output, which only the server holds: one JSON message per line. The
-messages are the Rust types in `hamlet_protocol::runtime`; pi takes its
-types and checks from the schema `cargo test -p hamlet_protocol` writes
-to `harnesses/pi/src/protocol-schema.ts` (commit it when it changes). A
+messages are the Rust types in `agent_runtime_protocol`; pi takes its
+types and checks from the schema generated from them. Both live in
+`vendor/agent_runtime`, the repository Hamlet shares with Orygami and
+z_engine, and change there. A
 runtime is taken on when its version is compatible with the server's by
 semver's caret.
 

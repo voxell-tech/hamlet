@@ -264,7 +264,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: harnesses/pi/.nvmrc
+          node-version-file: vendor/agent_runtime/pi/.nvmrc
 
       - uses: Swatinem/rust-cache@v2
         with:

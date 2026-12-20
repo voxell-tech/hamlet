@@ -18,7 +18,7 @@ use crate::app::input::InputSender;
 #[derive(Clone, Debug)]
 pub struct Pi {
     pub node: PathBuf,
-    /// The harness's entry, `harnesses/pi/src/main.ts`.
+    /// The harness's entry, `vendor/agent_runtime/pi/src/main.ts`.
     pub entry: PathBuf,
     /// A faux script in place of real models.
     pub faux: Option<PathBuf>,
@@ -48,8 +48,9 @@ impl Pi {
             [
                 directory.join("pi/src/main.ts"),
                 directory.join("../Resources/pi/src/main.ts"),
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../harnesses/pi/src/main.ts"),
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                    "../../vendor/agent_runtime/pi/src/main.ts",
+                ),
             ]
             .into_iter()
             .find(|path| path.is_file())

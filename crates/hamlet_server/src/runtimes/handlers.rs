@@ -9,6 +9,7 @@ mod lifecycle;
 mod providers;
 mod turns;
 
+use agent_runtime_protocol::{ProtocolError, RuntimeMessage};
 use bevy_app::{App, PreUpdate};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::error::Result;
@@ -17,7 +18,6 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
 use bevy_ecs::system::{Commands, Res, ResMut};
 use bevy_log::warn;
-use hamlet_protocol::runtime::{ProtocolError, RuntimeMessage};
 
 use super::Runtimes;
 use super::process::Received;

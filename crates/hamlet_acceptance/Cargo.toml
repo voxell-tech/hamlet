@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # Compiles real-process scenarios, which need the CLI, server
-# and Node with `npm ci --prefix harnesses/pi`.
+# and Node with `npm ci --prefix vendor/agent_runtime/pi`.
 acceptance = []
 
 [dependencies]
@@ -143,3 +143,6 @@ required-features = ["acceptance"]
 [[test]]
 name = "web_ide"
 required-features = ["acceptance"]
+
+[dev-dependencies]
+agent_runtime_protocol.workspace = true

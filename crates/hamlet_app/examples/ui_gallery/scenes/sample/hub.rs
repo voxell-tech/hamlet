@@ -138,7 +138,7 @@ pub(super) fn show(world: &mut World, showing: Showing) {
 
 /// A catalogue of a few models over several providers.
 pub(super) fn catalogue() -> Vec<protocol::Listed> {
-    use hamlet_protocol::Effort;
+    use agent_runtime_protocol::Effort;
     let card = |name: &str,
                 efforts: &[Effort],
                 fast: bool,

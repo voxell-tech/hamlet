@@ -25,7 +25,7 @@ async fn start(home: &mut Home, fixture: &Scratch) -> Server {
             "other":{"type":"api_key","key":"test-other-provider-secret"}}
     }).to_string()).unwrap();
     let entry = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harnesses/pi/test/fixtures/oauth.ts");
+        .join("../../vendor/agent_runtime/pi/test/fixtures/oauth.ts");
     let server = home
         .serve_providers(&[
             ("HAMLET_PI_HARNESS", entry.to_str().unwrap()),

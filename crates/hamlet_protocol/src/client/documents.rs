@@ -124,8 +124,8 @@ pub struct EditSettingsSet {
     pub context_cap: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Option<crate::Effort>")]
-    pub effort: Option<Option<crate::Effort>>,
+    #[schemars(with = "Option<agent_runtime_protocol::Effort>")]
+    pub effort: Option<Option<agent_runtime_protocol::Effort>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::client::present")]
     #[schemars(with = "Vec<Endpoint>")]

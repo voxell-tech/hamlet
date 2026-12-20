@@ -2,3 +2,6 @@
 	path = vendor/fynix
 	url = git@github.com:voxell-tech/fynix.git
 	branch = nixon/wait-for-theme
+[submodule "vendor/agent_runtime"]
+	path = vendor/agent_runtime
+	url = git@github.com:voxell-tech/agent_runtime.git

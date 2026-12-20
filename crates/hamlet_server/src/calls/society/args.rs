@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::{ToolSpec, ToolSpecReplay};
 use hamlet_protocol::client::{Choice, Pick};
-use hamlet_protocol::runtime::{ToolSpec, ToolSpecReplay};
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
 use serde::Deserialize;

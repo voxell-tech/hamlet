@@ -4,11 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use agent_runtime_protocol::{self as runtime, ModelRef};
 use anyhow::Result;
 use bevy_app::App;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Res, ResMut};
-use hamlet_protocol::runtime::{self, ModelRef};
 use hamlet_store::ids::{Actor, ConversationId};
 
 use super::inputs::{self, InputKind};

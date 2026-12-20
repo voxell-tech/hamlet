@@ -173,7 +173,7 @@ pub struct OwnModel(pub String);
 
 /// How hard an agent thinks when chosen for it, while it has one.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OwnEffort(pub hamlet_protocol::Effort);
+pub struct OwnEffort(pub agent_runtime_protocol::Effort);
 
 /// An agent whose calls ask for the provider's fast tier.
 #[derive(Component, Clone, Copy, Debug)]

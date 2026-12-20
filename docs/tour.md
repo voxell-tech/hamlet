@@ -52,7 +52,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_os` | System calls whose form differs by OS, with no C code: `fs`, `process`, `process::pty` |
 | `hamlet_app` | `hamlet_app`, the window: panels, menus, chat and pointer, and the examples |
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
-| `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
+| `vendor/agent_runtime/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
@@ -155,7 +155,7 @@ and serves the realm again.
 
 ## The pi harness
 
-`harnesses/pi/src/main.ts` is the Node entry. The server starts it with
+`vendor/agent_runtime/pi/src/main.ts` is the Node entry. The server starts it with
 `--runtime`, `--store` and `--transport stdio`. The runtime protocol is
 versioned JSON lines on stdin and stdout; diagnostics go to stderr. How
 runtimes, conversations and the protocol work is in

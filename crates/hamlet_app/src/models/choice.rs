@@ -1,12 +1,13 @@
 //! Model choices sent as the chief's edits of limits.
 
+use agent_runtime_protocol::Effort;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
 use bevy::ui::percent;
 use bevy_fynix::views::{FrameProps, column};
 use bevy_fynix::{Binding, ViewExt, keyed};
 use hamlet_client::realm::{Bylaws, Settings};
-use hamlet_protocol::{Effort, client as protocol};
+use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
     bare, close, description, group, pick, section,
 };

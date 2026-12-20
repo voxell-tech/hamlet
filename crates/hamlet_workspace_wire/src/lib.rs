@@ -5,7 +5,7 @@
 mod bytes;
 mod walk;
 
-use hamlet_protocol::Version;
+use agent_runtime_protocol::Version;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

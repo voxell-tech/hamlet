@@ -1,9 +1,9 @@
 use std::time::Instant;
 
+use agent_runtime_protocol::{self as runtime, Block};
 use bevy_ecs::entity::Entity;
 use diesel::prelude::*;
 use hamlet_protocol::client::{Doing, ServerMessage, State, Update};
-use hamlet_protocol::runtime::{self, Block};
 use hamlet_store::ids::{Actor, AgentId};
 use hamlet_store::schema::{attempt, usage};
 

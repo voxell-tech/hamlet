@@ -201,7 +201,8 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
     s.chief
         .until("the choices shown", |c| {
             c.agent("agent#3").is_some_and(|cy| {
-                cy.effort == Some(hamlet_protocol::Effort::XHigh)
+                cy.effort
+                    == Some(agent_runtime_protocol::Effort::XHigh)
                     && cy.fast
             }) && c.agent("hand").is_some_and(|hand| {
                 hand.own_model.as_deref() == Some("faux::faux-1")

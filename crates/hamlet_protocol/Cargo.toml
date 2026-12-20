@@ -11,6 +11,7 @@ description = "The messages of Hamlet's client protocol"
 workspace = true
 
 [dependencies]
+agent_runtime_protocol.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

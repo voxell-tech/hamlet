@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::{self as runtime, RuntimeMessage};
 use anyhow::Result;
 use bevy_ecs::entity::Entity;
-use hamlet_protocol::runtime::{self, RuntimeMessage};
 use hamlet_store::marker::Request;
 use serde_json::{Value, json};
 

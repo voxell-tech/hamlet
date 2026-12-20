@@ -1,9 +1,9 @@
 //! Whether a final answer stands (C28).
 
+use agent_runtime_protocol::{self as runtime, Block, Yield};
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_protocol::client::Choice;
-use hamlet_protocol::runtime::{self, Block, Yield};
 use hamlet_store::schema::answer_fault;
 
 use super::inputs;

@@ -9,12 +9,12 @@ mod find;
 use std::io::{self, Write};
 use std::time::Duration;
 
+use agent_runtime_protocol::{
+    DiagnosticSeverity, ToolSpec, ToolSpecReplay, ToolSpecRetain,
+};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hamlet_os::fs::path;
-use hamlet_protocol::runtime::{
-    DiagnosticSeverity, ToolSpec, ToolSpecReplay, ToolSpecRetain,
-};
 use hamlet_sandbox::scrub::scrub_text;
 use hamlet_sandbox::{ExecError, FileKind};
 use hamlet_workspace_wire::Code;

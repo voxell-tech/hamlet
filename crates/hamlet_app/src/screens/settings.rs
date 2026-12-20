@@ -6,6 +6,7 @@ mod updates;
 mod visits;
 pub(crate) mod workspace;
 
+use agent_runtime_protocol::Effort;
 use bevy::app::{App, Update};
 use bevy::ecs::observer::On;
 use bevy::ecs::resource::Resource;
@@ -31,7 +32,7 @@ use hamlet_client::realm::{
 };
 use hamlet_desktop::awake::KeepAwake;
 use hamlet_desktop::editor::{Edit, Edited};
-use hamlet_protocol::{Effort, client as protocol};
+use hamlet_protocol::client as protocol;
 use hamlet_realm::sky::Quality;
 use hamlet_realm::sound::SoundSettings;
 use hamlet_ui::styles::{

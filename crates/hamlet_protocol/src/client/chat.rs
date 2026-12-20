@@ -407,7 +407,7 @@ pub struct ItemModel {
     pub model: String,
     /// Its effort, or `null` where it takes the realm's.
     #[serde(deserialize_with = "Option::deserialize")]
-    pub effort: Option<crate::Effort>,
+    pub effort: Option<agent_runtime_protocol::Effort>,
 }
 
 #[derive(

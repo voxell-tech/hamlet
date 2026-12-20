@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::Price;
 use hamlet_protocol::client::{ImageInput, Price as ListedPrice};
-use hamlet_protocol::runtime::Price;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 

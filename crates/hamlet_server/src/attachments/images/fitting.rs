@@ -4,11 +4,11 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use agent_runtime_protocol::Picture;
 use anyhow::Result;
 use base64::Engine as _;
 use bevy_log::warn;
 use hamlet_protocol::client::ImageId;
-use hamlet_protocol::runtime::Picture;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;

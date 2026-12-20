@@ -73,7 +73,7 @@ info**, then **Run anyway**. Archives for a terminal are in
 
 ## Quick start
 
-You need Rust, git and Node **24.1.0** (pinned in `harnesses/pi/.nvmrc`).
+You need Rust, git and Node **24.1.0** (pinned in `vendor/agent_runtime/pi/.nvmrc`).
 From the repository root:
 
 ```sh
@@ -83,7 +83,7 @@ hamlet
 
 This puts `hamlet`, `hamlet_server`, `hamlet_app` and `hamlet_tray` in `~/.cargo/bin`
 and starts your realm in `~/.hamlet`. It uses the checkout's
-`harnesses/pi/`: keep the checkout, and install again after pulling.
+`vendor/agent_runtime/pi/`: keep the checkout, and install again after pulling.
 
 ## Try it without installing
 
@@ -143,7 +143,7 @@ or OpenRouter. Credentials stay on the server.
 
 ## Working on the code
 
-Clone with `--recurse-submodules` (`vendor/fynix`). `cargo xtask check`
+Clone with `--recurse-submodules` (`vendor/fynix`, `vendor/agent_runtime`). `cargo xtask check`
 runs the same checks as CI and `cargo xtask help` lists every task.
 [`docs/tour.md`](docs/tour.md) is the map of the code,
 [`docs/`](docs/README.md) lists every page and [`AGENTS.md`](AGENTS.md)

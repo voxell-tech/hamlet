@@ -5,9 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use agent_runtime_protocol::Picture;
 use anyhow::{Context, Result};
 use hamlet_protocol::client::ImageId;
-use hamlet_protocol::runtime::Picture;
 use sha2::{Digest, Sha256};
 
 use super::fitting::{MOST_PIXELS, fit, picture, reader};

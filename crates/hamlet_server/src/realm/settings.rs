@@ -1,13 +1,13 @@
 //! The realm's settings, as the chief saved them, and what the
 //! process puts over them.
 
+use agent_runtime_protocol::ModelRef;
 use anyhow::Result;
 use bevy_ecs::resource::Resource;
 use diesel::prelude::*;
 use hamlet_protocol::client::{
     EditSettingsSet, Link, LinkState, Newcomers,
 };
-use hamlet_protocol::runtime::ModelRef;
 use hamlet_store::Db;
 use hamlet_store::ids::ChiefId;
 use hamlet_store::schema::document;

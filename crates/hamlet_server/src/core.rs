@@ -3,6 +3,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use agent_runtime_protocol::{
+    self as runtime, ServerMessage, ToolSpec,
+};
 use anyhow::Result;
 use bevy_derive::{Deref, DerefMut};
 use bevy_ecs::entity::Entity;
@@ -11,7 +14,6 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Commands, Query, Res, ResMut, SystemParam};
 use diesel::Connection;
 use hamlet_protocol::client as protocol;
-use hamlet_protocol::runtime::{self, ServerMessage, ToolSpec};
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
 
 use crate::app::clock;

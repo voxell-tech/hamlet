@@ -4,11 +4,11 @@ mod place;
 
 use std::path::Path;
 
+use agent_runtime_protocol::Section;
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_git::{MAIN, Repository};
 use hamlet_protocol::client::Confinement;
-use hamlet_protocol::runtime::Section;
 use hamlet_store::Db;
 use hamlet_store::ids::AgentId;
 use hamlet_store::schema::document;

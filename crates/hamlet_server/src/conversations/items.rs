@@ -1,11 +1,11 @@
 //! The entries a conversation's runtime kept, as the server keeps
 //! them for clients.
 
+use agent_runtime_protocol::{Block, Item, ItemKind};
 use anyhow::Result;
 use diesel::dsl::sql;
 use diesel::prelude::*;
 use diesel::sql_types::{Bool, Text};
-use hamlet_protocol::runtime::{Block, Item, ItemKind};
 use hamlet_store::Db;
 use hamlet_store::ids::ConversationId;
 use hamlet_store::schema::item;

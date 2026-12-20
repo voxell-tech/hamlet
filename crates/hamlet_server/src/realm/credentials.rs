@@ -297,7 +297,7 @@ impl Credentials {
 
 pub(crate) fn pack(
     mut value: Value,
-) -> Result<hamlet_protocol::runtime::Credential> {
+) -> Result<agent_runtime_protocol::Credential> {
     if value["type"] == "oauth" {
         let mut extra =
             value.as_object().context("OAuth credential")?.clone();
@@ -316,7 +316,7 @@ pub(crate) fn pack(
 }
 
 pub(crate) fn unpack(
-    credential: hamlet_protocol::runtime::Credential,
+    credential: agent_runtime_protocol::Credential,
 ) -> Result<Value> {
     let mut value = serde_json::to_value(credential)?;
     if value["type"] == "oauth" {

@@ -22,14 +22,14 @@ pub(crate) mod tasks;
 pub(crate) mod turns;
 pub(crate) mod verdicts;
 
+use agent_runtime_protocol::{
+    ConfigureTools, ConversationKind, ModelRef,
+};
 use anyhow::{Context, Result};
 use diesel::deserialize::FromSqlRow;
 use diesel::expression::AsExpression;
 use diesel::prelude::*;
 use diesel::sql_types::Text;
-use hamlet_protocol::runtime::{
-    ConfigureTools, ConversationKind, ModelRef,
-};
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, ConversationId};
 use hamlet_store::schema::{conversation, item};

@@ -226,7 +226,7 @@ pub struct Agent {
     /// How hard it thinks when chosen for it; none while it follows
     /// the realm's `effort` setting.
     #[serde(deserialize_with = "Option::deserialize")]
-    pub effort: Option<crate::Effort>,
+    pub effort: Option<agent_runtime_protocol::Effort>,
     pub faulted: bool,
     /// Whether its calls ask for the provider's fast tier.
     pub fast: bool,

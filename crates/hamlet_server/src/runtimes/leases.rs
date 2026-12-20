@@ -3,12 +3,12 @@
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hash;
 
+use agent_runtime_protocol::{
+    self as runtime, CredentialRequest,
+    CredentialRequestAction as LeaseAction, CredentialResult,
+};
 use anyhow::{Result, bail, ensure};
 use bevy_ecs::entity::Entity;
-use hamlet_protocol::runtime::{
-    self, CredentialRequest, CredentialRequestAction as LeaseAction,
-    CredentialResult,
-};
 
 use crate::realm::credentials::{Credentials, pack, unpack};
 

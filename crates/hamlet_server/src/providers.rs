@@ -5,6 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use agent_runtime_protocol::{
+    self as runtime, ModelRef, Price, ProviderControl, ProviderEvent,
+    ProviderRequest, ProviderRequestAction, ProviderRequestMethod,
+    ProviderResult, ProviderResultProviders, Selection,
+};
 use anyhow::{Context, Result};
 use bevy_ecs::entity::Entity;
 use diesel::prelude::*;
@@ -13,11 +18,6 @@ use hamlet_protocol::client::{
     ListedPriced, Login, LoginMethod, LoginProgress, LoginReply,
     LoginStart, LoginStep, Price as ListedPrice, ProviderView,
     ReadResult, RequestId, ServerMessage,
-};
-use hamlet_protocol::runtime::{
-    self, ModelRef, Price, ProviderControl, ProviderEvent,
-    ProviderRequest, ProviderRequestAction, ProviderRequestMethod,
-    ProviderResult, ProviderResultProviders, Selection,
 };
 use hamlet_store::Db;
 use hamlet_store::schema::document;

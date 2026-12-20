@@ -22,7 +22,7 @@ pub struct SettingsView {
     #[serde(rename = "contextCap")]
     pub context_cap: i64,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub effort: Option<crate::Effort>,
+    pub effort: Option<agent_runtime_protocol::Effort>,
     pub endpoints: Vec<SettingsViewEndpoints>,
     pub link: Link,
     /// The MCP servers the realm lists (C36).
@@ -267,10 +267,10 @@ pub struct Listed {
     /// while unknown.
     #[serde(rename = "defaultEffort")]
     #[serde(deserialize_with = "Option::deserialize")]
-    pub default_effort: Option<crate::Effort>,
+    pub default_effort: Option<agent_runtime_protocol::Effort>,
     /// The efforts the model can be asked for, weakest first; none
     /// are listed while they are unknown.
-    pub efforts: Vec<crate::Effort>,
+    pub efforts: Vec<agent_runtime_protocol::Effort>,
     /// Whether the model's provider has a fast tier it can be asked
     /// for.
     pub fast: bool,

@@ -5,12 +5,12 @@ mod tests;
 
 use std::collections::{BTreeMap, HashMap};
 
+use agent_runtime_protocol::{self as runtime, Block};
 use anyhow::{Context, Result};
 use hamlet_protocol::client::{
     AgentId as WireAgent, Change, Item, ItemKind, ItemMessage,
     ItemTool, LastActivity, ToolCall, TranscriptOperation,
 };
-use hamlet_protocol::runtime::{self, Block};
 use hamlet_sandbox::scrub::Scrubber;
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, ConversationId};

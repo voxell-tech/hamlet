@@ -3,11 +3,11 @@
 //! given back with their secrets taken out. A tool call's request
 //! awaits the workspace, so it goes to the calls.
 
+use agent_runtime_protocol::{self as runtime, ServerMessage};
 use bevy_app::App;
 use bevy_ecs::error::Result;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::{Res, ResMut};
-use hamlet_protocol::runtime::{self, ServerMessage};
 use hamlet_store::ids::Actor;
 
 use super::FromRuntime;

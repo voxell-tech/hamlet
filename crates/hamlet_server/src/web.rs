@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use agent_runtime_protocol::{ToolSpec, ToolSpecReplay};
 use bevy_app::App;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::ResMut;
@@ -13,7 +14,6 @@ use hamlet_protocol::client::{
     self as protocol, RequestId, ServerMessage, WebAct, WebAnswer,
     WebAsk, is_on_this_machine, web_address,
 };
-use hamlet_protocol::runtime::{ToolSpec, ToolSpecReplay};
 use hamlet_sandbox::scrub::scrub_text;
 use hamlet_store::ids::AgentId;
 use serde_json::{Value, json};

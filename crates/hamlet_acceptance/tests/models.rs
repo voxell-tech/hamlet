@@ -363,8 +363,8 @@ async fn lists_prices_and_bills_an_endpoints_models() {
         large,
         Some(Listed {
             context: Some(32000),
-            default_effort: Some(hamlet_protocol::Effort::Off),
-            efforts: vec![hamlet_protocol::Effort::Off],
+            default_effort: Some(agent_runtime_protocol::Effort::Off),
+            efforts: vec![agent_runtime_protocol::Effort::Off],
             fast: false,
             images: None,
             name: "local::org/large".into(),

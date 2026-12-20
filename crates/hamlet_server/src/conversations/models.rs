@@ -1,8 +1,8 @@
 //! The model each agent runs (H29), how hard it thinks (H29a) and
 //! whether it requests the provider's fast tier.
 
+use agent_runtime_protocol::ModelRef;
 use anyhow::Result;
-use hamlet_protocol::runtime::ModelRef;
 use hamlet_store::Db;
 use hamlet_store::ids::AgentId;
 

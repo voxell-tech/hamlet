@@ -11,7 +11,7 @@ may not offer its own Claude sign-in, nor hold, store or pass on the
 chief's Claude credentials. pi's Claude Pro/Max sign-in does both, which is
 why ADR 0006 keeps it off.
 
-So pi has a provider `claude`, in `harnesses/pi/src/claude.ts`: each model
+So pi has a provider `claude`, in `vendor/agent_runtime/pi/src/claude.ts`: each model
 call of a `claude::` model is answered by Claude Code, run by
 `@anthropic-ai/claude-agent-sdk` pinned to an exact release, unmodified,
 with none of its sign-in methods removed. Its models are pi-ai's Anthropic

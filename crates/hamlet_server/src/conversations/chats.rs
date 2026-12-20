@@ -482,7 +482,7 @@ fn digest(
     conversation: ConversationId,
     author: &str,
 ) -> Result<String> {
-    use hamlet_protocol::runtime::ItemKind;
+    use agent_runtime_protocol::ItemKind;
     let mut entries =
         super::items::page(db, conversation, None, i64::MAX)?
             .into_iter()
@@ -773,7 +773,7 @@ pub(crate) fn retry(
     }
     let answered = super::items::last(cx.db, conversation)?
         .is_some_and(|item| {
-            item.kind == hamlet_protocol::runtime::ItemKind::Assistant
+            item.kind == agent_runtime_protocol::ItemKind::Assistant
                 && matches!(
                     item.stop.as_deref(),
                     Some("stop" | "length")

@@ -5,16 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use agent_runtime_protocol::{
+    DiagnosticSeverity, ServerMessage, ToolSpec, ToolSpecReplay,
+    Tools,
+};
 use bevy_app::App;
 use bevy_ecs::message::Message;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Res, ResMut};
 use bevy_log::warn;
 use hamlet_os::fs::path::{resolve, text};
-use hamlet_protocol::runtime::{
-    DiagnosticSeverity, ServerMessage, ToolSpec, ToolSpecReplay,
-    Tools,
-};
 use hamlet_sandbox::{
     Env, ExecError, Launch, Leftovers, LimitError, Policy, Sandbox,
 };

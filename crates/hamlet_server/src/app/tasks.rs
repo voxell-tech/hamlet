@@ -6,6 +6,7 @@
 use std::future::Future;
 use std::sync::{Mutex, PoisonError};
 
+use agent_runtime_protocol::RuntimeMessage;
 use bevy_app::{App, PreUpdate};
 use bevy_ecs::error::Result;
 use bevy_ecs::message::{Message, Messages};
@@ -17,7 +18,6 @@ use futures::future::BoxFuture;
 use hamlet_protocol::client::{
     ServerMessage, SettingsViewWorkspaceMove,
 };
-use hamlet_protocol::runtime::RuntimeMessage;
 
 use super::input::InputSender;
 use crate::calls::CallId;

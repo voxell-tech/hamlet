@@ -1,5 +1,5 @@
 //! Faux scripts: the answers a server sends in a model's place, in
-//! the format `harnesses/pi/src/faux.ts` reads.
+//! the format `vendor/agent_runtime/pi/src/faux.ts` reads.
 
 use std::collections::BTreeMap;
 use std::path::Path;

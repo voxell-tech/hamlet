@@ -1,10 +1,10 @@
 //! Projects of other programs brought in as hamlets with agents
 //! (C35).
 
+use agent_runtime_protocol::{self as runtime, Earlier};
 use anyhow::{Context, Result};
 use diesel::prelude::*;
 use hamlet_protocol::client::{FileId, Imported, ImportedEntry};
-use hamlet_protocol::runtime::{self, Earlier};
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, ChiefId, ConversationId, HamletId};
 use hamlet_store::schema::import;

@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::Result;
-use hamlet_protocol::runtime::{
+use agent_runtime_protocol::{
     ConfigureTools, ToolSpec, ToolSpecReplay,
 };
+use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::society;

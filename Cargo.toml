@@ -1,7 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The vendored fynix and xtask are workspaces of their own.
+# The vendored fynix and agent_runtime, and xtask, are workspaces of
+# their own.
 exclude = ["vendor", "xtask"]
 # The root holds no package, so `cargo build`, `cargo test` and
 # `cargo clippy` there cover every crate and the checks in AGENTS.md
@@ -38,6 +39,9 @@ hamlet_cli = { version = "0.1.0", path = "crates/hamlet_cli" }
 
 # fynix
 bevy_fynix = { path = "vendor/fynix/crates/bevy_fynix" }
+
+# agent_runtime: pi and the runtime protocol
+agent_runtime_protocol = { path = "vendor/agent_runtime/crates/agent_runtime_protocol" }
 
 # bevy
 bevy_app = { version = "0.20", default-features = false, features = ["std"] }

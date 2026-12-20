@@ -64,8 +64,8 @@ env: HAMLET_HOME (~/.hamlet), HAMLET_SERVER and HAMLET_TOKEN (remote \
      HAMLET_SERVER_BIN (server executable), HAMLET_NODE (Node \
      executable),
      HAMLET_PI_HARNESS (Pi harness entry).
-Use Node from harnesses/pi/.nvmrc and npm ci --prefix harnesses/pi \
-     before starting a server from source.";
+Use Node from vendor/agent_runtime/pi/.nvmrc and npm ci --prefix \
+     vendor/agent_runtime/pi before starting a server from source.";
 
 enum Command {
     Help,

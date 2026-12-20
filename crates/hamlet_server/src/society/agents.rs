@@ -127,28 +127,28 @@ impl Effort {
     ];
 
     /// The effort as the protocols carry it.
-    pub fn wire(self) -> hamlet_protocol::Effort {
+    pub fn wire(self) -> agent_runtime_protocol::Effort {
         match self {
-            Self::Off => hamlet_protocol::Effort::Off,
-            Self::Minimal => hamlet_protocol::Effort::Minimal,
-            Self::Low => hamlet_protocol::Effort::Low,
-            Self::Medium => hamlet_protocol::Effort::Medium,
-            Self::High => hamlet_protocol::Effort::High,
-            Self::XHigh => hamlet_protocol::Effort::XHigh,
-            Self::Max => hamlet_protocol::Effort::Max,
+            Self::Off => agent_runtime_protocol::Effort::Off,
+            Self::Minimal => agent_runtime_protocol::Effort::Minimal,
+            Self::Low => agent_runtime_protocol::Effort::Low,
+            Self::Medium => agent_runtime_protocol::Effort::Medium,
+            Self::High => agent_runtime_protocol::Effort::High,
+            Self::XHigh => agent_runtime_protocol::Effort::XHigh,
+            Self::Max => agent_runtime_protocol::Effort::Max,
         }
     }
 
     /// The effort the protocols name.
-    pub fn of(wire: hamlet_protocol::Effort) -> Self {
+    pub fn of(wire: agent_runtime_protocol::Effort) -> Self {
         match wire {
-            hamlet_protocol::Effort::Off => Self::Off,
-            hamlet_protocol::Effort::Minimal => Self::Minimal,
-            hamlet_protocol::Effort::Low => Self::Low,
-            hamlet_protocol::Effort::Medium => Self::Medium,
-            hamlet_protocol::Effort::High => Self::High,
-            hamlet_protocol::Effort::XHigh => Self::XHigh,
-            hamlet_protocol::Effort::Max => Self::Max,
+            agent_runtime_protocol::Effort::Off => Self::Off,
+            agent_runtime_protocol::Effort::Minimal => Self::Minimal,
+            agent_runtime_protocol::Effort::Low => Self::Low,
+            agent_runtime_protocol::Effort::Medium => Self::Medium,
+            agent_runtime_protocol::Effort::High => Self::High,
+            agent_runtime_protocol::Effort::XHigh => Self::XHigh,
+            agent_runtime_protocol::Effort::Max => Self::Max,
         }
     }
 

@@ -3,12 +3,12 @@
 //! provider's result or event, and what a turn learnt of a
 //! provider's limits.
 
+use agent_runtime_protocol as runtime;
 use bevy_app::{App, PostUpdate};
 use bevy_ecs::error::Result;
 use bevy_ecs::message::Messages;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::{Res, ResMut};
-use hamlet_protocol::runtime;
 
 use super::FromRuntime;
 use crate::FollowUpSystems;

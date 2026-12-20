@@ -55,8 +55,8 @@ gh pr edit 123 --attach './before.png#Before' --attach './after.png#After'
 HAMLET_HOME=/tmp/hamlet-try cargo run -p hamlet_cli -- dev
 ```
 
-- Install the harness with `npm ci --prefix harnesses/pi`, on the Node in
-  `harnesses/pi/.nvmrc`. Other commands run as
+- Install the harness with `npm ci --prefix vendor/agent_runtime/pi`, on the Node in
+  `vendor/agent_runtime/pi/.nvmrc`. Other commands run as
   `cargo run -p hamlet_cli -- <command>`; env vars are in the
   [README](README.md#environment-variables).
 
@@ -81,9 +81,12 @@ them by name:
 
 `cargo xtask fmt` formats Rust and pi. Plain `cargo` runs the stable
 toolchain `rust-toolchain.toml` names (`rustup update stable` if it is
-too old). With `CI` set, the steps pass `--locked`. `vendor/fynix` is a
-git submodule that nothing changes: `cargo xtask` fetches it, or run
-`git submodule update --init vendor/fynix` once.
+too old). With `CI` set, the steps pass `--locked`. `vendor/fynix` and
+`vendor/agent_runtime` are git submodules: `cargo xtask` fetches them,
+or run `git submodule update --init` once. pi and the runtime protocol
+live in `vendor/agent_runtime` ([voxell-tech/agent_runtime](https://github.com/voxell-tech/agent_runtime)),
+which Orygami and z_engine share: change them there, then commit the new
+submodule commit here.
 
 ```sh
 cargo +nightly fmt
@@ -95,7 +98,7 @@ cargo test
 Add `-p <crate>` to work on one crate. Never run live-provider or
 remote-infrastructure tests unless the owner explicitly asks.
 
-pi's checks, after `npm ci` in `harnesses/pi/`:
+pi's checks, after `npm ci` in `vendor/agent_runtime/pi/`:
 
 ```sh
 npm run check   # TypeScript and Biome
@@ -125,9 +128,8 @@ cargo test -p hamlet_server --features harness
 
 ### Schemas and versions
 
-- The runtime protocol is the types in `hamlet_protocol::runtime`; pi
-  reads a schema generated from them. When it is stale,
-  `cargo test -p hamlet_protocol` rewrites it and fails: commit it.
+- The runtime protocol is the types in `agent_runtime_protocol`, in
+  `vendor/agent_runtime`; pi reads a schema generated from them there.
 - The client protocol is the types in `hamlet_protocol::client`, whose
   `#[schemars(...)]` attributes carry the limits serde cannot check; the
   server checks every client message against the derived schema. Update

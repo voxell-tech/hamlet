@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
+use agent_runtime_protocol::ConfigureTools;
 use anyhow::Result;
-use hamlet_protocol::runtime::ConfigureTools;
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, HamletId};
 

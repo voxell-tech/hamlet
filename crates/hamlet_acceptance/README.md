@@ -11,8 +11,8 @@ outside the client protocol fails the scenario that received it.
 
 The scenarios compile only with the `acceptance` feature, so plain
 `cargo test` neither builds nor runs them. They need the built `hamlet`
-and `hamlet_server`, Node from `harnesses/pi/.nvmrc`, and
-`npm ci --prefix harnesses/pi`. `cargo xtask acceptance` runs them. By
+and `hamlet_server`, Node from `vendor/agent_runtime/pi/.nvmrc`, and
+`npm ci --prefix vendor/agent_runtime/pi`. `cargo xtask acceptance` runs them. By
 hand, at the root:
 
 ```sh
@@ -60,10 +60,10 @@ on scratch realms with faux responses and a loopback endpoint, never a
 live provider. Both wire directions are saved as JSONL, with tokens
 redacted.
 
-From the repository root, using the Node version in `harnesses/pi/.nvmrc`:
+From the repository root, using the Node version in `vendor/agent_runtime/pi/.nvmrc`:
 
 ```sh
-npm ci --prefix harnesses/pi
+npm ci --prefix vendor/agent_runtime/pi
 cargo build -p hamlet_cli -p hamlet_server
 cargo test -p hamlet_acceptance --features acceptance --test frames -- --ignored
 cargo test -p hamlet_protocol -p hamlet_client

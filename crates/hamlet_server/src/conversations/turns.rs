@@ -2,9 +2,9 @@
 //! leave for each model call and the charge of it, and the end of the
 //! turn.
 
+use agent_runtime_protocol::{Attempt, Selection, Usage};
 use anyhow::{Context, Result};
 use diesel::prelude::*;
-use hamlet_protocol::runtime::{Attempt, Selection, Usage};
 use hamlet_store::Db;
 use hamlet_store::ids::ConversationId;
 use hamlet_store::schema::{attempt, usage};

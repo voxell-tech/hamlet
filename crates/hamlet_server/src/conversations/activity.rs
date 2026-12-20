@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use agent_runtime_protocol::{self as runtime, Block};
 use hamlet_protocol::client::Doing;
-use hamlet_protocol::runtime::{self, Block};
 use serde_json::Value;
 
 use crate::tools::builtin::shell::Dialect;

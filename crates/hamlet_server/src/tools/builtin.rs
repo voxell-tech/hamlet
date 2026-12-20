@@ -16,11 +16,11 @@ mod tests;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use hamlet_os::fs::path::{self, text};
-use hamlet_protocol::client::{AttachedFile, ImageId};
-use hamlet_protocol::runtime::{
+use agent_runtime_protocol::{
     Diagnostic, DiagnosticSeverity, ToolSpec, ToolSpecReplay,
 };
+use hamlet_os::fs::path::{self, text};
+use hamlet_protocol::client::{AttachedFile, ImageId};
 use hamlet_sandbox::scrub::{scrub_text, scrub_value};
 use hamlet_sandbox::{
     Env, FileError, Leftovers, Policy, Sandbox, SetupError, host_env,

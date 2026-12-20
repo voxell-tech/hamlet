@@ -3,6 +3,9 @@
 
 use std::collections::BTreeSet;
 
+use agent_runtime_protocol::{
+    ErrorCode, ProtocolError, ServerMessage,
+};
 use bevy_app::{App, Last, PostUpdate};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::error::Result;
@@ -14,9 +17,6 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::{Commands, Query, Res, ResMut, SystemParam};
 use bevy_log::error;
-use hamlet_protocol::runtime::{
-    ErrorCode, ProtocolError, ServerMessage,
-};
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
 

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use agent_runtime_protocol::{ToolSpec, ToolSpecReplay};
 use bevy_app::App;
 use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::resource::Resource;
@@ -24,7 +25,6 @@ use hamlet_import::FoundServer;
 use hamlet_protocol::client::{
     McpAct, McpFound, McpServerView, McpState, McpToolView, McpView,
 };
-use hamlet_protocol::runtime::{ToolSpec, ToolSpecReplay};
 use hamlet_sandbox::Sandbox;
 use hamlet_sandbox::scrub::scrub_text;
 use notify::{RecommendedWatcher, RecursiveMode};

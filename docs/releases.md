@@ -12,7 +12,7 @@ programs:
 | Windows | `Hamlet-<version>-Setup.exe` | `.zip` |
 
 Each holds `hamlet`, `hamlet_launch`, `hamlet_server`, `hamlet_app`,
-`hamlet_tray`, the `node` of `harnesses/pi/.nvmrc`, `pi/` with its
+`hamlet_tray`, the `node` of `vendor/agent_runtime/pi/.nvmrc`, `pi/` with its
 production `node_modules`, and licenses. The Windows and macOS releases
 also hold the web engine, `hamlet_web_helper` (on macOS as helper apps)
 and the Files panel's IDE

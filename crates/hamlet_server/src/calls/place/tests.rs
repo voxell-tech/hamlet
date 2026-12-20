@@ -1,4 +1,4 @@
-use hamlet_protocol::runtime::ConfigureTools;
+use agent_runtime_protocol::ConfigureTools;
 use hamlet_store::ids::{Actor, AgentId};
 
 use super::{CODEMODE, of, tools};
@@ -116,7 +116,7 @@ fn an_errand_has_no_tools_and_a_dream_keeps_it_with_the_built_in_ones()
 #[test]
 fn a_conversation_told_an_old_list_is_owed_a_new_one_with_code_mode()
 {
-    use hamlet_protocol::runtime::ConfigureTools;
+    use agent_runtime_protocol::ConfigureTools;
 
     use crate::app::follow_up::narrow_all_tools_to_roles;
     use crate::conversations::{self, chats};

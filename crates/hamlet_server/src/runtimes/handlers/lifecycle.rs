@@ -2,14 +2,14 @@
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::{
+    self as runtime, AdmittedStatus, ServerMessage, SettledStatus,
+};
 use bevy_app::App;
 use bevy_ecs::error::Result;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::ResMut;
 use bevy_log::warn;
-use hamlet_protocol::runtime::{
-    self, AdmittedStatus, ServerMessage, SettledStatus,
-};
 
 use super::FromRuntime;
 use crate::app::follow_up::InputEffects;

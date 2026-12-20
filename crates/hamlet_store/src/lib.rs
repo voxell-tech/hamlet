@@ -12,6 +12,7 @@ mod tests;
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 
+use agent_runtime_protocol::Version;
 use anyhow::{Context, Result, ensure};
 use diesel::connection::{
     AnsiTransactionManager, Connection, SimpleConnection,
@@ -20,7 +21,6 @@ use diesel::connection::{
 use diesel::dsl::sql;
 use diesel::prelude::*;
 use diesel::sql_types::BigInt;
-use hamlet_protocol::Version;
 
 /// The connection every query of the realm goes through.
 pub type Db = SqliteConnection;

@@ -3,15 +3,15 @@
 
 use std::path::Path;
 
+use agent_runtime_protocol::{
+    self as runtime, ModelRef, Picture, ServerMessage,
+};
 use anyhow::{Context, Result};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::system::{Commands, Query, Res, ResMut, SystemParam};
 use bevy_log::error;
-use hamlet_protocol::runtime::{
-    self, ModelRef, Picture, ServerMessage,
-};
 use hamlet_store::Db;
 use hamlet_store::ids::ConversationId;
 

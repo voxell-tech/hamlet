@@ -1,11 +1,11 @@
 //! A tool call carried out once under its key (S19).
 
+use agent_runtime_protocol::{
+    self as runtime, RuntimeMessage, ToolSpecReplay,
+};
 use anyhow::Result;
 use bevy_ecs::entity::Entity;
 use bevy_log::warn;
-use hamlet_protocol::runtime::{
-    self, RuntimeMessage, ToolSpecReplay,
-};
 use hamlet_store::ids::AgentId;
 use hamlet_store::marker::{self, Marked, Request};
 use serde_json::{Map, Value};

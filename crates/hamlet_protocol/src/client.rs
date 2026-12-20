@@ -1,10 +1,9 @@
 //! The client protocol: messages exchanged by the window or CLI and
 //! the server. `docs/protocol.md` describes it.
 
+use agent_runtime_protocol::Version;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-use crate::Version;
 
 pub mod discovery;
 pub mod transcript;

@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::{self as runtime, Limits};
 use hamlet_protocol::client::{
     LimitMoney, LimitWindow, LimitsState, ProviderLimits,
 };
-use hamlet_protocol::runtime::{self, Limits};
 
 /// The providers whose limits are read: the subscriptions, and
 /// OpenRouter, whose keys carry a cap.
@@ -172,7 +172,7 @@ fn millis(value: f64) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use hamlet_protocol::runtime::LimitsState::{
+    use agent_runtime_protocol::LimitsState::{
         Ok, Refused, Unknown, Warning,
     };
 

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use agent_runtime_protocol as runtime;
 use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
 use bevy_ecs::lifecycle::Remove;
@@ -11,7 +12,6 @@ use hamlet_protocol::client::{
     self as protocol, ChatRef, ClientMessage, ImportProject,
     RequestId, ServerMessage, Transcript, Update,
 };
-use hamlet_protocol::runtime;
 use hamlet_store::ids::{Actor, AgentId, ConversationId};
 
 use super::check::{fault, reply};

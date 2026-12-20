@@ -64,9 +64,9 @@ mkdir -p "$stage"
 mkdir -p dist
 cp LICENSE-MIT LICENSE-APACHE "$stage/"
 
-required=$(tr -d '\r\n' < harnesses/pi/.nvmrc)
+required=$(tr -d '\r\n' < vendor/agent_runtime/pi/.nvmrc)
 [[ $(node --version) == "v$required" ]] || {
-  echo "Packaging requires Node $required (harnesses/pi/.nvmrc)" >&2
+  echo "Packaging requires Node $required (vendor/agent_runtime/pi/.nvmrc)" >&2
   exit 1
 }
 
@@ -132,8 +132,8 @@ else
   cp "$node_dir/bin/node" "$bin/"
 fi
 cp "$node_dir/LICENSE" "$stage/LICENSE-node"
-cp -R harnesses/pi/src "$pi/"
-cp harnesses/pi/{package.json,package-lock.json,.nvmrc} "$pi/"
+cp -R vendor/agent_runtime/pi/src "$pi/"
+cp vendor/agent_runtime/pi/{package.json,package-lock.json,.nvmrc} "$pi/"
 # The Claude program is Anthropic's, under its own terms: pi downloads its
 # optional packages when Claude is first signed in to or called (ADR 0014).
 npm ci --omit=dev --omit=optional --prefix "$pi"

@@ -16,9 +16,9 @@ pub(crate) mod tool_runs;
 
 use std::collections::BTreeMap;
 
+use agent_runtime_protocol::{self as runtime, ServerMessage};
 use anyhow::Result;
 use bevy_ecs::entity::Entity;
-use hamlet_protocol::runtime::{self, ServerMessage};
 use hamlet_store::ids::Actor;
 use hamlet_store::marker::{Identity, Request};
 use serde_json::Value;

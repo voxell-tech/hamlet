@@ -349,7 +349,7 @@ impl Core<'_, '_> {
         let names = self.tools.catalogue.names();
         let db = self.realm.store().connection();
         let offered = place::tools(db, starter, Kind::Chat, &names)?;
-        let hamlet_protocol::runtime::ConfigureTools::Only { only } =
+        let agent_runtime_protocol::ConfigureTools::Only { only } =
             offered
         else {
             unreachable!("a role's tools are a list");

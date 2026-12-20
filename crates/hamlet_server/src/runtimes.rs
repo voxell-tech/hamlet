@@ -7,6 +7,9 @@ pub(crate) mod reconciliation;
 
 use std::time::{Duration, Instant};
 
+use agent_runtime_protocol::{
+    Capability, Hello, HelloStore, ServerMessage, VERSION, Version,
+};
 use anyhow::{Context, Result};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -14,10 +17,6 @@ use bevy_ecs::relationship::RelationshipTarget;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Commands, Query, ResMut, SystemParam};
 use diesel::prelude::*;
-use hamlet_protocol::Version;
-use hamlet_protocol::runtime::{
-    Capability, Hello, HelloStore, ServerMessage, VERSION,
-};
 use hamlet_store::Db;
 use hamlet_store::ids::ConversationId;
 use hamlet_store::schema::runtime;
@@ -503,7 +502,7 @@ impl Runtimes<'_, '_> {
         let key = key.to_owned();
         self.send(runtime, |v, id| {
             ServerMessage::Answered(
-                hamlet_protocol::runtime::Answered { id, key, v },
+                agent_runtime_protocol::Answered { id, key, v },
             )
         });
     }

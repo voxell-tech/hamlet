@@ -2,6 +2,7 @@
 
 use std::cmp::Reverse;
 
+use agent_runtime_protocol::Effort;
 use bevy::app::{App, Update};
 use bevy::ecs::change_detection::DetectChangesMut;
 use bevy::ecs::component::Component;
@@ -38,7 +39,7 @@ use hamlet_client::realm::{
     Account, Bylaws, Fast, Kind, LivesIn, OwnEffort, Parent,
     Settings, name_of,
 };
-use hamlet_protocol::{Effort, client as protocol};
+use hamlet_protocol::client as protocol;
 use hamlet_ui::styles::{
     ICON, RailRow, description, hairline, note, radio, rail_icon,
     scroll_area, side_scroll, small_rules, upright,
