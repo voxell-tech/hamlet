@@ -3,7 +3,8 @@
 use bevy::picking::Pickable;
 use bevy::picking::hover::HoverMap;
 use bevy::prelude::*;
-use hamlet_client::realm::Lead;
+use hamlet_core::client::realm::Lead;
+use hamlet_society::pick::{Hovered, Taken, Thing};
 
 use super::{
     Hand, Held, Mood, PlaySettings, is_free, liftable, met, toward,
@@ -15,9 +16,7 @@ use crate::generator::{Passage, Robot};
 use crate::hamlet::Housed;
 use crate::keeper::Act;
 use crate::moving::Carrying;
-use crate::pick::{
-    Hovered, PickSettings, Reach, Taken, Thing, Travel, WorldSurface,
-};
+use crate::pick::{PickSettings, Reach, Travel, WorldSurface};
 use crate::play::{Play, Played};
 use crate::sky::CameraSettings;
 

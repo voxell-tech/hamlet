@@ -3,8 +3,10 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use hamlet_client::realm::{Carried, Channel, ChannelUse, Traffic};
-use hamlet_protocol::client::ChannelKind;
+use hamlet_core::client::realm::{
+    Carried, Channel, ChannelUse, Traffic,
+};
+use hamlet_core::protocol::client::ChannelKind;
 
 use super::{Housed, Laid};
 use crate::generator::Trips;

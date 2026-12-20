@@ -2,7 +2,7 @@
 
 use bevy::ecs::world::World;
 use bevy::math::Rect;
-use hamlet_app::menu;
+use hamlet_window::menu;
 
 use crate::scenes::Scene;
 
