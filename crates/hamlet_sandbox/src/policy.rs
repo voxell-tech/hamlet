@@ -373,7 +373,7 @@ mod tests {
             ]),
             ..Policy::default()
         };
-        assert_eq!(policy_hash(&policy, "bwrap"), "92bff1be7aec");
+        assert_eq!(policy_hash(&policy, "bwrap"), "eb04df631a8f");
         let open = Policy {
             rw: vec!["/f".into(), "/h".into()],
             open: true,
