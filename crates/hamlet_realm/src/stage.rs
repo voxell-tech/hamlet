@@ -79,13 +79,7 @@ fn tick(time: Res<Time>, mut clock: ResMut<Clock>) {
 }
 
 /// The sky, as the chief sets it.
-#[derive(Resource, Clone, PartialEq)]
+#[derive(Resource, Clone, PartialEq, Default)]
 pub struct Stage {
     pub night: bool,
-}
-
-impl Default for Stage {
-    fn default() -> Self {
-        Stage { night: false }
-    }
 }
