@@ -11,7 +11,7 @@ use bevy::ecs::query::{Changed, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::schedule::{IntoScheduleConfigs, SystemCondition};
-use bevy::ecs::system::{Local, Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::pointer::PointerButton;
@@ -221,6 +221,7 @@ fn follow(
     click: On<PointerClick>,
     anchors: Query<&Anchor>,
     mut cues: MessageWriter<Cue>,
+    mut commands: Commands,
     mut turn: Local<u32>,
 ) {
     if click.button != PointerButton::Primary {
@@ -232,6 +233,13 @@ fn follow(
     let launch = match anchor {
         Anchor::Web(address) => open::browse(address),
         Anchor::File(path) => open::show_file(path),
+        Anchor::Agent(address) => {
+            let address = address.clone();
+            commands.queue(move |world: &mut World| {
+                crate::reference::open_address(world, &address);
+            });
+            return;
+        }
     };
     if launch == open::Launch::Failed {
         cues.write(Cue::next(Sound::Deny, &mut turn));

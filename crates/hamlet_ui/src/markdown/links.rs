@@ -34,9 +34,6 @@ pub(super) fn web(address: &str) -> Option<Target> {
         .then(|| Target::Web(address.to_string()))
 }
 
-/// The longest name taken after an address, in bytes.
-const LONGEST_NAME: usize = 64;
-
 /// The marks that make a word worth reading as a link.
 const MARKS: [char; 5] = ['/', '\\', '.', '#', '@'];
 
@@ -45,37 +42,9 @@ fn agent(text: &str, is_address: IsAddress) -> Option<Target> {
         .then(|| Target::Agent(text.to_string()))
 }
 
-/// Whether `target` is an address with no mark, as `hand`, which in
-/// running words is most often a plain word.
-fn is_plain_address(target: &Target) -> bool {
-    matches!(target, Target::Agent(at) if !at.contains(MARKS))
-}
-
-/// The length of the ` (<name>)` a copied address carries, if `rest`
-/// opens with one.
-fn named(rest: &str) -> Option<usize> {
-    let name = rest.strip_prefix(" (")?;
-    let end = name.find(')')?;
-    let after = name[end + 1..].chars().next();
-    let name = &name[..end];
-    let plain = !name.trim().is_empty()
-        && name.len() <= LONGEST_NAME
-        && !name.contains(['(', '\n'])
-        && after
-            .is_none_or(|c| c.is_whitespace() || ENDS.contains(&c));
-    plain.then_some(end + 3)
-}
-
-/// `text` as an address alone, its copied name allowed.
-fn whole_agent(text: &str, is_address: IsAddress) -> Option<Target> {
-    let text = text.trim();
-    agent(text, is_address).or_else(|| {
-        let (address, _) = text.split_once(' ')?;
-        let target = agent(address, is_address)?;
-        (named(&text[address.len()..])
-            == Some(text.len() - address.len()))
-        .then_some(target)
-    })
+/// The agent, worker, profile or Hand `@agent#3` or `@hand` mentions.
+fn mention(text: &str, is_address: IsAddress) -> Option<Target> {
+    agent(text.strip_prefix('@')?, is_address)
 }
 
 /// `word` with no `:line` or `:line:column` after it.
@@ -243,21 +212,13 @@ fn word(
             break;
         }
     }
-    let named_agent = agent(link, is_address)
-        .filter(|target| !is_plain_address(target));
-    let target = web(link).or(named_agent).or_else(|| {
-        let path = sans_place(link);
-        is_path(path, paths).then(|| Target::Path(path.to_string()))
-    })?;
+    let target =
+        web(link).or(mention(link, is_address)).or_else(|| {
+            let path = sans_place(link);
+            is_path(path, paths)
+                .then(|| Target::Path(path.to_string()))
+        })?;
     Some((start..start + link.len(), target))
-}
-
-/// When an address with no mark in running words is one.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Plain {
-    Never,
-    /// With its copied name after it.
-    Copied,
 }
 
 /// The links in `text`, each with the part of the text it is.
@@ -265,7 +226,7 @@ pub(super) fn find(
     text: &str,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, Target)> {
-    scan(text, Plain::Never, Paths::Written, is_address)
+    scan(text, Paths::Written, is_address)
 }
 
 /// The links in `text` as it is drawn in a message, where a path is
@@ -274,29 +235,11 @@ fn find_drawn(
     text: &str,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, Target)> {
-    scan(text, Plain::Never, Paths::Any, is_address)
-}
-
-/// The addresses written in `text`, each with its part of the text,
-/// copied name included.
-pub fn agent_addresses(
-    text: &str,
-    is_address: IsAddress,
-) -> Vec<(Range<usize>, String)> {
-    scan(text, Plain::Copied, Paths::Any, is_address)
-        .into_iter()
-        .filter_map(|(part, target)| match target {
-            Target::Agent(address) => Some((part, address)),
-            Target::Web(_)
-            | Target::Path(_)
-            | Target::AgentWords(_) => None,
-        })
-        .collect()
+    scan(text, Paths::Any, is_address)
 }
 
 fn scan(
     text: &str,
-    plain: Plain,
     paths: Paths,
     is_address: IsAddress,
 ) -> Vec<(Range<usize>, Target)> {
@@ -310,34 +253,13 @@ fn scan(
             .find(char::is_whitespace)
             .map_or(text.len(), |end| start + end);
         let one = &text[start..end];
-        let mut next = end;
-        let opens = one.len() - one.trim_start_matches(OPENS).len();
-        let link = match one.contains(MARKS) {
-            true => word(one, is_address, paths),
-            false if plain == Plain::Copied => {
-                agent(&one[opens..], is_address)
-                    .map(|target| (opens..one.len(), target))
-            }
-            false => None,
-        };
-        if let Some((part, target)) = link {
-            let mut part = start + part.start..start + part.end;
-            // A copied address carries its name: `agent#3 (Mira)`.
-            let name = match matches!(target, Target::Agent(_))
-                && part.end == end
-            {
-                true => named(&text[end..]),
-                false => None,
-            };
-            if let Some(name) = name {
-                part.end += name;
-                next = part.end;
-            }
-            if name.is_some() || !is_plain_address(&target) {
-                found.push((part, target));
-            }
+        if one.contains(MARKS)
+            && let Some((part, target)) = word(one, is_address, paths)
+        {
+            found
+                .push((start + part.start..start + part.end, target));
         }
-        at = next;
+        at = end;
     }
     found
 }
@@ -352,11 +274,13 @@ pub(super) fn linked(
     for span in spans {
         let found = match (&span.link, span.style.code) {
             (Some(_), _) => Vec::new(),
-            (None, true) => match whole_agent(&span.text, is_address)
-            {
-                Some(target) => vec![(0..span.text.len(), target)],
-                None => find_drawn(&span.text, is_address),
-            },
+            // Code is literal: a mention in it is not one.
+            (None, true) => find_drawn(&span.text, is_address)
+                .into_iter()
+                .filter(|(_, target)| {
+                    !matches!(target, Target::Agent(_))
+                })
+                .collect(),
             (None, false) => find_drawn(&span.text, is_address),
         };
         if found.is_empty() {
@@ -438,21 +362,20 @@ mod tests {
     }
 
     #[test]
-    fn an_address_takes_the_name_copied_after_it_and_hand_is_one_only_in_code()
-     {
+    fn only_a_mention_names_an_agent_and_a_bare_address_is_words() {
         let agent = |address: &str| Target::Agent(address.into());
         assert_eq!(
             links(
-                "Ask agent#3 (Mira Vale), then worker#12. On the \
-                 other hand (left), see lead@0b6f-9a and profile#4 \
-                 (x)y, not agent#x or agent#3, (Mira)."
+                "Ask @agent#3, then @worker#12 (Mira). On the other \
+                 hand, see @lead@0b6f-9a and @profile#4, not \
+                 agent#3 or @agent#x or @hand."
             ),
             [
-                ("agent#3 (Mira Vale)", agent("agent#3")),
-                ("worker#12", agent("worker#12")),
-                ("lead@0b6f-9a", agent("lead@0b6f-9a")),
-                ("profile#4", agent("profile#4")),
-                ("agent#3", agent("agent#3")),
+                ("@agent#3", agent("agent#3")),
+                ("@worker#12", agent("worker#12")),
+                ("@lead@0b6f-9a", agent("lead@0b6f-9a")),
+                ("@profile#4", agent("profile#4")),
+                ("@hand", agent("hand")),
             ]
         );
         let code = |text: &str| Span {
@@ -464,25 +387,15 @@ mod tests {
             link: None,
         };
         assert_eq!(
-            linked(
-                vec![code("hand"), code("agent#3 (Mira)")],
-                is_address
-            )
-            .into_iter()
-            .map(|span| span.link)
-            .collect::<Vec<_>>(),
-            [Some(agent("hand")), Some(agent("agent#3"))]
-        );
-        assert_eq!(address("hand", is_address), Some(agent("hand")));
-        // In a field, `hand` is one as it is copied, with its name.
-        let text = "On the other hand, ask hand (The Hand).";
-        assert_eq!(
-            agent_addresses(text, is_address)
+            linked(vec![code("@agent#3"), code("hand")], is_address)
                 .into_iter()
-                .map(|(range, address)| (&text[range], address))
+                .map(|span| span.link)
                 .collect::<Vec<_>>(),
-            [("hand (The Hand)", "hand".to_string())]
+            [None, None],
+            "code is literal"
         );
+        // The target of a Markdown link is an address as it is.
+        assert_eq!(address("hand", is_address), Some(agent("hand")));
     }
 
     #[test]

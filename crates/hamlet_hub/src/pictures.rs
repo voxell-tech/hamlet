@@ -357,7 +357,7 @@ pub(crate) fn find(
                 .ask(&file, bounds);
             Some(Source::File(file))
         }
-        Target::Agent(_) | Target::AgentWords(_) => None,
+        Target::Agent(_) => None,
     }
 }
 

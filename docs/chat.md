@@ -103,7 +103,7 @@ name:
 
 | Sign | Lists | Picked |
 |---|---|---|
-| `@` | the other living agents, found by a part of their name or their hamlet's (`hamlet.agent`, each side a part; case does not matter) or the start of their address, the Hand, the agent's parent, its children and its hamlet first | its chip, sent as `agent#3 (Mira)` |
+| `@` | the other living agents, found by a part of their name or their hamlet's (`hamlet.agent`, each side a part; case does not matter) or the start of their address, the Hand, the agent's parent, its children and its hamlet first | its mention, written as the words `@agent#3` |
 | `/` | `/compact`, `/retry`, `/stop`, `/reflect` and `/model`, at the start of the line | runs as its control does |
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |
@@ -148,24 +148,23 @@ folder, unopened.
 
 ## Agents named in the chat
 
-An agent's or a profile's address in a line is drawn as a chip: the glyph
-of what it is, its current name, and the address in its tooltip.
+A mention is the words `@` and an address: `@agent#<id>`, `@worker#<id>`,
+`@profile#<id>`, `@lead@<hamlet>` or `@hand`. It is drawn as `@` and the
+current name of what it names, in the link colour, and a click opens that
+agent's chat, the Hand's, or the profile.
 
-- `agent#<id>`, `worker#<id>`, `profile#<id>` and `lead@<hamlet>` are
-  chips in running text, inline code and link addresses, as
-  `[Mira](agent#3)`.
-- `hand` is one only in inline code or as a link's address.
-- A copied address's name, `agent#3 (Mira)`, is part of the chip.
-- An address that names no one stays words, as does anything in a fenced
-  code block.
+- A mention is found in running text and in the address of a link, as
+  `[Mira](agent#3)`. It is not found in inline code or a fenced code
+  block.
+- An address with no `@`, as `agent#3` or `agent#3 (Mira)`, is words.
+- A mention that names no one stays words.
+- While an answer grows, a mention at its end stays words until a word
+  follows it (`unsettle` in `hamlet_ui/src/markdown/draw.rs`), because
+  its address may still grow.
 
-While an answer grows, its addresses are words, and become chips once it
-is whole (`unsettle` in `hamlet_ui/src/markdown/draw.rs`), because a chip
-in a reflowing line would jump.
-
-In the field, an address becomes a chip once written whole
-(`chat/field.rs`). A bracketed name must be the current one, and
-`hand` needs its name. The chip is sent as its words.
+In the field a mention is the words as written, coloured as a link is
+(`hamlet_ui::markdown::marks`). Picking from the `@` list writes them, and
+copying an agent from its menu copies them.
 
 ## Edits
 

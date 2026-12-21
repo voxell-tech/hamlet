@@ -62,13 +62,8 @@ impl Source for Mentions {
                     Some(hamlet) => format!("{address} in {hamlet}"),
                     None => address.clone(),
                 },
-                pick: Pick::Reference {
-                    words: match shown == address {
-                        true => address.clone(),
-                        false => format!("{address} ({shown})"),
-                    },
-                    address,
-                },
+                // A mention is plain words: the address after `@`.
+                pick: Pick::Words(format!("@{address} ")),
             })
             .collect()
     }
@@ -96,6 +91,27 @@ mod tests {
             .into_iter()
             .map(|entry| entry.title)
             .collect()
+    }
+
+    #[test]
+    fn picking_an_agent_puts_its_mention_in_the_field() {
+        let mut app = panel_app();
+        seat_hand(&mut app);
+        let world = app.world_mut();
+        let lead = named(world, "agent#2").unwrap();
+        world.entity_mut(lead).insert(Shown("Hamlet Lead".into()));
+        let hub = crate::testing::hub(&mut app);
+        let picks = Mentions::entries(app.world(), hub, "lea")
+            .into_iter()
+            .map(|entry| match entry.pick {
+                Pick::Words(words) => words,
+                _ => String::new(),
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            picks.contains(&"@agent#2 ".to_string()),
+            "{picks:?}"
+        );
     }
 
     #[test]

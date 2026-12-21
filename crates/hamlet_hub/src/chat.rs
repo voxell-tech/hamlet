@@ -22,7 +22,7 @@ mod typing;
 
 use std::collections::HashMap;
 
-use bevy::app::{App, Last, PostUpdate, PreUpdate, Update};
+use bevy::app::{App, PostUpdate, PreUpdate, Update};
 use bevy::color::Color;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
@@ -153,9 +153,7 @@ pub fn plugin(app: &mut App) {
                 .after(PickingSystems::Hover)
                 .before(InputFocusSystems::Dispatch),
         )
-        .add_systems(PostUpdate, refocus)
-        // After the field receives an edit, late in PostUpdate.
-        .add_systems(Last, field::chip_early);
+        .add_systems(PostUpdate, refocus);
 }
 
 /// Inserts on `hub` its chat's view: its rows, its place and its
@@ -168,7 +166,6 @@ pub(crate) fn equip(world: &mut World, hub: Entity) {
         lines::Reading::default(),
         ToEnd::default(),
         AwayFromEnd::default(),
-        field::Typed::default(),
         field::Unsent::default(),
         lines::ChatPlaces::default(),
         reply::Replying::default(),
@@ -814,13 +811,18 @@ fn message_bar_in(
     .when(every_frame());
     let field = row((hinted(
         rich_field()
-            .marks(move |text| marks(text, &inks))
+            .marks(move |text| {
+                marks(
+                    text,
+                    &inks,
+                    hamlet_core::protocol::address::is_address,
+                )
+            })
             .enter(Enter::Submit)
             .on_submit(move |world, _| send_typed(world, hub))
             .on_change(move |world, pieces| {
                 crate::hub::activate(world, hub);
                 attach::reconcile(world, hub, &pieces);
-                field::chip_references(world, hub, &pieces);
                 field::keep_draft(world, hub, &pieces);
             })
             .max_lines(MOST_LINES)

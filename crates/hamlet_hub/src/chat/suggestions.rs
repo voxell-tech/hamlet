@@ -135,9 +135,6 @@ pub(super) struct Entry {
 
 /// What picking an [`Entry`] does with the word it was listed for.
 pub(super) enum Pick {
-    /// Puts the chip of what `address` names in its place, sent as
-    /// `words`.
-    Reference { address: String, words: String },
     /// Puts a chip in its place, showing `shown` and sent as `sent`.
     Chip { shown: String, sent: String },
     /// Puts these words in its place.
@@ -320,13 +317,6 @@ fn pick(world: &mut World, hub: Entity, index: usize) {
         field::replace(world, hub, range.clone(), with);
     };
     match entry.pick {
-        Pick::Reference { address, words } => {
-            if let Some(atom) =
-                field::reference(world, hub, &address, &words)
-            {
-                chip(world, atom);
-            }
-        }
         Pick::Chip { shown, sent } => {
             chip(world, token_atom(key, sent, shown));
         }
