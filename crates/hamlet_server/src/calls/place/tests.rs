@@ -1,11 +1,11 @@
 use hamlet_protocol::runtime::ConfigureTools;
-use hamlet_store::ids::{Actor, AgentId};
+use hamlet_store::ids::AgentId;
 
 use super::{CODEMODE, of, tools};
 use crate::conversations::Kind;
 use crate::society::access::Access;
+use crate::society::hand;
 use crate::society::workers::{self, Start, Starter};
-use crate::society::{hamlet_agents, hand};
 use crate::testing::Realm;
 
 fn names() -> Vec<String> {
@@ -55,34 +55,6 @@ fn the_hand_and_a_hamlet_agent_are_offered_code_mode() {
         let only = offered(&mut realm, agent, Kind::Chat);
         assert!(only.iter().any(|name| name == CODEMODE), "{only:?}");
     }
-}
-
-#[test]
-fn a_parent_turns_code_mode_off_and_on() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let agent = founded.agent;
-    let set = |realm: &mut Realm, off: &[&str], on: &[&str]| {
-        let off =
-            off.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
-        let on =
-            on.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
-        realm
-            .by(Actor::Chief(realm.chief), |cx| {
-                hamlet_agents::set_tools(cx, agent, &off, &on, "")
-            })
-            .unwrap();
-    };
-    set(&mut realm, &[CODEMODE], &[]);
-    assert!(
-        !offered(&mut realm, agent, Kind::Chat)
-            .contains(&CODEMODE.to_owned())
-    );
-    set(&mut realm, &[], &[CODEMODE]);
-    assert!(
-        offered(&mut realm, agent, Kind::Chat)
-            .contains(&CODEMODE.to_owned())
-    );
 }
 
 #[test]

@@ -91,8 +91,8 @@ agent's commands terminal, which the chief can watch and nobody types into.
 A server an agent starts runs from `bash` with `&`, its output sent to a
 file, and is kept until the server stops.
 
-A parent can turn tools off for an agent under it (H41); the prompt names
-them. A worker has only the built-in tools its starter gave it (H42). The
+Every agent of a hamlet, the Hand included, has every tool: no one turns a
+tool off for it. A worker has only the built-in tools its starter gave it (H42). The
 society's tools, offered by role, are in [`hamlet.md`](hamlet.md).
 
 **C37.** An agent also has `codemode`: it takes a
@@ -102,7 +102,7 @@ earlier one gave. Each such call is a call of that tool: the gate rules on it
 as on any other (H11), and it runs under the same sandbox. Only the script's
 output and return value reach the model. The script runs in a sandbox with no
 other capability, and a call cut off by a restart is replayed from what it had
-already got. A parent can turn it off with `set_tools` like any tool. The charter tells an agent that has it to use it for a job of several calls.
+already got. The charter tells an agent that has it to use it for a job of several calls.
 
 **C17.** A chief can add tools by hand: a program with a manifest, in a
 folder of the realm that agents can read and never write. Each is offered

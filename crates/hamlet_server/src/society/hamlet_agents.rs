@@ -7,9 +7,7 @@ use hamlet_store::Db;
 use hamlet_store::ids::{
     Actor, AgentId, ChiefId, HamletId, ProfileId,
 };
-use hamlet_store::schema::{
-    agent, agent_tool_off, hamlet, hamlet_agent,
-};
+use hamlet_store::schema::{agent, hamlet, hamlet_agent};
 use serde_json::json;
 
 use super::access::Access;
@@ -21,7 +19,6 @@ use super::{hall, hamlets, tree};
 use crate::realm::change::{Change, Done, checked, done, reject};
 use crate::realm::jobs::{self, Job};
 use crate::realm::settings;
-use crate::tools::mcp;
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = hamlet_agent)]
@@ -682,72 +679,6 @@ pub(crate) fn set_access(
     Ok(Ok(()))
 }
 
-/// Turns tools of the living agent `id` off, and back on.
-pub(crate) fn set_tools(
-    cx: &mut Change<'_>,
-    id: AgentId,
-    off: &[String],
-    on: &[String],
-    reason: &str,
-) -> Done<()> {
-    let agent = get(cx.db, id)?;
-    done!(require_living(cx.db, id));
-    for tool in off {
-        diesel::insert_into(agent_tool_off::table)
-            .values((
-                agent_tool_off::agent.eq(id),
-                agent_tool_off::tool.eq(tool),
-                agent_tool_off::at.eq(cx.at),
-                agent_tool_off::by.eq(cx.actor),
-            ))
-            .on_conflict_do_nothing()
-            .execute(cx.db)?;
-    }
-    diesel::delete(
-        agent_tool_off::table
-            .filter(agent_tool_off::agent.eq(id))
-            .filter(agent_tool_off::tool.eq_any(on)),
-    )
-    .execute(cx.db)?;
-    record::keep(
-        cx,
-        Decision::new(DecisionKind::Tools, reason)
-            .hamlet(&agent.hamlet)
-            .subject(id)
-            .detail(json!({ "off": off, "on": on })),
-    )?;
-    cx.touched.agents.insert(id);
-    Ok(Ok(()))
-}
-
-/// Whether the tools turned off, `off`, hold `tool`: by its name, or
-/// as a tool of an MCP server whose `mcp__<server>` is off.
-pub(crate) fn is_off(off: &[String], tool: &str) -> bool {
-    off.iter().any(|name| {
-        name == tool
-            || name.strip_prefix(mcp::PREFIX).is_some_and(|server| {
-                // A server's name has no `_`, so `mcp__<server>` is
-                // never a tool's.
-                !server.contains('_')
-                    && tool
-                        .strip_prefix(name.as_str())
-                        .is_some_and(|rest| rest.starts_with("__"))
-            })
-    })
-}
-
-/// The tools turned off for `id`.
-pub(crate) fn tools_off(
-    db: &mut Db,
-    id: AgentId,
-) -> Result<Vec<String>> {
-    Ok(agent_tool_off::table
-        .filter(agent_tool_off::agent.eq(id))
-        .order(agent_tool_off::tool)
-        .select(agent_tool_off::tool)
-        .load(db)?)
-}
-
 /// Sets the living agent `id`'s allowance for its hamlet's period,
 /// or none.
 pub(crate) fn set_allowance(
@@ -1038,19 +969,4 @@ pub(crate) fn took_in(
         .set(hamlet_agent::base.eq(base))
         .execute(db)?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_mcp_server_turned_off_takes_its_tools_and_no_others() {
-        let off = ["mcp__git".to_owned(), "bash".to_owned()];
-        assert!(is_off(&off, "bash"));
-        assert!(is_off(&off, "mcp__git__log"));
-        assert!(!is_off(&off, "mcp__github__log"));
-        let tool = ["mcp__a__b".to_owned()];
-        assert!(!is_off(&tool, "mcp__a__b__c"));
-    }
 }

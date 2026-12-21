@@ -4,8 +4,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, percent, px};
 use hamlet_core::client::realm::{
-    Account, Allowance, Bylaws, Kind, LivesIn, ToolsOff, name_of,
-    shown_of,
+    Account, Allowance, Bylaws, Kind, LivesIn, name_of, shown_of,
 };
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
@@ -25,7 +24,6 @@ use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::Glyph;
-use hamlet_core::ui::widgets::switch::switch;
 use hamlet_core::ui::{AnyView, View, with_cx};
 
 use super::memory;
@@ -42,7 +40,6 @@ const FIELD: f32 = 168.0;
 #[derive(Clone, Debug, PartialEq)]
 struct Facts {
     hand: bool,
-    worker: bool,
     purpose: String,
     /// The profile of the Hall it is of.
     profile: Option<ProfileTag>,
@@ -59,8 +56,6 @@ fn facts(world: &World, agent: Entity) -> Facts {
     Facts {
         hand: world.get::<Kind>(agent).map(|kind| kind.0)
             == Some(protocol::AgentKind::Hand),
-        worker: world.get::<Kind>(agent).map(|kind| kind.0)
-            == Some(protocol::AgentKind::Worker),
         purpose: world
             .get::<hamlet_core::client::realm::Purpose>(agent)
             .map(|purpose| purpose.0.clone())
@@ -169,49 +164,6 @@ fn allowance_field(facts: &Facts) -> AnyView {
     .boxed()
 }
 
-/// The built-in tools an agent can be kept from.
-const TOOLS: [(&str, &str); 6] = [
-    ("read", "Reads files"),
-    ("write", "Writes whole files"),
-    ("edit", "Changes part of a file"),
-    ("bash", "Runs commands"),
-    ("search", "Looks for words in files"),
-    ("find", "Finds files by name"),
-];
-
-/// A switch for each of `agent`'s built-in tools.
-fn tools(agent: Entity, facts: &Facts) -> AnyView {
-    let rows = TOOLS
-        .iter()
-        .map(|&(tool, does)| {
-            let on = derived(move |world: &World| {
-                !world.get::<ToolsOff>(agent).is_some_and(|off| {
-                    off.0.iter().any(|t| t == tool)
-                })
-            })
-            .when(every_frame());
-            let address = facts.address.clone();
-            row((
-                switch(on, move |world, on| {
-                    let sign = if on { '+' } else { '-' };
-                    crate::chat::command(
-                        world,
-                        format!("/tools {address} {sign}{tool}"),
-                    );
-                }),
-                label(tool).bold(true).wrap(false),
-                column((label(does).tone(Tone::Faint),))
-                    .grow(1.0)
-                    .min_width(px(0.0)),
-            ))
-            .gap(8.0)
-            .align(AlignItems::Center)
-            .boxed()
-        })
-        .collect::<Vec<_>>();
-    section(Glyph::Key, "Tools", None, column(rows).gap(6.0))
-}
-
 /// The name of the profile of `tag`, which leads to its page.
 fn profile_link(tag: &ProfileTag) -> AnyView {
     let profile = tag.profile;
@@ -299,15 +251,6 @@ fn facts_sections(
 /// Who it is and what it may spend.
 fn head(_: Entity, facts: &Facts) -> Vec<AnyView> {
     about(facts).into_iter().collect()
-}
-
-/// What it may do: its tools.
-fn powers(agent: Entity, facts: &Facts) -> Vec<AnyView> {
-    let mut parts = Vec::new();
-    if !facts.hand && !facts.worker {
-        parts.push(tools(agent, facts));
-    }
-    parts
 }
 
 /// A part of a page under a hairline: its name, `end` and `body`.
@@ -403,7 +346,6 @@ pub(super) fn sheet(hub: Entity, agent: Entity) -> impl View {
         ),
         memory::skills_section(hub),
         prompt(hub),
-        facts_sections(agent, powers),
     ))
     .gap(0.0)
     .width(percent(100.0)),)),))
