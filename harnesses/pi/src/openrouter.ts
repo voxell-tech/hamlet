@@ -1,5 +1,5 @@
 // OpenRouter's live model list, over pi's built-in snapshot of it.
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 
 const BASE_URL = "https://openrouter.ai/api/v1";
@@ -31,13 +31,8 @@ export function withLiveModels(provider: Provider): Provider {
                     ? credential.access
                     : credential?.key;
             const listed = await listing(root, key, signal);
-            const known = new Map(
-                snapshot
-                    .filter(
-                        (m): m is Model<"openai-completions"> =>
-                            m.api === "openai-completions",
-                    )
-                    .map((m) => [m.id, m]),
+            const known: ReadonlyMap<string, Model<Api>> = new Map(
+                snapshot.map((m) => [m.id, m]),
             );
             return listed.flatMap((entry) => {
                 const model = modelOf(provider.id, root, entry, known);
@@ -88,8 +83,8 @@ function modelOf(
     provider: string,
     root: string,
     entry: unknown,
-    known: ReadonlyMap<string, Model<"openai-completions">>,
-): Model<"openai-completions"> | undefined {
+    known: ReadonlyMap<string, Model<Api>>,
+): Model<Api> | undefined {
     const value = record(entry);
     const id = value.id;
     if (typeof id !== "string" || id === "") return undefined;
@@ -104,7 +99,7 @@ function modelOf(
     const input = rate(pricing.prompt);
     const output = rate(pricing.completion);
     const before = known.get(id);
-    const base: Model<"openai-completions"> = before ?? {
+    const base: Model<Api> = before ?? {
         id,
         name: typeof value.name === "string" ? value.name : id,
         api: "openai-completions",

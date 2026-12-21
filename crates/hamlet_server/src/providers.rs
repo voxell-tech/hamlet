@@ -52,11 +52,24 @@ pub(crate) const FAUX: &str = "faux";
 /// ones the harness knew when it was built.
 const LIVE: [&str; 1] = ["openrouter"];
 
-/// Adds to `list` the models of `before` it does not list.
-fn keep_read(list: &mut Vec<Value>, before: Vec<Value>) {
-    for model in before {
-        let id = Listing::of(&model).id;
-        if !list.iter().any(|m| Listing::of(m).id == id) {
+/// Lays `before`, what was last read from a provider, over `list`,
+/// the snapshot: a model both list keeps the entry read, and one
+/// only read is added.
+fn keep_stored(list: &mut Vec<Value>, before: Vec<Value>) {
+    let stored = before
+        .into_iter()
+        .map(|model| (Listing::of(&model).id, model))
+        .collect::<BTreeMap<_, _>>();
+    for model in list.iter_mut() {
+        let id = Listing::of(model).id;
+        if let Some(kept) = stored.get(&id) {
+            *model = kept.clone();
+        }
+    }
+    let listed =
+        list.iter().map(|m| Listing::of(m).id).collect::<Vec<_>>();
+    for (id, model) in stored {
+        if !listed.contains(&id) {
             list.push(model);
         }
     }
@@ -354,9 +367,13 @@ impl Core<'_, '_> {
             .iter()
             .map(|endpoint| endpoint.name.clone())
             .collect::<Vec<_>>();
+        let serving =
+            self.env.settings.provider().unwrap_or_default();
         names.extend(
             LIVE.iter()
-                .filter(|name| self.credentials.is_configured(name))
+                .filter(|name| {
+                    self.credentials.model(name, serving).is_some()
+                })
                 .map(|name| (*name).to_owned()),
         );
         names
@@ -1042,7 +1059,7 @@ impl Core<'_, '_> {
                         .get(&provider)
                         .cloned()
                         .unwrap_or_default();
-                    keep_read(&mut list, before);
+                    keep_stored(&mut list, before);
                 }
                 for model in &mut list {
                     self.credentials.scrub(model);
@@ -1084,11 +1101,21 @@ impl Core<'_, '_> {
                 })
             }
         };
-        // A request no chief made, such as the refresh at start, does
-        // not settle a check under way; the check's own result does.
+        // A background or catalogue refresh of a provider that is not
+        // the one being checked says nothing of the link; the check's
+        // own result, and the selected provider's refresh, do.
         let checking =
             self.env.settings.link.state == LinkState::Testing;
-        if pending.from.is_some() || !checking {
+        let selected = self
+            .env
+            .settings
+            .provider()
+            .is_none_or(|p| p == pending.provider);
+        let says_link = pending.from.is_some()
+            || (!checking
+                && (selected
+                    || matches!(pending.settles, Settles::Reply)));
+        if says_link {
             self.model_link(
                 if result.error.is_some() {
                     LinkState::Failed
@@ -1670,20 +1697,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_a_live_provider_was_read_to_list_stays_listed() {
-        let mut known = vec![serde_json::json!({"id": "a/b"})];
-        keep_read(
-            &mut known,
+    fn a_live_providers_stored_list_wins_over_its_snapshot() {
+        let mut snapshot = vec![
+            serde_json::json!({"id": "a/b", "contextWindow": 100}),
+            serde_json::json!({"id": "a/c"}),
+        ];
+        keep_stored(
+            &mut snapshot,
             vec![
-                serde_json::json!({"id": "a/b"}),
+                serde_json::json!({"id": "a/b", "contextWindow": 200}),
                 serde_json::json!({"id": "a/b-1214"}),
             ],
         );
-        let ids = known
+        let ids = snapshot
             .iter()
             .map(|m| Listing::of(m).id)
             .collect::<Vec<_>>();
-        assert_eq!(ids, ["a/b", "a/b-1214"]);
+        assert_eq!(ids, ["a/b", "a/c", "a/b-1214"]);
+        assert_eq!(snapshot[0]["contextWindow"], 200);
     }
 
     #[test]
