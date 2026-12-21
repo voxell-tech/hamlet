@@ -10,8 +10,11 @@ use std::process::{ExitStatus, Stdio};
 
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
 
-/// The limits on one command. Only its time, process count and file
-/// size are bounded: its CPU time and memory are not.
+/// The limits on one command. Its CPU time and memory are never
+/// limited. The others are enforced as the caller and the platform
+/// allow: [`Tree::spawn`] does not apply `wall_secs`, which its
+/// caller times, and Windows reports `max_file_mb` as unenforced
+/// ([`unenforced`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Seconds of wall time.
