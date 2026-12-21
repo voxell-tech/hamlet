@@ -413,10 +413,10 @@ fn hear(
                 // how it ended alone, as does an hourly look: an
                 // update that did not go through stays in the banner
                 // until the chief closes it.
-                let kept = updates
-                    .offer
-                    .as_ref()
-                    .is_some_and(|kept| kept.version == offer.version);
+                let kept =
+                    updates.offer.as_ref().is_some_and(|kept| {
+                        kept.version == offer.version
+                    });
                 if asked
                     || (!kept
                         && updates.declined.as_ref()
@@ -429,16 +429,19 @@ fn hear(
                 }
                 updates.offer = Some(offer);
             }
-            Ok(None) if asked => {
-                // The offer kept is no longer newer, so the menu
-                // drops it with the banner.
+            Ok(None) => {
+                // No look found the offer kept still newer, so both
+                // the menu and the banner drop it. Only a look the
+                // chief asked for says how it ended.
                 updates.offer = None;
-                updates.ended = Some(Ended::UpToDate);
+                if asked {
+                    updates.ended = Some(Ended::UpToDate);
+                }
             }
             Err(error) if asked => {
                 updates.ended = Some(Ended::CheckFailed(error));
             }
-            Ok(None) | Err(_) => {}
+            Err(_) => {}
         }
     }
 }
