@@ -45,8 +45,8 @@ and `HOME`, so the chief's programs and toolchains are found. They write
 their own worktree, the hamlet's folders, and a private
 temporary space. Other worktrees, credentials and the database are in
 the realm's folder, and not readable. Network use is
-gated separately by the settings and permissions; a shell request that
-needs the network while it is off can wait for the chief's grant. An
+open by default and gated separately by the settings and permissions; a
+shell request that needs the network while a chief has turned it off can wait for the chief's grant. An
 approval does not remove filesystem confinement.
 
 `crates/hamlet_sandbox/src/mxc.rs` maps a `Policy` to MXC's:
@@ -137,7 +137,7 @@ far as the agent that started it. An agent a parent adds starts with its
 parent's permissions, lowered from Full access to Auto. A lead starts at Auto.
 
 Agents use the chief's own git and machine credentials in the folders,
-and network still needs permission short of Full access. Agents can write
+and, where a chief has turned the network off, it still needs permission short of Full access. Agents can write
 git hooks and config in the folders, including nested repositories, and
 those can later run under the chief's own git (C19, H11, ADR 0007).
 

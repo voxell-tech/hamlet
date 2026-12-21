@@ -557,8 +557,8 @@ Priority: optional
 Architecture: amd64
 Maintainer: Voxell <https://github.com/voxell-tech/hamlet>
 Installed-Size: $(du -sk "$tree" | cut -f1)
-Depends: bubblewrap, libssl3t64 | libssl3, libc6 (>= 2.35), libasound2t64 | libasound2, libudev1, libwayland-client0, libxkbcommon0, libx11-6, libxcursor1, libxi6, libxrandr2, libvulkan1
-Recommends: zenity, mesa-vulkan-drivers, slirp4netns, iptables, iproute2, util-linux
+Depends: bubblewrap, libssl3t64 | libssl3, libc6 (>= 2.35), libasound2t64 | libasound2, libudev1, libwayland-client0, libxkbcommon0, libx11-6, libxcursor1, libxi6, libxrandr2, libvulkan1, slirp4netns, iptables, iproute2, util-linux
+Recommends: zenity, mesa-vulkan-drivers
 Homepage: https://github.com/voxell-tech/hamlet
 Description: $summary
 $(sed 's/^/ /' <<< "$about")
@@ -576,8 +576,8 @@ URL: https://github.com/voxell-tech/hamlet
 # pi's native modules would add what they link against; these are
 # what the window and the sandbox need.
 AutoReqProv: no
-Requires: bubblewrap, openssl-libs, alsa-lib, systemd-libs, libwayland-client, libxkbcommon, libX11, libXcursor, libXi, libXrandr, vulkan-loader
-Recommends: zenity, mesa-vulkan-drivers, slirp4netns, iptables, iproute, util-linux
+Requires: bubblewrap, openssl-libs, alsa-lib, systemd-libs, libwayland-client, libxkbcommon, libX11, libXcursor, libXi, libXrandr, vulkan-loader, slirp4netns, iptables, iproute, util-linux
+Recommends: zenity, mesa-vulkan-drivers
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global __arch_install_post %{nil}

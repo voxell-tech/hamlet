@@ -87,8 +87,8 @@ macOS: without a Developer ID the app is ad-hoc signed and Gatekeeper
 refuses it until the chief chooses Open Anyway in Privacy & Security.
 
 Linux: the packages depend on bubblewrap and OpenSSL, which MXC uses to
-confine commands, and recommend `slirp4netns`, `iptables`, iproute2 and
-util-linux, which it needs to give a command the network.
+confine commands, and on `slirp4netns`, `iptables`, iproute2 and
+util-linux, which it needs to give a command the network, open by default.
 
 Windows: `.github/scripts/hamlet.iss` installs per account with no
 administrator. The sandbox needs Windows 11 24H2 build 26100.9278 or

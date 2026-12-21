@@ -328,7 +328,7 @@ impl Default for Settings {
             effort: None,
             newcomers: protocol::Newcomers::default(),
             context_cap: 0,
-            allow_net: false,
+            allow_net: true,
             endpoints: Vec::new(),
             mcp: protocol::McpView::default(),
             unset: true,

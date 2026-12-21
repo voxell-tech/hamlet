@@ -162,9 +162,9 @@ end when the server stops. Ending them never signals another group: the
 command's own process stays unreaped while its leftovers are kept, so no
 other group can take their group id.
 
-**C19.** Tools have no network unless a chief turns it on for every agent or
-grants it to one (H11). A command that needs the network says so, and is
-held for a chief while its agent has none. The sandbox holds the
+**C19.** Tools have the network by default. A chief can turn it off for every
+agent, and then grant it to one (H11). A command that needs the network says
+so, and is held for a chief while its agent has none. The sandbox holds the
 network all or nothing, with no host filter.
 
 **C20.** A hamlet works on any number of folders, and remembers the ones it
@@ -188,7 +188,8 @@ own:
   free.
 - **Auto-accept edits**: edits of the folders run; each command waits.
 - **Auto**: edits and commands run, and the sandbox is the guard. The
-  network and the acts a chief reserved still wait.
+  acts a chief reserved still wait, and so does the network where a chief
+  has turned it off.
 - **Full access**: edits and commands run with no sandbox and the network
   open (ADR 0018). The acts a chief reserved and new folders still wait.
 

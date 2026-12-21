@@ -71,7 +71,9 @@ async fn web_open_asks_the_window_in_front_and_gives_its_answer() {
             words("Done."),
         ],
     );
-    let mut s = Session::start(faux).await;
+    // The network is off, as this test expects.
+    let mut s =
+        Session::start_with(faux, &[("HAMLET_NET", "0")]).await;
     let ada = s.found("docs", "ada", "keep the docs").await;
     let now = chat(ada);
     s.chief.open(&now).await;
@@ -115,7 +117,9 @@ async fn a_page_on_another_machine_waits_for_the_chief_without_the_network()
             words("Done."),
         ],
     );
-    let mut s = Session::start(faux).await;
+    // The network is off, as this test expects.
+    let mut s =
+        Session::start_with(faux, &[("HAMLET_NET", "0")]).await;
     let ada = s.found("docs", "ada", "keep the docs").await;
     s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
     s.chief.tell(ada, "Look at example.com.").await;
