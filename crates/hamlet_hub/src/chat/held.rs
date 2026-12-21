@@ -670,10 +670,7 @@ mod tests {
             steering: true,
             ..waits
         });
-        assert_eq!(
-            waiting_words(&world, chat, "line"),
-            "Steer"
-        );
+        assert_eq!(waiting_words(&world, chat, "line"), "Steer");
         let (world, chat) = setup(waits);
         assert_eq!(waiting_words(&world, chat, "line"), "Queued");
     }
