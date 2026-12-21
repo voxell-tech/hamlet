@@ -424,7 +424,12 @@ function servedModel(
     provider: Provider | undefined,
 ): Model<Api> {
     const models = provider?.getModels() ?? [];
-    const [like] = models;
+    // OpenRouter serves every model it lists over its common API, so
+    // one not yet listed is called like that.
+    const like =
+        (provider?.id === "openrouter"
+            ? models.find((m) => m.api === "openai-completions")
+            : undefined) ?? models[0];
     if (like !== undefined)
         return (
             models.find((m) => m.id === ref.id) ?? {

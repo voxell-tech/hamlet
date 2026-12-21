@@ -5,6 +5,7 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { claudeProvider } from "./claude.ts";
+import { withLiveModels } from "./openrouter.ts";
 import {
     CHATGPT_REFUSAL,
     chatgptHeaders,
@@ -30,7 +31,8 @@ export function providers(home?: string): Provider[] {
                     ? { oauth: p.auth.oauth }
                     : {}),
             },
-        }));
+        }))
+        .map((p) => (p.id === "openrouter" ? withLiveModels(p) : p));
     // ChatGPT through Codex's sign-in and address (ADR 0006): its token
     // also reads the plan's usage, and each answer tells its limits.
     const oauth = codex.auth.oauth;

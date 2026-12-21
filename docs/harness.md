@@ -72,6 +72,15 @@ stays), `ended` or `unknown`. A runtime that fails with a withdrawal
 unanswered leaves it unknown to the server, which tells the chief to
 try again.
 
+### OpenRouter's models
+
+pi's own OpenRouter list is a snapshot made when pi was built, so it
+lacks newer models and dated variants. A `refresh` of `openrouter` reads
+the live list, `GET /models/user` with the key (else `GET /models`), and
+lists every chat model it names over the snapshot's. The server asks for
+it at start and on the models page's Refresh once OpenRouter is signed
+in to, and keeps the last list when a read fails.
+
 ### Provider limits
 
 A `provider_request` with the action `limits` asks how much of a

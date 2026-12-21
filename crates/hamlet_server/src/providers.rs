@@ -47,6 +47,21 @@ const LOCAL_RATE: f64 = 0.1;
 /// The provider of the faux models a faux realm runs.
 pub(crate) const FAUX: &str = "faux";
 
+/// The built-in providers whose models are also read from them once
+/// signed in to, so each model they list can be chosen, not only the
+/// ones the harness knew when it was built.
+const LIVE: [&str; 1] = ["openrouter"];
+
+/// Adds to `list` the models of `before` it does not list.
+fn keep_read(list: &mut Vec<Value>, before: Vec<Value>) {
+    for model in before {
+        let id = Listing::of(&model).id;
+        if !list.iter().any(|m| Listing::of(m).id == id) {
+            list.push(model);
+        }
+    }
+}
+
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.add_timer(expiry_due, expire);
 }
@@ -315,11 +330,10 @@ impl Core<'_, '_> {
             Settles::Reply,
         )?;
         if !self.providers.faux {
-            let endpoints = self.env.settings.endpoints.clone();
-            for endpoint in &endpoints {
+            for name in self.listed_live() {
                 self.send_provider_request(
                     None,
-                    &endpoint.name,
+                    &name,
                     ProviderRequestAction::Refresh,
                     None,
                     None,
@@ -328,6 +342,24 @@ impl Core<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// The providers whose models are read from them live: each
+    /// endpoint, and each provider of [`LIVE`] that is signed in to.
+    fn listed_live(&self) -> Vec<String> {
+        let mut names = self
+            .env
+            .settings
+            .endpoints
+            .iter()
+            .map(|endpoint| endpoint.name.clone())
+            .collect::<Vec<_>>();
+        names.extend(
+            LIVE.iter()
+                .filter(|name| self.credentials.is_configured(name))
+                .map(|name| (*name).to_owned()),
+        );
+        names
     }
 
     fn send_provider_request(
@@ -596,7 +628,7 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let endpoints =
             if refresh == Some(true) && !self.providers.faux {
-                self.env.settings.endpoints.clone()
+                self.listed_live()
             } else {
                 Vec::new()
             };
@@ -608,7 +640,7 @@ impl Core<'_, '_> {
         for endpoint in &endpoints {
             self.send_provider_request(
                 Some((client, id)),
-                &endpoint.name,
+                endpoint,
                 ProviderRequestAction::Refresh,
                 None,
                 None,
@@ -999,6 +1031,19 @@ impl Core<'_, '_> {
                 grouped.entry(pending.provider.clone()).or_default();
             }
             for (provider, mut list) in grouped {
+                // What the harness knows is the least a live provider
+                // lists: it does not drop the models read from it.
+                if pending.action == ProviderRequestAction::Describe
+                    && LIVE.contains(&provider.as_str())
+                {
+                    let before = self
+                        .providers
+                        .lists
+                        .get(&provider)
+                        .cloned()
+                        .unwrap_or_default();
+                    keep_read(&mut list, before);
+                }
                 for model in &mut list {
                     self.credentials.scrub(model);
                 }
@@ -1623,6 +1668,23 @@ fn plainly(error: &str, action: &ProviderRequestAction) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_live_provider_was_read_to_list_stays_listed() {
+        let mut known = vec![serde_json::json!({"id": "a/b"})];
+        keep_read(
+            &mut known,
+            vec![
+                serde_json::json!({"id": "a/b"}),
+                serde_json::json!({"id": "a/b-1214"}),
+            ],
+        );
+        let ids = known
+            .iter()
+            .map(|m| Listing::of(m).id)
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["a/b", "a/b-1214"]);
+    }
 
     #[test]
     fn a_card_kept_before_images_takes_what_its_provider_lists() {
