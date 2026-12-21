@@ -21,11 +21,18 @@ any of them, and one machine can be several.
   at the level `view`, `chat` or `full`, which the server enforces and a
   client's word about its level is never taken (ADR 0004).
 
-The server is the one place that decides. A host asks it to allow every
-tool call and every change to the record, as ADR 0001 had the harness ask,
-and carries out only what it allows, under the permissions and limits as
-they are then. A host holds no model keys and no other device's token, and
-its token opens only the agents on it.
+The server decides what is allowed, and the host enforces it. The server
+gives a host the policy of each of its agents: its permissions (the level of
+ADR 0018 and C21), the folders it reaches, the tools it may use and what it
+may spend, as a grant that runs to an expiry. The host keeps the policy and
+rules on every tool call and every change to the record by it, on its own,
+so the server being down does not pause a call. It reports each call, with
+its policy and result, to the server's record, and keeps the reports it
+cannot send until it can. A host holds no model keys and no other device's
+token, and its token opens only the agents on it.
+
+A call that a policy holds for a chief waits for the chief's answer, which
+needs the server and a client; it waits while either is away.
 
 ## Model calls
 
@@ -54,6 +61,8 @@ allows it. A rented host has no subscription login, only proxied models.
   one host's loss cannot be told from the server's. ADR 0001 put the loop
   there so agents keep working while the chief's machine is off; a rented
   host does that, for the agents on it.
+- The server allows each tool call. Rejected: an outage of the server pauses
+  every agent's every call.
 - Agents free to move between hosts at any moment. Rejected for now: an
   agent's conversation is in its host's store, so a move is a decision of
   its own (open decision 3).
@@ -67,18 +76,27 @@ allows it. A rented host has no subscription login, only proxied models.
   and version it began in, and a harness holds no host tools of its own. It
   runs in the host's sandbox, and the reach rules of `docs/sandbox.md` are
   now enforced by the host and chosen by the server.
-- ADR 0002 and ADR 0005 need a second look. pi-durable's store is on the
-  host, so a conversation is in two places while its host is up: the host's
-  store, which the loop recovers from, and the server's log, which clients
-  read, in order and once, and which is the only copy a client sees while
-  the host is offline. The server never edits a conversation; a rewind is
-  asked of the host.
+- The host is the truth of a conversation. pi-durable's store, on the host,
+  holds it (ADR 0002 stands: pi owns the conversation), and the loop
+  recovers from it. The server keeps a copy that clients read, in order and
+  once, and that a client sees while the host is offline. The copy is
+  rebuilt from the host and never edited: a rewind is asked of the host, and
+  a copy lost with the server is made again when the host reconnects. ADR
+  0005 changes in this one part: the server's store keeps Hamlet's records,
+  and for a conversation only a copy.
+- The host enforces a policy it holds, so an agent on an online host keeps
+  working when the server is away. Two things follow. A change of policy by
+  a chief (a lower level, a tool turned off, a spent budget) reaches a host
+  only when it is connected, so a grant is short and a host that cannot
+  renew one stops its agents at its expiry, and a cost the host cannot yet
+  report is held to the grant's allowance. A model call through the proxy
+  still needs the server (open decision 1).
 - A client's request for an agent whose host is offline is kept and tells
   the chief that the host is offline; a paused agent's budget and timeouts
   do not run (open decision 2).
-- Every tool call is logged by the server per host. A host's token is
-  minted when a chief grants the role, shown once, kept on the host and
-  stored as a hash, and revoked in one act.
+- Every tool call is logged by the server per host, from the host's reports.
+  A host's token is minted when a chief grants the role, shown once, kept
+  on the host and stored as a hash, and revoked in one act.
 - The server and a host are separate programs. A server on a chief's own
   machine is the first build (ADR 0001's last consequence still holds) and a
   host runs on the same machine, reached by a local socket; moving the
@@ -98,8 +116,8 @@ allows it. A rented host has no subscription login, only proxied models.
    go with it.
 4. Rotating the server's key.
 5. Backing up the server's database.
-6. Whether the server's log of a conversation is the truth a lost host can
-   be rebuilt from, or only a copy for clients.
+6. How long a grant lasts, and what a host does at its expiry while the
+   server is away.
 7. Whether the server on the cloud is a new program, a Rust one compiled for
    it, or today's server in a container.
 
