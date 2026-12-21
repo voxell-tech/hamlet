@@ -5,13 +5,13 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { claudeProvider } from "./claude.ts";
-import { withLiveModels } from "./openrouter.ts";
 import {
     CHATGPT_REFUSAL,
     chatgptHeaders,
     chatgptRefused,
     seen,
 } from "./limits.ts";
+import { withLiveModels } from "./openrouter.ts";
 
 /** The providers a chief signs in to with a subscription (ADR 0006). */
 export const SUBSCRIPTIONS = ["chatgpt", "openrouter", "claude"];

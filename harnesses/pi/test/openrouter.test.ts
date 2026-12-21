@@ -1,6 +1,6 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { createModels } from "@earendil-works/pi-ai";
 import type { Credential } from "@earendil-works/pi-ai";
+import { createModels } from "@earendil-works/pi-ai";
+import { afterEach, expect, test, vi } from "vitest";
 import { providers } from "../src/provider-set.ts";
 
 afterEach(() => {
