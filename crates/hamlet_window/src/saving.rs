@@ -156,6 +156,9 @@ pub(crate) fn screen() -> impl View {
                                 world.resource_mut::<Saves>();
                             saves.closing = false;
                             saves.then = None;
+                            world.remove_resource::<
+                                crate::updates::Restarting,
+                            >();
                         }),
                         bad_action(
                             Glyph::Leave,

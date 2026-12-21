@@ -409,6 +409,12 @@ fn hear(
         }
         match found {
             Ok(Some(offer)) => {
+                if asked
+                    || updates.declined.as_ref()
+                        != Some(&offer.version)
+                {
+                    updates.ended = None;
+                }
                 if asked {
                     updates.declined = None;
                 }
@@ -502,7 +508,7 @@ pub(crate) fn dismiss(world: &mut World) {
 
 /// The update the window passes on as it closes.
 #[derive(Resource)]
-struct Restarting {
+pub(crate) struct Restarting {
     version: Version,
     file: PathBuf,
 }
