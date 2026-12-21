@@ -7,7 +7,9 @@ use bevy::app::App;
 use bevy::ecs::world::World;
 use bevy::ui::{PositionType, UiRect, Val, px};
 use hamlet_core::fynix::tokens::Tone;
-use hamlet_core::fynix::views::{FrameProps, column, row};
+use hamlet_core::fynix::views::{
+    BehaviorExt, FrameProps, column, row,
+};
 use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::ui::styles::{
