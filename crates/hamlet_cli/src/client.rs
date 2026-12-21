@@ -36,7 +36,8 @@ async fn hello(address: &ServerAddress) -> Result<Client> {
     let mut client = Client(socket);
     client
         .send(ClientMessage::Hello(Hello {
-            token: address.token.clone(),
+            token: Some(address.token.clone()),
+            device: None,
             v: VERSION,
         }))
         .await?;

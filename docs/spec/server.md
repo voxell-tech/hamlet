@@ -227,7 +227,7 @@ no git program is run on them (ADR 0011).
 ## Devices
 
 **S31.** A chief reaches the server from devices, each with a name that is
-unique among the living ones, a token of its own and a level: `view` reads,
+unique among the living ones, a key of its own and a level: `view` reads,
 `chat` also talks to agents (says, withdraws, steers, stops, resumes,
 rewinds, compacts, retries and uploads), and `full` does everything else.
 The connection token (S7) is the token of the realm's first device, the
@@ -241,17 +241,19 @@ checked where the message is taken in.
 eight characters from an alphabet without look-alikes that lives five
 minutes, works once for that level; ten wrong tries in a row burn every
 open code. A new device sends it in `pair` as its first
-message with the name it wants and is given its token once. A name another
+message with the name it wants and its public key. A name another
 device has is refused with the next free one suggested. The invitation
 carries a list of addresses and the pin of the server's public key, never
 one address alone, so a way of reaching the server can be added without
 changing what a device holds. The server listens off loopback only over
 TLS, never in plain.
 
-**S33.** Only the SHA-256 of a device's token is kept: the token is shown
-once, in the answer to the pairing, and no token or code is logged, written
-to a conversation or sent to a model. A revoked token is refused, and the
-open connections of its device close at once. Pairing and revoking are
+**S33.** A paired device keeps a keypair and proves it holds the private
+key to log in; the server keeps only the public key, from the pairing, and
+no token. The proof is a signature over a challenge made for the
+connection, the device's id and the server's pin, so it cannot be replayed.
+No code or challenge is logged, written to a conversation or sent to a
+model. A revoked device is refused, and its open connections close at once. Pairing and revoking are
 decisions of the record. A device's last time seen is kept at most a
 minute late.
 

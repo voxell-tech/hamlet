@@ -55,14 +55,28 @@ fn chat() -> ChatRef {
     ChatRef { with: agent() }
 }
 
+/// 43 characters, the size of a public key or a challenge.
+const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+/// 43 characters; two make the 86 of a signature.
+const SIGNATURE: &str = KEY;
+
 #[test]
 fn hello_carries_the_version_and_token() {
     client(
         ClientMessage::Hello(Hello {
             v: VERSION,
-            token: "test-token".into(),
+            token: Some("test-token".into()),
+            device: None,
         }),
         json!({"type": "hello", "v": VERSION.to_string(), "token": "test-token"}),
+    );
+    client(
+        ClientMessage::Hello(Hello {
+            v: VERSION,
+            token: None,
+            device: Some(DeviceId(2)),
+        }),
+        json!({"type": "hello", "v": VERSION.to_string(), "device": 2}),
     );
 }
 
@@ -646,10 +660,18 @@ fn devices_pair_invite_and_change_keep_their_shape() {
         ClientMessage::Pair(Pair {
             code: "K7QM2XRT".into(),
             name: "iPhone".into(),
+            key: KEY.into(),
             v: VERSION,
         }),
-        json!({"type": "pair", "v": "0.1.0", "code": "K7QM2XRT", "name": "iPhone"}),
+        json!({"type": "pair", "v": "0.1.0", "code": "K7QM2XRT", "name": "iPhone", "key": KEY}),
     );
+    client(
+        ClientMessage::Prove(Prove {
+            signature: SIGNATURE.repeat(2),
+        }),
+        json!({"type": "prove", "signature": SIGNATURE.repeat(2)}),
+    );
+    server(json!({"type": "challenge", "challenge": KEY}));
     client(
         ClientMessage::Device(DeviceRequest::Invite {
             id: id(),
@@ -677,7 +699,7 @@ fn devices_pair_invite_and_change_keep_their_shape() {
         json!({"type": "welcome", "device": 1, "name": "Mac", "level": "full"}),
     );
     server(
-        json!({"type": "paired", "device": 2, "name": "iPhone", "level": "chat", "token": "t"}),
+        json!({"type": "paired", "device": 2, "name": "iPhone", "level": "chat"}),
     );
     let ServerMessage::Invitation(invitation) = server(json!({
         "type": "invitation", "to": ID, "code": "K7QM2XRT", "expires": 5,

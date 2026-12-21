@@ -1,8 +1,12 @@
-{"from":"client","message":{"code":"[REDACTED]","name":"iPhone","type":"pair","v":"0.1.0"}}
-{"from":"server","message":{"device":2,"level":"chat","name":"iPhone","token":"[REDACTED]","type":"paired"}}
+{"from":"client","message":{"code":"[REDACTED]","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"iPhone","type":"pair","v":"0.1.0"}}
+{"from":"server","message":{"device":2,"level":"chat","name":"iPhone","type":"paired"}}
 {"from":"server","message":{"device":2,"level":"chat","name":"iPhone","type":"welcome"}}
 {"from":"client","message":{"id":"6f1d1a8e-4b0c-4a53-9e3e-0b9f2d6c7a11","kind":"invite","level":"chat","name":"iPhone","type":"device"}}
 {"from":"server","message":{"addresses":["ws://127.0.0.1:41337"],"code":"[REDACTED]","expires":1797233360000,"to":"6f1d1a8e-4b0c-4a53-9e3e-0b9f2d6c7a11","type":"invitation"}}
 {"from":"client","message":{"device":2,"id":"7a2e2b9f-5c1d-4b64-8f4f-1c0a3e7d8b22","kind":"rename","name":"iPhone 2","type":"device"}}
 {"from":"client","message":{"device":2,"id":"8b3f3cae-6d2e-4c75-9a50-2d1b4f8e9c33","kind":"revoke","type":"device"}}
 {"from":"server","message":{"changes":[{"device":{"id":2,"level":"chat","local":false,"name":"iPhone 2","online":true,"pairedAt":1797233100000},"type":"device"},{"id":2,"type":"device-gone"}],"epoch":1,"revision":3,"type":"change"}}
+{"from":"client","message":{"device":2,"type":"hello","v":"0.1.0"}}
+{"from":"server","message":{"challenge":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","type":"challenge"}}
+{"from":"client","message":{"signature":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","type":"prove"}}
+{"from":"server","message":{"device":2,"level":"chat","name":"iPhone","type":"welcome"}}

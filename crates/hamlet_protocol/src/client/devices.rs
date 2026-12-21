@@ -1,5 +1,5 @@
-//! The devices a chief pairs with the server: each reaches it with a
-//! token of its own, at a level, and can be revoked (S31).
+//! The devices a chief pairs with the server: each keeps a key of its
+//! own and proves it holds it, at a level, and can be revoked (S31).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -110,7 +110,44 @@ pub struct Pair {
     /// What the chief calls this device, such as `iPhone`.
     #[schemars(length(min = 1, max = 40))]
     pub name: String,
+    /// The device's public key, as unpadded URL-safe base64 of its
+    /// 32 bytes. The device keeps the private one.
+    #[schemars(
+        length(min = 43, max = 43),
+        regex(pattern = "^[A-Za-z0-9_-]{43}$")
+    )]
+    pub key: String,
     pub v: Version,
+}
+
+/// The answer to a `hello` with a `device`: 32 random bytes, as
+/// unpadded URL-safe base64, for the device to sign. It is good once,
+/// for this connection's hello window.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Challenge {
+    #[schemars(
+        length(min = 43, max = 43),
+        regex(pattern = "^[A-Za-z0-9_-]{43}$")
+    )]
+    pub challenge: String,
+}
+
+/// A device's proof that it holds its key: the signature, as
+/// unpadded URL-safe base64 of its 64 bytes, of the challenge with
+/// the device's id and, on a TLS link, the server's pin.
+#[derive(
+    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Prove {
+    #[schemars(
+        length(min = 86, max = 86),
+        regex(pattern = "^[A-Za-z0-9_-]{86}$")
+    )]
+    pub signature: String,
 }
 
 /// A request about the devices. Every kind needs the `full` level.
@@ -130,7 +167,7 @@ pub enum DeviceRequest {
         #[schemars(length(min = 1, max = 40))]
         name: Option<String>,
     },
-    /// Revokes a device: its token stops working and its open
+    /// Revokes a device: its key stops working and its open
     /// connections close with 4005. The local device cannot be.
     #[serde(rename = "revoke")]
     Revoke { device: DeviceId, id: RequestId },
@@ -156,9 +193,9 @@ pub struct Welcome {
     pub name: String,
 }
 
-/// The answer to a `pair` that worked, with the token the device
-/// keeps and sends in `hello` from now on. It is sent once and the
-/// server keeps only a hash of it.
+/// The answer to a `pair` that worked. The device logs in from now on
+/// with `hello` and its `device`, proving it holds the key it sent;
+/// the server keeps only the public one.
 #[derive(
     Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
 )]
@@ -167,7 +204,6 @@ pub struct Paired {
     pub device: DeviceId,
     pub level: DeviceLevel,
     pub name: String,
-    pub token: String,
 }
 
 /// The answer to an `invite`: how another device pairs. A link is

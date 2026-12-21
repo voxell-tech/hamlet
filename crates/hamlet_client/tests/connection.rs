@@ -144,7 +144,8 @@ async fn hello_precedes_the_outbox_and_received_state_fills_the_world()
         received[0],
         protocol::ClientMessage::Hello(protocol::Hello {
             v: protocol::VERSION,
-            token: "window-token".into(),
+            token: Some("window-token".into()),
+            device: None,
         })
     );
     for (message, id, text) in [
@@ -268,7 +269,8 @@ async fn a_reconnection_keeps_the_realm_and_sends_offline_requests_after_hello()
         received[0],
         protocol::ClientMessage::Hello(protocol::Hello {
             v: protocol::VERSION,
-            token: "window-token".into(),
+            token: Some("window-token".into()),
+            device: None,
         })
     );
     let protocol::ClientMessage::Say(message) = &received[1] else {
