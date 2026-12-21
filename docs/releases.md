@@ -124,9 +124,17 @@ header names, and skips signing without them.
 ## Updates
 
 An installed release looks for a newer one while its window is open,
-when the chief picks **Check for Updates** in the Hamlet menu, and when
-the chief picks another channel in Settings > Updates.
+when the chief picks **Check for Updates** in the Hamlet menu or in
+Settings > Updates, and when the chief picks another channel there.
 `hamlet_update` holds the looking, the download and the putting in place.
+
+A banner at the bottom left of the window shows each step: the look
+the chief asked for, and whether it found Hamlet up to date or could
+not look; a newer release, with **Restart** (or **Download**, for a
+copy that cannot update itself) and **Later**; the download with its
+percent and a bar; the restart; and an update that could not be handed
+over. **Later** and **Close** leave the banner until the chief asks
+again. The hourly looks show the banner only when they find a release.
 
 A copy follows one of three channels:
 
