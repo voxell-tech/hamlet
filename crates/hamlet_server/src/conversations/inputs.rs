@@ -12,6 +12,7 @@ use hamlet_store::schema::{conversation, input};
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumString, IntoStaticStr};
 
+use super::Kind;
 use super::marks::Mark;
 use crate::realm::change::Change;
 
@@ -684,13 +685,16 @@ pub(crate) fn is_busy(
 
 /// Whether `agent` has a turn running or on its way. What a stop
 /// holds in a conversation waits for a chief, not for a turn, so it
-/// does not make the agent busy.
+/// does not make the agent busy, and neither does an errand, a
+/// background model call made for it (a parent's review of a chief's
+/// instruction, a verdict) that is no turn of its own.
 pub(crate) fn is_agent_busy(
     db: &mut Db,
     agent: AgentId,
 ) -> Result<bool> {
     let rows = conversation::table
         .filter(conversation::agent.eq(agent))
+        .filter(conversation::kind.ne(Kind::Errand))
         .select((conversation::id, conversation::held))
         .load::<(ConversationId, bool)>(db)?;
     let held = rows
