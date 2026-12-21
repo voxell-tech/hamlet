@@ -169,7 +169,6 @@ fn card(phase: Phase) -> impl View {
         }
         kinds::card((column(parts).gap(space.gap),))
             .status(kind)
-            .tagged(theme.shadow())
             .width(px(WIDTH))
             .position(PositionType::Absolute)
             .inset(UiRect {
@@ -178,6 +177,7 @@ fn card(phase: Phase) -> impl View {
                 right: Val::Auto,
                 bottom: px(space.bar),
             })
+            .tagged(theme.shadow())
             .rules(rules::floating)
     })
 }
