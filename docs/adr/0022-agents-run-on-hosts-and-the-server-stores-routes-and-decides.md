@@ -28,7 +28,8 @@ may spend, as a grant that runs to an expiry. The host keeps the policy and
 rules on every tool call and every change to the record by it, on its own,
 so the server being down does not pause a call. It reports each call, with
 its policy and result, to the server's record, and keeps the reports it
-cannot send until it can. A host holds no model keys and no other device's
+cannot send until it can. A host holds no provider API keys; a chief-owned
+host may hold its chief's subscription login. It holds no other device's
 token, and its token opens only the agents on it.
 
 A call that a policy holds for a chief waits for the chief's answer, which
