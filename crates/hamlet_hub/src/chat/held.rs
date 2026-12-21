@@ -122,7 +122,7 @@ fn waiting_words(
         .and_then(|transcript| transcript.item(id))
         .is_some_and(|item| item.steering);
     match steering {
-        true => "Joining the turn",
+        true => "Steer",
         false => "Queued",
     }
 }
@@ -672,7 +672,7 @@ mod tests {
         });
         assert_eq!(
             waiting_words(&world, chat, "line"),
-            "Joining the turn"
+            "Steer"
         );
         let (world, chat) = setup(waits);
         assert_eq!(waiting_words(&world, chat, "line"), "Queued");
