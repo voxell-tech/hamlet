@@ -1,5 +1,4 @@
-//! The field a message is typed in, with chips for attachments and
-//! agents.
+//! The field a message is typed in, with chips for attachments.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -7,33 +6,17 @@ use std::ops::Range;
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
-use bevy::ecs::query::Changed;
 use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::input_focus::{FocusCause, InputFocus};
 use hamlet_core::fynix::views::{
-    Atom, Caret, Piece, Plain, PlainAtom, RichField,
+    Caret, Piece, Plain, PlainAtom, RichField,
 };
-use hamlet_core::ui::markdown::{agent_addresses, is_address_in};
 
 use super::{ChatField, Draft, attach};
 use crate::convo::Convo;
-use crate::reference::chip_of;
 
 /// What the key of an agent's chip in the field opens with.
-const REFERENCE: &str = "reference:";
-
-/// What stands for an atom in [`flat`] text.
-const ATOM: &str = "\u{FFFC}";
-
-/// A Hub's field's content as last seen, in [`flat`] text, and its
-/// agent chips.
-#[derive(Component, Default)]
-pub(super) struct Typed {
-    flat: String,
-    chips: u64,
-}
-
 /// A Hub's unsent line of each chat, kept while another is shown.
 #[derive(Component, Default)]
 pub(super) struct Unsent(HashMap<Entity, Vec<Piece>>);
@@ -53,7 +36,6 @@ pub(super) struct Holds(Entity);
 pub(super) fn swap_drafts(
     convos: Query<&Convo>,
     drafts: Query<&Unsent>,
-    mut typed: Query<&mut Typed>,
     mut fields: Query<(
         Entity,
         &ChatField,
@@ -74,10 +56,6 @@ pub(super) fn swap_drafts(
             .ok()
             .and_then(|unsent| unsent.0.get(&convo.chat).cloned())
             .unwrap_or_default();
-        // Not an edit to read addresses in.
-        if let Ok(mut typed) = typed.get_mut(of.0) {
-            typed.flat = flat(&draft);
-        }
         if !draft.is_empty() || !field.is_empty() {
             field.set_content(draft);
         }
@@ -266,22 +244,6 @@ pub(super) fn typed(world: &mut World, hub: Entity) -> Option<Plain> {
     })
 }
 
-/// The chip of what `address` names for `hub`'s field, which is sent
-/// as `words`.
-pub(super) fn reference(
-    world: &mut World,
-    hub: Entity,
-    address: &str,
-    words: &str,
-) -> Option<Atom> {
-    let key = {
-        let mut typed = world.get_mut::<Typed>(hub)?;
-        typed.chips += 1;
-        format!("{REFERENCE}{}", typed.chips)
-    };
-    chip_of(world, address, words, key)
-}
-
 /// Replaces the bytes `range` of the text of `hub`'s
 /// field with `with`, the caret after it.
 pub(super) fn replace(
@@ -358,187 +320,4 @@ pub fn refocus(
             focus.set(node, FocusCause::Pressed);
         }
     }
-}
-
-/// `pieces` as one text, each atom one [`ATOM`].
-fn flat(pieces: &[Piece]) -> String {
-    pieces
-        .iter()
-        .map(|piece| match piece {
-            Piece::Text(text) => text.as_str(),
-            Piece::Atom(_) => ATOM,
-        })
-        .collect()
-}
-
-/// The part of `now` an edit of `was` put there.
-fn edited(was: &str, now: &str) -> Range<usize> {
-    let head = was
-        .char_indices()
-        .zip(now.chars())
-        .find(|((_, a), b)| a != b)
-        .map_or(was.len().min(now.len()), |((at, _), _)| at);
-    let tail = was[head..]
-        .chars()
-        .rev()
-        .zip(now[head..].chars().rev())
-        .take_while(|(a, b)| a == b)
-        .map(|(a, _)| a.len_utf8())
-        .sum::<usize>();
-    head..now.len() - tail
-}
-
-/// Whether the address at `part` is whole: followed, or pasted at
-/// once.
-fn is_whole(
-    text: &str,
-    part: &Range<usize>,
-    edit: &Range<usize>,
-) -> bool {
-    let after = &text[part.end..];
-    let ended = after.starts_with(ATOM)
-        || after.chars().next().is_some_and(|c| {
-            c.is_whitespace() || c.is_ascii_punctuation()
-        });
-    ended || (edit.start <= part.start && part.end <= edit.end)
-}
-
-/// Chips what was typed or pasted at the end of the frame the field
-/// took it in, so it is never drawn as its words first: the field's
-/// change handler runs only after its next frame's text is laid out.
-pub(super) fn chip_early(
-    fields: Query<(&ChatField, &RichField), Changed<RichField>>,
-    mut commands: Commands,
-) {
-    for (of, field) in &fields {
-        let (hub, pieces) = (of.0, field.pieces());
-        commands.queue(move |world: &mut World| {
-            chip_references(world, hub, &pieces);
-        });
-    }
-}
-
-/// Turns each address the last edit of `hub`'s field wrote whole
-/// into its chip.
-pub(super) fn chip_references(
-    world: &mut World,
-    hub: Entity,
-    pieces: &[Piece],
-) {
-    let now = flat(pieces);
-    let Some(mut typed) = world.get_mut::<Typed>(hub) else {
-        return;
-    };
-    let was = std::mem::replace(&mut typed.flat, now.clone());
-    let edit = edited(&was, &now);
-    if edit.is_empty() {
-        return;
-    }
-    let mut out = Vec::new();
-    // Each part of `out` with the part of `now` it was.
-    let mut parts = Vec::<(Range<usize>, Part)>::new();
-    let mut chipped = false;
-    let mut at = 0;
-    let mut plain = 0;
-    let text_part = |out: &mut Vec<Piece>,
-                     parts: &mut Vec<(Range<usize>, Part)>,
-                     words: &str,
-                     at: usize,
-                     plain: &mut usize| {
-        if !words.is_empty() {
-            out.push(Piece::Text(words.into()));
-            parts.push((at..at + words.len(), Part::Text(*plain)));
-            *plain += words.len();
-        }
-    };
-    for piece in pieces {
-        let text = match piece {
-            Piece::Text(text) => text,
-            Piece::Atom(atom) => {
-                out.push(piece.clone());
-                let key = atom.key().to_string();
-                parts.push((at..at + ATOM.len(), Part::Atom(key)));
-                at += ATOM.len();
-                continue;
-            }
-        };
-        let mut from = 0;
-        let is_address = is_address_in(world);
-        for (part, address) in agent_addresses(text, is_address) {
-            let whole = at + part.start..at + part.end;
-            let touched =
-                whole.start <= edit.end && edit.start <= whole.end;
-            if !touched || !is_whole(&now, &whole, &edit) {
-                continue;
-            }
-            let key = {
-                let Some(mut typed) = world.get_mut::<Typed>(hub)
-                else {
-                    return;
-                };
-                typed.chips += 1;
-                format!("{REFERENCE}{}", typed.chips)
-            };
-            let words = &text[part.clone()];
-            let Some(atom) =
-                chip_of(world, &address, words, key.clone())
-            else {
-                continue;
-            };
-            text_part(
-                &mut out,
-                &mut parts,
-                &text[from..part.start],
-                at + from,
-                &mut plain,
-            );
-            out.push(Piece::Atom(atom));
-            parts.push((whole, Part::Atom(key)));
-            chipped = true;
-            from = part.end;
-        }
-        text_part(
-            &mut out,
-            &mut parts,
-            &text[from..],
-            at + from,
-            &mut plain,
-        );
-        at += text.len();
-    }
-    if !chipped {
-        return;
-    }
-    // The caret stays at the end of what was typed or pasted.
-    let caret = edit.end;
-    let place = parts.iter().find_map(|(part, kind)| match kind {
-        Part::Text(plain)
-            if part.contains(&caret) || part.end == caret =>
-        {
-            Some(Caret::Offset(plain + caret - part.start))
-        }
-        Part::Atom(key)
-            if part.start < caret && caret <= part.end =>
-        {
-            Some(Caret::After(key.clone()))
-        }
-        Part::Text(_) | Part::Atom(_) => None,
-    });
-    if let Some(mut typed) = world.get_mut::<Typed>(hub) {
-        typed.flat = flat(&out);
-    }
-    with_field(world, hub, |mut field| {
-        field.set_content(out);
-        if let Some(place) = place {
-            field.set_caret(place);
-        }
-    });
-}
-
-/// A part of the field's content.
-enum Part {
-    /// Words, from this byte of the text without its chips.
-    Text(usize),
-    /// A chip, by its key.
-    Atom(String),
 }

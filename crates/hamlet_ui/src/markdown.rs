@@ -18,13 +18,11 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use bevy_fynix::views::Atom;
 
 pub use self::draw::{
     ATOM, AtomWords, Face, Ink, JOINER, document, fixed, page,
     picture_words, rich, typed, typed_with, unsettle,
 };
-pub use self::links::agent_addresses;
 pub use self::marks::{Inks, marks};
 pub use self::parse::{Reading, hashed, parse, parse_typed};
 use crate::AnyView;
@@ -51,8 +49,6 @@ pub enum Target {
     Path(String),
     /// An agent's or a profile's address, which may name no one.
     Agent(String),
-    /// An [`Target::Agent`] in words that still grow, drawn as words.
-    AgentWords(String),
 }
 
 /// A run of text in one style.
@@ -124,6 +120,8 @@ pub enum Anchor {
     Web(String),
     /// A file or a folder, with every link on the way to it followed.
     File(PathBuf),
+    /// An agent, the Hand or a profile, by its address.
+    Agent(String),
 }
 
 /// Text whose words are selected as one, across every text node in
@@ -150,12 +148,12 @@ pub struct PathLinks {
     pub generation: u64,
 }
 
-/// The chip a written address is drawn as, from the address, its
-/// words and the chip's key. `None` leaves the words plain.
+/// What a mention `@<address>` is drawn as: the name of what the
+/// address names, `None` leaving the words plain.
 #[derive(Resource, Clone, Copy)]
 pub struct AgentLinks {
     pub is_address: IsAddress,
-    pub resolve: fn(&mut World, &str, &str, String) -> Option<Atom>,
+    pub name: fn(&World, &str) -> Option<String>,
     /// Moved on when the answers may have changed.
     pub generation: u64,
 }
