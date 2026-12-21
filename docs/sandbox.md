@@ -137,7 +137,7 @@ far as the agent that started it. An agent a parent adds starts with its
 parent's permissions, lowered from Full access to Auto.
 
 Agents use the chief's own git and machine credentials in the folders,
-and network still needs permission short of Full access. Agents can write
+and, where a chief has turned the network off, it still needs permission short of Full access. Agents can write
 git hooks and config in the folders, including nested repositories, and
 those can later run under the chief's own git (C19, H11, ADR 0007).
 

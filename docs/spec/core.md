@@ -188,7 +188,8 @@ own:
   free.
 - **Auto-accept edits**: edits of the folders run; each command waits.
 - **Auto**: edits and commands run, and the sandbox is the guard. The
-  network and the acts a chief reserved still wait.
+  acts a chief reserved still wait, and so does the network where a chief
+  has turned it off.
 - **Full access**: edits and commands run with no sandbox and the network
   open (ADR 0018). The acts a chief reserved and new folders still wait.
 
