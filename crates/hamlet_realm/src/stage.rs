@@ -78,19 +78,8 @@ fn tick(time: Res<Time>, mut clock: ResMut<Clock>) {
     }
 }
 
-/// The sky and depth of field, as the chief sets them.
-#[derive(Resource, Clone, PartialEq)]
+/// The sky, as the chief sets it.
+#[derive(Resource, Clone, PartialEq, Default)]
 pub struct Stage {
     pub night: bool,
-    /// Mild tilt-shift blur in the far views.
-    pub dof: bool,
-}
-
-impl Default for Stage {
-    fn default() -> Self {
-        Stage {
-            night: false,
-            dof: true,
-        }
-    }
 }

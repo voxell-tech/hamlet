@@ -379,13 +379,6 @@ pub struct CameraSettings {
     /// The sun's shadows split at and end at no nearer than the
     /// distance times these. They start at the camera.
     pub shadow_range: (f32, f32),
-    /// Beyond this distance nothing is blurred.
-    pub blur_within: f32,
-    /// The f-stop at a distance of one unit. It narrows with
-    /// distance.
-    pub blur_stop: f32,
-    pub blur_stop_min: f32,
-    pub blur_circle: f32,
 }
 
 impl CameraSettings {
