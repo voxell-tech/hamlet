@@ -521,8 +521,9 @@ impl Listening {
         inputs: InputSender,
     ) -> Result<Self> {
         let address = listener.local_addr()?;
-        let accepting = accept_on(listener, None, sockets, inputs)?
-            .abort_handle();
+        let accepting =
+            accept_on(listener, None, None, sockets, inputs)?
+                .abort_handle();
         Ok(Self {
             address,
             network: None,
@@ -542,8 +543,14 @@ impl Listening {
     ) -> Result<Self> {
         let address = listener.local_addr()?;
         let tls = hamlet_tls::acceptor(identity)?;
-        let accepting =
-            accept_on(listener, Some(tls), sockets, inputs)?;
+        let pin = identity.pin()?;
+        let accepting = accept_on(
+            listener,
+            Some(tls),
+            Some(pin),
+            sockets,
+            inputs,
+        )?;
         self.accepting.push(accepting.abort_handle());
         self.network = Some(Network {
             address,
@@ -572,10 +579,11 @@ impl Listening {
 }
 
 /// Takes the connections of `listener` as inputs, each into TLS first
-/// when `tls` is given.
+/// when `tls` is given, with the `pin` of its key.
 fn accept_on(
     listener: std::net::TcpListener,
     tls: Option<hamlet_tls::TlsAcceptor>,
+    pin: Option<hamlet_tls::Pin>,
     sockets: &Handle,
     inputs: InputSender,
 ) -> Result<tokio::task::JoinHandle<()>> {
@@ -593,6 +601,7 @@ fn accept_on(
                     .send(ClientConnected(Incoming {
                         stream,
                         tls: tls.clone(),
+                        pin,
                     }))
                     .is_err()
             {

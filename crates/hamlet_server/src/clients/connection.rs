@@ -66,6 +66,9 @@ const BEHIND: u16 = 1013;
 pub(crate) struct Incoming {
     pub stream: TcpStream,
     pub tls: Option<TlsAcceptor>,
+    /// The pin of the key the TLS link presents: what a device's
+    /// proof is bound to (S33).
+    pub pin: Option<hamlet_tls::Pin>,
 }
 
 /// What a WebSocket is carried on: a TCP stream, or one in TLS.
@@ -105,6 +108,18 @@ pub(crate) struct Connection {
     pub(crate) level: Level,
     /// When its device was last noted seen, in unix milliseconds.
     pub(crate) seen: i64,
+    /// The pin of the server key its link is in TLS with, none on
+    /// plain loopback.
+    pub(crate) pin: Option<hamlet_tls::Pin>,
+    /// The challenge a device was asked to sign, good once.
+    pub(crate) challenge: Option<Pending>,
+}
+
+/// A challenge sent to the device `device`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pending {
+    pub device: DeviceId,
+    pub bytes: [u8; 32],
 }
 
 /// Something a connection is sending in parts, such as an image or a
@@ -128,7 +143,8 @@ pub(crate) fn accept(
     tasks: &mut JoinSet<()>,
     sockets: &Handle,
 ) -> Connection {
-    let (opened, receive) = open(id);
+    let (mut opened, receive) = open(id);
+    opened.pin = incoming.pin;
     tasks.spawn_on(
         connection(
             incoming,
@@ -156,6 +172,8 @@ pub(crate) fn open(id: u64) -> (Connection, mpsc::Receiver<Out>) {
         device: None,
         level: Level::View,
         seen: 0,
+        pin: None,
+        challenge: None,
     };
     (opened, receive)
 }

@@ -62,6 +62,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_handler::<FromClient<protocol::Login>, _>(login)
         .add_handler::<FromClient<protocol::Check>, _>(check)
         .add_handler::<FromClient<protocol::Pair>, _>(pair_again)
+        .add_handler::<FromClient<protocol::Prove>, _>(prove_unasked)
         .add_handler::<FromClient<protocol::DeviceRequest>, _>(device)
         .add_handler::<FromClient<protocol::Mcp>, _>(mcp);
 }
@@ -191,6 +192,7 @@ fn write(
         ClientMessage::Web(m) => to(commands, client, m),
         ClientMessage::WebIde(m) => to(commands, client, m),
         ClientMessage::Pair(m) => to(commands, client, m),
+        ClientMessage::Prove(m) => to(commands, client, m),
         ClientMessage::Device(m) => to(commands, client, m),
     }
 }
@@ -310,6 +312,20 @@ fn pair_again(
         connections.send(
             client,
             fault(None, "This connection said hello already."),
+        );
+    }
+}
+
+/// A proof when no challenge waits for one: the connection was
+/// welcomed already, or no hello asked for it.
+fn prove_unasked(
+    mut received: ResMut<Messages<FromClient<protocol::Prove>>>,
+    mut connections: Connections,
+) {
+    for FromClient { client, .. } in received.drain() {
+        connections.send(
+            client,
+            fault(None, "There is no challenge to answer."),
         );
     }
 }

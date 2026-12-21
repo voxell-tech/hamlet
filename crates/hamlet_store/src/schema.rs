@@ -153,7 +153,7 @@ diesel::table! {
         chief -> BigInt,
         name -> Text,
         level -> Text,
-        token_hash -> Text,
+        public_key -> Nullable<Text>,
         paired_at -> BigInt,
         last_seen -> Nullable<BigInt>,
         revoked_at -> Nullable<BigInt>,

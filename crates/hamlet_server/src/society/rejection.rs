@@ -148,6 +148,8 @@ pub(crate) enum Rejection {
     TierTooSmall { id: String, count: i64, tier: i64 },
     #[error("`{name}` is taken; try `{suggestion}`")]
     DeviceNameTaken { name: String, suggestion: String },
+    #[error("a device holds that key already")]
+    DeviceKeyTaken,
     #[error("no device has that id")]
     NoDevice,
     #[error("this server's own machine cannot be revoked or renamed")]

@@ -113,7 +113,8 @@ impl Credentials {
         Ok(credentials)
     }
 
-    /// The connection token, whose hash the local device keeps.
+    /// The connection token, which the local device is reached by.
+    #[cfg(test)]
     pub(crate) fn connection_token(&self) -> &str {
         &self.stored.connection.token
     }

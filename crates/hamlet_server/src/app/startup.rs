@@ -128,9 +128,6 @@ fn open_credentials(
         db,
         chief,
         &machine_name(),
-        &crate::society::devices::hash(
-            credentials.connection_token(),
-        ),
         clock::now(),
     )?;
     let workspace = credentials

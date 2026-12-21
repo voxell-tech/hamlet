@@ -8,33 +8,30 @@ fn pair_as(
     realm: &mut Realm,
     name: &str,
     level: Level,
-    token: &str,
+    key: &str,
 ) -> Result<Device, Rejection> {
     let chief = realm.chief;
-    let (name, token) = (name.to_owned(), hash(token));
-    realm.chief(|cx| pair(cx, chief, &name, level, &token))
+    let name = name.to_owned();
+    realm.chief(|cx| pair(cx, chief, &name, level, key))
 }
 
 fn local_device(realm: &mut Realm) -> DeviceId {
     let chief = realm.chief;
-    ensure_local(realm.db(), chief, "Mac", &hash("connection"), 1)
-        .unwrap()
+    ensure_local(realm.db(), chief, "Mac", 1).unwrap()
 }
 
 #[test]
-fn the_local_device_is_made_once_and_follows_the_connection_token() {
+fn the_local_device_is_made_once_and_holds_no_key() {
     let mut realm = Realm::new();
     let first = local_device(&mut realm);
     let chief: ChiefId = realm.chief;
-    let again =
-        ensure_local(realm.db(), chief, "Other", &hash("new"), 2)
-            .unwrap();
+    let again = ensure_local(realm.db(), chief, "Other", 2).unwrap();
     assert_eq!(first, again);
     let found = local(realm.db()).unwrap().unwrap();
     assert_eq!(found.name, "Mac");
     assert_eq!(found.level, Level::Full);
     assert!(found.local);
-    assert_eq!(found.token_hash, hash("new"));
+    assert_eq!(found.public_key, None);
     assert_eq!(living(realm.db()).unwrap().len(), 1);
 }
 
@@ -66,27 +63,29 @@ fn a_taken_name_is_refused_with_the_next_free_one() {
 }
 
 #[test]
-fn a_device_keeps_the_hash_of_its_token_alone() {
+fn a_device_keeps_its_public_key_and_two_cannot_share_one() {
     let mut realm = Realm::new();
     local_device(&mut realm);
-    let token = new_token().unwrap();
-    assert_eq!(token.len(), 64);
+    let key = hamlet_tls::DeviceKey::make().unwrap().public();
+    let key = key.to_string();
     let paired =
-        pair_as(&mut realm, "iPad", Level::Chat, &token).unwrap();
-    assert_ne!(paired.token_hash, token);
-    assert_eq!(paired.token_hash, hash(&token));
+        pair_as(&mut realm, "iPad", Level::Chat, &key).unwrap();
+    assert_eq!(paired.public_key.as_deref(), Some(key.as_str()));
     assert_eq!(
-        by_token(realm.db(), &hash(&token)).unwrap().unwrap().id,
-        paired.id
+        pair_as(&mut realm, "iPad 2", Level::Chat, &key),
+        Err(Rejection::DeviceKeyTaken)
     );
-    assert!(by_token(realm.db(), &token).unwrap().is_none());
-    // Nothing of the record holds the token either.
+    // The record holds no key, only who and what level.
     let details = decision::table
         .select(decision::detail)
         .load::<Option<String>>(realm.db())
         .unwrap();
     assert!(!details.is_empty());
-    assert!(details.iter().flatten().all(|d| !d.contains(&token)));
+    assert!(details.iter().flatten().all(|d| !d.contains(&key)));
+    // A revoked device's key is free again.
+    let id = paired.id;
+    realm.chief(|cx| revoke(cx, id)).unwrap();
+    pair_as(&mut realm, "iPad", Level::Chat, &key).unwrap();
 }
 
 #[test]
@@ -97,9 +96,10 @@ fn a_revoked_device_is_refused_and_its_name_is_free_again() {
         pair_as(&mut realm, "iPhone", Level::Full, "tok").unwrap();
     let id = paired.id;
     realm.chief(|cx| revoke(cx, id)).unwrap();
-    assert!(by_token(realm.db(), &hash("tok")).unwrap().is_none());
-    assert!(was_revoked(realm.db(), &hash("tok")).unwrap());
-    assert!(!was_revoked(realm.db(), &hash("connection")).unwrap());
+    assert!(
+        get(realm.db(), id).unwrap().unwrap().revoked_at.is_some()
+    );
+    assert!(living(realm.db()).unwrap().iter().all(|d| d.id != id));
     assert_eq!(
         realm.chief(|cx| revoke(cx, id)),
         Err(Rejection::NoDevice)

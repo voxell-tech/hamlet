@@ -12,6 +12,7 @@ use hamlet_store::ids::Actor;
 
 use super::Listening;
 use super::check::{fault, reply};
+use super::connection::Pending;
 use crate::app::clock;
 use crate::core::Core;
 use crate::society::devices::{self, Device, Level};
@@ -50,6 +51,161 @@ impl Core<'_, '_> {
         );
         self.connections.refuse(client, &words, 4002);
         false
+    }
+
+    /// Takes a hello: the connection token welcomes the local device,
+    /// and a device's id is answered with a challenge to sign (S33).
+    pub(crate) fn hello(
+        &mut self,
+        client: u64,
+        hello: &protocol::Hello,
+    ) -> Result<()> {
+        let waiting = self
+            .connection(client)
+            .is_some_and(|found| found.challenge.is_some());
+        if waiting {
+            return self.answer(
+                client,
+                fault(None, "This connection said hello already."),
+            );
+        }
+        match (&hello.token, hello.device) {
+            (Some(token), None) => {
+                let db = self.realm.store().connection();
+                let local =
+                    self.credentials.is_connection_token(token);
+                let Some(found) =
+                    devices::local(db)?.filter(|_| local)
+                else {
+                    self.connections.refuse(
+                        client,
+                        "That token is not this server's.",
+                        4001,
+                    );
+                    return Ok(());
+                };
+                if self.is_compatible(client, "hello", &hello.v) {
+                    self.welcome(client, &found)?;
+                }
+            }
+            (None, Some(id)) => {
+                if !self.is_compatible(client, "hello", &hello.v) {
+                    return Ok(());
+                }
+                let db = self.realm.store().connection();
+                match devices::get(db, devices::from_wire(id))? {
+                    Some(found) if found.revoked_at.is_some() => {
+                        self.connections.refuse(
+                            client,
+                            "This device was revoked.",
+                            4005,
+                        );
+                    }
+                    Some(found) if found.public_key.is_some() => {
+                        self.challenge(client, found.id)?;
+                    }
+                    _ => self.connections.refuse(
+                        client,
+                        "That device is not this server's.",
+                        4001,
+                    ),
+                }
+            }
+            _ => self.connections.refuse(
+                client,
+                "A hello gives a token or a device, not both.",
+                1008,
+            ),
+        }
+        Ok(())
+    }
+
+    /// Asks `client` to prove it holds the key of `device`.
+    fn challenge(
+        &mut self,
+        client: u64,
+        device: hamlet_store::ids::DeviceId,
+    ) -> Result<()> {
+        use base64::Engine as _;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use ring::rand::{SecureRandom, SystemRandom};
+
+        let mut bytes = [0u8; 32];
+        SystemRandom::new().fill(&mut bytes).map_err(|_| {
+            anyhow::anyhow!("cannot make a device challenge")
+        })?;
+        if let Some(mut found) = self.connection(client) {
+            found.challenge = Some(Pending { device, bytes });
+        }
+        self.answer(
+            client,
+            ServerMessage::Challenge(protocol::Challenge {
+                challenge: URL_SAFE_NO_PAD.encode(bytes),
+            }),
+        )
+    }
+
+    /// Takes a device's proof of its challenge: welcomes it when the
+    /// signature fits the challenge, the device and this link's pin.
+    pub(crate) fn prove(
+        &mut self,
+        client: u64,
+        prove: &protocol::Prove,
+    ) -> Result<()> {
+        let Some((pending, pin)) =
+            self.connection(client).and_then(|mut found| {
+                found
+                    .challenge
+                    .take()
+                    .map(|pending| (pending, found.pin))
+            })
+        else {
+            return self.answer(
+                client,
+                fault(None, "There is no challenge to answer."),
+            );
+        };
+        let db = self.realm.store().connection();
+        let Some(found) = devices::get(db, pending.device)? else {
+            self.connections.refuse(
+                client,
+                "That device is not this server's.",
+                4001,
+            );
+            return Ok(());
+        };
+        if found.revoked_at.is_some() {
+            self.connections.refuse(
+                client,
+                "This device was revoked.",
+                4005,
+            );
+            return Ok(());
+        }
+        let proven = found
+            .public_key
+            .as_deref()
+            .and_then(|key| key.parse::<hamlet_tls::PublicKey>().ok())
+            .zip(
+                prove.signature.parse::<hamlet_tls::Signature>().ok(),
+            )
+            .is_some_and(|(key, signature)| {
+                key.verifies(
+                    &signature,
+                    &pending.bytes,
+                    devices::wire(found.id).0,
+                    pin.as_ref(),
+                )
+            });
+        if !proven {
+            self.connections.refuse(
+                client,
+                "That proof does not fit.",
+                4001,
+            );
+            return Ok(());
+        }
+        self.welcome(client, &found)
     }
 
     /// Welcomes `client` as `device`: tells it which, then the state.
@@ -104,11 +260,15 @@ impl Core<'_, '_> {
             );
             return Ok(());
         };
-        let token = devices::new_token()?;
-        let hashed = devices::hash(&token);
+        if pair.key.parse::<hamlet_tls::PublicKey>().is_err() {
+            return self.answer(
+                client,
+                fault(None, "That is not a public key."),
+            );
+        }
         let chief = self.realm.chief();
         let made = self.attempt(Actor::Chief(chief), |cx, _| {
-            devices::pair(cx, chief, &pair.name, level, &hashed)
+            devices::pair(cx, chief, &pair.name, level, &pair.key)
         })?;
         let device = match made {
             Ok(device) => device,
@@ -129,7 +289,6 @@ impl Core<'_, '_> {
                 device: devices::wire(device.id),
                 level: device.level.wire(),
                 name: device.name.clone(),
-                token,
             }),
         )?;
         self.welcome(client, &device)

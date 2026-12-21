@@ -8,7 +8,7 @@ pub mod home;
 pub mod realm;
 
 pub use cli::{Cli, Ended};
-pub use client::{Client, Ending, Wire, chat};
+pub use client::{Client, Ending, Wire, chat, decode_challenge};
 pub use faux::Faux;
 pub use hamlet_protocol::client::{AgentId, ProfileId};
 use hamlet_testing::openai;

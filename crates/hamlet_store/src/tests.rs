@@ -381,7 +381,7 @@ fn an_older_realm_gains_devices_once_and_keeps_its_rows() {
         let db = opened.connection();
         db.batch_execute(
             "INSERT OR IGNORE INTO device
-                (chief, name, level, token_hash, paired_at)
+                (chief, name, level, public_key, paired_at)
              VALUES (1, 'Mac', 'full', 'a', 1);",
         )
         .unwrap();
@@ -389,7 +389,7 @@ fn an_older_realm_gains_devices_once_and_keeps_its_rows() {
         assert!(
             db.batch_execute(
                 "INSERT INTO device
-                    (chief, name, level, token_hash, paired_at)
+                    (chief, name, level, public_key, paired_at)
                  VALUES (1, 'mac', 'view', 'b', 1);"
             )
             .is_err()
@@ -397,7 +397,7 @@ fn an_older_realm_gains_devices_once_and_keeps_its_rows() {
         db.batch_execute(
             "UPDATE device SET revoked_at = 2 WHERE name = 'Mac';
              INSERT INTO device
-                (chief, name, level, token_hash, paired_at)
+                (chief, name, level, public_key, paired_at)
              VALUES (1, 'mac', 'view', 'b', 3);
              DELETE FROM device;",
         )

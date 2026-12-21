@@ -133,30 +133,11 @@ impl Core<'_, '_> {
         };
         match message {
             ClientMessage::Hello(hello) if !welcomed => {
-                let hashed = devices::hash(&hello.token);
-                let local = self
-                    .credentials
-                    .is_connection_token(&hello.token);
-                let db = self.realm.store().connection();
-                let found = if local {
-                    devices::local(db)?
-                } else {
-                    devices::by_token(db, &hashed)?
-                };
-                let Some(found) = found else {
-                    let words = if devices::was_revoked(db, &hashed)?
-                    {
-                        "This device was revoked."
-                    } else {
-                        "That token is not this server's."
-                    };
-                    self.connections.refuse(client, words, 4001);
-                    return Ok(None);
-                };
-                if !self.is_compatible(client, "hello", &hello.v) {
-                    return Ok(None);
-                }
-                self.welcome(client, &found)?;
+                self.hello(client, &hello)?;
+                Ok(None)
+            }
+            ClientMessage::Prove(prove) if !welcomed => {
+                self.prove(client, &prove)?;
                 Ok(None)
             }
             ClientMessage::Pair(pair) if !welcomed => {

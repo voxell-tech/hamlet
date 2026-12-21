@@ -39,6 +39,7 @@ async fn busy() -> Busy {
         Incoming {
             stream: accepted.await.unwrap().unwrap(),
             tls: None,
+            pin: None,
         },
         1,
         inputs,
@@ -142,6 +143,7 @@ async fn a_client_that_pins_the_servers_key_talks_in_tls() {
         Incoming {
             stream: accepting.await.unwrap().unwrap(),
             tls: Some(tls),
+            pin: None,
         },
         1,
         inputs,

@@ -19,6 +19,7 @@ acceptance = []
 base64.workspace = true
 futures.workspace = true
 hamlet_protocol.workspace = true
+hamlet_tls.workspace = true
 hamlet_testing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -134,6 +135,10 @@ required-features = ["acceptance"]
 
 [[test]]
 name = "watches"
+required-features = ["acceptance"]
+
+[[test]]
+name = "devices"
 required-features = ["acceptance"]
 
 [[test]]

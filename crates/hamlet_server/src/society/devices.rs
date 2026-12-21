@@ -1,6 +1,6 @@
 //! The devices a chief reaches the server from (S31): each has a name
-//! unique among the living, a level and a token of its own, of which
-//! only the hash is kept (S33).
+//! unique among the living, a level and a key of its own, of which
+//! only the public half is kept (S33).
 
 use anyhow::Result;
 use diesel::deserialize::FromSqlRow;
@@ -13,7 +13,6 @@ use hamlet_store::ids::{ChiefId, DeviceId};
 use hamlet_store::schema::device;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use strum::{Display, EnumString, IntoStaticStr};
 
 use super::names;
@@ -74,29 +73,20 @@ pub(crate) struct Device {
     pub chief: ChiefId,
     pub name: String,
     pub level: Level,
-    pub token_hash: String,
+    /// None for the local device, which has no key.
+    pub public_key: Option<String>,
     pub paired_at: i64,
     pub last_seen: Option<i64>,
     pub revoked_at: Option<i64>,
     pub local: bool,
 }
 
-/// The SHA-256 of `token`, in lowercase hex, which is all of it that
-/// is kept.
-pub(crate) fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 /// The server's own machine's device, made the first time and
-/// holding `token_hash` after, which is the connection token's hash.
+/// without a key: the connection token reaches it.
 pub(crate) fn ensure_local(
     db: &mut Db,
     chief: ChiefId,
     machine: &str,
-    token_hash: &str,
     at: i64,
 ) -> Result<DeviceId> {
     if let Some(found) = device::table
@@ -105,11 +95,6 @@ pub(crate) fn ensure_local(
         .first::<Device>(db)
         .optional()?
     {
-        if found.token_hash != token_hash {
-            diesel::update(device::table.find(found.id))
-                .set(device::token_hash.eq(token_hash))
-                .execute(db)?;
-        }
         return Ok(found.id);
     }
     let name = names::check_name(machine)
@@ -121,7 +106,6 @@ pub(crate) fn ensure_local(
             device::chief.eq(chief),
             device::name.eq(name),
             device::level.eq(Level::Full),
-            device::token_hash.eq(token_hash),
             device::paired_at.eq(at),
             device::local.eq(true),
         ))
@@ -136,42 +120,6 @@ pub(crate) fn local(db: &mut Db) -> Result<Option<Device>> {
         .select(Device::as_select())
         .first(db)
         .optional()?)
-}
-
-/// A new token: 256 random bits in lowercase hex, shown once.
-pub(crate) fn new_token() -> Result<String> {
-    use ring::rand::{SecureRandom, SystemRandom};
-    let mut random = [0u8; 32];
-    SystemRandom::new()
-        .fill(&mut random)
-        .map_err(|_| anyhow::anyhow!("cannot make a device token"))?;
-    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-/// The living device whose token hashes to `token_hash`.
-pub(crate) fn by_token(
-    db: &mut Db,
-    token_hash: &str,
-) -> Result<Option<Device>> {
-    Ok(device::table
-        .filter(device::token_hash.eq(token_hash))
-        .filter(device::revoked_at.is_null())
-        .select(Device::as_select())
-        .first(db)
-        .optional()?)
-}
-
-/// Whether `token_hash` is the token of a device that was revoked.
-pub(crate) fn was_revoked(
-    db: &mut Db,
-    token_hash: &str,
-) -> Result<bool> {
-    Ok(device::table
-        .filter(device::token_hash.eq(token_hash))
-        .filter(device::revoked_at.is_not_null())
-        .count()
-        .get_result::<i64>(db)?
-        > 0)
 }
 
 pub(crate) fn get(
@@ -268,15 +216,15 @@ fn is_taken(
         }))
 }
 
-/// Pairs a new device named `name` at `level` that holds the token
-/// of `token_hash`. A name a living device has is rejected with the
-/// next free one.
+/// Pairs a new device named `name` at `level` that holds the private
+/// key of `public_key`. A name a living device has is rejected with
+/// the next free one, and a key one has is rejected.
 pub(crate) fn pair(
     cx: &mut Change<'_>,
     chief: ChiefId,
     name: &str,
     level: Level,
-    token_hash: &str,
+    public_key: &str,
 ) -> Done<Device> {
     let name = match names::check_name(name) {
         Ok(name) => name.to_owned(),
@@ -286,12 +234,20 @@ pub(crate) fn pair(
         let suggestion = free_name(cx.db, chief, &name)?;
         reject!(Rejection::DeviceNameTaken { name, suggestion });
     }
+    let held = device::table
+        .filter(device::public_key.eq(public_key))
+        .filter(device::revoked_at.is_null())
+        .count()
+        .get_result::<i64>(cx.db)?;
+    if held > 0 {
+        reject!(Rejection::DeviceKeyTaken);
+    }
     let id = diesel::insert_into(device::table)
         .values((
             device::chief.eq(chief),
             device::name.eq(&name),
             device::level.eq(level),
-            device::token_hash.eq(token_hash),
+            device::public_key.eq(public_key),
             device::paired_at.eq(cx.at),
             device::last_seen.eq(cx.at),
         ))
@@ -309,7 +265,7 @@ pub(crate) fn pair(
     Ok(Ok(found))
 }
 
-/// Revokes the device `id`: its token stops working. The local one
+/// Revokes the device `id`: its key stops working. The local one
 /// cannot be revoked.
 pub(crate) fn revoke(
     cx: &mut Change<'_>,

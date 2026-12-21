@@ -10,6 +10,7 @@ use crate::society::devices::Level;
 pub(crate) fn required(message: &ClientMessage) -> Level {
     match message {
         ClientMessage::Hello(_)
+        | ClientMessage::Prove(_)
         | ClientMessage::Pair(_)
         | ClientMessage::Open(_)
         | ClientMessage::Close(_)
@@ -70,7 +71,11 @@ mod tests {
                 Level::View,
             ),
             (
-                json!({"type": "pair", "v": "0.1.0", "code": "c", "name": "n"}),
+                json!({"type": "pair", "v": "0.1.0", "code": "c", "name": "n", "key": "A".repeat(43)}),
+                Level::View,
+            ),
+            (
+                json!({"type": "prove", "signature": "A".repeat(86)}),
                 Level::View,
             ),
             (
