@@ -177,7 +177,7 @@ impl Facts {
 }
 
 /// Every society tool, once.
-pub(crate) const FACTS: [Facts; 73] = {
+pub(crate) const FACTS: [Facts; 72] = {
     use Offered::{Chats, Everyone, HamletAgents, Hand, Parents};
     use Society as S;
     [
