@@ -256,8 +256,7 @@ pub(crate) fn tools(
     // catalogue (C37).
     let code = match (kind, kept.kind) {
         (Kind::Errand, _) => false,
-        (_, AgentKind::Hand) => true,
-        (_, AgentKind::Hamlet) => true,
+        (_, AgentKind::Hand | AgentKind::Hamlet) => true,
         // A worker, and a dream, have it with any other tool.
         (_, AgentKind::Worker) => !only.is_empty(),
     } && (kind != Kind::Dream || !only.is_empty());
