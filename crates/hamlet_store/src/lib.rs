@@ -150,6 +150,7 @@ impl Store {
         check(&mut db)
             .and_then(|()| add_columns(&mut db))
             .and_then(|()| grants_by_actor(&mut db))
+            .and_then(|()| drop_tool_switches(&mut db))
             .and_then(|()| drop_channels(&mut db))
             .and_then(|()| add_watches(&mut db))
             .with_context(|| format!("opening {}", path.display()))?;
@@ -329,6 +330,13 @@ fn missing(
         }
     }
     Ok(missing)
+}
+
+/// Drops the table of tools a parent turned off, which an older realm
+/// has: no agent's tools are turned off now.
+fn drop_tool_switches(db: &mut Db) -> Result<()> {
+    db.batch_execute("DROP TABLE IF EXISTS agent_tool_off;")?;
+    Ok(())
 }
 
 /// Rebuilds the session grants so they keep the actor that gave them,
