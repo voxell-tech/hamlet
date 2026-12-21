@@ -170,14 +170,38 @@ fn written(path: &str, drive: bool, body: &str) -> bool {
     rooted || separators >= 2 || ending
 }
 
+/// The endings that make a bare `host.tld` a website and not a file:
+/// `main.rs`, `notes.md` and `run.sh` are files.
+const SITES: [&str; 12] = [
+    "com", "org", "net", "io", "dev", "ai", "app", "co", "edu",
+    "gov", "info", "xyz",
+];
+
+/// The web address a bare `google.com` or `www.a.org/x` means, with
+/// `https://` put before it.
+fn bare_site(address: &str) -> Option<Target> {
+    let host = address
+        .split(['/', '?', '#'])
+        .next()
+        .filter(|host| !host.is_empty())?;
+    let ends = host.rsplit_once('.')?.1.to_ascii_lowercase();
+    let named = host
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    (named && SITES.contains(&ends.as_str()))
+        .then(|| web(&format!("https://{address}")))?
+}
+
 /// The place `address` leads, as the address of a Markdown link. An
-/// address of any scheme but the web's and mail's leads nowhere.
+/// address of any scheme but the web's and mail's leads nowhere. A
+/// bare site, as `google.com`, is the web's.
 pub(super) fn address(
     address: &str,
     is_address: IsAddress,
 ) -> Option<Target> {
-    if let Some(target) =
-        web(address).or_else(|| agent(address, is_address))
+    if let Some(target) = web(address)
+        .or_else(|| agent(address, is_address))
+        .or_else(|| bare_site(address))
     {
         return Some(target);
     }
