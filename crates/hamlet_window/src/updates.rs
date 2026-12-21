@@ -409,9 +409,18 @@ fn hear(
         }
         match found {
             Ok(Some(offer)) => {
+                // A look that finds the offer already kept leaves
+                // how it ended alone, as does an hourly look: an
+                // update that did not go through stays in the banner
+                // until the chief closes it.
+                let kept = updates
+                    .offer
+                    .as_ref()
+                    .is_some_and(|kept| kept.version == offer.version);
                 if asked
-                    || updates.declined.as_ref()
-                        != Some(&offer.version)
+                    || (!kept
+                        && updates.declined.as_ref()
+                            != Some(&offer.version))
                 {
                     updates.ended = None;
                 }
@@ -421,6 +430,9 @@ fn hear(
                 updates.offer = Some(offer);
             }
             Ok(None) if asked => {
+                // The offer kept is no longer newer, so the menu
+                // drops it with the banner.
+                updates.offer = None;
                 updates.ended = Some(Ended::UpToDate);
             }
             Err(error) if asked => {
@@ -496,13 +508,19 @@ pub(crate) fn update(world: &mut World) {
     }
 }
 
-/// Closes the banner: what ended, and the offer of the newest
-/// release found, for as long as the window is open.
+/// Closes the banner: what ended, or the offer of the newest release
+/// found, which is then left out for as long as the window is open.
 pub(crate) fn dismiss(world: &mut World) {
     if let Some(mut updates) = world.get_resource_mut::<Updates>() {
         updates.ended = None;
-        updates.declined =
-            updates.offer.as_ref().map(|offer| offer.version.clone());
+        if updates.checking {
+            return;
+        }
+        if let Some(offer) = &updates.offer
+            && updates.declined.as_ref() != Some(&offer.version)
+        {
+            updates.declined = Some(offer.version.clone());
+        }
     }
 }
 
