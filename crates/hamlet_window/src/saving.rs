@@ -43,6 +43,13 @@ pub(crate) struct Saves {
     then: Option<Then>,
 }
 
+/// Whether the window is closing, waiting for editor saves.
+pub(crate) fn is_closing(world: &World) -> bool {
+    world
+        .get_resource::<Saves>()
+        .is_some_and(|saves| saves.closing)
+}
+
 pub(crate) fn close(world: &mut World) {
     close_then(world, None);
 }

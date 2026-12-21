@@ -216,7 +216,7 @@ Search the module names above first. The ones that are not obvious:
 | Terminals | `hamlet_server/src/terminals/`; [`sandbox.md`](sandbox.md#terminals) |
 | CLI process discovery | `hamlet_cli/src/process.rs`; [`cli.md`](cli.md) |
 | Installers and archives | `.github/scripts/package.sh`, `.github/workflows/release.yml`; [`releases.md`](releases.md) |
-| Updates | `hamlet_update`, `hamlet_window/src/updates.rs`; [`releases.md`](releases.md#updates) |
+| Updates | `hamlet_update`, `hamlet_window/src/updates.rs` (the status), `updates/banner.rs` (the banner); [`releases.md`](releases.md#updates) |
 | Client protocol | `hamlet_protocol/src/client/`, then `cargo test -p hamlet_protocol`; [`protocol.md`](protocol.md) |
 | Runtime protocol | `hamlet_protocol/src/runtime/`, then `cargo test -p hamlet_protocol`; [`harness.md`](harness.md) |
 | The Hubs and desks | `hamlet_hub/src/hub.rs`, `hamlet_window/src/desk.rs` |

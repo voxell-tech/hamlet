@@ -1,12 +1,14 @@
-//! The Updates page: this copy's version, and the channel it takes
-//! updates from.
+//! The Updates page: this copy's version, a look for an update now,
+//! and the channel it takes updates from.
 
 use bevy::app::App;
 use bevy::ecs::world::World;
-use hamlet_core::fynix::views::label;
+use hamlet_core::fynix::views::{column, label};
 use hamlet_core::fynix::{Prop, ViewExt, derived, keyed};
 use hamlet_core::roll::{either, moved};
-use hamlet_core::ui::styles::{description, parts, segmented_words};
+use hamlet_core::ui::styles::{
+    action, description, parts, segmented_words,
+};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View};
 use hamlet_settings::pages::{
@@ -14,7 +16,7 @@ use hamlet_settings::pages::{
 };
 use hamlet_update::Channel;
 
-use crate::updates::{UpdateChannel, Updates};
+use crate::updates::{self, UpdateChannel, Updates};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_settings_page(
@@ -44,8 +46,37 @@ pub(super) fn page() -> impl View {
             "Version",
             alone(label(hamlet_update::current().to_string())),
         ),
+        check(),
         channel(),
     ))
+}
+
+/// The button that looks for an update now, while this copy looks
+/// for updates at all.
+fn check() -> AnyView {
+    keyed(
+        derived(|world: &World| {
+            world
+                .get_resource::<Updates>()
+                .is_some_and(|updates| updates.looking)
+        })
+        .when(moved::<Updates>()),
+        |looking| {
+            if !*looking {
+                return column(()).boxed();
+            }
+            field(
+                "Check",
+                alone(action(
+                    Glyph::Restore,
+                    "Check for Updates",
+                    updates::check,
+                )),
+            )
+            .boxed()
+        },
+    )
+    .boxed()
 }
 
 /// The channel followed, picked among all three, and what it holds.
