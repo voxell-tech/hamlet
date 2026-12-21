@@ -119,10 +119,13 @@ test("a key OpenRouter refuses reads the public list", async () => {
 });
 
 test("a model of the snapshot keeps its settings and takes the listed window", async () => {
-    const [first] = openrouter().getModels();
+    const first = openrouter().getModels()[0];
+    if (first === undefined) throw new Error("no OpenRouter model");
     listing([{ id: first.id, context_length: 1234, pricing: {} }]);
     const list = await refreshed("sk-or-test");
     const same = list.filter((m) => m.id === first.id);
     expect(same).toHaveLength(1);
-    expect(same[0].contextWindow).toBe(1234);
+    const [found] = same;
+    if (found === undefined) throw new Error("the model was lost");
+    expect(found.contextWindow).toBe(1234);
 });

@@ -10,7 +10,9 @@ export function withLiveModels(provider: Provider): Provider {
     return createProvider({
         id: provider.id,
         name: provider.name,
-        baseUrl: provider.baseUrl,
+        ...(provider.baseUrl === undefined
+            ? {}
+            : { baseUrl: provider.baseUrl }),
         auth: provider.auth,
         models: snapshot,
         api: {
@@ -29,7 +31,14 @@ export function withLiveModels(provider: Provider): Provider {
                     ? credential.access
                     : credential?.key;
             const listed = await listing(root, key, signal);
-            const known = new Map(snapshot.map((m) => [m.id, m]));
+            const known = new Map(
+                snapshot
+                    .filter(
+                        (m): m is Model<"openai-completions"> =>
+                            m.api === "openai-completions",
+                    )
+                    .map((m) => [m.id, m]),
+            );
             return listed.flatMap((entry) => {
                 const model = modelOf(provider.id, root, entry, known);
                 return model === undefined ? [] : [model];
