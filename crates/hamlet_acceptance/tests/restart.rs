@@ -23,7 +23,7 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
             words("Finished."),
         ],
     );
-    let mut server = home.serve(&held, &[]).await;
+    let mut server = home.serve(&held, &[("HAMLET_NET", "0")]).await;
     let mut chief = Client::join(&server).await;
     let hand = chief.hand();
     chief
@@ -42,7 +42,10 @@ async fn a_wait_and_its_held_call_survive_a_crash() {
     server.kill();
 
     let server = home
-        .serve(&Faux::new().agent(2, [words("Finished.")]), &[])
+        .serve(
+            &Faux::new().agent(2, [words("Finished.")]),
+            &[("HAMLET_NET", "0")],
+        )
         .await;
     let mut chief = Client::join(&server).await;
     let after = chief.realm();
