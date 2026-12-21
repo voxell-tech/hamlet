@@ -36,25 +36,29 @@ needs the server and a client; it waits while either is away.
 
 ## Model calls
 
-A model call that uses an API key goes through the server's proxy: the host
-sends the call, the server adds the key, counts the spend against the
+A model call that uses an API key may go through the server's proxy: the
+host sends the call, the server adds the key, counts the spend against the
 budget, and streams the answer back. A key never leaves the server (S7).
 
-A call on a subscription login does not. Anthropic allows a Claude
-subscription only through its own program, and an app may not hold or pass
-on the chief's Claude credentials (ADR 0014); ChatGPT's sign-in token is
-likewise the chief's own on the machine that signed in (ADR 0019). So these
-calls run on a host the chief owns and has signed in on, direct to the
-provider, and the login stays there and is never sent to the server. The
-server still prices and counts the call from the host's report and still
-allows it. A rented host has no subscription login, only proxied models.
+A subscription login stays on a host the chief owns and has signed in on,
+and the call goes direct from there to the provider, unless that provider
+explicitly supports Hamlet as a server-side OAuth client. This is caution
+about providers' policies and terms, not a claim that holding OAuth
+credentials on a server is illegal. Anthropic allows a Claude subscription
+through its own program (ADR 0014), and ChatGPT's sign-in token is the
+chief's own on the machine that signed in (ADR 0019), so Hamlet does not
+move either login to its server. The server still allows, prices and counts
+the call from the host's report. A rented host has no subscription login:
+it gets only API-key models whose calls are proxied through the server.
 
 ## Considered options
 
 - Every model call direct from the host. Rejected: every host would hold
   every key, and a rented machine would hold the chief's keys.
-- Every model call through the proxy. Rejected: subscription logins cannot
-  be passed on (ADRs 0006, 0014, 0019).
+- Every model call through the proxy. Rejected for providers that do not
+  explicitly support Hamlet as a server-side OAuth client: Hamlet does not
+  move a chief's subscription login from the chief-owned machine where the
+  provider's program signed in (ADRs 0006, 0014, 0019).
 - The agent loop stays on the server (ADRs 0001 and 0003), with hosts
   running only tools. Rejected: every step of a tool run crosses the network
   twice, a server is a single place whose outage pauses every agent, and
@@ -107,18 +111,15 @@ allows it. A rented host has no subscription login, only proxied models.
 
 ## Open decisions
 
-1. Model calls: this ADR chooses the proxy for keys and the host for
-   subscription logins. A chief who wants one rule for both must give up the
-   Claude and ChatGPT subscriptions on rented hosts.
-2. What a host does when it reconnects mid-command, and what a paused
+1. What a host does when it reconnects mid-command, and what a paused
    agent's budget and timeouts do.
-3. Moving an agent between hosts, and how its conversation and its worktree
+2. Moving an agent between hosts, and how its conversation and its worktree
    go with it.
-4. Rotating the server's key.
-5. Backing up the server's database.
-6. How long a grant lasts, and what a host does at its expiry while the
+3. Rotating the server's key.
+4. Backing up the server's database.
+5. How long a grant lasts, and what a host does at its expiry while the
    server is away.
-7. Whether the server on the cloud is a new program, a Rust one compiled for
+6. Whether the server on the cloud is a new program, a Rust one compiled for
    it, or today's server in a container.
 
 ## To check before this is accepted
