@@ -10,7 +10,9 @@ use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, row,
 };
-use hamlet_core::fynix::{ViewExt, derived, every_frame, keyed};
+use hamlet_core::fynix::{
+    ScopedExt, ViewExt, derived, every_frame, keyed,
+};
 use hamlet_core::overlays::OverlayAppExt;
 use hamlet_core::ui::styles::{
     ICON, action, buttons, card_name, progress_bar, quoted,
