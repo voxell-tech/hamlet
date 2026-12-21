@@ -367,6 +367,8 @@ mod tests {
         let mut server = Server::start(app).unwrap();
         let mut core = server.core().unwrap();
         let chief_id = core.realm.chief();
+        // The network is off, as these tests expect.
+        core.env.settings.allow_net = false;
         let hand = hand::id(core.realm.store().connection()).unwrap();
         let said = core
             .change(Actor::Chief(chief_id), |cx, env| {

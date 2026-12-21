@@ -195,7 +195,7 @@ async fn reaches_a_listener_only_for_the_approved_network_call() {
                 words("Done."),
             ],
         ),
-        &[],
+        &[("HAMLET_NET", "0")],
     )
     .await;
     let ada = s.found("docs", "ada", "keep the docs").await;

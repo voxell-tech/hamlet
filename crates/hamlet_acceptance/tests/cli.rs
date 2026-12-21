@@ -196,7 +196,9 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
             call("bash", json!({"command": "echo curl two > two", "network": true})),
         ],
     );
-    let mut s = Session::start(faux).await;
+    // The network is off, so a command that needs it waits.
+    let mut s =
+        Session::start_with(faux, &[("HAMLET_NET", "0")]).await;
     let mut chat = Cli::start(s.home.path(), &["chat"], &[]);
     chat.write("Fetch the first.\n").await;
     chat.err_shows(
@@ -229,7 +231,10 @@ async fn asks_for_approvals_and_keeps_them_across_a_crash() {
     // The command ends when its server goes.
     assert_eq!(chat.wait().await.code(), Some(1));
     let again = home
-        .serve(&Faux::new().agent(1, [words("After restart.")]), &[])
+        .serve(
+            &Faux::new().agent(1, [words("After restart.")]),
+            &[("HAMLET_NET", "0")],
+        )
         .await;
     let chief = Client::join(&again).await;
     assert_eq!(chief.waits(), std::slice::from_ref(&wait));
