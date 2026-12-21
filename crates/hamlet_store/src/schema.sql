@@ -168,15 +168,6 @@ CREATE TABLE hamlet_agent (
 CREATE INDEX hamlet_agent_profile ON hamlet_agent(profile);
 CREATE INDEX hamlet_agent_parent ON hamlet_agent(parent);
 
--- A built-in or society tool a parent turned off for an agent.
-CREATE TABLE agent_tool_off (
-    agent INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    tool TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    by TEXT NOT NULL,
-    PRIMARY KEY (agent, tool)
-) STRICT, WITHOUT ROWID;
-
 -- A worker, started by an agent or by a chief for one task described
 -- by `brief`. `tools` are the built-in tools it was given.
 CREATE TABLE worker (

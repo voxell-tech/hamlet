@@ -104,10 +104,6 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
             ]),
             calls([
                 (
-                    "set_tools",
-                    json!({"agent":"agent#3", "off": ["bash"], "reason": "no shell"}),
-                ),
-                (
                     "set_allowance",
                     json!({"agent":"agent#3", "dollars": 2.5, "reason": "small"}),
                 ),
@@ -173,16 +169,6 @@ async fn a_parent_runs_the_agents_under_it_and_nothing_beyond_them() {
     s.chief
         .until("the name gone", |c| {
             c.agent("agent#3").is_some_and(|cy| cy.name.is_none())
-        })
-        .await;
-    assert_eq!(
-        s.chief.command(ada, "/tools agent#3").await,
-        "`agent#3` has these off: bash"
-    );
-    s.chief
-        .until("its tools off shown", |c| {
-            c.agent("agent#3")
-                .is_some_and(|cy| cy.tools_off == ["bash"])
         })
         .await;
     // A chief chooses how any agent thinks, its tier and its model.

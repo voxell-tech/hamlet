@@ -439,21 +439,6 @@ pub(crate) struct SetPermissions {
     pub permissions: String,
 }
 
-/// Turn tools off or back on for an agent under you; `mcp__<server>`
-/// names every tool of an MCP server.
-#[derive(Deserialize, JsonSchema)]
-pub(crate) struct SetTools {
-    #[schemars(description = ADDRESS)]
-    pub agent: String,
-    #[serde(default)]
-    pub off: Vec<String>,
-    #[serde(default)]
-    pub on: Vec<String>,
-    #[serde(default)]
-    #[schemars(description = REASON)]
-    pub reason: String,
-}
-
 /// Give an agent under you an allowance in dollars for the budget's
 /// period, or none.
 #[derive(Deserialize, JsonSchema)]
@@ -1010,7 +995,6 @@ called!(
     MergeAgents,
     SetModel,
     SetPermissions,
-    SetTools,
     SetAllowance,
     RenameAgent,
     SetPurpose,

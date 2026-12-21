@@ -231,11 +231,7 @@ pub(crate) fn tools(
             only
         }
         AgentKind::Hamlet => {
-            let off = hamlet_agents::tools_off(db, agent)?;
-            let mut only = built_in
-                .into_iter()
-                .filter(|name| !hamlet_agents::is_off(&off, name))
-                .collect::<Vec<_>>();
+            let mut only = built_in;
             only.extend(Society::offered(Offered::Everyone));
             only.extend(Society::offered(Offered::HamletAgents));
             // Any agent can become a parent: the tree has no floor.
@@ -260,11 +256,7 @@ pub(crate) fn tools(
     // catalogue (C37).
     let code = match (kind, kept.kind) {
         (Kind::Errand, _) => false,
-        (_, AgentKind::Hand) => true,
-        (_, AgentKind::Hamlet) => !hamlet_agents::is_off(
-            &hamlet_agents::tools_off(db, agent)?,
-            CODEMODE,
-        ),
+        (_, AgentKind::Hand | AgentKind::Hamlet) => true,
         // A worker, and a dream, have it with any other tool.
         (_, AgentKind::Worker) => !only.is_empty(),
     } && (kind != Kind::Dream || !only.is_empty());

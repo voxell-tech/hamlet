@@ -391,10 +391,6 @@ pub struct Seen {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HouseSkills(pub Vec<String>);
 
-/// The built-in tools an agent has turned off.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct ToolsOff(pub Vec<String>);
-
 /// The library shelf, independent of agents' own skills.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct Skills(pub Vec<protocol::Skill>);
@@ -444,7 +440,6 @@ pub fn register(world: &mut World) {
     world.register_component::<Saying>();
     world.register_component::<Account>();
     world.register_component::<HouseSkills>();
-    world.register_component::<ToolsOff>();
     world.register_component::<Left>();
     world.register_component::<MergedInto>();
     world.register_component::<Absorbed>();
@@ -878,7 +873,6 @@ fn upsert_agent(
     flag(&mut agent, value.fast, Fast);
     put(&mut agent, Purpose(value.purpose));
     put(&mut agent, HouseSkills(value.skills));
-    put(&mut agent, ToolsOff(value.tools_off));
     put(
         &mut agent,
         Lived {

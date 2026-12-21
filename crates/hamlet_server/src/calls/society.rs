@@ -24,7 +24,7 @@ use self::args::{
     AddAgent, Called, CreateProfile, EndAgent, FoundHamlet,
     MakeProfile, MergeAgents, ProposeFolder, ReadHistory, ReadRecord,
     RenameAgent, ReparentAgent, RequestMcpServer, SetAllowance,
-    SetLead, SetModel, SetPermissions, SetPurpose, SetTools,
+    SetLead, SetModel, SetPermissions, SetPurpose,
 };
 use super::looks::Look;
 use super::{Call, held, rejected, said};
@@ -286,28 +286,6 @@ impl Core<'_, '_> {
                             "{name} has {} permissions now.",
                             access.label()
                         )
-                    }))
-                })
-            }
-            Called::SetTools(SetTools {
-                agent: address,
-                off,
-                on,
-                reason,
-            }) => {
-                let hamlet_agent =
-                    done!(self.child(call, &address, here));
-                let name = self.name(hamlet_agent)?;
-                self.carry(call, |cx, _| {
-                    Ok(hamlet_agents::set_tools(
-                        cx,
-                        hamlet_agent,
-                        &off,
-                        &on,
-                        &reason,
-                    )?
-                    .map(|()| {
-                        format!("Changed the tools of {name}.")
                     }))
                 })
             }

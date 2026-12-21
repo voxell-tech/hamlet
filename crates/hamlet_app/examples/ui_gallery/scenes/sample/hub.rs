@@ -21,10 +21,9 @@ pub(super) fn setup(world: &mut World, scene: Scene) {
             .entity_mut(first)
             .insert((Showing::Thread, hub::Sheet::Details));
         let agent = agent(world);
-        world.entity_mut(agent).insert((
-            hamlet_client::realm::Allowance(5.0),
-            hamlet_client::realm::ToolsOff(vec!["bash".into()]),
-        ));
+        world
+            .entity_mut(agent)
+            .insert(hamlet_client::realm::Allowance(5.0));
     }
     if matches!(
         scene,

@@ -39,7 +39,7 @@ system prompt is built again from these parts, in this order:
 | The character | The agent's character at the tip of its branch, at most 4000 characters of it | A chief |
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
-| The place | Who it is, who it answers to and who answers to it, the tools turned off for it, how its hamlet was run lately (H17) | The record |
+| The place | Who it is, who it answers to and who answers to it, how its hamlet was run lately (H17) | The record |
 
 A changed part counts from the agent's next step. Agents read spending
 with `read_budget` (H8, H35) and the current realm and Hall listings with
@@ -91,8 +91,8 @@ agent's commands terminal, which the chief can watch and nobody types into.
 A server an agent starts runs from `bash` with `&`, its output sent to a
 file, and is kept until the server stops.
 
-A parent can turn tools off for an agent under it (H41); the prompt names
-them. A worker has only the built-in tools its starter gave it (H42). The
+Every agent of a hamlet, the Hand included, has every tool: no one turns a
+tool off for it. A worker has only the built-in tools its starter gave it (H42). The
 society's tools, offered by role, are in [`hamlet.md`](hamlet.md).
 
 **C37.** An agent also has `codemode`: it takes a
@@ -102,7 +102,7 @@ earlier one gave. Each such call is a call of that tool: the gate rules on it
 as on any other (H11), and it runs under the same sandbox. Only the script's
 output and return value reach the model. The script runs in a sandbox with no
 other capability, and a call cut off by a restart is replayed from what it had
-already got. A parent can turn it off with `set_tools` like any tool. The charter tells an agent that has it to use it for a job of several calls.
+already got. The charter tells an agent that has it to use it for a job of several calls.
 
 **C17.** A chief can add tools by hand: a program with a manifest, in a
 folder of the realm that agents can read and never write. Each is offered
@@ -115,9 +115,10 @@ it is listed, as a process of its own under the sandbox of C18 on the
 machine of the server, also when the agents' commands run in a remote
 workspace, and starts again with a growing delay when it ends. Each tool it
 lists is offered to every agent as `mcp__<server>__<tool>`, and stays
-offered while its server starts again; a chief or an agent's parent can
-turn one tool, or every tool of a server, off for that agent. A call runs once under its key after
-the gate has ruled on it, and gives its result with secrets taken out. A call of a tool its server
+offered while its server starts again. A worker is offered an MCP tool only
+when its starter gave it that tool, or every tool of its server. A call runs
+once under its key after the gate has ruled on it, and gives its result with
+secrets taken out. A call of a tool its server
 does not say only reads waits for a chief (H11), unless the entry allows
 it; the entry can also make a tool that says it only reads wait. An entry that does not load,
 and a server that never started, are named in the prompt of every agent

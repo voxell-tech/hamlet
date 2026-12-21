@@ -33,15 +33,6 @@ diesel::table! {
 }
 
 diesel::table! {
-    agent_tool_off (agent, tool) {
-        agent -> BigInt,
-        tool -> Text,
-        at -> BigInt,
-        by -> Text,
-    }
-}
-
-diesel::table! {
     answer_fault (conversation, input) {
         conversation -> BigInt,
         input -> Text,
@@ -575,7 +566,6 @@ diesel::table! {
     }
 }
 
-diesel::joinable!(agent_tool_off -> hamlet_agent (agent));
 diesel::joinable!(answer_fault -> conversation (conversation));
 diesel::joinable!(asked_dream -> hamlet_agent (agent));
 diesel::joinable!(asked_dream -> profile (profile));
@@ -648,7 +638,6 @@ diesel::joinable!(worker -> hamlet (hamlet));
 diesel::allow_tables_to_appear_in_same_query!(
     agent,
     agent_merge,
-    agent_tool_off,
     answer_fault,
     asked_dream,
     attempt,

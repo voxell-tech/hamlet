@@ -151,12 +151,6 @@ pub(super) const SOCIETY: &[Command] = &[
         run: purpose,
     },
     Command {
-        name: "tools",
-        usage: "/tools <address> -<tool> +<tool>",
-        does: "Turn an agent's tools off or back on",
-        run: tools,
-    },
-    Command {
         name: "allowance",
         usage: "/allowance <address> <dollars|none>",
         does: "Give an agent an allowance for the period",
@@ -762,37 +756,6 @@ fn purpose(core: &mut Core<'_, '_>, line: &Line) -> Answer {
         hamlet_agents::set_purpose(cx, agent, &purpose, "")
     })?;
     Ok(done.map(|()| format!("`{text}` has a new purpose.")))
-}
-
-fn tools(core: &mut Core<'_, '_>, line: &Line) -> Answer {
-    let words = line.words();
-    let Some(text) = words.first() else {
-        return usage(core, line);
-    };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.directs(agent));
-    let marked = |mark: char| {
-        words[1..]
-            .iter()
-            .filter_map(|w| w.strip_prefix(mark))
-            .map(String::from)
-            .collect::<Vec<_>>()
-    };
-    let (off, on) = (marked('-'), marked('+'));
-    if off.is_empty() && on.is_empty() {
-        let db = core.realm.store().connection();
-        let kept = hamlet_agents::tools_off(db, agent)?;
-        return Ok(Ok(if kept.is_empty() {
-            format!("`{text}` has every tool.")
-        } else {
-            format!("`{text}` has these off: {}", kept.join(", "))
-        }));
-    }
-    let done = core.attempt(by(core), |cx, _| {
-        hamlet_agents::set_tools(cx, agent, &off, &on, "")
-    })?;
-    Ok(done.map(|()| format!("`{text}`'s tools are changed.")))
 }
 
 fn allowance(core: &mut Core<'_, '_>, line: &Line) -> Answer {

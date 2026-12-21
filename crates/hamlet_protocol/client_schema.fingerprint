@@ -1,4 +1,4 @@
 # The client protocol's version and a sha256 of its schema with that
 # version, written by `cargo test -p hamlet_protocol`. Do not edit.
 v 0.1.0
-sha256 761c8ffe0cbfe0e0fc82868ed0d7d2f8b704621d40505881133a7f5a113b7439
+sha256 fc877d76c52519ca698021ced4761d4f97080cd5110a6256cc0efbd2d2e42f5b
