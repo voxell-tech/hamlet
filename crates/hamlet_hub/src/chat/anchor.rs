@@ -197,12 +197,8 @@ mod tests {
                     })
                     .unwrap_or_else(|| vec![kid])
             })
-            .filter_map(|slot| {
-                world
-                    .get::<ComputedNode>(slot)
-                    .is_some()
-                    .then(|| edges(world, slot))
-            })
+            .filter(|&slot| world.get::<ComputedNode>(slot).is_some())
+            .map(|slot| edges(world, slot))
             .collect::<Vec<_>>();
         rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         (rows, view)
