@@ -15,6 +15,7 @@ use bevy::ui::{
 };
 
 use super::{Tuned, ease, lit_panels};
+use crate::frames::FrameNeed;
 use crate::theme::{HamletTheme, Themed};
 
 /// How strong the glow is at its edge, over dark panels and over
@@ -99,6 +100,7 @@ pub(super) fn update_washes(
         &Hovered,
         Has<BackgroundGradient>,
     )>,
+    frames: Res<FrameNeed>,
 ) {
     let set = tuned.get();
     let dt = time.delta_secs();
@@ -114,6 +116,9 @@ pub(super) fn update_washes(
         let level = ease(wash_of.level, want, set.glow_rate, dt);
         if level == wash_of.level && (shown || level == 0.0) {
             continue;
+        }
+        if level != wash_of.level && level != want {
+            frames.need();
         }
         wash_of.level = level;
         if level <= 0.001 {

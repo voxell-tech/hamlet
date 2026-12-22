@@ -1,11 +1,122 @@
 //! How the window draws: whether it waits for the display, the most
-//! frames a second, and how often it updates when nothing moves.
+//! frames a second, and how often it updates.
 
 use std::time::Duration;
 
+use bevy::app::App;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::SystemSet;
+use bevy::state::app::AppExtStates;
+use bevy::state::state::{ComputedStates, States};
+use hamlet_ui::frames::FrameNeed;
 use serde::{Deserialize, Serialize};
+
+pub fn plugin(app: &mut App) {
+    app.init_state::<WorldPace>()
+        .init_state::<WebPace>()
+        .init_state::<Interaction>()
+        .init_state::<UiPace>()
+        .init_state::<WindowFocus>()
+        .add_computed_state::<Pacing>()
+        .init_resource::<FrameNeed>();
+}
+
+/// How often the visible realm needs frames.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum WorldPace {
+    #[default]
+    Hidden,
+    Near,
+    Far,
+}
+
+/// Whether a Web page is visible.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum WebPace {
+    #[default]
+    Hidden,
+    Shown,
+}
+
+/// Whether input needs display-rate frames.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum Interaction {
+    #[default]
+    Idle,
+    Active,
+}
+
+/// What the UI and delayed tasks need: nothing, a low-power wake for
+/// a pending timer, or display-rate frames for motion.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum UiPace {
+    #[default]
+    Idle,
+    Waiting,
+    Busy,
+}
+
+/// The system set that evaluates FrameNeed into UiPace.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PacingEval;
+
+/// Whether the window has the focus.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum WindowFocus {
+    #[default]
+    Focused,
+    Unfocused,
+}
+
+/// How often the window draws.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Pacing {
+    Sleeping,
+    Waiting,
+    Behind,
+    Thirty,
+    Interactive,
+}
+
+impl ComputedStates for Pacing {
+    type SourceStates =
+        (WorldPace, WebPace, Interaction, UiPace, WindowFocus);
+
+    fn compute(
+        (world, web, interaction, ui, focus): Self::SourceStates,
+    ) -> Option<Self> {
+        let web = web == WebPace::Shown;
+        let busy = ui == UiPace::Busy;
+        let waiting = ui == UiPace::Waiting;
+        let visible = web || world != WorldPace::Hidden || busy;
+        let interactive = focus == WindowFocus::Focused
+            && interaction == Interaction::Active
+            && (web || world != WorldPace::Far);
+        Some(if interactive {
+            Self::Interactive
+        } else if visible {
+            if focus == WindowFocus::Unfocused && !web {
+                Self::Behind
+            } else {
+                Self::Thirty
+            }
+        } else if waiting {
+            Self::Waiting
+        } else {
+            Self::Sleeping
+        })
+    }
+}
 
 /// Whether the window waits for the display before it shows each
 /// frame, so that no frame shows torn. On unless the chief turned it
@@ -62,15 +173,144 @@ impl FrameCap {
     }
 }
 
-/// The longest the window waits for an update while it has the focus
-/// and nothing asks for a frame.
-pub const FOCUSED_WAIT: Duration = Duration::from_millis(50);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// The longest it waits while it has not the focus.
-pub const UNFOCUSED_WAIT: Duration = Duration::from_millis(250);
+    fn pacing(
+        world: WorldPace,
+        web: WebPace,
+        interaction: Interaction,
+    ) -> Pacing {
+        Pacing::compute((
+            world,
+            web,
+            interaction,
+            UiPace::Idle,
+            WindowFocus::Focused,
+        ))
+        .unwrap()
+    }
 
-/// Where a part sets how often the window updates from what it shows.
-/// A part that must draw every frame for something of its own sets it
-/// after this.
-#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Pace;
+    #[test]
+    fn pacing_uses_the_highest_visible_need() {
+        assert_eq!(
+            pacing(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Idle,
+            ),
+            Pacing::Sleeping
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Near,
+                WebPace::Hidden,
+                Interaction::Idle,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Near,
+                WebPace::Hidden,
+                Interaction::Active,
+            ),
+            Pacing::Interactive
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Far,
+                WebPace::Hidden,
+                Interaction::Active,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Hidden,
+                WebPace::Shown,
+                Interaction::Active,
+            ),
+            Pacing::Interactive
+        );
+    }
+
+    #[test]
+    fn ui_motion_and_focus_shape_the_pace() {
+        let pace = |world, web, interaction, ui, focus| {
+            Pacing::compute((world, web, interaction, ui, focus))
+                .unwrap()
+        };
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Idle,
+                UiPace::Busy,
+                WindowFocus::Focused,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Active,
+                UiPace::Busy,
+                WindowFocus::Focused,
+            ),
+            Pacing::Interactive
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Near,
+                WebPace::Hidden,
+                Interaction::Idle,
+                UiPace::Idle,
+                WindowFocus::Unfocused,
+            ),
+            Pacing::Behind
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Far,
+                WebPace::Hidden,
+                Interaction::Active,
+                UiPace::Busy,
+                WindowFocus::Unfocused,
+            ),
+            Pacing::Behind
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Shown,
+                Interaction::Idle,
+                UiPace::Idle,
+                WindowFocus::Unfocused,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Idle,
+                UiPace::Waiting,
+                WindowFocus::Focused,
+            ),
+            Pacing::Waiting
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Shown,
+                Interaction::Idle,
+                UiPace::Waiting,
+                WindowFocus::Unfocused,
+            ),
+            Pacing::Thirty
+        );
+    }
+}

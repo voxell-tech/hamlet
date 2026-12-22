@@ -13,7 +13,6 @@ mod tests;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_core::client::realm::{
     Busy, Faulted, HandId, Identity, Left,
 };
@@ -391,7 +390,6 @@ fn shine(
     mut lamps: Query<&mut PointLight, With<Lamp>>,
     mut beams: Query<&mut Transform, With<Beams>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut redraw: MessageWriter<RequestRedraw>,
     mut level: Local<f32>,
 ) {
     let busy = hand.is_some_and(|hand| {
@@ -443,8 +441,5 @@ fn shine(
         {
             glass.emissive = to;
         }
-    }
-    if *level > 0.0 || busy {
-        redraw.write(RequestRedraw);
     }
 }

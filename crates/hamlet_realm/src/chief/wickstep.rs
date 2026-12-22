@@ -7,7 +7,6 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_society::pick::{Hovered, Thing};
 use hamlet_vfx::magic::chance;
 use hamlet_vfx::mark::{MarkMaterial, Marks};
@@ -135,11 +134,6 @@ impl Mascot {
             self.changed = now;
         }
     }
-
-    /// True when it is in the middle of a Wickstep.
-    pub(crate) fn is_stepping(&self) -> bool {
-        self.phase != Phase::Lit
-    }
 }
 
 /// The rotation about Y that turns +Z to face along `way`.
@@ -255,12 +249,10 @@ pub(super) struct Casting<'w, 's> {
     floor: Floor<'w, 's>,
 }
 
-/// The messages a step writes: what is played and that a frame is
-/// to be drawn.
+/// The messages a step writes: what is played.
 #[derive(SystemParam)]
 pub(super) struct Writers<'w> {
     played: MessageWriter<'w, Played>,
-    redraw: MessageWriter<'w, RequestRedraw>,
 }
 
 /// Moves each mascot: a Wickstep to whoever its chief talks to and
@@ -300,10 +292,7 @@ pub(super) fn step(
         marks,
         mut floor,
     } = casting;
-    let Writers {
-        mut played,
-        mut redraw,
-    } = writers;
+    let Writers { mut played } = writers;
     let now = clock.t;
     // Toward the camera and to its right, along the ground.
     let yaw = view.map_or(0.0, |view| view.yaw);
@@ -566,7 +555,6 @@ pub(super) fn step(
                         );
                         way = leg;
                         mascot.act(Doing::Walk, now);
-                        redraw.write(RequestRedraw);
                     } else {
                         // No dry way on foot: it steps after its
                         // agent.
@@ -586,7 +574,6 @@ pub(super) fn step(
                     if waved {
                         way = back;
                         mascot.act(Doing::Wave, now);
-                        redraw.write(RequestRedraw);
                     } else {
                         mascot.act(rest, now);
                     }
@@ -685,9 +672,6 @@ pub(super) fn step(
                 what: Play::WickOut,
                 at: here,
             });
-        }
-        if mascot.is_stepping() {
-            redraw.write(RequestRedraw);
         }
     }
 }

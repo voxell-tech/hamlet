@@ -2,13 +2,11 @@
 //! vertex shader, with its shadow.
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
-use bevy::camera::visibility::VisibilitySystems;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, Face, ShaderType};
 use bevy::shader::ShaderRef;
-use bevy::window::RequestRedraw;
 
 use crate::wind::{WindChoice, WindSettings, WindUniform, downwind};
 use crate::{Now, NowOffset, VfxSystems};
@@ -24,12 +22,6 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             wave.run_if(any_with_component::<Cloth>)
                 .in_set(VfxSystems),
-        )
-        .add_systems(
-            PostUpdate,
-            keep_waving.run_if(any_with_component::<Cloth>).after(
-                VisibilitySystems::MarkNewlyHiddenEntitiesInvisible,
-            ),
         );
 }
 
@@ -241,21 +233,5 @@ fn wave(
         if at.rotation != turned {
             at.rotation = turned;
         }
-    }
-}
-
-/// Requests frames while a flag that waves is in view.
-fn keep_waving(
-    now: Res<Now>,
-    set: Res<FlagSettings>,
-    flags: Query<&ViewVisibility, With<Cloth>>,
-    mut told: Local<Option<f32>>,
-    mut redraw: MessageWriter<RequestRedraw>,
-) {
-    if told.replace(now.0) == Some(now.0) && !set.is_changed() {
-        return;
-    }
-    if flags.iter().any(|seen| seen.get()) {
-        redraw.write(RequestRedraw);
     }
 }

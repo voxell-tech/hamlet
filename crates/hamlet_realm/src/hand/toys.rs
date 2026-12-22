@@ -3,7 +3,6 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 
 use crate::Clock;
 use crate::hand::PlaySettings;
@@ -151,12 +150,10 @@ pub(super) fn play(
     clock: Res<Clock>,
     set: Res<PlaySettings>,
     mut toys: Query<(Entity, &Toy, &mut Transform)>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if toys.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
     for (entity, toy, mut at) in &mut toys {
         match placed(toy, clock.t - toy.began, &set) {
             Some(to) => *at = to,

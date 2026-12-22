@@ -4,7 +4,6 @@ use std::f32::consts::TAU;
 
 use bevy::camera::primitives::{Frustum, Sphere};
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_vfx::inlay::LIT;
 
 use super::acts::Act;
@@ -43,11 +42,8 @@ pub(crate) fn animate(
     mut shapes: Query<&mut Mesh3d>,
     mut lights: Query<&mut PointLight>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let t = clock.t;
-    // True once any robot needs another frame.
-    let mut busy = false;
     for (mut keeper, mut root, place, shown, trip) in &mut keepers {
         let keeper = &mut *keeper;
         if keeper.state != keeper.synced {
@@ -62,7 +58,6 @@ pub(crate) fn animate(
             let s = trip.at(t);
             root.translation = s.at;
             root.rotation = ry(s.yaw);
-            busy |= !trip.has_arrived(t);
             s.stride()
         } else {
             // Without a stride it walks on the spot.
@@ -108,7 +103,6 @@ pub(crate) fn animate(
         if !seen {
             continue;
         }
-        busy |= keeper.is_busy(t) || !keeper.act.is_resting();
 
         let p = keeper.eval(t);
         let placed = p.place(keeper.who.size);
@@ -202,8 +196,5 @@ pub(crate) fn animate(
                     strength / LIT * sky.look.lantern_lumens;
             }
         }
-    }
-    if busy {
-        redraw.write(RequestRedraw);
     }
 }

@@ -8,7 +8,6 @@ mod tests;
 use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 
 use super::House;
 use super::sync::Drawn;
@@ -275,12 +274,10 @@ pub(super) fn shift_houses(
     >,
     leaving: Query<(&Robot, &Passage)>,
     mut robots: Query<&mut Visibility, (With<Robot>, With<Folded>)>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if houses.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
     let now = clock.t;
     for (entity, house, mut shift, mut at, mut seen, children) in
         &mut houses

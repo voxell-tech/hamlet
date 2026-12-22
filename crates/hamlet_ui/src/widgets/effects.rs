@@ -40,6 +40,7 @@ use crate::theme::{HamletTheme, StatusKind, Statuses, deepen};
 /// The effects of the controls, the dock's drop hint and the
 /// panels' highlights.
 pub fn plugin(app: &mut App) {
+    app.init_resource::<crate::frames::FrameNeed>();
     app.add_plugins(TuningPlugin::<EffectSettings>::default())
         .init_resource::<EffectSettings>()
         .init_resource::<Attention>()

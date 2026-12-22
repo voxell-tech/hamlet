@@ -33,6 +33,7 @@ use bevy::math::{Affine2, Rect, Vec2};
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 pub fn plugin(app: &mut App) {
+    app.init_resource::<crate::frames::FrameNeed>();
     app.add_plugins((
         tabs::plugin,
         platform::plugin,

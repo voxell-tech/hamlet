@@ -27,6 +27,7 @@ use bevy::ui::{
 use bevy::window::SystemCursorIcon;
 use hamlet_core::fynix::scroll::{ScrollGoal, wheel_delta};
 use hamlet_core::fynix::{Dragging, OverrideCursor, ReducedMotion};
+use hamlet_core::ui::frames::FrameNeed;
 use hamlet_core::ui::theme::Themed;
 use hamlet_core::ui::widgets::effects::EffectSettings;
 
@@ -34,7 +35,8 @@ use super::{DeskTab, Indicator, Renaming, TabRow, TabStrip};
 use crate::desk::{DeskSettings, Desks};
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<Glide>()
+    app.init_resource::<FrameNeed>()
+        .init_resource::<Glide>()
         .init_resource::<TabDrag>()
         .add_observer(drag_start)
         .add_observer(drag)
@@ -222,6 +224,7 @@ fn preview(
     mut dragged: ResMut<TabDrag>,
     mut tabs: Query<(Entity, &DeskTab, &mut Node, Has<Dragging>)>,
     mut commands: Commands,
+    frames: Res<FrameNeed>,
 ) {
     if dragged.rest.is_empty() {
         return;
@@ -278,6 +281,9 @@ fn preview(
             commands.entity(node).try_remove::<(Dragging, ZIndex)>();
         }
     }
+    if !settled || dragged.held.is_some() {
+        frames.need();
+    }
     if settled && dragged.held.is_none() {
         dragged.rest.clear();
         dragged.shift.clear();
@@ -313,6 +319,7 @@ fn glide(
     rows: Query<Laid, With<TabRow>>,
     mut indicators: Query<&mut Node, With<Indicator>>,
     mut glide: ResMut<Glide>,
+    frames: Res<FrameNeed>,
 ) {
     let (Ok(mut node), Ok(row)) =
         (indicators.single_mut(), rows.single())
@@ -335,6 +342,9 @@ fn glide(
         ),
         _ => target,
     };
+    if at != target {
+        frames.need();
+    }
     glide.0 = Some(at);
     if node.left != px(at.x) || node.width != px(at.y) {
         node.left = px(at.x);

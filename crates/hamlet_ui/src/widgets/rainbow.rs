@@ -10,6 +10,7 @@ use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient, px};
 use bevy_fynix::views::{BehaviorExt, frame};
 
 use crate::View;
+use crate::frames::FrameNeed;
 
 /// How far the hues run along the bar, in degrees of hue a second.
 const SPEED: f32 = 90.0;
@@ -40,9 +41,12 @@ pub fn rainbow_bar(width: f32, height: f32) -> impl View {
 fn run(
     time: Res<Time>,
     mut bars: Query<&mut BackgroundGradient, With<Rainbow>>,
+    frames: Res<FrameNeed>,
 ) {
     let start = time.elapsed_secs() * SPEED;
+    let mut any = false;
     for mut bar in &mut bars {
+        any = true;
         let stops = (0..STOPS)
             .map(|at| {
                 let hue = (start
@@ -53,5 +57,8 @@ fn run(
             .collect();
         *bar =
             BackgroundGradient::from(LinearGradient::to_right(stops));
+    }
+    if any {
+        frames.need();
     }
 }

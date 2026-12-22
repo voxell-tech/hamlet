@@ -1,7 +1,6 @@
 //! The budget where it can be seen: a light meter on each common.
 
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_core::client::realm::Treasury;
 
 pub(super) mod gauge;
@@ -202,7 +201,6 @@ pub(super) fn meters(
     mut paces: Query<(&Pace, &mut Transform), Without<Level>>,
     clock: Res<Clock>,
     sky: Res<Sky>,
-    mut redraw: Option<ResMut<Messages<RequestRedraw>>>,
 ) {
     let Some(gauge) = gauge else {
         return;
@@ -263,9 +261,6 @@ pub(super) fn meters(
             Visibility::Hidden
         };
         seen.set_if_neq(want);
-        if empty && let Some(redraw) = &mut redraw {
-            redraw.write(RequestRedraw);
-        }
         // The light sinks as the budget is spent.
         let tall = if empty { 1.0 } else { left.max(0.02) };
         let scale = Vec3::new(1.0, tall, 1.0);

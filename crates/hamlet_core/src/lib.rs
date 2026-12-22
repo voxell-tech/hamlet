@@ -37,6 +37,7 @@ pub use hamlet_ui as ui;
 pub fn plugin(app: &mut App) {
     app.add_plugins((
         browser::plugin,
+        display::plugin,
         drops::plugin,
         menus::plugin,
         overlays::plugin,

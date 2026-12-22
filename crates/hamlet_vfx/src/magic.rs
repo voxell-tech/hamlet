@@ -5,7 +5,6 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
-use bevy::window::RequestRedraw;
 
 use crate::mark::{Lay, MarkMaterial, Marks, Shape, lie};
 use crate::{Now, Tints, VfxSystems};
@@ -222,12 +221,10 @@ fn cast(
     >,
     mut materials: ResMut<Assets<MarkMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if runes.is_empty() && embers.is_empty() && flights.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
     for (entity, rune, mut at) in &mut runes {
         let u = (now.0 - rune.began) / set.rune_time;
         if !(0.0..1.0).contains(&u) {
