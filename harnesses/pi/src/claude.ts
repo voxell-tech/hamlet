@@ -32,6 +32,7 @@ import {
     machine,
     useDownloaded,
 } from "./claude-install.ts";
+import { familyOf } from "./live-models.ts";
 
 export const PROVIDER = "claude";
 
@@ -203,19 +204,6 @@ export function claudeProvider(given: string): Provider | undefined {
         return program === undefined ? undefined : { at, program };
     });
     return made;
-}
-
-/** The snapshot's newest model of the family `id` names, such as `claude-opus-5-6` of Opus 5.5. */
-function familyOf(
-    snapshot: readonly Model<Api>[],
-    id: string,
-): Model<Api> | undefined {
-    const family = /^claude-([a-z]+)-\d+/.exec(id)?.[1];
-    if (family === undefined) return undefined;
-    const same = snapshot.filter((m) => m.id.startsWith(`claude-${family}-`));
-    return same.sort((a, b) =>
-        b.id.localeCompare(a.id, undefined, { numeric: true }),
-    )[0];
 }
 
 /**

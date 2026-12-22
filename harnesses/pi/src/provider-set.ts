@@ -11,7 +11,8 @@ import {
     chatgptRefused,
     seen,
 } from "./limits.ts";
-import { withLiveModels } from "./openrouter.ts";
+import { withLiveModels } from "./live-models.ts";
+import { withLiveModels as withOpenRouterLiveModels } from "./openrouter.ts";
 
 /** The providers a chief signs in to with a subscription (ADR 0006). */
 export const SUBSCRIPTIONS = ["chatgpt", "openrouter", "claude"];
@@ -32,7 +33,14 @@ export function providers(home?: string): Provider[] {
                     : {}),
             },
         }))
-        .map((p) => (p.id === "openrouter" ? withLiveModels(p) : p));
+        // Every provider reads its live list (or keeps its snapshot when the
+        // list cannot be read, as when signed out): OpenRouter's own list, the
+        // `/models` list each other provider answers, and Claude's program.
+        .map((p) =>
+            p.id === "openrouter"
+                ? withOpenRouterLiveModels(p)
+                : withLiveModels(p),
+        );
     // ChatGPT through Codex's sign-in and address (ADR 0006): its token
     // also reads the plan's usage, and each answer tells its limits.
     const oauth = codex.auth.oauth;
