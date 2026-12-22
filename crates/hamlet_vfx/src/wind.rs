@@ -478,7 +478,8 @@ mod tests {
     fn a_gust_in_view_asks_for_a_frame() {
         let mut app = app(true);
         app.update();
-        let redraws = app.world().resource::<Messages<RequestRedraw>>();
+        let redraws =
+            app.world().resource::<Messages<RequestRedraw>>();
         assert!(!redraws.is_empty());
     }
 
@@ -488,7 +489,8 @@ mod tests {
         // must not keep the window awake.
         let mut app = app(false);
         app.update();
-        let redraws = app.world().resource::<Messages<RequestRedraw>>();
+        let redraws =
+            app.world().resource::<Messages<RequestRedraw>>();
         assert!(redraws.is_empty());
     }
 }
