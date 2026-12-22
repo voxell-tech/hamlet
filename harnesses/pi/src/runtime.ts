@@ -71,7 +71,7 @@ import { signIn } from "./sign-in.ts";
 /** The adapter's name and version, which the server keeps in each binding. */
 export const ADAPTER = "hamlet-pi 0.1.0";
 /** The pinned harness this adapter drives. */
-export const HARNESS = "pi-durable 1.2.0";
+export const HARNESS = "pi-durable 1.11.0";
 
 /** The entries one page of a told conversation holds. */
 const PAGE = 200;
@@ -122,6 +122,7 @@ const RuntimeDoc = defineDoc<{ id: string }>({
     version: 1,
     scope: "session",
     initial: () => ({ id: "" }),
+    checkpointWhen: () => false,
 });
 
 /** A conversation the server created, by the key it created it under. */
@@ -137,6 +138,7 @@ const BindingsDoc = defineDoc<{ byKey: Record<string, Bound> }>({
     version: 1,
     scope: "session",
     initial: () => ({ byKey: {} }),
+    checkpointWhen: () => false,
 });
 
 /** How a runtime is started: its id, its store, and a faux script in place of real models. */
@@ -424,83 +426,91 @@ class Runtime {
             this.#measure(String(known.conversation));
         }
         this.#registry.install(this.#extension(tools));
-        this.#harness.subscribeCommits(({ changes }) => {
-            const requests = new Map<number, string>();
-            for (const change of changes)
-                if (
-                    change.type === "submission" &&
-                    change.value.requestId !== undefined &&
-                    change.value.entry !== undefined
-                )
-                    requests.set(change.value.entry, change.value.requestId);
-            const changed = new Set<string>();
-            // Told after what the conversation does, so the server reads a settled input against its live state.
-            const settled: Outgoing[] = [];
-            for (const change of changes) {
-                if (change.type === "entry") {
-                    const conversation = String(change.value.conversationId);
-                    if (!this.#known.has(conversation)) continue;
-                    const kept: Outgoing = {
-                        type: "kept",
-                        conversation,
-                        item: itemOf(
-                            change.value,
-                            requests.get(change.value.id),
-                        ),
-                    };
-                    const held = this.#replaying.get(conversation);
-                    if (held === undefined) this.#channel.send(kept);
-                    else held.push(kept);
-                    this.#measure(conversation);
-                } else if (change.type === "submission") {
-                    const { value } = change;
-                    const conversation = String(value.conversationId);
+        this.#harness.observeCommits({
+            advance: ({ changes }) => {
+                const requests = new Map<number, string>();
+                for (const change of changes)
                     if (
-                        !this.#known.has(conversation) ||
-                        value.requestId === undefined ||
-                        // The answer to the withdrawal tells how it ended.
-                        this.#withdrawing.has(String(value.id)) ||
-                        (value.status !== "done" &&
-                            value.status !== "unanswered")
+                        change.type === "submission" &&
+                        change.value.requestId !== undefined &&
+                        change.value.entry !== undefined
                     )
-                        continue;
-                    settled.push({
-                        type: "settled",
-                        conversation,
-                        request: value.requestId,
-                        status: value.status,
-                        ...(value.status === "unanswered"
-                            ? {
-                                  reason: value.reason,
-                                  ...(value.detail === undefined
-                                      ? {}
-                                      : { detail: value.detail }),
-                              }
-                            : {}),
-                    });
-                } else if (
-                    change.type === "document" &&
-                    (change.record.kind === LiveDoc.definition.kind ||
-                        change.record.kind === InboxDoc.definition.kind) &&
-                    change.conversationId !== undefined
-                ) {
-                    const conversation = String(change.conversationId);
-                    if (!this.#known.has(conversation)) continue;
-                    const doing = this.#doing.get(conversation) ?? {};
-                    if (change.record.kind === LiveDoc.definition.kind)
-                        doing.live = (change.value ?? undefined) as
-                            | LiveState
-                            | undefined;
-                    else
-                        doing.inbox = (change.value ?? undefined) as
-                            | InboxState
-                            | undefined;
-                    this.#doing.set(conversation, doing);
-                    changed.add(conversation);
+                        requests.set(
+                            change.value.entry,
+                            change.value.requestId,
+                        );
+                const changed = new Set<string>();
+                // Told after what the conversation does, so the server reads a settled input against its live state.
+                const settled: Outgoing[] = [];
+                for (const change of changes) {
+                    if (change.type === "entry") {
+                        const conversation = String(
+                            change.value.conversationId,
+                        );
+                        if (!this.#known.has(conversation)) continue;
+                        const kept: Outgoing = {
+                            type: "kept",
+                            conversation,
+                            item: itemOf(
+                                change.value,
+                                requests.get(change.value.id),
+                            ),
+                        };
+                        const held = this.#replaying.get(conversation);
+                        if (held === undefined) this.#channel.send(kept);
+                        else held.push(kept);
+                        this.#measure(conversation);
+                    } else if (change.type === "submission") {
+                        const { value } = change;
+                        const conversation = String(value.conversationId);
+                        if (
+                            !this.#known.has(conversation) ||
+                            value.requestId === undefined ||
+                            // The answer to the withdrawal tells how it ended.
+                            this.#withdrawing.has(String(value.id)) ||
+                            (value.status !== "done" &&
+                                value.status !== "unanswered")
+                        )
+                            continue;
+                        settled.push({
+                            type: "settled",
+                            conversation,
+                            request: value.requestId,
+                            status: value.status,
+                            ...(value.status === "unanswered"
+                                ? {
+                                      reason: value.reason,
+                                      ...(value.detail === undefined
+                                          ? {}
+                                          : { detail: value.detail }),
+                                  }
+                                : {}),
+                        });
+                    } else if (
+                        change.type === "document" &&
+                        (change.kind === "change" ||
+                            change.kind === "retire") &&
+                        (change.record.kind === LiveDoc.definition.kind ||
+                            change.record.kind === InboxDoc.definition.kind) &&
+                        change.conversationId !== undefined
+                    ) {
+                        const conversation = String(change.conversationId);
+                        if (!this.#known.has(conversation)) continue;
+                        const doing = this.#doing.get(conversation) ?? {};
+                        const value =
+                            change.kind === "change" ? change.value : undefined;
+                        if (change.record.kind === LiveDoc.definition.kind)
+                            doing.live = value as LiveState | undefined;
+                        else doing.inbox = value as InboxState | undefined;
+                        this.#doing.set(conversation, doing);
+                        changed.add(conversation);
+                    }
                 }
-            }
-            for (const conversation of changed) this.#tell(conversation);
-            for (const message of settled) this.#channel.send(message);
+                for (const conversation of changed) this.#tell(conversation);
+                for (const message of settled) this.#channel.send(message);
+            },
+            // The runtime ends with its Session: a closed Session runs no conversation.
+            end: () => process.exit(0),
         });
         this.#channel.serve(
             (request) => this.#serve(request),

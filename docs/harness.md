@@ -84,7 +84,9 @@ fails.
 
 - `openrouter`: `GET /models/user` with the key, else `GET /models`.
 - `claude`: Claude's own program, through the Agent SDK's
-  `supportedModels`, which names the models the chief's plan offers.
+  `supportedModels`, which names the models the chief's plan offers. A
+  program may name an alias such as `opus` or `sonnet`, which resolves
+  to its wire model (`claude-opus-5-6`); the wire models are listed.
 - Every other provider that answers a model list at its own address:
   `GET <baseUrl>/models` with the bearer key. Anthropic answers
   `GET /v1/models` with `x-api-key` and `anthropic-version`; Gemini

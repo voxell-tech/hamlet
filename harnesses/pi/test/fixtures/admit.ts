@@ -23,6 +23,7 @@ const Made = defineDoc<{ conversation: ConversationId | null }>({
     version: 1,
     scope: "session",
     initial: () => ({ conversation: null }),
+    checkpointWhen: () => false,
 });
 
 const harness = await Harness.open(

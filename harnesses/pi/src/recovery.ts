@@ -23,6 +23,7 @@ export const RecoveryDoc = defineDoc<{
     history: "latest",
     fork: "initial",
     initial: () => ({ retried: {}, stopped: false }),
+    checkpointWhen: () => false,
 });
 
 type Input = { generation: TaskId; input: string; answer: Item };
@@ -50,7 +51,7 @@ export function recoveryTask(harness: Harness, channel: Channel) {
                     live.compactions ??= [];
                     live.compactions.push({
                         taskId: summary,
-                        reason: "manual",
+                        trigger: "manual",
                         blocking: true,
                         attempt: 1,
                     });
