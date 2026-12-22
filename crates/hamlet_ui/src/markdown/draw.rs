@@ -21,7 +21,7 @@ use bevy::window::SystemCursorIcon;
 use bevy_fynix::tokens::{TextTokens, Tone};
 use bevy_fynix::views::{
     Atom, BehaviorExt, FrameProps, ItalicFaces, LineColor,
-    Span as Run, column, frame, label, row,
+    Span as Run, column, frame, label, rich as runs, row,
 };
 use bevy_fynix::{
     EntityCursor, ScopedExt, Signal, ViewExt, derived, each, keyed,
@@ -252,9 +252,12 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                     skill,
                     strike,
                 } = span.style;
-                let tone = match (anchor.is_some(), skill) {
-                    (true, _) => Tone::Accent,
-                    (false, true) => Tone::Reference,
+                let mention =
+                    matches!(anchor, Some(Anchor::Agent(_)));
+                let tone = match (anchor.is_some(), skill, mention) {
+                    (true, _, true) => Tone::WarningText,
+                    (true, _, false) => Tone::Accent,
+                    (false, true, _) => Tone::Reference,
                     _ => ink.tone,
                 };
                 let style = if italic {
@@ -314,12 +317,15 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                 if let Some(anchor) = anchor {
                     // A mention is coloured, as a name is; a link is
                     // underlined too.
-                    if !matches!(anchor, Anchor::Agent(_)) {
+                    if !mention {
                         entity.insert(Underline);
                     }
                     entity.insert((
                         anchor,
-                        TextColor(theme.tone(Tone::Reference)),
+                        TextColor(theme.tone(match mention {
+                            true => Tone::WarningText,
+                            false => Tone::Reference,
+                        })),
                         EntityCursor(SystemCursorIcon::Pointer),
                     ));
                 }
@@ -703,6 +709,7 @@ pub fn typed_with(
             let mut spans = plain(&text, is_address_in(cx.world));
             spans.push(tail);
             let accent = cx.theme().tone(Tone::Accent);
+            let mention = cx.theme().tone(Tone::WarningText);
             let mut atoms = atoms.into_iter();
             let mut runs = Vec::new();
             // The place each run leads to, in the order of the runs.
@@ -720,7 +727,7 @@ pub fn typed_with(
                         let run = Run::new(piece);
                         runs.push(match &anchor {
                             Some(Anchor::Agent(_)) => {
-                                run.color(accent)
+                                run.color(mention)
                             }
                             Some(_) => run
                                 .color(accent)
@@ -780,6 +787,20 @@ pub fn typed_with(
             }
             body
         })
+    })
+}
+
+/// An agent mention as plain rich text, at the body size, without a
+/// chip or badge around it.
+pub fn mention(text: String) -> AnyView {
+    let paper = text;
+    AnyView::new(move |cx: &mut Cx| {
+        let name = format!("@{paper}");
+        let color = cx.theme().tone(Tone::WarningText);
+        let rich = runs(vec![Run::new(name).color(color)])
+            .tone(Tone::Body)
+            .wrap(false);
+        cx.build(row((rich,)).shrink(0.0))
     })
 }
 
@@ -1074,6 +1095,50 @@ mod tests {
             }),
             "{spans:?}"
         );
+    }
+
+    #[test]
+    fn a_mention_is_coloured_in_the_mention_tone() {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default())
+            .insert_resource(AgentLinks {
+                is_address: |word| word == "agent#2",
+                name: |_, address| {
+                    (address == "agent#2").then(|| "Usability".into())
+                },
+                address: |_, address| {
+                    (address == "agent#2").then(|| address.into())
+                },
+                generation: 0,
+            });
+        theme::show(app.world_mut(), HamletTheme::designed());
+        mount::<HamletTheme>(
+            app.world_mut(),
+            fixed(
+                "Ask @agent#2, see https://example.com.",
+                Tone::Body,
+            ),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let theme = HamletTheme::designed();
+        let world = app.world_mut();
+        let spans = world
+            .query::<(&TextSpan, &TextColor)>()
+            .iter(world)
+            .map(|(text, color)| (text.0.clone(), color.0))
+            .collect::<Vec<_>>();
+        let mention = spans
+            .iter()
+            .find(|(text, _)| text == "@Usability")
+            .unwrap();
+        assert_eq!(mention.1, theme.tone(Tone::WarningText));
+        let link = spans
+            .iter()
+            .find(|(text, _)| text.contains("https://example.com"))
+            .unwrap();
+        assert_eq!(link.1, theme.tone(Tone::Reference));
     }
 
     /// The width of each cell of the first two rows of the table made

@@ -25,6 +25,7 @@ pub struct Inks {
     body: f32,
     small: f32,
     reference: Color,
+    mention: Color,
     dim: Color,
     bar: Color,
     code_fill: Color,
@@ -42,6 +43,7 @@ impl Inks {
             body: theme.text.body,
             small: theme.text.small,
             reference: theme.tone(Tone::Reference),
+            mention: theme.tone(Tone::WarningText),
             dim: theme.tone(Tone::Dim),
             bar: theme.palette.mark,
             code_fill: theme.palette.status.info.fill,
@@ -150,6 +152,9 @@ pub fn marks(
                     {
                         let at = range.start;
                         let style = match target {
+                            super::Target::Agent(_) => {
+                                linked_as(inks.mention)
+                            }
                             super::Target::Skill(_) => {
                                 skill_checked(inks)
                             }
@@ -184,8 +189,12 @@ fn line_signs(signs: Range<usize>) -> Mark {
 }
 
 fn linked(inks: &Inks) -> SpanStyle {
+    linked_as(inks.reference)
+}
+
+fn linked_as(color: Color) -> SpanStyle {
     SpanStyle {
-        color: Some(inks.reference),
+        color: Some(color),
         underline: Some(LineColor::Text),
         ..SpanStyle::default()
     }
@@ -380,6 +389,7 @@ mod tests {
             body: 13.0,
             small: 12.0,
             reference: Color::WHITE,
+            mention: Color::srgb(1.0, 1.0, 0.0),
             dim: Color::WHITE,
             bar: Color::WHITE,
             code_fill: Color::WHITE,
@@ -429,6 +439,32 @@ mod tests {
             matches!(&mark.kind, MarkKind::Look(look) if look.background.is_some())
         }).map(|mark| mark.range.clone()).collect::<Vec<_>>();
         assert_eq!(tinted, vec![5..18]);
+    }
+
+    #[test]
+    fn a_mention_is_marked_in_the_mention_colour() {
+        let text = "Ask @agent#2, see https://example.com";
+        let mut inks = inks();
+        inks.mention = Color::srgb(0.9, 0.8, 0.1);
+        inks.reference = Color::WHITE;
+        let marks = marks(text, &inks, |word| word == "agent#2");
+        let coloured = marks
+            .iter()
+            .filter_map(|mark| match &mark.kind {
+                MarkKind::Look(look) => {
+                    look.color.map(|c| (mark.range.clone(), c))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let at = text.find("@agent#2").unwrap();
+        assert!(
+            coloured.iter().any(|(range, color)| {
+                range == &(at..at + "@agent#2".len())
+                    && *color == inks.mention
+            }),
+            "{coloured:?}"
+        );
     }
 
     #[test]

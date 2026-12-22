@@ -25,7 +25,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::FocusedInput;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, px};
 use bevy::window::SystemCursorIcon;
-use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::tokens::{TextTokens, Tone};
 use hamlet_core::fynix::views::{
     self, Atom, BehaviorExt, FrameProps, Piece, button, column,
     frame, label, row,
@@ -439,19 +439,21 @@ fn token_atom(key: String, sent: String, shown: String) -> Atom {
     })
 }
 
-/// A mention in the field: plain accent words showing the name, while
-/// sending and copying the canonical address.
+/// A mention in the field: plain yellow rich text showing the name,
+/// while sending and copying the canonical address.
 fn mention_atom(key: String, address: String, shown: String) -> Atom {
     let copied = format!("@{address}");
     Atom::new::<HamletTheme>(key, copied, move || {
         let shown = shown.clone();
         let address = address.clone();
         AnyView::new(move |cx: &mut Cx| {
-            let node = cx.build(
-                label(format!("@{shown}"))
-                    .tone(Tone::Accent)
-                    .wrap(false),
-            );
+            let colour = cx.theme().tone(Tone::WarningText);
+            let rich = views::rich(vec![
+                views::Span::new(format!("@{shown}")).color(colour),
+            ])
+            .tone(Tone::Body)
+            .wrap(false);
+            let node = cx.build(row((rich,)).shrink(0.0));
             cx.world.entity_mut(node).insert((
                 Anchor::Agent(address.clone()),
                 EntityCursor(SystemCursorIcon::Pointer),

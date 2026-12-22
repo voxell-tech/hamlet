@@ -32,7 +32,7 @@ use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 use super::change::{counted, diff};
 use super::lines::INSET;
 use crate::markdown;
-use crate::reference::agent_chip;
+use crate::reference::agent_mention;
 
 /// The last `max` letters of `s` on one line, from a word on.
 fn tail(s: &str, max: usize) -> String {
@@ -324,7 +324,7 @@ fn step_line(step: &Step) -> AnyView {
         let object = match (step.agent.filter(|_| !failed), step.code)
         {
             (Some(agent), _) => {
-                row((agent_chip(cx.world, agent),)).boxed()
+                row((agent_mention(cx.world, agent),)).boxed()
             }
             // Cut in the middle: the end often tells calls apart.
             (None, code) => {

@@ -10,17 +10,13 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Query, ResMut};
 use bevy::ecs::world::World;
 use hamlet_core::client::realm::{
-    self as agents, HamletId, Identity, Kind, Lead, Left, Profile,
-    Shown,
+    self as agents, HamletId, Identity, Lead, Left, Profile, Shown,
 };
 use hamlet_core::desktop::clipboard::CopyRich;
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::address::{Address, is_mention};
-use hamlet_core::protocol::client as protocol;
-use hamlet_core::ui::markdown::AgentLinks;
-use hamlet_core::ui::styles::reference_chip;
-use hamlet_core::ui::widgets::icons::Glyph;
-use hamlet_core::ui::{AnyView, Cx, View};
+use hamlet_core::ui::AnyView;
+use hamlet_core::ui::markdown::{AgentLinks, mention};
 
 use crate::convo::{talk_to, talk_to_hand};
 use crate::hub;
@@ -154,37 +150,12 @@ fn named(world: &World, address: &str) -> Option<Named> {
         .then_some(Named::Agent(agent))
 }
 
-/// The mark of `agent` on its chip, by what kind of agent it is.
-fn mark_of(world: &World, agent: Entity) -> Option<Glyph> {
-    Some(match world.get::<Kind>(agent)?.0 {
-        protocol::AgentKind::Hand => Glyph::Tower,
-        protocol::AgentKind::Hamlet
-            if world.get::<Lead>(agent).is_some() =>
-        {
-            Glyph::Lead
-        }
-        protocol::AgentKind::Hamlet => Glyph::HamletAgent,
-        protocol::AgentKind::Worker => Glyph::Worker,
-    })
+/// The name of `agent` as a plain mention in the chat.
+pub(crate) fn agent_mention(world: &World, agent: Entity) -> AnyView {
+    mention(agents::shown_of(world, agent))
 }
 
-/// The face of a chip: its mark and name on the reference fill.
-fn face(cx: &mut Cx, mark: Glyph, name: String) -> impl View + use<> {
-    reference_chip(cx, Some(mark), name)
-}
-
-/// The chip of `agent` as the chat draws it, to be read only: a press
-/// on it is left to what holds it.
-pub(crate) fn agent_chip(world: &World, agent: Entity) -> AnyView {
-    let mark = mark_of(world, agent).unwrap_or(Glyph::HamletAgent);
-    let name = agents::shown_of(world, agent);
-    AnyView::new(move |cx: &mut Cx| {
-        let face = face(cx, mark, name.clone());
-        cx.build(face)
-    })
-}
-
-/// Has the chips drawn again when what they name changes.
+/// Has mentions drawn again when what they name changes.
 fn named_moved(
     moved: Query<
         (),
