@@ -288,7 +288,8 @@ fn agent_view(
     };
     let access = match &row {
         KindRow::Hamlet(agent) => agent.access,
-        _ => Access::Auto,
+        KindRow::Hand => hand::access(db)?,
+        KindRow::Worker(_) => Access::Auto,
     };
     let own_model = match &row {
         KindRow::Hand => hand::model(db)?,
@@ -297,17 +298,14 @@ fn agent_view(
         }
         KindRow::Worker(worker) => worker.model.clone(),
     };
-    let (pin, name, allowance, tools_off) = match row {
+    let (pin, name, allowance) = match row {
         KindRow::Hamlet(agent) => (
             agent.pin,
             agent.name,
             agent.allowance.map(|micros| micros as f64 / 1_000_000.0),
-            hamlet_agents::tools_off(db, id)?,
         ),
-        KindRow::Worker(worker) => {
-            (None, worker.name, None, Vec::new())
-        }
-        KindRow::Hand => (None, None, None, Vec::new()),
+        KindRow::Worker(worker) => (None, worker.name, None),
+        KindRow::Hand => (None, None, None),
     };
     let skills = match found.kind {
         AgentKind::Worker => Vec::new(),
@@ -367,7 +365,6 @@ fn agent_view(
             ms: spent.ms,
             tokens: spent.tokens,
         },
-        tools_off,
     })
 }
 

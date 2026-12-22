@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--
+README
+Cursor test page: one tile per CSS `cursor` keyword, plus a custom url()
+cursor, link, input, button, draggable, disabled button, textarea,
+resizable textarea and an iframe with its own cursor. The fixed bar at
+the bottom shows the computed cursor of the element under the pointer,
+so a screenshot proves what the page asked for.
+
+Open it: double-click the file, or load
+  file:///<absolute path>/crates/hamlet_web/test_pages/cursors.html
+in a browser, or type that address in a Hamlet Web panel's bar.
+Self-contained: no network, no dependencies.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cursor test page</title>
+<style>
+  body { font: 13px sans-serif; margin: 0; padding: 8px 8px 48px; background: #1e1e24; color: #eee; }
+  h2 { font-size: 14px; margin: 12px 0 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+  .tile { background: #3a3a48; border: 1px solid #667; border-radius: 4px; height: 52px;
+          display: flex; align-items: center; justify-content: center; text-align: center; padding: 2px; }
+  .tile:hover { background: #4d4d63; }
+  .wide { grid-column: span 2; }
+  .tall { height: 110px; }
+  button, input, textarea { cursor: revert; }
+  input { width: 90%; box-sizing: border-box; }
+  textarea { width: 100%; height: 100%; box-sizing: border-box; }
+  .resize textarea { resize: both; }
+  iframe { width: 100%; height: 100%; border: 0; background: #2d4a2d; }
+  #drop { background: #2a3a2a; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 36px; background: #000;
+         color: #7f7; font: 15px monospace; display: flex; align-items: center; padding: 0 10px;
+         border-top: 2px solid #7f7; z-index: 9; }
+</style>
+</head>
+<body>
+<h2>Keywords</h2>
+<div class="grid" id="keywords"></div>
+
+<h2>Custom and elements</h2>
+<div class="grid">
+  <div class="tile" id="custom">custom url() + fallback: crosshair</div>
+  <div class="tile"><a href="#top" id="link">link (a href)</a></div>
+  <div class="tile"><input id="input" type="text" value="text input"></div>
+  <div class="tile"><button id="button">button</button></div>
+  <div class="tile"><button id="disabled" disabled>disabled button</button></div>
+  <div class="tile tall"><textarea id="textarea">textarea</textarea></div>
+  <div class="tile tall resize"><textarea id="resizable">resizable textarea (drag corner)</textarea></div>
+  <div class="tile tall wide"><iframe id="frame" srcdoc="<body style='margin:0;height:100vh;cursor:cell;font:13px sans-serif;color:#cfc'>iframe body: cursor: cell<script>addEventListener('mousemove',e=>parent.postMessage({frame:getComputedStyle(e.target).cursor},'*'))</script>"></iframe></div>
+</div>
+
+<h2>Drag and drop (dropEffect)</h2>
+<div class="grid">
+  <div class="tile" id="source" draggable="true">drag me</div>
+  <div class="tile drop" data-effect="copy">drop: copy</div>
+  <div class="tile drop" data-effect="move">drop: move</div>
+  <div class="tile drop" data-effect="link">drop: link</div>
+</div>
+
+<div id="bar">move the pointer over a tile</div>
+
+<script>
+  const keywords = ["auto", "default", "none", "context-menu", "help", "pointer", "progress", "wait",
+    "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed",
+    "grab", "grabbing", "all-scroll", "col-resize", "row-resize", "n-resize", "e-resize", "s-resize",
+    "w-resize", "ne-resize", "nw-resize", "se-resize", "sw-resize", "ew-resize", "ns-resize",
+    "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"];
+  const grid = document.getElementById("keywords");
+  for (const keyword of keywords) {
+    const tile = document.createElement("div");
+    tile.className = "tile";
+    tile.style.cursor = keyword;
+    tile.textContent = keyword;
+    grid.appendChild(tile);
+  }
+
+  const art = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'>" +
+    "<circle cx='16' cy='16' r='13' fill='#f0f' stroke='#fff' stroke-width='3'/>" +
+    "<circle cx='16' cy='16' r='3' fill='#000'/></svg>";
+  document.getElementById("custom").style.cursor =
+    `url("data:image/svg+xml;utf8,${encodeURIComponent(art)}") 16 16, crosshair`;
+
+  const bar = document.getElementById("bar");
+  const show = (text) => { bar.textContent = text; };
+  addEventListener("mousemove", (e) => {
+    const target = e.target;
+    const name = target.id ? `#${target.id}` : target.textContent.trim().slice(0, 20);
+    const cursor = getComputedStyle(target).cursor;
+    show(`cursor: ${cursor.length > 60 ? cursor.slice(0, 60) + "…" : cursor}   <${target.localName}> ${name}`);
+  });
+  addEventListener("message", (e) => {
+    if (e.data && e.data.frame) show(`cursor: ${e.data.frame}   <iframe body>`);
+  });
+
+  document.getElementById("source").addEventListener("dragstart", (e) => {
+    e.dataTransfer.effectAllowed = "all";
+    e.dataTransfer.setData("text/plain", "hamlet");
+  });
+  for (const drop of document.querySelectorAll(".drop")) {
+    drop.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = drop.dataset.effect;
+      show(`dragover: dropEffect = ${drop.dataset.effect}`);
+    });
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      show(`dropped on ${drop.dataset.effect}`);
+    });
+  }
+</script>
+</body>
+</html>

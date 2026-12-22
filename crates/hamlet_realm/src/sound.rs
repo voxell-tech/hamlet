@@ -7,22 +7,31 @@ mod heard;
 mod kinds;
 mod mix;
 pub mod music;
+pub mod page;
 mod synth;
 pub mod voices;
 
 use bevy::audio::{AddAudioSource, AudioPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+use hamlet_core::remember::RememberAppExt;
+use hamlet_core::sound::{Cue, Family};
+use serde::{Deserialize, Serialize};
 
 pub use self::clip::{Clip, Playing};
-pub use self::kinds::{Family, Sound};
+pub use self::kinds::{Mix, Playback};
 pub use self::mix::Ears;
 pub use self::synth::RATE;
 use crate::{RealmSystems, Step, WorldCamera};
 
 /// Sound for a world. Does nothing where the app has no audio.
 pub fn plugin(app: &mut App) {
-    app.init_resource::<SoundSettings>()
+    app.add_plugins(page::plugin)
+        .remember_as::<SoundSettings, Chosen>(
+            "sound",
+            Chosen::of,
+            Chosen::put,
+        )
         .add_message::<Cue>()
         .add_observer(heard::hear_answer)
         .add_observer(heard::hear_veto)
@@ -111,7 +120,7 @@ pub struct SoundSettings {
     pub music_level: f32,
     /// The volume of each kind of sound, before the master volume:
     /// wind; footsteps; hammer, wheel, steam, quill and kite; doors
-    /// and letters; the chime and the fault note.
+    /// and letters; the chime, the done notes and the fault note.
     pub ambience: f32,
     pub steps: f32,
     pub work: f32,
@@ -160,11 +169,11 @@ pub struct SoundSettings {
     /// The share a sound's volume may stray from one playing to the
     /// next.
     pub sway: f32,
-    /// Seconds within which a second chime or fault note is left
-    /// out.
+    /// Seconds within which a second chime, done or fault note is
+    /// left out.
     pub alert_gap: f32,
-    /// True when the chime and the fault note are as loud wherever
-    /// the camera is.
+    /// True when the chime, done and fault notes are as loud
+    /// wherever the camera is.
     pub alerts_everywhere: bool,
     /// Seconds the ambience takes to change with the hour.
     pub fade: f32,
@@ -184,6 +193,37 @@ pub struct SoundSettings {
     /// seconds it waits before it answers one.
     pub phrase_gap: f32,
     pub phrase_after: f32,
+}
+
+/// What the chief chose of the world's sound, as the view keeps it:
+/// the rest of [`SoundSettings`] is designed.
+#[derive(Serialize, Deserialize)]
+struct Chosen {
+    sound_on: bool,
+    music_on: bool,
+    ambience_on: bool,
+    sound_level: f32,
+    music_level: f32,
+}
+
+impl Chosen {
+    fn of(set: &SoundSettings) -> Self {
+        Self {
+            sound_on: !set.muted,
+            music_on: set.music_on,
+            ambience_on: set.ambience_on,
+            sound_level: set.sound_level,
+            music_level: set.music_level,
+        }
+    }
+
+    fn put(set: &mut SoundSettings, chosen: Self) {
+        set.muted = !chosen.sound_on;
+        set.music_on = chosen.music_on;
+        set.ambience_on = chosen.ambience_on;
+        set.sound_level = chosen.sound_level.clamp(0.0, 1.0);
+        set.music_level = chosen.music_level.clamp(0.0, 1.0);
+    }
 }
 
 impl SoundSettings {
@@ -212,16 +252,6 @@ pub enum Hearing {
     #[default]
     Off,
     On,
-}
-
-/// A sound that has just been made somewhere in the world.
-#[derive(Message, Clone, Copy, Debug)]
-pub struct Cue {
-    pub sound: Sound,
-    pub at: Vec3,
-    /// A number that differs from one cue to the next, to vary the
-    /// pitch.
-    pub turn: u32,
 }
 
 /// The systems that write [`Cue`]s for what is seen. They run only

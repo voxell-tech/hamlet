@@ -202,10 +202,6 @@ impl Server {
             ..Policy::default()
         };
         policy.rw.push(home.to_owned());
-        // A server runs for as long as it is listed, so it has no CPU
-        // limit of its own: past what the sandbox can set, the
-        // machine's hard limit holds.
-        policy.limits.cpu_secs = u64::MAX;
         if let Some(procs) = self.max_procs {
             policy.limits.max_procs = procs;
         }
@@ -876,7 +872,6 @@ mod tests {
         let out = Path::new(SOME_REALM).parent().unwrap().join("out");
         assert_eq!(policy.rw, [out, home.clone()]);
         assert!(!policy.net);
-        assert_eq!(policy.limits.cpu_secs, u64::MAX);
         assert_eq!(
             policy.env["HOME"],
             format!("{SOME_REALM}/mcp/files")

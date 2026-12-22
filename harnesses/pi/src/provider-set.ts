@@ -11,6 +11,7 @@ import {
     chatgptRefused,
     seen,
 } from "./limits.ts";
+import { withLiveModels } from "./openrouter.ts";
 
 /** The providers a chief signs in to with a subscription (ADR 0006). */
 export const SUBSCRIPTIONS = ["chatgpt", "openrouter", "claude"];
@@ -30,7 +31,8 @@ export function providers(home?: string): Provider[] {
                     ? { oauth: p.auth.oauth }
                     : {}),
             },
-        }));
+        }))
+        .map((p) => (p.id === "openrouter" ? withLiveModels(p) : p));
     // ChatGPT through Codex's sign-in and address (ADR 0006): its token
     // also reads the plan's usage, and each answer tells its limits.
     const oauth = codex.auth.oauth;

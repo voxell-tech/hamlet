@@ -287,13 +287,6 @@ pub struct Agent {
     pub since: u64,
     pub skills: Vec<String>,
     pub spent: AgentSpent,
-    /// The built-in tools an agent has turned off.
-    #[serde(
-        rename = "toolsOff",
-        default,
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub tools_off: Vec<String>,
 }
 
 #[derive(

@@ -39,7 +39,7 @@ system prompt is built again from these parts, in this order:
 | The character | The agent's character at the tip of its branch, at most 4000 characters of it | A chief |
 | The memory | The files at the root of its worktree's `memory/`, at most 8000 characters in all, and the description of each folder under it | The agent |
 | The skills | Its worktree's skills, then the library's | The agent; the librarian |
-| The place | Who it is, who it answers to and who answers to it, the tools turned off for it, how its hamlet was run lately (H17) | The record |
+| The place | Who it is, who it answers to and who answers to it, how its hamlet was run lately (H17) | The record |
 
 A changed part counts from the agent's next step. Agents read spending
 with `read_budget` (H8, H35) and the current realm and Hall listings with
@@ -82,7 +82,7 @@ that would have had it.
 | `read` | Gives text without line numbers, up to 2000 lines or 50 KiB, whichever comes first, with an offset and a line limit; also reads supported images |
 | `write` | Creates or replaces a whole file and makes its parent folders |
 | `edit` | Makes one or more exact text replacements in one file, each matching a unique, non-overlapping part of the original |
-| `bash`, `powershell` | One tool per shell. `bash` is offered wherever bash is found (Git Bash on Windows), `powershell` on Windows alone. Each runs in the hamlet's folder when it has one, else in the worktree, and says with a `network` flag whether it needs the network. Stops after an hour, or an earlier timeout, with no limit on its CPU time; keeps the last 2000 lines or 50 KiB of stdout and stderr, and gives a file holding the whole output when it spills |
+| `bash`, `powershell` | One tool per shell. `bash` is offered wherever bash is found (Git Bash on Windows), `powershell` on Windows alone. Each runs in the hamlet's folder when it has one, else in the worktree, and says with a `network` flag whether it needs the network. Stops after an hour, or an earlier timeout, with no limit on its CPU time or memory; keeps the last 2000 lines or 50 KiB of stdout and stderr, and gives a file holding the whole output when it spills |
 | `search` | Finds a linear-time regular expression in files, with a name filter and optional case-insensitive matching, up to 100 hits; skips binary files, files that are not UTF-8, files over 1 MiB and build folders |
 | `find` | Lists a folder, or finds files by name under it, up to 100 matches |
 
@@ -91,8 +91,8 @@ agent's commands terminal, which the chief can watch and nobody types into.
 A server an agent starts runs from `bash` with `&`, its output sent to a
 file, and is kept until the server stops.
 
-A parent can turn tools off for an agent under it (H41); the prompt names
-them. A worker has only the built-in tools its starter gave it (H42). The
+Every agent of a hamlet, the Hand included, has every tool: no one turns a
+tool off for it. A worker has only the built-in tools its starter gave it (H42). The
 society's tools, offered by role, are in [`hamlet.md`](hamlet.md).
 
 **C37.** An agent also has `codemode`: it takes a
@@ -102,7 +102,7 @@ earlier one gave. Each such call is a call of that tool: the gate rules on it
 as on any other (H11), and it runs under the same sandbox. Only the script's
 output and return value reach the model. The script runs in a sandbox with no
 other capability, and a call cut off by a restart is replayed from what it had
-already got. A parent can turn it off with `set_tools` like any tool.
+already got. The charter tells an agent that has it to use it for a job of several calls.
 
 **C17.** A chief can add tools by hand: a program with a manifest, in a
 folder of the realm that agents can read and never write. Each is offered
@@ -115,9 +115,10 @@ it is listed, as a process of its own under the sandbox of C18 on the
 machine of the server, also when the agents' commands run in a remote
 workspace, and starts again with a growing delay when it ends. Each tool it
 lists is offered to every agent as `mcp__<server>__<tool>`, and stays
-offered while its server starts again; a chief or an agent's parent can
-turn one tool, or every tool of a server, off for that agent. A call runs once under its key after
-the gate has ruled on it, and gives its result with secrets taken out. A call of a tool its server
+offered while its server starts again. A worker is offered an MCP tool only
+when its starter gave it that tool, or every tool of its server. A call runs
+once under its key after the gate has ruled on it, and gives its result with
+secrets taken out. A call of a tool its server
 does not say only reads waits for a chief (H11), unless the entry allows
 it; the entry can also make a tool that says it only reads wait. An entry that does not load,
 and a server that never started, are named in the prompt of every agent
@@ -162,9 +163,9 @@ end when the server stops. Ending them never signals another group: the
 command's own process stays unreaped while its leftovers are kept, so no
 other group can take their group id.
 
-**C19.** Tools have no network unless a chief turns it on for every agent or
-grants it to one (H11). A command that needs the network says so, and is
-held for a chief while its agent has none. The sandbox holds the
+**C19.** Tools have the network by default. A chief can turn it off for every
+agent, and then grant it to one (H11). A command that needs the network says
+so, and is held for a chief while its agent has none. The sandbox holds the
 network all or nothing, with no host filter.
 
 **C20.** A hamlet works on any number of folders, and remembers the ones it
@@ -180,7 +181,7 @@ folder is added only if the chief allows it.
 **C21.** Each agent of a hamlet has permissions of its own, which only a
 chief sets: with `/permissions`, or by allowing a parent's or the Hand's
 `set_permissions`, which always waits for a chief. A new agent starts with
-its parent's, a lead with Supervised, and Full access is never handed down. They are named as T3 Code names its
+its parent's, a lead with Auto, and Full access is never handed down. They are named as T3 Code names its
 own:
 
 - **Supervised**, the first level: each edit of a folder and each command
@@ -188,12 +189,13 @@ own:
   free.
 - **Auto-accept edits**: edits of the folders run; each command waits.
 - **Auto**: edits and commands run, and the sandbox is the guard. The
-  network and the acts a chief reserved still wait.
+  acts a chief reserved still wait, and so does the network where a chief
+  has turned it off.
 - **Full access**: edits and commands run with no sandbox and the network
   open (ADR 0018). The acts a chief reserved and new folders still wait.
 
 An agent that works on no folder is held by none of these for its edits and
-commands; the folders it proposes and the acts a chief reserved still wait,
+commands, except the Hand, whose own level holds it (S39); the folders it proposes and the acts a chief reserved still wait,
 and its network is open or waits as above.
 
 **C7.** A hamlet answers to its chiefs: the human who founded it, or, for a

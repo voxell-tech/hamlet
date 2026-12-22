@@ -15,8 +15,8 @@ use pulldown_cmark::{
     CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag,
 };
 
+use super::IsAddress;
 use super::links::find;
-use super::no_address;
 use crate::theme::HamletTheme;
 
 /// What typed Markdown is drawn in, from the theme.
@@ -71,7 +71,11 @@ struct Open {
 }
 
 /// The marks that draw `text` as a sent line is drawn.
-pub fn marks(text: &str, inks: &Inks) -> Vec<Mark> {
+pub fn marks(
+    text: &str,
+    inks: &Inks,
+    is_address: IsAddress,
+) -> Vec<Mark> {
     let options = Options::ENABLE_STRIKETHROUGH;
     let mut marks = Vec::new();
     let mut open = Vec::<Open>::new();
@@ -142,7 +146,7 @@ pub fn marks(text: &str, inks: &Inks) -> Vec<Mark> {
                 });
                 if !in_link {
                     for (found, _) in
-                        find(&text[range.clone()], no_address)
+                        find(&text[range.clone()], is_address)
                     {
                         let at = range.start;
                         marks.push(look(
@@ -373,7 +377,7 @@ mod tests {
     /// The text `text` shows away from the caret, with what `marks`
     /// hides taken out.
     fn shown(text: &str) -> String {
-        let hidden = marks(text, &inks())
+        let hidden = marks(text, &inks(), |_| false)
             .into_iter()
             .filter(|mark| {
                 matches!(mark.kind, MarkKind::Hidden { .. })

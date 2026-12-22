@@ -1,7 +1,6 @@
 //! The camera's view, and the detail that leaves each town.
 
 use bevy::light::CascadeShadowConfigBuilder;
-use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
 
@@ -250,7 +249,7 @@ pub(super) fn aim(
     if !settled {
         redraw.write(RequestRedraw);
     }
-    let (entity, mut at, mut fog) = camera.into_inner();
+    let (_, mut at, mut fog) = camera.into_inner();
     let lift = Vec3::Y * (eased - focus.y);
     let (eye, focus) = (eye + lift, focus + lift);
     *at = Transform::from_translation(eye).looking_at(focus, Vec3::Y);
@@ -278,16 +277,4 @@ pub(super) fn aim(
         }
         .build(),
     );
-    if stage.dof && dist < settings.blur_within {
-        commands.entity(entity).try_insert(DepthOfField {
-            mode: DepthOfFieldMode::Gaussian,
-            focal_distance: dist,
-            aperture_f_stops: (settings.blur_stop / dist)
-                .max(settings.blur_stop_min),
-            max_circle_of_confusion_diameter: settings.blur_circle,
-            ..default()
-        });
-    } else {
-        commands.entity(entity).try_remove::<DepthOfField>();
-    }
 }

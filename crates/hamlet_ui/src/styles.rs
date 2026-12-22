@@ -302,6 +302,55 @@ pub fn filling() -> Stack<()> {
 /// a tree's branch.
 pub const LINE: f32 = 2.0;
 
+/// The column at a tree's edge that holds every chevron.
+pub const CHEVRON: f32 = 14.0;
+
+/// How far each step down a tree is set in.
+pub const STEP_IN: f32 = 18.0;
+
+/// The tree lines before a nested row `height` tall.
+pub fn guides(
+    rails: Vec<bool>,
+    last: bool,
+    height: f32,
+) -> impl View {
+    with_cx(move |cx| {
+        let colour = cx.theme().palette.hairline;
+        let half = height / 2.0;
+        let column_of = |top: bool, bottom: bool, across: bool| {
+            let bar = |on: bool| {
+                frame().width(px(1.0)).height(px(half)).fill(if on {
+                    colour
+                } else {
+                    Color::NONE
+                })
+            };
+            row((
+                frame().width(px(CHEVRON / 2.0)),
+                column((bar(top), bar(bottom))).gap(0.0),
+                column((frame()
+                    .width(px(STEP_IN - CHEVRON / 2.0 - 1.0))
+                    .height(px(1.0))
+                    .fill(if across {
+                        colour
+                    } else {
+                        Color::NONE
+                    }),))
+                .height(px(height))
+                .justify(JustifyContent::Center),
+            ))
+            .gap(0.0)
+            .boxed()
+        };
+        let mut parts = rails
+            .iter()
+            .map(|on| column_of(*on, *on, false))
+            .collect::<Vec<_>>();
+        parts.push(column_of(true, !last, true));
+        row(parts).gap(0.0)
+    })
+}
+
 /// A line [`LINE`] thick, of `colour`.
 pub fn hairline(colour: impl Into<Prop<Color>>) -> Frame {
     frame().height(px(LINE)).fill(colour)
@@ -616,6 +665,25 @@ pub fn scroll_area(
     }))
 }
 
+/// `view` centred on the height of a standard button, for a row that
+/// sits at its top and holds buttons: a chip, a mark, a note or one
+/// line of words then share a middle with them, whatever their own
+/// height or the size of the lettering.
+pub fn first_line(view: impl View) -> impl View {
+    row((view,))
+        .min_height(px(CONTROL))
+        .align(AlignItems::Center)
+        .shrink(0.0)
+}
+
+/// The room above words of `size` that sets their first line level
+/// with the middle of a standard button, for words that may run to
+/// several lines, as [`first_line`] does for one.
+pub fn first_line_inset(size: f32) -> UiRect {
+    // A line of lettering is a fifth taller than its size.
+    UiRect::top(px(((CONTROL - size * 1.2) / 2.0).max(0.0)))
+}
+
 /// A button with `text`.
 pub fn lettered(
     text: impl Into<Prop<String>>,
@@ -628,10 +696,95 @@ pub fn lettered(
 /// The side of an icon set beside lettering.
 pub const ICON: f32 = 14.0;
 
+/// The side of the lettering and marks on a reference chip.
+pub const CHIP_TEXT: f32 = 12.0;
+
+/// A dropdown of `options` that writes the index chosen to
+/// `selected`, with the chevron every dropdown has.
+pub fn pick<S: Into<String>>(
+    options: impl IntoIterator<Item = S>,
+    selected: bevy_fynix::Binding<usize>,
+) -> views::Dropdown {
+    views::dropdown(options, selected, Glyph::Chevron.image(ICON))
+}
+
+/// The face of a reference chip: `mark`, when there is one, and
+/// `name` on the reference fill, round and small.
+pub fn reference_chip(
+    cx: &mut Cx,
+    mark: Option<Glyph>,
+    name: String,
+) -> impl View + use<> {
+    let theme = cx.theme();
+    let mut parts = Vec::<AnyView>::new();
+    if let Some(mark) = mark {
+        parts.push(
+            raised(glyph(mark, CHIP_TEXT).tone(Tone::Reference))
+                .boxed(),
+        );
+    }
+    parts.push(
+        label(name)
+            .size(CHIP_TEXT)
+            .wrap(false)
+            .tone(Tone::Reference)
+            .boxed(),
+    );
+    row(parts)
+        .gap(4.0)
+        .align(AlignItems::Center)
+        .padding(UiRect::axes(px(6.0), px(1.0)))
+        .fill(theme.palette.status.info.fill)
+        .radius(theme.space.round)
+}
+
 /// An icon set a pixel high, on the middle of the lettering beside
 /// it.
 pub fn raised(mark: impl View + 'static) -> impl View + FrameProps {
     row((mark,)).padding(UiRect::bottom(px(2.0)))
+}
+
+/// A heading over a part of a panel, behind its icon.
+pub fn heading(which: Glyph, text: impl Into<String>) -> AnyView {
+    let text = text.into();
+    with_cx(move |cx| {
+        row((
+            raised(glyph(which, ICON).tone(Tone::Dim)),
+            label(text.clone())
+                .size(cx.theme().text.heading)
+                .bold(true)
+                .wrap(false),
+        ))
+        .gap(6.0)
+        .align(AlignItems::Center)
+    })
+    .boxed()
+}
+
+/// A [`heading`] with `end` at the far end of its line.
+pub fn heading_line(
+    which: Glyph,
+    text: &'static str,
+    end: AnyView,
+) -> AnyView {
+    with_cx(move |cx| {
+        row((heading(which, text), frame().grow(1.0), end))
+            .gap(cx.theme().space.gap)
+            .align(AlignItems::Center)
+            .width(percent(100.0))
+    })
+    .boxed()
+}
+
+/// The title of a part of a list, as a panel's rail heads its parts.
+pub fn part_title(text: String, tone: Tone) -> impl View {
+    with_cx(move |cx| {
+        label(text.clone())
+            .size(cx.theme().text.heading)
+            .bold(true)
+            .tone(tone)
+            .wrap(false)
+    })
 }
 
 /// An icon before `words`.
@@ -1608,4 +1761,70 @@ pub fn pill(text: impl Into<Prop<String>>) -> impl View {
         .fill(theme.palette.button_hover)
         .radius(theme.text.small + 4.0)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::app::App;
+    use bevy::ecs::entity::Entity;
+    use bevy::ecs::hierarchy::Children;
+    use bevy::ui::{ComputedNode, UiGlobalTransform};
+    use bevy_fynix::{FynixPlugin, mount};
+
+    use super::*;
+    use crate::testing::ui_app;
+    use crate::theme::{self, HamletTheme};
+
+    /// The vertical middle of `node`, in physical pixels.
+    fn middle(app: &App, node: Entity) -> f32 {
+        app.world()
+            .get::<UiGlobalTransform>(node)
+            .unwrap()
+            .translation
+            .y
+    }
+
+    #[test]
+    fn a_chip_and_a_note_share_a_middle_with_a_button_in_a_row_at_its_top()
+     {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default());
+        theme::show(app.world_mut(), HamletTheme::designed());
+        let held = mount::<HamletTheme>(
+            app.world_mut(),
+            row((
+                first_line(chip((label("Developer Manager"),))),
+                first_line(label("Queued").size(11.0)),
+                frame().height(px(CONTROL)).width(px(40.0)),
+                chip((label("bare"),)),
+            ))
+            .align(AlignItems::FlexStart),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let kids = app
+            .world()
+            .get::<Children>(held)
+            .unwrap()
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        let button = middle(&app, kids[2]);
+        for centred in [kids[0], kids[1]] {
+            assert!(
+                (middle(&app, centred) - button).abs() < 0.5,
+                "a centred view is level with the button"
+            );
+            let inner =
+                app.world().get::<Children>(centred).unwrap()[0];
+            assert!((middle(&app, inner) - button).abs() < 0.5);
+        }
+        let bare = app.world().get::<ComputedNode>(kids[3]).unwrap();
+        assert!(bare.size().y < CONTROL);
+        assert!(
+            (middle(&app, kids[3]) - button).abs() > 1.0,
+            "a chip set bare sits above the middle"
+        );
+    }
 }

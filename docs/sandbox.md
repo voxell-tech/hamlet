@@ -45,8 +45,8 @@ and `HOME`, so the chief's programs and toolchains are found. They write
 their own worktree, the hamlet's folders, and a private
 temporary space. Other worktrees, credentials and the database are in
 the realm's folder, and not readable. Network use is
-gated separately by the settings and permissions; a shell request that
-needs the network while it is off can wait for the chief's grant. An
+open by default and gated separately by the settings and permissions; a
+shell request that needs the network while a chief has turned it off can wait for the chief's grant. An
 approval does not remove filesystem confinement.
 
 `crates/hamlet_sandbox/src/mxc.rs` maps a `Policy` to MXC's:
@@ -134,10 +134,10 @@ Each agent has its own permissions, which a chief sets:
 
 With folders, commands also write the folders. A worker goes as
 far as the agent that started it. An agent a parent adds starts with its
-parent's permissions, lowered from Full access to Auto.
+parent's permissions, lowered from Full access to Auto. A lead starts at Auto.
 
 Agents use the chief's own git and machine credentials in the folders,
-and network still needs permission short of Full access. Agents can write
+and, where a chief has turned the network off, it still needs permission short of Full access. Agents can write
 git hooks and config in the folders, including nested repositories, and
 those can later run under the chief's own git (C19, H11, ADR 0007).
 
@@ -150,10 +150,11 @@ need no MXC. Shell commands run in MXC with bounded output and time;
 cancellation ends the command and every process it started. A command
 interrupted around an effect is not replayed as a safe transaction.
 
-MXC holds no CPU, process-count or file-size limit, except through
-Windows job objects. On Linux and macOS, Hamlet holds those limits by
-wrapping the command in a `ulimit` script. On Windows it holds none, and
-each result names them in `details.degraded`.
+MXC holds no process-count or file-size limit, except through Windows
+job objects. On Linux and macOS, Hamlet holds those limits by wrapping
+the command in a `ulimit` script. On Windows it holds none, and each
+result names them in `details.degraded`. Nothing limits a command's CPU
+time or memory: the sandbox confines only its files and network.
 
 A sandboxed command ends with all the processes it started: bubblewrap
 and the Windows container end them, and on macOS the command's process

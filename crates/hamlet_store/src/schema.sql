@@ -131,7 +131,10 @@ CREATE TABLE hand (
     agent INTEGER PRIMARY KEY REFERENCES agent(id),
     profile INTEGER NOT NULL UNIQUE REFERENCES profile(id),
     -- The model chosen for it; the realm's default while none.
-    model TEXT
+    model TEXT,
+    -- How far its edits and commands go without a chief's answer.
+    access TEXT NOT NULL DEFAULT 'auto' CHECK (access IN
+        ('supervised', 'accept-edits', 'auto', 'full'))
 ) STRICT;
 
 -- A profile working in a hamlet. Its branch is agents/<agent> in its
@@ -155,7 +158,7 @@ CREATE TABLE hamlet_agent (
     allowance INTEGER CHECK (allowance IS NULL OR allowance >= 0),
     allowance_by TEXT,
     -- How far its edits and commands go without a chief's answer.
-    access TEXT NOT NULL DEFAULT 'supervised' CHECK (access IN
+    access TEXT NOT NULL DEFAULT 'auto' CHECK (access IN
         ('supervised', 'accept-edits', 'auto', 'full')),
     merged_into INTEGER REFERENCES hamlet_agent(agent),
     -- Whether it was ended with one more dream.
@@ -164,15 +167,6 @@ CREATE TABLE hamlet_agent (
 ) STRICT;
 CREATE INDEX hamlet_agent_profile ON hamlet_agent(profile);
 CREATE INDEX hamlet_agent_parent ON hamlet_agent(parent);
-
--- A built-in or society tool a parent turned off for an agent.
-CREATE TABLE agent_tool_off (
-    agent INTEGER NOT NULL REFERENCES hamlet_agent(agent),
-    tool TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    by TEXT NOT NULL,
-    PRIMARY KEY (agent, tool)
-) STRICT, WITHOUT ROWID;
 
 -- A worker, started by an agent or by a chief for one task described
 -- by `brief`. `tools` are the built-in tools it was given.

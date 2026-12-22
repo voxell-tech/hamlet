@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [0022](0022-agents-run-on-hosts-and-the-server-stores-routes-and-decides.md)
 ---
 
 # Agents and their tools run apart

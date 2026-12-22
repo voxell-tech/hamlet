@@ -4,8 +4,9 @@
 //! another is chosen or none is.
 
 use bevy::prelude::*;
-use hamlet_client::realm::Profile;
-use hamlet_protocol::client::{Arrival, ProfileId};
+use hamlet_core::client::realm::Profile;
+use hamlet_core::protocol::client::{Arrival, ProfileId};
+use hamlet_society::pick::{Staged, Thing};
 
 use super::{door, stage_at};
 use crate::Clock;
@@ -14,7 +15,7 @@ use crate::harbor::overland;
 use crate::keeper::{self, Kit, Motion, Trip, Who};
 use crate::meshes::Meshing;
 use crate::palette::Palette;
-use crate::pick::{self, Named, PickSettings, Thing, hit_box};
+use crate::pick::{self, Named, PickSettings, hit_box};
 
 /// The radius of the stage and the height of its top.
 pub(super) const STAGE: f32 = 2.6;
@@ -54,11 +55,6 @@ pub(super) fn dais(pal: &Palette) -> (Mesh, Mesh) {
     );
     (meshing.build(), ring.build())
 }
-
-/// The profile chosen on the Hall tab, whose hologram stands on the
-/// stage; none while no profile is chosen there.
-#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Staged(pub Option<ProfileId>);
 
 /// The hologram of a profile, on its way to the stage or back in.
 #[derive(Component, Clone, Copy, Debug)]

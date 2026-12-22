@@ -45,13 +45,13 @@ the chief is talking to.
 | `/add-agent <profile#id>[@<version>]\|blank [in <hamlet>] [under <address>] [purpose]` | Add an agent of a profile to the hamlet, or a blank agent (H40) |
 | `/end <address> [dream] [reason]`, `/merge <address> into <address> [reason]` | End an agent, with `dream` dreaming once more first (H40, H43), or make one of two (H5) |
 | `/restore <address> [reason]`, `/erase <address>` | Bring an ended agent back, or split a merged one out again, or erase it for good (H20) |
-| `/model <address> <model\|none> [reason]`, `/tools <address> -<tool> +<tool>`, `/allowance <address> <dollars\|none>` | An agent's model, tools and allowance (H29, H41, H44) |
+| `/model <address> <model\|none> [reason]`, `/allowance <address> <dollars\|none>` | An agent's model and allowance (H29, H41, H44) |
 | `/effort <address> <off\|minimal\|low\|medium\|high\|xhigh\|max\|none>`, `/fast <address> <on\|off>` | How hard an agent's model thinks, and whether it asks for the provider's fast tier (H29a) |
 | `/name-agent <address> [name]` | What an agent or a worker is called in the world, or none to go by its own again (H46) |
 | `/purpose <address> <purpose>` | What an agent is for (H40) |
 | `/worker <task>` | Start a worker on a task in the hamlet (H42) |
 | `/folder <add <folder>\|drop <folder>\|none>` | The folders the hamlet works on (C20) |
-| `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent goes without asking (C21, ADR 0018) |
+| `/permissions <address> <supervised\|accept-edits\|auto\|full>` | How far an agent, or the Hand, goes without asking (C21, S39, ADR 0018) |
 | `/budget`, `/reset-budget` | The hamlet's spend, and starting its period again (H8) |
 | `/history` | The record: who was added, ended, merged and restored, and the other decisions (H17) |
 | `/profiles`, `/profile new <name>[: <character>]`, `/name-profile <profile#id> <name>` | List the Hall's profiles, make one, or give one a new name (H38) |
@@ -272,7 +272,7 @@ parents make it. An agent with agents under it is a parent.
 - A parent has the lead's powers over the agents under it, and only those:
   to add agents under itself or under an agent of its tree, make profiles of
   the agents under it too (H38), end agents, merge them, choose their
-  models, turn their tools off and give them allowances. Every agent of a
+  models and give them allowances. Every agent of a
   hamlet has these tools (H35), so any of them can become a parent.
 - A parent sends work to the agent under it that owns the area, even small
   work, and does work itself, or with a worker, only when no agent under it
@@ -696,7 +696,7 @@ only the tools in its own row:
 |---|---|
 | Every agent but a worker | `notify`, `request`, `read_agents` (H30), `start_worker` (H42), `submit_skill`, `request_librarian` (H33), `request_chief` (H10), `request_mcp_server` (C36), `read_budget` (H8), `read_realm` (C11), `read_history` (C28), `watch`, `read_watches`, `cancel_watch` (H49) |
 | Every agent of a hamlet | `propose_folder` (C20) |
-| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_tools`, `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `read_waits` (H48), `answer_wait` (H48) |
+| A parent, and the Hand | `create_profile`, `make_profile`, `add_agent`, `adopt` (H47), `end_agent`, `merge_agents`, `set_model`, `set_permissions` (C21), `set_allowance`, `rename_agent` (H46), `set_purpose` (H40), `reparent_agent` (H41), `read_waits` (H48), `answer_wait` (H48) |
 | The Hand | On hamlets: `found_hamlet`, `set_lead`, `name_hamlet`, `move_hamlet`, `remove_hamlet`, `restore_hamlet`, `erase_hamlet`, `set_tier`, `set_folder`, `reset_budget`, `edit_limits`, `read_record`. On profiles: `read_profile`, `edit_profile`, `tag`, `revert`, `versions`, `fork`, `purge`, `welcome`, `turn_away`, `name_profile`, `remove_profile`, `restore_profile`, `erase_profile`. On agents: `pin`, `restore_agent`, `erase_agent`, `set_effort`, `set_fast`, `dream`, `reflect`, `stop`, `resume`, `edit_memory`, `read_prompt`, `read_papers`. On the realm: `edit_settings`, `edit_charter`, `read_charter`, `read_models`, `unshelve` |
 | Every agent but a worker, in its one conversation | `object` (H10) |
 | A worker | None of the society's |

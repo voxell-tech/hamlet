@@ -7,9 +7,11 @@ use bevy::DefaultPlugins;
 use bevy::app::PluginGroup;
 use bevy::log::LogPlugin;
 use bevy_app::{App, AppExit};
-use hamlet_app::{Remembered, UiPlugin, relaunch, window_plugin};
+use hamlet_app::UiPlugin;
 use hamlet_client::connection::LocalServer;
 use hamlet_client::{ClientPlugin, Connection, Tokio, ViewFolder};
+use hamlet_core::relaunch;
+use hamlet_core::remember::Remembered;
 use hamlet_desktop::DesktopPlugin;
 use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client::discovery::{self, Chosen};
@@ -75,7 +77,7 @@ fn main() -> Result<()> {
 
     let view =
         view_dir(std::env::consts::OS, |key| std::env::var_os(key))?;
-    let window = window_plugin(&view)?;
+    let window = hamlet_window::window::window_plugin(&view)?;
     let remembered = Remembered::read(&view)?;
     let kept = Kept::read(&view)?;
     let rt = tokio::runtime::Runtime::new()?;

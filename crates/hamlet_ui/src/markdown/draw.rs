@@ -41,37 +41,9 @@ use crate::theme::Palette;
 use crate::widgets::platform::{Mono, MonoText};
 use crate::{AnyView, Cx, View};
 
-/// `blocks` set as growing words: addresses as words, and no link on
-/// a trailing path or address, which may still grow.
+/// `blocks` set as growing words: no link on a trailing path or
+/// address, which may still grow.
 pub fn unsettle(blocks: &mut [Arc<Block>]) {
-    let names_agent = |spans: &[Span]| {
-        spans
-            .iter()
-            .any(|span| matches!(span.link, Some(Target::Agent(_))))
-    };
-    for block in blocks.iter_mut() {
-        let named = match &block.kind {
-            Kind::Paragraph(spans) | Kind::Heading(_, spans) => {
-                names_agent(spans)
-            }
-            Kind::Table { rows, .. } => {
-                rows.iter().flatten().any(|cell| names_agent(cell))
-            }
-            _ => false,
-        };
-        if !named {
-            continue;
-        }
-        match &mut Arc::make_mut(block).kind {
-            Kind::Paragraph(spans) | Kind::Heading(_, spans) => {
-                spell_out(spans);
-            }
-            Kind::Table { rows, .. } => {
-                rows.iter_mut().flatten().for_each(|c| spell_out(c));
-            }
-            _ => {}
-        }
-    }
     let spans = match blocks
         .last_mut()
         .map(|block| &mut Arc::make_mut(block).kind)
@@ -90,18 +62,10 @@ pub fn unsettle(blocks: &mut [Arc<Block>]) {
     if let Some(last) = spans.last_mut()
         && matches!(
             last.link,
-            Some(Target::Path(_) | Target::AgentWords(_))
+            Some(Target::Path(_) | Target::Agent(_))
         )
     {
         last.link = None;
-    }
-}
-
-fn spell_out(spans: &mut [Span]) {
-    for span in spans {
-        if let Some(Target::Agent(address)) = &span.link {
-            span.link = Some(Target::AgentWords(address.clone()));
-        }
     }
 }
 
@@ -148,9 +112,6 @@ pub struct Ink {
 /// A part of a drawn line.
 enum Piece {
     Words(Span, Option<Anchor>),
-    Chip(Atom),
-    /// An address drawn as words in the link's colour.
-    Address(Span),
 }
 
 /// `spans`, drawn under `under`, with the place each link leads. A
@@ -162,47 +123,26 @@ fn anchored(
 ) -> Vec<Piece> {
     let paths =
         world.get_resource::<PathLinks>().map(|links| links.resolve);
-    let agents = world
-        .get_resource::<AgentLinks>()
-        .map(|links| links.resolve);
+    let names =
+        world.get_resource::<AgentLinks>().map(|links| links.name);
     let mut all = Vec::<Piece>::new();
-    for (at, mut span) in spans.into_iter().enumerate() {
+    for mut span in spans {
         let anchor = match span.link.take() {
             Some(Target::Web(address)) => Some(Anchor::Web(address)),
             Some(Target::Path(path)) => paths
                 .and_then(|resolve| resolve(world, under, &path))
                 .map(Anchor::File),
             Some(Target::Agent(address)) => {
-                let chip = |world: &mut World, words: &str| {
-                    agents.and_then(|resolve| {
-                        resolve(
-                            world,
-                            &address,
-                            words,
-                            at.to_string(),
-                        )
-                    })
-                };
-                if let Some(chip) = chip(world, &span.text) {
-                    all.push(Piece::Chip(chip));
-                    continue;
-                }
-                // Bracketed words that are not its name follow the
-                // chip.
-                if let Some(rest) = span
-                    .text
-                    .strip_prefix(address.as_str())
-                    .filter(|rest| !rest.is_empty())
-                    && let Some(chip) = chip(world, &address)
+                let name =
+                    names.and_then(|name| name(world, &address));
+                // A written mention shows the name it has now.
+                if let Some(name) = &name
+                    && span.text.strip_prefix('@')
+                        == Some(address.as_str())
                 {
-                    all.push(Piece::Chip(chip));
-                    span.text = rest.to_string();
+                    span.text = format!("@{name}");
                 }
-                None
-            }
-            Some(Target::AgentWords(_)) => {
-                all.push(Piece::Address(span));
-                continue;
+                name.map(|_| Anchor::Agent(address))
             }
             None => None,
         };
@@ -272,20 +212,10 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
         let spans = spans.clone();
         AnyView::new(move |cx: &mut Cx| {
             let under = cx.parent();
-            let pieces = anchored(cx.world, under, spans);
-            if pieces
-                .iter()
-                .any(|piece| matches!(piece, Piece::Chip(_)))
-            {
-                return chipped(cx, pieces, ink);
-            }
-            let spans =
-                pieces.into_iter().filter_map(|piece| match piece {
-                    Piece::Words(span, anchor) => {
-                        Some((span, anchor, false))
-                    }
-                    Piece::Address(span) => Some((span, None, true)),
-                    Piece::Chip(_) => None,
+            let spans = anchored(cx.world, under, spans)
+                .into_iter()
+                .map(|piece| match piece {
+                    Piece::Words(span, anchor) => (span, anchor),
                 });
             let theme = cx.theme();
             let size = ink.size.unwrap_or(theme.text.body);
@@ -304,7 +234,7 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                 .get_resource::<ItalicFaces>()
                 .map(|faces| ItalicFaces(faces.0.clone()))
                 .unwrap_or_default();
-            for (span, anchor, address) in spans {
+            for (span, anchor) in spans {
                 let Style {
                     bold,
                     italic,
@@ -352,12 +282,6 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                     TextColor(theme.tone(tone)),
                     ChildOf(root),
                 ));
-                // Names and links are references, in blue.
-                if address {
-                    entity.insert(TextColor(
-                        theme.tone(Tone::Reference),
-                    ));
-                }
                 if code {
                     entity.insert((
                         MonoText,
@@ -368,10 +292,14 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                     ));
                 }
                 if let Some(anchor) = anchor {
+                    // A mention is coloured, as a name is; a link is
+                    // underlined too.
+                    if !matches!(anchor, Anchor::Agent(_)) {
+                        entity.insert(Underline);
+                    }
                     entity.insert((
                         anchor,
                         TextColor(theme.tone(Tone::Reference)),
-                        Underline,
                         EntityCursor(SystemCursorIcon::Pointer),
                     ));
                 }
@@ -382,88 +310,6 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
             root
         })
     })
-}
-
-/// A [`set_rich`] paragraph with chips in its line.
-fn chipped(cx: &mut Cx, pieces: Vec<Piece>, ink: Ink) -> Entity {
-    let theme = cx.theme();
-    let size = ink.size.unwrap_or(theme.text.body);
-    let reference = theme.tone(Tone::Reference);
-    let code_fill = theme.palette.status.info.fill;
-    let mono = cx.world.get_resource::<Mono>().map(|m| m.0.clone());
-    let mut runs = Vec::new();
-    // Whether each run is code, and the place it leads.
-    let mut marks = Vec::<(bool, Option<Anchor>)>::new();
-    let mut chips = Vec::new();
-    for piece in pieces {
-        let (span, anchor, address) = match piece {
-            Piece::Words(span, anchor) => (span, anchor, false),
-            Piece::Address(span) => (span, None, true),
-            Piece::Chip(atom) => {
-                chips.push(atom.text().to_string());
-                runs.push(Run::atom(atom));
-                marks.push((false, None));
-                continue;
-            }
-        };
-        let Style {
-            bold,
-            italic,
-            code,
-            strike,
-        } = span.style;
-        let mut run = Run::new(span.text);
-        if bold || ink.face != Face::Body {
-            run = run.bold();
-        }
-        if italic {
-            run = run.italic();
-        }
-        if code {
-            run = run
-                .size(size - 1.0)
-                .color(reference)
-                .background(code_fill);
-            if let Some(mono) = &mono {
-                run = run.font(mono.clone());
-            }
-        }
-        if address {
-            run = run.color(reference);
-        }
-        if anchor.is_some() {
-            run = run.color(reference).underline(LineColor::Text);
-        }
-        if strike {
-            run = run.strikethrough(LineColor::Text);
-        }
-        runs.push(run);
-        marks.push((code, anchor));
-    }
-    let body = cx.build(
-        bevy_fynix::views::rich(runs)
-            .size(size)
-            .tone(ink.tone)
-            .atoms()
-            // In a row the text would never wrap, as in a table cell.
-            .direction(FlexDirection::Column)
-            .max_width(percent(100.0)),
-    );
-    seed(cx.world, body, chips);
-    for (kid, (code, anchor)) in
-        runs_of(cx.world, body).into_iter().zip(marks)
-    {
-        if code {
-            cx.world.entity_mut(kid).insert(MonoText);
-        }
-        if let Some(anchor) = anchor {
-            cx.world.entity_mut(kid).insert((
-                anchor,
-                EntityCursor(SystemCursorIcon::Pointer),
-            ));
-        }
-    }
-    body
 }
 
 /// The node of each run of a rich text with atoms, in order.
@@ -766,9 +612,7 @@ pub fn picture_words(
 ) -> AnyView {
     let written = match target {
         Target::Web(address) => address,
-        Target::Path(path)
-        | Target::Agent(path)
-        | Target::AgentWords(path) => path,
+        Target::Path(path) | Target::Agent(path) => path,
     };
     let link = Span {
         text: if caption.is_empty() { written } else { caption }
@@ -844,19 +688,7 @@ pub fn typed_with(
             let (mut at_byte, mut copies) = (0, AtomWords::default());
             let under = cx.parent();
             for piece in anchored(cx.world, under, spans) {
-                let (span, anchor) = match piece {
-                    Piece::Words(span, anchor) => (span, anchor),
-                    // A chief's line is whole, so this is never one.
-                    Piece::Address(span) => (span, None),
-                    Piece::Chip(chip) => {
-                        copies
-                            .0
-                            .push((at_byte, chip.text().to_string()));
-                        runs.push(Run::atom(chip));
-                        leads.push(None);
-                        continue;
-                    }
-                };
+                let Piece::Words(span, anchor) = piece;
                 let pieces =
                     span.text.split(ATOM).collect::<Vec<_>>();
                 let last = pieces.len() - 1;
@@ -864,7 +696,10 @@ pub fn typed_with(
                     if !piece.is_empty() {
                         at_byte += piece.len();
                         let run = Run::new(piece);
-                        runs.push(match anchor {
+                        runs.push(match &anchor {
+                            Some(Anchor::Agent(_)) => {
+                                run.color(accent)
+                            }
                             Some(_) => run
                                 .color(accent)
                                 .underline(LineColor::Text),
@@ -988,36 +823,22 @@ mod tests {
     use crate::testing::ui_app;
     use crate::theme::{self, HamletTheme};
 
-    fn chip(
-        _: &mut World,
-        address: &str,
-        words: &str,
-        key: String,
-    ) -> Option<Atom> {
-        if words != address {
-            return None;
-        }
-        Some(Atom::new::<HamletTheme>(key, words, || {
-            row((label("Usability").size(12.0).wrap(false),))
-                .padding(UiRect::axes(px(6.0), px(1.0)))
-                .boxed()
-        }))
-    }
-
     #[test]
     fn the_words_in_a_tables_cells_wrap_inside_them() {
         let mut app = ui_app(1000, 1.0);
         app.add_plugins(FynixPlugin::<HamletTheme>::default())
             .insert_resource(AgentLinks {
                 is_address: |word| word == "agent#2",
-                resolve: chip,
+                name: |_, address| {
+                    (address == "agent#2").then(|| "Usability".into())
+                },
                 generation: 0,
             });
         theme::show(app.world_mut(), HamletTheme::designed());
-        let text = "| Agent | Role |\n|---|---|\n| agent#2 (Hamlet \
+        let text = "| Agent | Role |\n|---|---|\n| @agent#2 (Hamlet \
                     Reorg Design) | Design for reorganizing \
                     hamlets, with words enough to wrap over two \
-                    lines or more |\n| agent#2 (Stop and Errors) | \
+                    lines or more |\n| @agent#2 (Stop and Errors) | \
                     Stop |";
         let table = mount::<HamletTheme>(
             app.world_mut(),
@@ -1088,6 +909,49 @@ mod tests {
             world.get::<ComputedNode>(cells[at]).unwrap().size().x
         };
         assert!(width(0) < width(1), "{} and {}", width(0), width(1));
+    }
+
+    #[test]
+    fn a_mention_shows_a_name_and_a_bare_address_stays_words() {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default())
+            .insert_resource(AgentLinks {
+                is_address: |word| word == "agent#2",
+                name: |_, address| {
+                    (address == "agent#2").then(|| "Usability".into())
+                },
+                generation: 0,
+            });
+        theme::show(app.world_mut(), HamletTheme::designed());
+        mount::<HamletTheme>(
+            app.world_mut(),
+            fixed("Ask @agent#2, not agent#2.", Tone::Body),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let spans = world
+            .query::<(&TextSpan, Option<&Anchor>)>()
+            .iter(world)
+            .map(|(text, anchor)| (text.0.clone(), anchor.cloned()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            spans
+                .iter()
+                .filter(|(_, anchor)| anchor.is_some())
+                .collect::<Vec<_>>(),
+            [&(
+                "@Usability".to_string(),
+                Some(Anchor::Agent("agent#2".into()))
+            )]
+        );
+        assert!(
+            spans.iter().any(|(text, anchor)| {
+                text.contains("not agent#2") && anchor.is_none()
+            }),
+            "{spans:?}"
+        );
     }
 
     /// The width of each cell of the first two rows of the table made

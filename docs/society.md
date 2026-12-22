@@ -63,7 +63,7 @@ An agent's branch and worktree are its own: a turn that changed the worktree
 is committed to the branch, and the diff against `main` is what it learned.
 
 The agents of a hamlet form a tree under the lead. A parent has the lead's
-powers over its subtree (`set_model`, `set_tools`, `set_allowance`, adding,
+powers over its subtree (`set_model`, `set_allowance`, adding,
 ending and merging agents, and moving them
 within the subtree with `reparent_agent` or a chief's `/reparent`). It sends
 work to the agent under it that owns the area, and does work itself, or with

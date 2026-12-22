@@ -15,9 +15,10 @@
 
 use std::path::{Path, PathBuf};
 
+use hamlet_core::sound::{Family, Sound};
 use hamlet_realm::DayPart;
 use hamlet_realm::sound::music::{Composer, Moment, Mood, render};
-use hamlet_realm::sound::{Family, RATE, Sound, SoundSettings};
+use hamlet_realm::sound::{Mix, Playback, RATE, SoundSettings};
 
 fn db(level: f32) -> f32 {
     20.0 * level.max(1e-9).log10()
@@ -473,6 +474,7 @@ fn main() {
         (34.9, Sound::Hammer),
         (38.0, Sound::Think),
         (41.0, Sound::Chime),
+        (43.5, Sound::Done),
         (46.0, Sound::Tap),
         (46.02, Sound::Allowed),
         (50.0, Sound::Lift),

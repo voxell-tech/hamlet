@@ -1,6 +1,8 @@
 //! The camera, the two lights and the look of the hour: the same in
 //! every world.
 
+pub mod page;
+
 use std::f32::consts::PI;
 
 use bevy::anti_alias::smaa::Smaa;
@@ -25,8 +27,10 @@ use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
 };
 use bevy::render::view::{ColorGrading, ColorGradingGlobal};
-use hamlet_assets::tint;
+use hamlet_core::assets::tint;
+use hamlet_core::remember::RememberAppExt;
 use hamlet_vfx::inlay::{self, EMBER, InlayPlugin};
+use hamlet_vfx::wind::WindChoice;
 
 use super::palette::Palette;
 use super::{Clock, Stage, Step, Stock};
@@ -37,10 +41,12 @@ pub fn plugin(app: &mut App) {
     app.add_plugins(InlayPlugin)
         .init_resource::<Looks>()
         .init_resource::<CameraSettings>()
-        .init_resource::<Quality>()
         .init_resource::<SkySettings>()
-        .init_resource::<VolumetricFogSettings>()
-        .init_resource::<DistanceFogSettings>()
+        // As the Sight page leaves them.
+        .remember::<Quality>("quality")
+        .remember::<VolumetricFogSettings>("volumetric_fog")
+        .remember::<DistanceFogSettings>("distance_fog")
+        .remember::<WindChoice>("wind")
         .init_resource::<Hour>()
         .init_resource::<North>()
         .init_state::<DayPart>()
@@ -373,13 +379,6 @@ pub struct CameraSettings {
     /// The sun's shadows split at and end at no nearer than the
     /// distance times these. They start at the camera.
     pub shadow_range: (f32, f32),
-    /// Beyond this distance nothing is blurred.
-    pub blur_within: f32,
-    /// The f-stop at a distance of one unit. It narrows with
-    /// distance.
-    pub blur_stop: f32,
-    pub blur_stop_min: f32,
-    pub blur_circle: f32,
 }
 
 impl CameraSettings {

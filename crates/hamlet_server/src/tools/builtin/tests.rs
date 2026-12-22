@@ -86,15 +86,14 @@ async fn hand_tools_keep_declared_limits_environment_and_private_scratch()
     let manifest = |command: &str| {
         json!({
             "name":"check", "exec":["bash", "-c", command],
-            "sandbox":{"env":{"CHOICE":"kept", "IGNORED":42},"limits":{"wall_secs":1,"cpu_secs":2}}
+            "sandbox":{"env":{"CHOICE":"kept", "IGNORED":42},"limits":{"wall_secs":1}}
         })
     };
     fs::write(
         dir.join("manifest.json"),
         manifest(
-            "cat data; echo \"$CHOICE:$IGNORED\"; ulimit -t; printf \
-             sk-test-; sleep 0.1; printf 'secret-42\\n'; echo \
-             \"$TMPDIR\"",
+            "cat data; echo \"$CHOICE:$IGNORED\"; printf sk-test-; \
+             sleep 0.1; printf 'secret-42\\n'; echo \"$TMPDIR\"",
         )
         .to_string(),
     )
@@ -104,7 +103,7 @@ async fn hand_tools_keep_declared_limits_environment_and_private_scratch()
         call(&place, Network::Closed, "check", json!({}))
     );
     assert!(!a.error && !b.error, "{a:?} {b:?}");
-    let prefix = "declared\nkept:\n2\n[REDACTED]\n";
+    let prefix = "declared\nkept:\n[REDACTED]\n";
     let a_tmp = a.text.strip_prefix(prefix).unwrap().trim();
     let b_tmp = b.text.strip_prefix(prefix).unwrap().trim();
     assert_ne!(a_tmp, b_tmp);

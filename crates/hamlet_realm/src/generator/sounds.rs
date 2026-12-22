@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use bevy::ecs::entity::{EntityHashMap, EntityHashSet};
 use bevy::prelude::*;
+use hamlet_core::sound::{Cue, Sound};
 use hamlet_vfx::magic::MagicSettings;
 
 use super::magic::Musing;
@@ -16,7 +17,7 @@ use super::traffic::Trips;
 use super::work::Robot;
 use super::{House, HouseMotion};
 use crate::keeper::{Keeper, KeeperState};
-use crate::sound::{Cue, Cues, Ears, Sound, SoundSettings};
+use crate::sound::{Cues, Ears, SoundSettings};
 use crate::{Clock, Step};
 
 /// Tells the sound what the generated world is doing.
@@ -131,8 +132,9 @@ pub(super) fn traffic_cues(
     }
 }
 
-/// A chime where an agent begins to wait for the chief, and a low
-/// note where one faults.
+/// A chime where an agent begins to wait for the chief, two rising
+/// notes where one finishes its turn, and a low note where one
+/// faults.
 pub(super) fn state_cues(
     society: Res<Society>,
     drawn: Res<Drawn>,
@@ -146,6 +148,11 @@ pub(super) fn state_cues(
         let sound = match agent.state {
             KeeperState::Waiting => Sound::Chime,
             KeeperState::Fault => Sound::Fault,
+            KeeperState::Rest
+                if was == Some(KeeperState::Working) =>
+            {
+                Sound::Done
+            }
             _ => continue,
         };
         // An agent first seen in a state did not just enter it.
@@ -376,5 +383,50 @@ pub(super) fn muse_cues(
             at,
             turn: *turn,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generator::testing;
+
+    /// The sounds `state_cues` writes as one agent goes through
+    /// `states`, one update each.
+    fn sounds_for(states: &[KeeperState]) -> Vec<Sound> {
+        let mut land = testing::land(1);
+        let mut society = Society::default();
+        let town = society.found_town(&mut land);
+        let agent = society.add_agent(&land, town).unwrap();
+        let mut app = App::new();
+        app.add_message::<Cue>()
+            .init_resource::<Drawn>()
+            .insert_resource(society)
+            .add_systems(Update, state_cues);
+        app.update();
+        let mut heard = Vec::new();
+        for &state in states {
+            app.world_mut()
+                .resource_mut::<Society>()
+                .set_state(agent, state);
+            app.update();
+            let cues = app.world().resource::<Messages<Cue>>();
+            heard.extend(
+                cues.iter_current_update_messages()
+                    .map(|cue| cue.sound),
+            );
+        }
+        heard
+    }
+
+    #[test]
+    fn an_agent_that_stops_working_sounds_done_once() {
+        use KeeperState::{Rest, Waiting, Working};
+        assert_eq!(sounds_for(&[Working, Rest, Rest]), [Sound::Done]);
+        assert_eq!(
+            sounds_for(&[Rest, Working, Waiting, Rest]),
+            [Sound::Chime],
+            "from waiting to rest is not a turn finished"
+        );
     }
 }

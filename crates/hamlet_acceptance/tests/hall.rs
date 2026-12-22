@@ -36,7 +36,7 @@ async fn founds_a_hamlet_under_a_new_profile_then_an_existing_one() {
     assert_eq!(hamlet.chiefs, ["chief"]);
     let lead = s.chief.agent("agent#2").unwrap();
     assert!(lead.lead);
-    assert_eq!(lead.access, Access::Supervised);
+    assert_eq!(lead.access, Access::Auto);
     assert_eq!(lead.kind, AgentKind::Hamlet);
     assert_eq!(lead.parent, Some(hand));
     assert_eq!(lead.purpose, "keep the docs");
@@ -279,6 +279,16 @@ async fn a_chief_runs_a_hamlet_by_commands() {
     let reply =
         s.chief.rejected(ada, "/permissions agent#2 root").await;
     assert!(reply.contains("supervised"), "{reply}");
+
+    // The Hand's permissions are a chief's to set as well.
+    s.chief.command(ada, "/permissions hand supervised").await;
+    s.chief
+        .until("the Hand's permissions", |c| {
+            c.agent("hand")
+                .is_some_and(|a| a.access == Access::Supervised)
+        })
+        .await;
+    s.chief.command(ada, "/permissions hand auto").await;
 
     // The lead's office passes to another agent.
     s.chief.command(ada, "/lead agent#3 handing over").await;

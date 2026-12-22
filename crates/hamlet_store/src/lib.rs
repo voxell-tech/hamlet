@@ -36,7 +36,7 @@ const SCHEMA: &str = include_str!("schema.sql");
 
 /// The columns added to the schema since its first release, as table,
 /// column and type. A database made without one gains it as it opens.
-const ADDED: [(&str, &str, &str); 3] = [
+const ADDED: [(&str, &str, &str); 4] = [
     (
         "tool_call",
         "resolved",
@@ -48,6 +48,12 @@ const ADDED: [(&str, &str, &str); 3] = [
         "TEXT CHECK (overview IS NULL OR json_valid(overview))",
     ),
     ("wait", "by_agent", "INTEGER REFERENCES agent(id)"),
+    (
+        "hand",
+        "access",
+        "TEXT NOT NULL DEFAULT 'auto' CHECK (access IN \
+         ('supervised', 'accept-edits', 'auto', 'full'))",
+    ),
 ];
 
 /// Stores a type as the text it converts into, read back by parsing
@@ -144,6 +150,7 @@ impl Store {
         check(&mut db)
             .and_then(|()| add_columns(&mut db))
             .and_then(|()| grants_by_actor(&mut db))
+            .and_then(|()| drop_tool_switches(&mut db))
             .and_then(|()| drop_channels(&mut db))
             .and_then(|()| add_watches(&mut db))
             .and_then(|()| add_devices(&mut db))
@@ -324,6 +331,13 @@ fn missing(
         }
     }
     Ok(missing)
+}
+
+/// Drops the table of tools a parent turned off, which an older realm
+/// has: no agent's tools are turned off now.
+fn drop_tool_switches(db: &mut Db) -> Result<()> {
+    db.batch_execute("DROP TABLE IF EXISTS agent_tool_off;")?;
+    Ok(())
 }
 
 /// Rebuilds the session grants so they keep the actor that gave them,

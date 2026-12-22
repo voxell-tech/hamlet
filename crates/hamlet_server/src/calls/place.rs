@@ -14,7 +14,7 @@ use crate::realm::layout::Layout;
 use crate::society::access::Access;
 use crate::society::agents::{self, AgentKind};
 use crate::society::oversight::gate::Caller;
-use crate::society::{hamlet_agents, hamlets, workers};
+use crate::society::{hamlet_agents, hamlets, hand, workers};
 use crate::tools::builtin::Place;
 use crate::tools::catalogue::{Offered, Society};
 
@@ -36,12 +36,18 @@ pub(crate) struct Workplace {
 impl Workplace {
     /// Edits of the folders wait for a chief's answer (C21).
     pub fn holds_edits(&self) -> bool {
-        self.place.folder.is_some() && self.access.holds_edits()
+        self.is_overseen() && self.access.holds_edits()
     }
 
     /// Commands wait for a chief's answer (C21).
     pub fn holds_commands(&self) -> bool {
-        self.place.folder.is_some() && self.access.holds_commands()
+        self.is_overseen() && self.access.holds_commands()
+    }
+
+    /// Whether its permissions hold anything: an agent that works on
+    /// no folder is held by none, but the Hand is held by its own.
+    fn is_overseen(&self) -> bool {
+        self.place.folder.is_some() || self.caller == Caller::Hand
     }
 }
 
@@ -68,19 +74,23 @@ pub(crate) fn of(
     let shared = vec![layout.library(), layout.tools()];
     let kept = agents::get(db, agent)?;
     Ok(match kept.kind {
-        AgentKind::Hand => Workplace {
-            caller: Caller::Hand,
-            place: Place {
-                worktree: layout.hand(),
-                folder: None,
-                also: Vec::new(),
-                unconfined: false,
-                realm: layout.root().to_owned(),
-                shared,
-            },
-            hamlet: None,
-            access: Access::Auto,
-        },
+        AgentKind::Hand => {
+            // Read at each call, so a chief's change holds at once.
+            let access = hand::access(db)?;
+            Workplace {
+                caller: Caller::Hand,
+                place: Place {
+                    worktree: layout.hand(),
+                    folder: None,
+                    also: Vec::new(),
+                    unconfined: access.is_full(),
+                    realm: layout.root().to_owned(),
+                    shared,
+                },
+                hamlet: None,
+                access,
+            }
+        }
         AgentKind::Hamlet => {
             let hamlet_agent = hamlet_agents::get(db, agent)?;
             let folders = hamlets::working(db, &hamlet_agent.hamlet)?
@@ -138,10 +148,7 @@ pub(crate) fn of(
                     .collect(),
                 None => Vec::new(),
             };
-            let access = access.unwrap_or(match hamlet {
-                Some(_) => Access::Supervised,
-                None => Access::Auto,
-            });
+            let access = access.unwrap_or(Access::Auto);
             Workplace {
                 caller: Caller::Worker,
                 place: placed(
@@ -224,11 +231,7 @@ pub(crate) fn tools(
             only
         }
         AgentKind::Hamlet => {
-            let off = hamlet_agents::tools_off(db, agent)?;
-            let mut only = built_in
-                .into_iter()
-                .filter(|name| !hamlet_agents::is_off(&off, name))
-                .collect::<Vec<_>>();
+            let mut only = built_in;
             only.extend(Society::offered(Offered::Everyone));
             only.extend(Society::offered(Offered::HamletAgents));
             // Any agent can become a parent: the tree has no floor.
@@ -253,11 +256,7 @@ pub(crate) fn tools(
     // catalogue (C37).
     let code = match (kind, kept.kind) {
         (Kind::Errand, _) => false,
-        (_, AgentKind::Hand) => true,
-        (_, AgentKind::Hamlet) => !hamlet_agents::is_off(
-            &hamlet_agents::tools_off(db, agent)?,
-            CODEMODE,
-        ),
+        (_, AgentKind::Hand | AgentKind::Hamlet) => true,
         // A worker, and a dream, have it with any other tool.
         (_, AgentKind::Worker) => !only.is_empty(),
     } && (kind != Kind::Dream || !only.is_empty());

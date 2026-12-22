@@ -87,8 +87,8 @@ macOS: without a Developer ID the app is ad-hoc signed and Gatekeeper
 refuses it until the chief chooses Open Anyway in Privacy & Security.
 
 Linux: the packages depend on bubblewrap and OpenSSL, which MXC uses to
-confine commands, and recommend `slirp4netns`, `iptables`, iproute2 and
-util-linux, which it needs to give a command the network.
+confine commands, and on `slirp4netns`, `iptables`, iproute2 and
+util-linux, which it needs to give a command the network, open by default.
 
 Windows: `.github/scripts/hamlet.iss` installs per account with no
 administrator. The sandbox needs Windows 11 24H2 build 26100.9278 or
@@ -110,8 +110,8 @@ cargo xtask build --target x86_64-unknown-linux-gnu
 For macOS use `aarch64-apple-darwin`, and for Windows
 `x86_64-pc-windows-msvc` with `RUSTFLAGS=-C target-feature=+crt-static`,
 running the script in Git Bash. Both add
-`--features hamlet_app/web --bin hamlet_web_helper` to the build. The
-script writes under `dist/`.
+`-p hamlet_web --features hamlet_web/web --bin hamlet_web_helper` to
+the build. The script writes under `dist/`.
 
 `cargo xtask install` is for source development: it leaves pi in the
 build checkout, so keep that checkout or set `HAMLET_PI_HARNESS`.
@@ -124,9 +124,17 @@ header names, and skips signing without them.
 ## Updates
 
 An installed release looks for a newer one while its window is open,
-when the chief picks **Check for Updates** in the Hamlet menu, and when
-the chief picks another channel in Settings > Updates.
+when the chief picks **Check for Updates** in the Hamlet menu or in
+Settings > Updates, and when the chief picks another channel there.
 `hamlet_update` holds the looking, the download and the putting in place.
+
+A banner at the bottom left of the window shows each step: the look
+the chief asked for, and whether it found Hamlet up to date or could
+not look; a newer release, with **Restart** (or **Download**, for a
+copy that cannot update itself) and **Later**; the download with its
+percent and a bar; the restart; and an update that could not be handed
+over. **Later** and **Close** leave the banner until the chief asks
+again. The hourly looks show the banner only when they find a release.
 
 A copy follows one of three channels:
 

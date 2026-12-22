@@ -1672,3 +1672,32 @@ fn a_turn_a_stop_has_not_ended_still_makes_the_agent_busy() {
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
 }
+
+#[test]
+fn an_errand_for_an_agent_does_not_make_it_busy_but_a_turn_does() {
+    use crate::conversations::errands::{self, Errand};
+
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada").agent;
+    let env = env();
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            Ok(Ok(errands::run(
+                cx,
+                &env,
+                Errand {
+                    kind: "review",
+                    owner: "review:1",
+                    agent: lead,
+                    instructions: "Review it.",
+                    content: "The chief told ada: go.",
+                    task: None,
+                },
+            )?))
+        })
+        .unwrap();
+    // The review's one input is open, yet the lead is not working.
+    assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
+    say_to(&mut realm, lead, "r1");
+    assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+}

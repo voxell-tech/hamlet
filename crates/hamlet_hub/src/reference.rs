@@ -1,0 +1,209 @@
+//! Addresses of hamlets, agents and profiles, copied, and drawn as
+//! mentions: `@agent#3` as the agent's name.
+
+use bevy::app::{App, PreUpdate};
+use bevy::ecs::entity::Entity;
+use bevy::ecs::lifecycle::RemovedComponents;
+use bevy::ecs::name::Name;
+use bevy::ecs::query::{Changed, Or};
+use bevy::ecs::schedule::IntoScheduleConfigs;
+use bevy::ecs::system::{Query, ResMut};
+use bevy::ecs::world::World;
+use hamlet_core::client::realm::{
+    self as agents, HamletId, Identity, Kind, Lead, Left, Profile,
+    Shown,
+};
+use hamlet_core::desktop::clipboard::CopyRich;
+use hamlet_core::panels::PanelSystems;
+use hamlet_core::protocol::address::{Address, is_address};
+use hamlet_core::protocol::client as protocol;
+use hamlet_core::ui::markdown::AgentLinks;
+use hamlet_core::ui::styles::reference_chip;
+use hamlet_core::ui::widgets::icons::Glyph;
+use hamlet_core::ui::{AnyView, Cx, View};
+
+use crate::convo::{talk_to, talk_to_hand};
+use crate::hub;
+
+/// The attribute rich text carries the words of a reference in.
+const ATTRIBUTE: &str = "data-hamlet-reference";
+
+pub(crate) fn plugin(app: &mut App) {
+    app.insert_resource(links()).add_systems(
+        PreUpdate,
+        named_moved.in_set(PanelSystems::Bind),
+    );
+}
+
+/// The addresses the chat takes as mentions, and the names it draws
+/// them as.
+pub(crate) fn links() -> AgentLinks {
+    AgentLinks {
+        is_address,
+        name: name_of_address,
+        generation: 0,
+    }
+}
+
+/// What a mention opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Named {
+    Agent(Entity),
+    Profile(Entity),
+}
+
+/// The name of what `address` names, as a mention is drawn.
+fn name_of_address(world: &World, address: &str) -> Option<String> {
+    Some(match named(world, address)? {
+        Named::Agent(agent) => agents::shown_of(world, agent),
+        Named::Profile(profile) => {
+            world.get::<Profile>(profile)?.0.name.clone()
+        }
+    })
+}
+
+/// Opens what the mention of `address` names: a chat with an agent,
+/// the Hand, or a profile.
+pub(crate) fn open_address(world: &mut World, address: &str) {
+    match named(world, address) {
+        Some(Named::Agent(agent))
+            if agents::hand(world) == Some(agent) =>
+        {
+            talk_to_hand(world);
+        }
+        Some(Named::Agent(agent)) => talk_to(world, agent),
+        Some(Named::Profile(profile)) => {
+            hub::open_profile(world, profile);
+        }
+        None => {}
+    }
+}
+
+/// Copies `hamlet` as `hamlet <id> (<name>)`.
+pub(crate) fn copy_hamlet(world: &mut World, hamlet: Entity) {
+    let Some(id) =
+        world.get::<HamletId>(hamlet).map(|id| id.0.clone())
+    else {
+        return;
+    };
+    let name = agents::shown_of(world, hamlet);
+    copy(world, format!("hamlet {id} ({name})"));
+}
+
+/// Copies `agent` as the mention of its address, `@agent#3`.
+pub(crate) fn copy_agent(world: &mut World, agent: Entity) {
+    // An agent's name, which commands know it by, is its address.
+    let address = agents::name_of(world, agent);
+    if address.is_empty() {
+        return;
+    }
+    copy(world, format!("@{address}"));
+}
+
+fn copy(world: &mut World, text: String) {
+    let escaped = escape(&text);
+    let html =
+        format!("<span {ATTRIBUTE}=\"{escaped}\">{escaped}</span>");
+    world.trigger(CopyRich { text, html });
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The living agent or the profile `address` names.
+fn named(world: &World, address: &str) -> Option<Named> {
+    let agent = match address.parse::<Address>().ok()? {
+        Address::Profile(id) => {
+            return agents::profile(world, id).map(Named::Profile);
+        }
+        Address::Hand => agents::hand(world),
+        Address::Lead { hamlet } => agents::lead_of(world, &hamlet?),
+        address @ (Address::Agent(_) | Address::Worker(_)) => {
+            agents::named(world, &address.to_string())
+        }
+    }?;
+    world
+        .get::<Left>(agent)
+        .is_none()
+        .then_some(Named::Agent(agent))
+}
+
+/// The mark of `agent` on its chip, by what kind of agent it is.
+fn mark_of(world: &World, agent: Entity) -> Option<Glyph> {
+    Some(match world.get::<Kind>(agent)?.0 {
+        protocol::AgentKind::Hand => Glyph::Tower,
+        protocol::AgentKind::Hamlet
+            if world.get::<Lead>(agent).is_some() =>
+        {
+            Glyph::Lead
+        }
+        protocol::AgentKind::Hamlet => Glyph::HamletAgent,
+        protocol::AgentKind::Worker => Glyph::Worker,
+    })
+}
+
+/// The face of a chip: its mark and name on the reference fill.
+fn face(cx: &mut Cx, mark: Glyph, name: String) -> impl View + use<> {
+    reference_chip(cx, Some(mark), name)
+}
+
+/// The chip of `agent` as the chat draws it, to be read only: a press
+/// on it is left to what holds it.
+pub(crate) fn agent_chip(world: &World, agent: Entity) -> AnyView {
+    let mark = mark_of(world, agent).unwrap_or(Glyph::HamletAgent);
+    let name = agents::shown_of(world, agent);
+    AnyView::new(move |cx: &mut Cx| {
+        let face = face(cx, mark, name.clone());
+        cx.build(face)
+    })
+}
+
+/// Has the chips drawn again when what they name changes.
+fn named_moved(
+    moved: Query<
+        (),
+        Or<(
+            Changed<Name>,
+            Changed<Shown>,
+            Changed<Left>,
+            Changed<Lead>,
+            Changed<Profile>,
+        )>,
+    >,
+    mut gone: (
+        RemovedComponents<Identity>,
+        RemovedComponents<Lead>,
+        RemovedComponents<Profile>,
+    ),
+    mut links: ResMut<AgentLinks>,
+) {
+    let lost = gone.0.read().count()
+        + gone.1.read().count()
+        + gone.2.read().count();
+    if lost > 0 || !moved.is_empty() {
+        links.generation = links.generation.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::panel_app;
+
+    #[test]
+    fn a_mention_is_named_by_what_its_address_names() {
+        let mut app = panel_app();
+        let ada = agents::named(app.world_mut(), "agent#2").unwrap();
+        let world = app.world();
+        assert_eq!(
+            name_of_address(world, "agent#2"),
+            Some(agents::shown_of(world, ada))
+        );
+        assert_eq!(name_of_address(world, "agent#99"), None);
+        assert_eq!(name_of_address(world, "nobody"), None);
+    }
+}

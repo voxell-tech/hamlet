@@ -41,7 +41,7 @@ given.
 | `inherit_env` | Names copied from the environment of the server, so a token need not be written in the file. |
 | `sandbox.fs_ro`, `fs_rw` | Paths it may read and write, relative to its own folder. |
 | `sandbox.net` | Whether it reaches the network. |
-| `sandbox.limits` | `max_procs`. A server runs for as long as it is listed, so it has no CPU limit of its own, only the machine's. |
+| `sandbox.limits` | `max_procs`. Hamlet imposes no CPU-time or memory limit of its own on a server, but it can still inherit limits from its host. |
 | `timeout_secs` | How long a call may take; 120 when left out. |
 | `allow` | Tools, by the server's names, whose calls run without asking, though the server does not say they only read; `*` for every tool. |
 | `ask` | Tools whose calls always wait for a chief, though the server says they only read; `*` for every tool. |
@@ -138,9 +138,7 @@ A name with other characters, or longer than 64, is changed or shortened
 with a hash of the original, so two tools never share a name. No other
 tool's name begins with `mcp__`: a tool added by hand cannot take one. A
 server offers at most 128 tools. Every agent of a hamlet is offered every
-tool, and a chief or its parent turns tools off for it as any other tool,
-with `/tools <agent> -mcp__github` or `set_tools`: `mcp__<server>` names
-every tool of that server. A tool whose arguments' schema does not
+tool, and none can be turned off for it. A tool whose arguments' schema does not
 compile or is longer than 16 KiB is left out, and named in the prompt by
 the name a model would call it by. A description is cut at 4096
 characters.

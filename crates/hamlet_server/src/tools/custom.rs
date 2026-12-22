@@ -249,6 +249,7 @@ struct Reach {
 #[serde(default)]
 struct Limits {
     wall_secs: Option<u64>,
+    /// Read only to warn: a command's CPU time is no longer limited.
     cpu_secs: Option<u64>,
 }
 
@@ -323,11 +324,14 @@ fn parse(
         ..Policy::default()
     };
     policy.ro.push(dir.to_owned());
+    if sandbox.limits.cpu_secs.is_some() {
+        warn!(
+            "tool {name}: `limits.cpu_secs` is ignored, as a \
+             command's CPU time is not limited"
+        );
+    }
     if let Some(seconds) = sandbox.limits.wall_secs {
         policy.limits.wall_secs = seconds;
-    }
-    if let Some(seconds) = sandbox.limits.cpu_secs {
-        policy.limits.cpu_secs = seconds;
     }
     policy.check_limits()?;
     Ok(Manifest {

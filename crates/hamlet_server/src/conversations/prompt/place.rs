@@ -59,16 +59,16 @@ const PARENT: &str =
      one nobody needs, which dreams first to bring what it learned \
      home to its profile, and `merge_agents` makes one agent of two \
      whose work overlaps: the kept agent takes what the other \
-     learned and its agents. `set_model`, `set_tools` and \
-     `set_allowance` shape an agent under you, and `rename_agent` \
-     names it in the world. Split a task only into pieces that do \
-     not depend on each other, and give a change whose parts depend \
-     on each other whole to one agent. Give workers the reading, \
-     searching and checking. A brief says the goal, the files the \
-     receiver alone may change, how to check the result (a command \
-     when there is one), and what to answer, with the paths and \
-     command output that show it. Never let two agents change the \
-     same files at once.";
+     learned and its agents. `set_model` and `set_allowance` shape \
+     an agent under you, and `rename_agent` names it in the world. \
+     Split a task only into pieces that do not depend on each \
+     other, and give a change whose parts depend on each other \
+     whole to one agent. Give workers the reading, searching and \
+     checking. A brief says the goal, the files the receiver alone \
+     may change, how to check the result (a command when there is \
+     one), and what to answer, with the paths and command output \
+     that show it. Never let two agents change the same files at \
+     once.";
 
 /// How an agent takes a chief's instruction.
 const OBJECT: &str =
@@ -224,13 +224,6 @@ fn hamlet_agent(
                 agent.purpose
             ));
         }
-    }
-    let off = hamlet_agents::tools_off(db, id)?;
-    if !off.is_empty() {
-        lines.push(format!(
-            "Your parent turned these tools off for you: {}.",
-            off.join(", ")
-        ));
     }
     let since = crate::app::clock::now() - own.told_days * 86_400_000;
     let decided = record::lines(db, &found.hamlet, since)?;

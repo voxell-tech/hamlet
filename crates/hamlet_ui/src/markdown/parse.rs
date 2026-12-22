@@ -574,6 +574,31 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_site_in_a_link_is_the_web_and_a_file_name_is_a_file() {
+        let blocks = parse(
+            "[a](google.com) [b](www.x.org/y?z=1) [c](main.rs) \
+             [d](notes.md:2) [e](run.sh)",
+        );
+        let Kind::Paragraph(spans) = &blocks[0].kind else {
+            panic!("not words");
+        };
+        let leads = spans
+            .iter()
+            .filter_map(|span| span.link.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            leads,
+            [
+                Target::Web("https://google.com".into()),
+                Target::Web("https://www.x.org/y?z=1".into()),
+                Target::Path("main.rs".into()),
+                Target::Path("notes.md".into()),
+                Target::Path("run.sh".into()),
+            ]
+        );
+    }
+
+    #[test]
     fn a_picture_is_a_block_between_the_words_around_it() {
         let picture = |caption: &str, target| {
             top(Kind::Picture {

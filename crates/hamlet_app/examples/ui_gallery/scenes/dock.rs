@@ -9,11 +9,14 @@ use bevy_fynix::dock::{
     Edge,
 };
 use bevy_fynix::views::{FrameProps, column};
-use hamlet_app::{hub, layout, menu, panel, settings, terminal};
+use hamlet_core::panels::panel;
+use hamlet_hub::hub;
 use hamlet_ui::styles::ICON;
 use hamlet_ui::theme::HamletTheme;
 use hamlet_ui::widgets::icons::Glyph;
 use hamlet_ui::{Cx, View};
+use hamlet_window::menu;
+use hamlet_window::root::layout;
 
 use super::{Scene, Stand, Ui};
 
@@ -50,8 +53,10 @@ pub(super) fn seed_dock(world: &mut World) {
     registry.register("hub", hub::window("hub"));
     registry.register(
         "settings",
-        DockWindowKind::new("Settings", || panel(settings::screen()))
-            .icon(Glyph::Sliders.image(ICON)),
+        DockWindowKind::new("Settings", || {
+            panel(hamlet_settings::screen())
+        })
+        .icon(Glyph::Sliders.image(ICON)),
     );
     let mut tree = world.resource_mut::<DockTree>();
     let centre = tree.set_root_leaf(
@@ -79,7 +84,7 @@ pub(super) fn seed_dock(world: &mut World) {
             tree.split(low, Edge::Right, "terminal-2".into());
         }
     }
-    hamlet_app::register_numbered(world);
+    hamlet_window::dock::register_numbered(world);
 }
 
 /// Opens the Settings tab beside the Hub in the scenes of Settings.
@@ -123,9 +128,9 @@ pub(super) fn panels() -> Ui {
 fn shown(cx: &Cx) -> impl View {
     column((
         layout(cx),
-        hamlet_app::toasts::stack(),
+        hamlet_hub::toasts::stack(),
         menu::open_menu(),
-        terminal::open_menu(),
+        hamlet_terminal::open_menu(),
     ))
     .width(percent(100.0))
     .height(percent(100.0))

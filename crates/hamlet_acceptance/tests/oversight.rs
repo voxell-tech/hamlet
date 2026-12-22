@@ -18,15 +18,18 @@ fn networked(command: &str) -> hamlet_testing::Step {
 
 #[tokio::test]
 async fn the_network_waits_for_a_chief_and_always_becomes_a_grant() {
-    let mut s = Session::start(Faux::new().responses([
-        networked("echo curl one > one"),
-        networked("echo curl two > two"),
-        networked("echo curl three > three"),
-        words("Done."),
-        networked("echo curl four > four"),
-        networked("echo curl five > five"),
-        words("Done again."),
-    ]))
+    let mut s = Session::start_with(
+        Faux::new().responses([
+            networked("echo curl one > one"),
+            networked("echo curl two > two"),
+            networked("echo curl three > three"),
+            words("Done."),
+            networked("echo curl four > four"),
+            networked("echo curl five > five"),
+            words("Done again."),
+        ]),
+        &[("HAMLET_NET", "0")],
+    )
     .await;
     let hand = s.hand();
     let worktree = s.home.file("hand");
@@ -176,6 +179,10 @@ async fn a_manual_hamlet_asks_before_it_edits_or_runs_in_its_folder()
     ));
     s.chief
         .command(ada, &format!("/folder add {}", folder.display()))
+        .await;
+    // A lead starts at Auto, so this test holds it first.
+    s.chief
+        .command(ada, "/permissions agent#2 supervised")
         .await;
     let now = chat(ada);
     s.chief.open(&now).await;
