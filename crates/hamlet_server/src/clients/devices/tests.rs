@@ -29,8 +29,11 @@ fn send(served: &mut Served, message: &Value) {
     )));
 }
 
-/// Makes the client a connection that has said nothing yet.
+/// Makes the client a connection that has said nothing yet, with what
+/// the server sent before it (such as the state at start) read and
+/// dropped.
 fn stranger(served: &mut Served) {
+    served.sent_and_closed();
     let mut core = served.core();
     let mut found = core.connection(1).unwrap();
     found.welcomed = false;
