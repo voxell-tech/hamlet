@@ -9,7 +9,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AssistantMessage, Message, Tool } from "@earendil-works/pi-ai";
+import type {
+    AssistantMessage,
+    Credential,
+    Message,
+    Tool,
+} from "@earendil-works/pi-ai";
+import { createModels } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeProvider, programOf, signOut } from "../src/claude.ts";
@@ -52,9 +58,9 @@ afterEach(() => {
 });
 
 /** The provider, on the fake Claude program running `runs`, one list of steps per process, and answering `usage`. */
-function provider(runs: unknown[][], usage?: unknown) {
+function provider(runs: unknown[][], usage?: unknown, models?: unknown[]) {
     const script = join(home, "script.json");
-    writeFileSync(script, JSON.stringify({ runs, log, usage }));
+    writeFileSync(script, JSON.stringify({ runs, log, usage, models }));
     vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
     const made = claudeProvider(home);
     if (made === undefined) throw new Error("no Claude program");
@@ -399,6 +405,101 @@ test("the plan's limits are asked of the Claude program, without a turn", async 
     // No turn ran, so no prompt reached the program.
     expect(existsSync(log)).toBe(false);
 });
+
+test("the models Claude's program offers are listed over the snapshot, newer ones like their family", async () => {
+    const { made } = provider([], undefined, [
+        {
+            value: "default",
+            displayName: "Default (recommended)",
+            description: "Default model",
+        },
+        {
+            value: "sonnet",
+            displayName: "Sonnet",
+            description: "Everyday tasks",
+        },
+        {
+            value: "claude-opus-5-6",
+            displayName: "Opus 5.6",
+            description: "Most capable",
+            supportsEffort: true,
+            supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+        },
+        { value: "claude-opus-5-5", displayName: "Opus 5.5" },
+    ]);
+    const before = made.getModels().map((m) => m.id);
+    expect(before).not.toContain("claude-opus-5-6");
+    await refreshed(made);
+    const models = made.getModels();
+    // The snapshot stays, with the program's own list laid over it.
+    expect(models.map((m) => m.id)).toContain("claude-opus-5-6");
+    expect(models.map((m) => m.id)).toContain("claude-opus-5-5");
+    for (const id of before)
+        if (id !== "claude-opus-5-5")
+            expect(models.map((m) => m.id)).toContain(id);
+    // The program's aliases and models the snapshot cannot place are left out.
+    const ids = models.map((m) => m.id);
+    expect(ids).not.toContain("default");
+    expect(ids).not.toContain("sonnet");
+    const newer = models.find((m) => m.id === "claude-opus-5-6");
+    const older = models.find((m) => m.id === "claude-opus-5-5");
+    expect(newer?.name).toBe("Opus 5.6");
+    expect(newer?.provider).toBe("claude");
+    // A model the snapshot knows keeps its own cost and limits.
+    expect(older).toEqual({
+        ...snapshotOpus(),
+        provider: "claude",
+        name: "Opus 5.5",
+    });
+    // A newer one of a known family is priced and sized like the family's newest snapshot model.
+    expect(newer?.cost).toEqual(older?.cost);
+    expect(newer?.contextWindow).toBe(older?.contextWindow);
+    expect(newer?.maxTokens).toBe(older?.maxTokens);
+});
+
+test("a program that offers no models keeps the snapshot", async () => {
+    const { made } = provider([]);
+    const before = made.getModels().map((m) => m.id);
+    await refreshed(made);
+    expect(made.getModels().map((m) => m.id)).toEqual(before);
+    expect(before).toContain("claude-opus-5-5");
+});
+
+function snapshotOpus() {
+    const { made } = provider([]);
+    const model = made.getModels().find((m) => m.id === "claude-opus-5-5");
+    if (model === undefined) throw new Error("no Opus 5.5 in the snapshot");
+    return model;
+}
+
+/** Refreshes `made`'s models the way the server asks a runtime to. */
+async function refreshed(made: NonNullable<ReturnType<typeof claudeProvider>>) {
+    const models = createModels({
+        authContext: {
+            env: async () => undefined,
+            fileExists: async () => false,
+        },
+        credentials: {
+            read: async (id: string) =>
+                id === "claude"
+                    ? {
+                          type: "oauth" as const,
+                          access: "marker",
+                          refresh: "marker",
+                          expires: Number.MAX_SAFE_INTEGER,
+                      }
+                    : undefined,
+            write: async () => {},
+            delete: async () => {},
+            modify: async (
+                _id: string,
+                update: (c?: Credential) => Credential | undefined,
+            ) => update(undefined),
+        } as never,
+    });
+    models.setProvider(made);
+    await models.refresh({ providers: ["claude"], force: true });
+}
 
 test("signing out runs the Claude program's own sign-out in its folder", async () => {
     const { made } = provider([]);

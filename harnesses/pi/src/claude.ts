@@ -32,6 +32,7 @@ import {
     machine,
     useDownloaded,
 } from "./claude-install.ts";
+import { withLiveModels } from "./live-models.ts";
 
 export const PROVIDER = "claude";
 
@@ -140,39 +141,57 @@ export function claudeProvider(given: string): Provider | undefined {
             );
         return out;
     };
-    const made = createProvider({
-        id: PROVIDER,
-        name: "Claude",
-        auth: {
-            oauth: {
-                name: "Claude",
-                isSubscription: true,
-                loginLabel: "Sign in to Claude",
-                // The login stays in the Claude program; the server keeps only this marker that it was made.
-                login: async (interaction) => {
-                    const program = await ready(
-                        (message) =>
-                            interaction.notify({ type: "progress", message }),
-                        interaction.signal,
-                    );
-                    await signIn(at, program, interaction);
-                    return {
-                        type: "oauth",
-                        access: randomUUID(),
-                        refresh: randomUUID(),
-                        expires: Number.MAX_SAFE_INTEGER,
-                    };
+    const snapshot = anthropicProvider()
+        .getModels()
+        .filter((m) => !/-20\d{6}$/.test(m.id));
+    const made = withLiveModels(
+        createProvider({
+            id: PROVIDER,
+            name: "Claude",
+            auth: {
+                oauth: {
+                    name: "Claude",
+                    isSubscription: true,
+                    loginLabel: "Sign in to Claude",
+                    // The login stays in the Claude program; the server keeps only this marker that it was made.
+                    login: async (interaction) => {
+                        const program = await ready(
+                            (message) =>
+                                interaction.notify({
+                                    type: "progress",
+                                    message,
+                                }),
+                            interaction.signal,
+                        );
+                        await signIn(at, program, interaction);
+                        return {
+                            type: "oauth",
+                            access: randomUUID(),
+                            refresh: randomUUID(),
+                            expires: Number.MAX_SAFE_INTEGER,
+                        };
+                    },
+                    refresh: async (credential) => credential,
+                    toAuth: async (credential) => ({
+                        apiKey: credential.access,
+                    }),
                 },
-                refresh: async (credential) => credential,
-                toAuth: async (credential) => ({ apiKey: credential.access }),
             },
+            models: snapshot.map((m) => ({ ...m, provider: PROVIDER })),
+            api: { stream: streamed, streamSimple: streamed },
+        }),
+        // The Claude program knows the models the chief's plan offers, more
+        // recent than the snapshot pi was built with.
+        async (_root, _key, signal) => {
+            const program = await ready(() => {}, signal);
+            const loaded = await import("./claude-query.ts");
+            const offered = await loaded.offeredModels({ at, program }, signal);
+            return offered.map((model) => ({
+                id: model.value,
+                name: model.displayName || model.value,
+            }));
         },
-        models: anthropicProvider()
-            .getModels()
-            .filter((m) => !/-20\d{6}$/.test(m.id))
-            .map((m) => ({ ...m, provider: PROVIDER })),
-        api: { stream: streamed, streamSimple: streamed },
-    });
+    );
     programs.set(made, () => {
         const from = local ? undefined : downloaded(home);
         if (!local && from === undefined) return undefined;
