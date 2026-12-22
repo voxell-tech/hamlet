@@ -205,10 +205,16 @@ pub(crate) fn refuse(
     code: u16,
 ) -> Result<()> {
     client.refused = true;
-    let _ = client.send.try_send(Out::Message(
-        serde_json::to_string(&fault(None, text))?,
-    ));
-    let _ = client.send.try_send(Out::Close(code));
+    let queued = client
+        .send
+        .try_send(Out::Message(serde_json::to_string(&fault(
+            None, text,
+        ))?))
+        .is_ok()
+        && client.send.try_send(Out::Close(code)).is_ok();
+    if !queued {
+        client.behind.notify_one();
+    }
     Ok(())
 }
 

@@ -236,7 +236,6 @@ impl Core<'_, '_> {
             }),
         )?;
         let state = self.compose()?;
-        self.clients.sent_whole(state.clone());
         self.answer(client, ServerMessage::State(state))?;
         // The others see it online.
         self.publish();

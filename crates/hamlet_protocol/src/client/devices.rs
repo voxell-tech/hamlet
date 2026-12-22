@@ -323,6 +323,9 @@ fn decode(value: &str) -> Result<String, InvitationLinkError> {
         if bytes[at] == b'%' {
             let hex = value
                 .get(at + 1..at + 3)
+                .filter(|hex| {
+                    hex.bytes().all(|b| b.is_ascii_hexdigit())
+                })
                 .and_then(|hex| u8::from_str_radix(hex, 16).ok())
                 .ok_or(InvitationLinkError::BadEncoding)?;
             out.push(hex);

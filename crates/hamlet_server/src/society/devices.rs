@@ -188,7 +188,10 @@ pub(crate) fn free_name(
         .filter(|(_, number)| number.parse::<u32>().is_ok())
         .map_or(name, |(base, _)| base);
     for number in 2.. {
-        let next = format!("{base} {number}");
+        let suffix = format!(" {number}");
+        let room = names::NAME_LENGTH.saturating_sub(suffix.len());
+        let stem: String = base.chars().take(room).collect();
+        let next = format!("{stem}{suffix}");
         if !is_taken(db, chief, &next, None)? {
             return Ok(next);
         }
