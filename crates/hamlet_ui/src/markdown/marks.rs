@@ -428,7 +428,7 @@ mod tests {
         let tinted = marks.iter().filter(|mark| {
             matches!(&mark.kind, MarkKind::Look(look) if look.background.is_some())
         }).map(|mark| mark.range.clone()).collect::<Vec<_>>();
-        assert_eq!(tinted, [5..18]);
+        assert_eq!(tinted, vec![5..18]);
     }
 
     #[test]
