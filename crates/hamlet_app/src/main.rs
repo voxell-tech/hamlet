@@ -8,7 +8,8 @@ use bevy::app::PluginGroup;
 use bevy::log::LogPlugin;
 use bevy_app::{App, AppExit};
 use hamlet_app::UiPlugin;
-use hamlet_client::connection::LocalServer;
+use hamlet_client::connection::{LocalServer, Remote};
+use hamlet_client::devices::{self, DeviceFile};
 use hamlet_client::{ClientPlugin, Connection, Tokio, ViewFolder};
 use hamlet_core::relaunch;
 use hamlet_core::remember::Remembered;
@@ -128,8 +129,25 @@ fn client(app: &mut App, vars: impl Fn(&str) -> Option<String>) {
             });
         }
         Ok(Chosen::Home(home)) => {
-            app.add_plugins(ClientPlugin { server: None })
-                .insert_resource(LocalServer(home));
+            app.add_plugins(ClientPlugin { server: None });
+            let file = devices::key_file(&home);
+            // A computer with no server of its own reaches the one
+            // it paired with last.
+            let paired =
+                match discovery::ServerAddress::in_home(&home) {
+                    Ok(_) => None,
+                    Err(_) => devices::last_known(&file)
+                        .and_then(|known| known.target()),
+                };
+            match paired {
+                Some(target) => {
+                    app.insert_resource(Remote(target));
+                }
+                None => {
+                    app.insert_resource(LocalServer(home));
+                }
+            }
+            app.insert_resource(DeviceFile(file));
         }
         Err(error) => {
             app.add_plugins(ClientPlugin { server: None })
