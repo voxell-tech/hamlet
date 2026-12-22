@@ -12,6 +12,10 @@ The resize cursors are ours and not the system's, because they also show on
 dividers in the middle of the panels, where a white system arrow would break
 the set.
 
+Every cursor the web view can ask for has a mode: link (`Alias`), copy, help,
+context menu and the two zooms are drawn like the rest, and a cursor with no
+mode of its own falls back to the nearest one (`Mode::of_system`).
+
 ## Which mode wins
 
 `Mode::choose` in `hamlet_window/src/cursor.rs` decides, and the first rule that

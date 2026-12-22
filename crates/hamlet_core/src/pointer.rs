@@ -2,6 +2,7 @@
 //! the panels under it ask for.
 
 use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::SystemSet;
 
 /// A way of drawing the pointer that a part asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,3 +33,8 @@ pub struct WorldPointer {
 /// The window is about to be busy: the pointer waits, over all else.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Busy(pub bool);
+
+/// Where, in `PostUpdate`, the cursor the panels ask for is settled,
+/// before the window draws its own pointer from it.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct AskedCursor;

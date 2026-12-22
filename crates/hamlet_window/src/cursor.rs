@@ -21,7 +21,9 @@ use bevy::window::{
     SystemCursorIcon, WindowTheme,
 };
 use hamlet_core::fynix::Theme;
-use hamlet_core::pointer::{Busy, Pointing, WorldPointer};
+use hamlet_core::pointer::{
+    AskedCursor, Busy, Pointing, WorldPointer,
+};
 use hamlet_core::ui::theme::{
     HamletTheme, Palette, ThemeChanged, Themes,
 };
@@ -37,7 +39,9 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(First, draw.run_if(on_message::<ThemeChanged>))
         .add_systems(
             PostUpdate,
-            dress.run_if(resource_exists::<Cursors>),
+            dress
+                .run_if(resource_exists::<Cursors>)
+                .after(AskedCursor),
         );
 }
 
@@ -76,6 +80,16 @@ pub enum Mode {
     Refuse,
     /// The app is about to be busy.
     Wait,
+    /// Over what leads somewhere else: a link or a shortcut.
+    Link,
+    /// What is dropped here is copied.
+    Duplicate,
+    /// Over what has help to give.
+    Help,
+    /// Over what has a menu of its own.
+    Menu,
+    ZoomIn,
+    ZoomOut,
 }
 
 /// All that the cursor is chosen from.
@@ -109,7 +123,16 @@ impl Mode {
             ]
             .map(Mode::Resize),
         );
-        all.extend([Mode::Refuse, Mode::Wait]);
+        all.extend([
+            Mode::Refuse,
+            Mode::Wait,
+            Mode::Link,
+            Mode::Duplicate,
+            Mode::Help,
+            Mode::Menu,
+            Mode::ZoomIn,
+            Mode::ZoomOut,
+        ]);
         all
     }
 
@@ -137,6 +160,12 @@ impl Mode {
             }
             S::NoDrop | S::NotAllowed => Mode::Refuse,
             S::Wait | S::Progress => Mode::Wait,
+            S::Alias => Mode::Link,
+            S::Copy => Mode::Duplicate,
+            S::Help => Mode::Help,
+            S::ContextMenu => Mode::Menu,
+            S::ZoomIn => Mode::ZoomIn,
+            S::ZoomOut => Mode::ZoomOut,
             _ => return None,
         })
     }
@@ -286,6 +315,56 @@ pub(crate) fn dress(
         ));
         if shown != Some(&wanted) {
             commands.entity(window).try_insert(wanted);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_cursor_the_browser_reports_has_the_mode_that_fits_it() {
+        use SystemCursorIcon as S;
+        // Each icon bevy_cef's `to_system_cursor_icon` can produce.
+        let fits = [
+            (S::Default, None),
+            (S::Crosshair, Some(Mode::Press)),
+            (S::Pointer, Some(Mode::Press)),
+            (S::Text, Some(Mode::Write)),
+            (S::Wait, Some(Mode::Wait)),
+            (S::Help, Some(Mode::Help)),
+            (S::EResize, Some(Mode::Resize(Axis::Across))),
+            (S::WResize, Some(Mode::Resize(Axis::Across))),
+            (S::EwResize, Some(Mode::Resize(Axis::Across))),
+            (S::ColResize, Some(Mode::Resize(Axis::Across))),
+            (S::NResize, Some(Mode::Resize(Axis::Upright))),
+            (S::SResize, Some(Mode::Resize(Axis::Upright))),
+            (S::NsResize, Some(Mode::Resize(Axis::Upright))),
+            (S::RowResize, Some(Mode::Resize(Axis::Upright))),
+            (S::NwResize, Some(Mode::Resize(Axis::Falling))),
+            (S::SeResize, Some(Mode::Resize(Axis::Falling))),
+            (S::NwseResize, Some(Mode::Resize(Axis::Falling))),
+            (S::NeResize, Some(Mode::Resize(Axis::Rising))),
+            (S::SwResize, Some(Mode::Resize(Axis::Rising))),
+            (S::NeswResize, Some(Mode::Resize(Axis::Rising))),
+            (S::AllScroll, Some(Mode::Slide)),
+            (S::Move, Some(Mode::Slide)),
+            (S::VerticalText, Some(Mode::Write)),
+            (S::Cell, Some(Mode::Press)),
+            (S::ContextMenu, Some(Mode::Menu)),
+            (S::Alias, Some(Mode::Link)),
+            (S::Progress, Some(Mode::Wait)),
+            (S::NoDrop, Some(Mode::Refuse)),
+            (S::Copy, Some(Mode::Duplicate)),
+            (S::NotAllowed, Some(Mode::Refuse)),
+            (S::ZoomIn, Some(Mode::ZoomIn)),
+            (S::ZoomOut, Some(Mode::ZoomOut)),
+            (S::Grab, Some(Mode::Grab)),
+            (S::Grabbing, Some(Mode::Carry)),
+        ];
+        for (icon, mode) in fits {
+            assert_eq!(Mode::of_system(icon), mode, "{icon:?}");
         }
     }
 }
