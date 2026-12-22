@@ -314,6 +314,8 @@ pub(super) fn animate(
         }
         if !still {
             frames.need();
+        } else if steady > 0.0 && set.flicker > 0.0 {
+            frames.later();
         }
         // A refusal shakes it side to side as it dies away.
         let slide =

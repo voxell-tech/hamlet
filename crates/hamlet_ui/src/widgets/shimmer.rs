@@ -6,11 +6,13 @@ use std::f32::consts::TAU;
 use bevy::app::{App, PostUpdate};
 use bevy::color::Mix;
 use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::{With, Without};
 use bevy::ecs::system::{Query, Res};
 use bevy::text::{TextColor, TextFont, TextSpan};
 use bevy::time::Time;
+use bevy::ui::{Display, Node};
 use bevy_fynix::ReducedMotion;
 use bevy_fynix::tokens::{TextTokens, Tone};
 use bevy_fynix::views::label;
@@ -64,7 +66,8 @@ fn glide(
     time: Res<Time>,
     reduced: Option<Res<ReducedMotion>>,
     theme: Themed,
-    words: Query<(&Children, &TextFont), With<Shimmer>>,
+    words: Query<(Entity, &Children, &TextFont), With<Shimmer>>,
+    nodes: Query<(&Node, Option<&ChildOf>)>,
     mut letters: Query<
         (&mut TextColor, &mut TextFont),
         (With<TextSpan>, Without<Shimmer>),
@@ -80,7 +83,22 @@ fn glide(
         * PULSE_REACH;
     let crossed = (now % PERIOD / PERIOD) as f32;
     let mut any = false;
-    for (children, font) in &words {
+    for (root, children, font) in &words {
+        let mut at = *root;
+        let mut shown = true;
+        while let Ok((node, parent)) = nodes.get(at) {
+            if node.display == Display::None {
+                shown = false;
+                break;
+            }
+            let Some(parent) = parent.map(ChildOf::parent) else {
+                break;
+            };
+            at = parent;
+        }
+        if !shown {
+            continue;
+        }
         any = true;
         let count = children.len() as f32;
         // From before the first letter to past the last.
