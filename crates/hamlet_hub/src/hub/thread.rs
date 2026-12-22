@@ -18,7 +18,6 @@ use hamlet_core::client::realm::{
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_core::desktop::choose::What;
-use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, Button, FrameProps, TooltipExt, button, column,
@@ -38,7 +37,6 @@ use hamlet_core::ui::styles::{
     transparent,
 };
 use hamlet_core::ui::theme::{HamletTheme, Themed};
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::ellipsis::{one_line, short};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph, share_ring};
@@ -1175,12 +1173,9 @@ fn prompt_sections(
             }
             parts.push(section);
         }
-        let page = faded(
-            scroll((column(parts).gap(gap),))
-                .overflow(Overflow::scroll_x())
-                .with(NoEdgeFade)
-                .width(percent(100.0)),
-        );
+        let page = scroll((column(parts).gap(gap),))
+            .overflow(Overflow::scroll_x())
+            .width(percent(100.0));
         column((card((page,)),))
             .padding(UiRect::right(px(12.0)))
             .min_width(px(0.0))

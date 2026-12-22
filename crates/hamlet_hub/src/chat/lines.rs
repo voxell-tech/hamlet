@@ -23,7 +23,6 @@ use hamlet_core::client::chats::{self, Entry, Transcript};
 use hamlet_core::client::messages::Response;
 use hamlet_core::client::realm::Kind;
 use hamlet_core::drops::FileDrop;
-use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, RowSlot, VirtualList, button, column,
@@ -39,7 +38,6 @@ use hamlet_core::ui::styles::{
     Fills, Looks, Tipped, command, lettered, note, quiet_text_button,
     small_rules,
 };
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::widgets::shimmer::shimmer;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
@@ -1120,7 +1118,6 @@ pub fn transcript(hub: Entity) -> impl View {
         move |slot| chat_row(hub, slot),
     )
     .follow_bottom(true)
-    .tagged(NoEdgeFade)
     .tagged(ChatScroll(hub))
     .tagged(FileDrop)
     // Shown once put where its chat was left.
@@ -1150,7 +1147,7 @@ pub fn transcript(hub: Entity) -> impl View {
     let corner = overlay((back,))
         .justify(JustifyContent::FlexEnd)
         .align(AlignItems::FlexEnd);
-    column((faded(said), quiet(hub), corner)).fills_height()
+    column((said, quiet(hub), corner)).fills_height()
 }
 
 /// The greeting and starters over `hub`'s chat while it is empty.

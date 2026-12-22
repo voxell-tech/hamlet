@@ -8,7 +8,6 @@ use bevy::ui::{
     AlignItems, InteractionDisabled, JustifyContent, Overflow,
     OverflowAxis, PositionType, UiRect, percent, px,
 };
-use bevy_fynix::scroll::NoEdgeFade;
 use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use bevy_fynix::views::{
     self, BehaviorExt, Frame, FrameProps, Label, Stack, TooltipExt,
@@ -21,7 +20,6 @@ use bevy_fynix::{
 
 use crate::kinds::{chip, inset};
 use crate::theme::{HamletTheme, StatusKind, TextSizes};
-use crate::widgets::edges::faded;
 use crate::widgets::effects::{Underglow, Variant};
 use crate::widgets::ellipsis::one_line;
 use crate::widgets::icons::{Glyph, glyph};
@@ -653,7 +651,7 @@ pub fn caption(
 pub fn scroll_area(
     children: impl ViewSeq<Bevy, HamletTheme> + 'static,
 ) -> impl View {
-    faded(with_cx(move |cx| {
+    with_cx(move |cx| {
         // A page scrolls down only: what is too wide is cut at its
         // edge, so its rows shrink to fit.
         scroll(children)
@@ -661,10 +659,9 @@ pub fn scroll_area(
                 x: OverflowAxis::Clip,
                 y: OverflowAxis::Scroll,
             })
-            .with(NoEdgeFade)
             .gap(cx.theme().space.gap)
             .fills_height()
-    }))
+    })
 }
 
 /// `view` centred on the height of a standard button, for a row that

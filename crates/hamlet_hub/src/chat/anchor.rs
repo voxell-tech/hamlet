@@ -244,6 +244,16 @@ mod tests {
             app.world_mut(),
             transcript(hub),
         );
+        // This test measures the list rows; the fade overlay runs in
+        // its own pass and is covered by fynix's scroll tests.
+        let scroll = app
+            .world_mut()
+            .query_filtered::<Entity, With<ChatScroll>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(scroll)
+            .insert(hamlet_core::fynix::scroll::NoEdgeFade);
         let room = app
             .world_mut()
             .spawn(Node {
