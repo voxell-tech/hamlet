@@ -363,6 +363,50 @@ fn an_older_realm_gains_watches_once_and_keeps_its_rows() {
 }
 
 #[test]
+fn an_older_realm_gains_devices_once_and_keeps_its_rows() {
+    let dir = Scratch::new("store-devices");
+    let path = dir.join("realm.sqlite");
+    drop(store(&dir));
+    let mut db =
+        SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    // A realm made before devices: no table, and a chief with a row.
+    db.batch_execute(
+        "DROP TABLE device;
+         INSERT INTO chief (name, since) VALUES ('nixon', 1);",
+    )
+    .unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let mut opened = Store::open(&path).unwrap();
+        let db = opened.connection();
+        db.batch_execute(
+            "INSERT OR IGNORE INTO device
+                (chief, name, level, public_key, paired_at)
+             VALUES (1, 'Mac', 'full', 'a', 1);",
+        )
+        .unwrap();
+        // A name is unique among the living, whatever its case.
+        assert!(
+            db.batch_execute(
+                "INSERT INTO device
+                    (chief, name, level, public_key, paired_at)
+                 VALUES (1, 'mac', 'view', 'b', 1);"
+            )
+            .is_err()
+        );
+        db.batch_execute(
+            "UPDATE device SET revoked_at = 2 WHERE name = 'Mac';
+             INSERT INTO device
+                (chief, name, level, public_key, paired_at)
+             VALUES (1, 'mac', 'view', 'b', 3);
+             DELETE FROM device;",
+        )
+        .unwrap();
+        db.batch_execute("PRAGMA integrity_check;").unwrap();
+    }
+}
+
+#[test]
 fn an_older_realms_session_grants_keep_their_chief() {
     let dir = Scratch::new("store-grants");
     let path = dir.join("realm.sqlite");

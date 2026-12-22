@@ -5,6 +5,7 @@
 //! [`Pin`], which an invitation carries, and still checks the
 //! handshake's signature.
 
+mod device;
 mod identity;
 mod pin;
 mod verifier;
@@ -12,6 +13,7 @@ mod verifier;
 use std::sync::Arc;
 
 use anyhow::Result;
+pub use device::{DeviceKey, DeviceKeyError, PublicKey, Signature};
 pub use identity::Identity;
 pub use pin::{Pin, PinError};
 use rustls::crypto::CryptoProvider;

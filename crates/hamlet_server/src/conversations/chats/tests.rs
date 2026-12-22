@@ -220,6 +220,7 @@ fn queue_to(realm: &mut Realm, agent: AgentId, id: &str) -> Said {
                 Delivery {
                     queue: true,
                     defer_compaction: false,
+                    device: None,
                 },
             )?))
         })
@@ -362,6 +363,7 @@ fn a_compaction_asked_during_a_turn_waits_for_its_end_and_runs_before_the_next_l
                 Delivery {
                     queue: true,
                     defer_compaction: false,
+                    device: None,
                 },
             )?))
         })

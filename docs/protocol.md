@@ -55,16 +55,22 @@ Send `Hello` first, within 10 seconds:
 {"type":"hello","v":"0.1.0","token":"<connection token>"}
 ```
 
-A successful hello receives a full `state` before live changes, which
-tells the client the server speaks its version.
+A successful hello receives a `welcome` (which device it is), then a
+full `state` before live changes, which tells the client the server
+speaks its version. The token is the connection token, which is the
+local device's. A paired device sends `{"type":"hello","v":"0.1.0",
+"device":2}` instead, with exactly one of `token` and `device`, and
+proves it holds its key (see [Devices](#devices)).
 
 | Failure | Answer and connection |
 |---|---|
 | No hello in time | `fault`; close **1008** |
 | Another message first, or a malformed one | `fault`; close **1008** |
-| Wrong token | `fault`; close **4001** |
+| Wrong token, an unknown device, or a wrong proof | `fault`; close **4001** |
 | A `v` not compatible with the server's | `fault` naming both versions; close **4002** |
-| A second hello | `fault`; stays open |
+| A `pair` with a code that is wrong, used or expired | `fault`; close **4003** |
+| A second hello or `pair`, or a `prove` with no `challenge` before it | `fault`; stays open |
+| A revoked device says hello, or was revoked while connected | `fault`; close **4005** |
 | More than 64 MiB of messages wait for the server to take them in, or 1024 wait for the client to read them | close **1013**; the client connects again for a full `state` |
 | Unexpected connection failure | `fault`; close **1011** |
 
@@ -75,10 +81,65 @@ files travel in chunks (`PutImage`, `PutImagePart`, `PutFile`,
 rules are in
 [`clients/connection.rs`](../crates/hamlet_server/src/clients/connection.rs).
 
+## Devices
+
+A chief's devices each hold a key of their own and one of three
+levels (S31, S32). `State.devices` lists the living ones. The first is
+the server's own machine, the `local` one, which the connection token
+opens; it is `full` and cannot be revoked or renamed. The others are
+paired.
+
+A `full` device sends `device` with `kind: "invite"` and a `level`, and
+gets an `invitation`: a code of eight characters from an alphabet
+without look-alikes (`0 O 1 I L`), good for five minutes and one use,
+for the level it was asked for. Ten wrong codes in a row burn every open code. The invitation also has `addresses`, a list of URLs where
+the server may be reached, best first, and a `pin`, the SHA-256 of the
+server's public key as 43 characters of unpadded URL-safe base64. A device pins the key, never an
+address, so an address (a relay, another network) can be added to the
+list later. The link an app shows as a QR or a share is
+
+```text
+hamlet://pair?a=<address>&a=<address>&k=<pin>&c=<code>
+```
+
+with each value percent-encoded, one `a` for each address in order, `k`
+only when the invitation has a `pin`, and one `c`. `hamlet_protocol::client::InvitationLink`
+writes and reads it; a link with no address or code, a bad pin or another
+scheme is refused, and keys it does not know are left out. A device that opens a
+link connects to the first address whose scheme it knows, sends `pair`
+with the code, the name it was given and the public `key` of a keypair it
+made, and keeps the private key; the server keeps only the public one. A
+`name` that is taken is refused with a `fault` that suggests the next
+free one (`iPhone` taken: `iPhone 2`), and the connection stays for
+another try. A device connects afterwards with `hello` and its `device`;
+the server answers a `challenge` of 32 random bytes (unpadded URL-safe
+base64, good once and for this connection's hello window), and the
+device sends `prove` with its signature. The signed bytes are
+`"hamlet-device-v1"`, the challenge, the device's id as 8 big-endian
+bytes, and the server's pin: a flag byte, then the 32 bytes of the pin
+when the link is TLS and the flag is 1, so a proof cannot be used on
+another connection, as another device, or at another server.
+
+`revoke` stops the device's key at once and closes its open
+connections with **4005**. `rename` keeps names unique among the living
+devices. A client changes what it offers by its `welcome.level`; the
+server enforces it. A message above the connection's level is answered
+with an error `reply` ("This device may only view." or "This device may
+only chat.") and the connection stays open.
+
+| Level | May send |
+|---|---|
+| `view` | `hello`, `prove`, `pair`, `open`, `close`, `read`, `web-window`, `web` |
+| `chat` | also `say` of a line that is not a `/` command, `put-image`, `put-image-part`, `put-file`, `put-file-part`, `stop`, `resume`, `rewind`, `compact`, `withdraw`, `steer-now`, `retry` |
+| `full` | everything else: `/` commands, `answer`, `edit`, `login`, `check`, `mcp`, `move-worktrees`, `import-project`, `terminal`, `web-ide`, `device` |
+
+The server stamps each chief line with the device it came from, apart
+from the chief's name, which the client cannot set.
+
 ## Shared shapes
 
-Ids are in `hamlet_protocol::client`: `AgentId` and `ProfileId` are
-integers; `ImageId` and `FileId` are the SHA-256 of the bytes, in
+Ids are in `hamlet_protocol::client`: `AgentId`, `ProfileId` and
+`DeviceId` are integers; `ImageId` and `FileId` are the SHA-256 of the bytes, in
 lowercase hex; `RequestId` is a UUID in its 36-character hyphenated form
 only. `ChatRef` is `{with: AgentId}`: the one conversation of that agent
 (the Hand, an agent of a hamlet or a worker), shared by every chief and
@@ -125,7 +186,10 @@ messages and watch failures can answer with `fault` (see
 
 | Type | Does |
 |---|---|
-| `hello` | Authenticate; no `id`; full `state` |
+| `hello` | Authenticate; no `id`; `welcome`, then full `state` |
+| `prove` | The answer to a `challenge`; no `id`; `welcome`, then full `state` |
+| `pair` | The first message in place of `hello` for a device not paired; no `id`; `paired`, `welcome`, then full `state` |
+| `device` | Ask for an invitation (`invite`), revoke or rename a device; `full` level |
 | `say` | A chief line or typed command; images and files sent before with `put-image` and `put-file` |
 | `put-image`, `put-image-part` | Upload an image in chunks; `reply.upload`, then `reply.image` |
 | `put-file`, `put-file-part` | Upload a file in chunks; `reply.upload`, then `reply.file` |
@@ -231,6 +295,10 @@ All are members of `ServerMessage`.
 
 | Type | Who receives it |
 |---|---|
+| `challenge` | A device that said hello with its `device`: what to sign |
+| `welcome` | A client that said hello or paired: its device, name and level, before the state |
+| `paired` | A client that paired: its device, name and level |
+| `invitation` | The `full` device that asked: the code, its expiry, the server's addresses and key pin |
 | `state` | Every client that said hello: the full realm snapshot |
 | `change` | Every client that said hello: `Update`s since the previous revision |
 | `transcript` | A page, or the replacement after a reset; only watchers of that chat, a requested page to its requester |

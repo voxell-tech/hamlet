@@ -5,10 +5,13 @@
 pub(crate) mod check;
 pub(crate) mod commands;
 pub(crate) mod connection;
+mod devices;
 pub(crate) mod documents;
 pub(crate) mod fold;
 pub(crate) mod handlers;
 mod history;
+pub(crate) mod levels;
+pub(crate) mod pairing;
 pub(crate) mod requests;
 pub(crate) mod state;
 
@@ -40,6 +43,7 @@ use crate::realm::credentials::Credentials;
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.add_message::<OutgoingClientMessage>()
+        .init_resource::<Greeting>()
         .add_observer(requests::left)
         .add_plugins((handlers::plugin, commands::plugin));
 }
@@ -114,7 +118,20 @@ pub(crate) struct Connections<'w, 's> {
         (Entity, &'static OwedReplyTo, &'static OwedReply),
     >,
     outgoing_messages: ResMut<'w, Messages<OutgoingClientMessage>>,
+    /// The clients whose welcome and first state are still queued.
+    pub greeting: ResMut<'w, Greeting>,
     commands: Commands<'w, 's>,
+}
+
+/// The clients whose welcome and first state are queued, not yet
+/// sent: what is broadcast to them waits until those go.
+#[derive(Resource, Default)]
+pub(crate) struct Greeting(std::collections::BTreeSet<u64>);
+
+impl Greeting {
+    pub fn has(&self, client: u64) -> bool {
+        self.0.contains(&client)
+    }
 }
 
 impl Connections<'_, '_> {
@@ -169,6 +186,35 @@ impl Connections<'_, '_> {
         ));
     }
 
+    /// The devices that have a connection now.
+    pub fn online_devices(
+        &self,
+    ) -> std::collections::BTreeSet<hamlet_store::ids::DeviceId> {
+        self.connection_entities
+            .iter()
+            .filter(|(_, found)| found.welcomed && !found.refused)
+            .filter_map(|(_, found)| found.device)
+            .collect()
+    }
+
+    /// Closes every connection of `device` with `code`.
+    pub fn close_device(
+        &mut self,
+        device: hamlet_store::ids::DeviceId,
+        text: &str,
+        code: u16,
+    ) {
+        let clients = self
+            .connection_entities
+            .iter()
+            .filter(|(_, found)| found.device == Some(device))
+            .map(|(_, found)| found.id)
+            .collect::<Vec<_>>();
+        for client in clients {
+            self.refuse(client, text, code);
+        }
+    }
+
     /// Queues a refusal of `client` in `text`, closing it with
     /// `code`.
     pub fn refuse(&mut self, client: u64, text: &str, code: u16) {
@@ -192,14 +238,30 @@ impl Connections<'_, '_> {
         self.outgoing_messages.write_batch(refusals);
     }
 
-    /// Sends `message` to every welcomed client now.
+    /// Notes that `client` is being greeted: its welcome and first
+    /// state are queued, and what is broadcast waits until they go,
+    /// so a state does not pass them.
+    pub fn greet(&mut self, client: u64) {
+        self.greeting.0.insert(client);
+    }
+
+    /// Sends `message` to every welcomed client now, but for one
+    /// that is being greeted: it is queued after its welcome and
+    /// first state, so a state published meanwhile does not pass
+    /// them.
     pub fn broadcast(
         &mut self,
         credentials: &Credentials,
         message: &ServerMessage,
     ) -> Result<()> {
+        let mut held = Vec::new();
         for (_, mut found) in &mut self.connection_entities {
-            if found.welcomed {
+            if !found.welcomed {
+                continue;
+            }
+            if self.greeting.has(found.id) {
+                held.push(found.id);
+            } else {
                 connection::send(
                     &mut found,
                     credentials,
@@ -207,12 +269,16 @@ impl Connections<'_, '_> {
                 )?;
             }
         }
+        for client in held {
+            self.send(client, message.clone());
+        }
         Ok(())
     }
 
     /// Sends what is queued, in order, with every credential taken
     /// out. A message that cannot be sent is logged and dropped.
     pub fn deliver(&mut self, credentials: &Credentials) {
+        self.greeting.0.clear();
         let queued =
             self.outgoing_messages.drain().collect::<Vec<_>>();
         for outgoing in queued {
@@ -375,6 +441,8 @@ pub(crate) struct Clients {
     pub composed_at: Option<Instant>,
     pub state_epoch: i64,
     pub state_revision: i64,
+    /// The invitations waiting to be used.
+    pub pairings: pairing::Pairings,
     pub repositories: state::RepositoryViews,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
@@ -393,6 +461,7 @@ impl Clients {
             composed_at: None,
             state_epoch: epoch,
             state_revision: 0,
+            pairings: pairing::Pairings::default(),
             repositories: state::RepositoryViews::default(),
             web: crate::web::Windows::default(),
         })
@@ -486,8 +555,9 @@ impl Listening {
         inputs: InputSender,
     ) -> Result<Self> {
         let address = listener.local_addr()?;
-        let accepting = accept_on(listener, None, sockets, inputs)?
-            .abort_handle();
+        let accepting =
+            accept_on(listener, None, None, sockets, inputs)?
+                .abort_handle();
         Ok(Self {
             address,
             network: None,
@@ -507,8 +577,14 @@ impl Listening {
     ) -> Result<Self> {
         let address = listener.local_addr()?;
         let tls = hamlet_tls::acceptor(identity)?;
-        let accepting =
-            accept_on(listener, Some(tls), sockets, inputs)?;
+        let pin = identity.pin()?;
+        let accepting = accept_on(
+            listener,
+            Some(tls),
+            Some(pin),
+            sockets,
+            inputs,
+        )?;
         self.accepting.push(accepting.abort_handle());
         self.network = Some(Network {
             address,
@@ -517,13 +593,31 @@ impl Listening {
         });
         Ok(self)
     }
+
+    /// What an invitation says of how to reach this server: the
+    /// addresses, best first, and the pin the `wss://` ones must
+    /// present (S37). With a network listener its addresses come
+    /// first and the loopback one last, which a device on another
+    /// machine cannot reach and so skips.
+    pub fn invitation(&self) -> (Vec<String>, Option<String>) {
+        let loopback = format!("ws://{}", self.address);
+        match &self.network {
+            Some(network) => {
+                let mut addresses = network.advertised.clone();
+                addresses.push(loopback);
+                (addresses, Some(network.pin.to_string()))
+            }
+            None => (vec![loopback], None),
+        }
+    }
 }
 
 /// Takes the connections of `listener` as inputs, each into TLS first
-/// when `tls` is given.
+/// when `tls` is given, with the `pin` of its key.
 fn accept_on(
     listener: std::net::TcpListener,
     tls: Option<hamlet_tls::TlsAcceptor>,
+    pin: Option<hamlet_tls::Pin>,
     sockets: &Handle,
     inputs: InputSender,
 ) -> Result<tokio::task::JoinHandle<()>> {
@@ -541,6 +635,7 @@ fn accept_on(
                     .send(ClientConnected(Incoming {
                         stream,
                         tls: tls.clone(),
+                        pin,
                     }))
                     .is_err()
             {
@@ -681,6 +776,20 @@ pub(crate) fn changes(
             });
         }
     }
+    for device in &new.devices {
+        if old.devices.iter().find(|d| d.id == device.id)
+            != Some(device)
+        {
+            out.push(Update::Device {
+                device: device.clone(),
+            });
+        }
+    }
+    for gone in &old.devices {
+        if !new.devices.iter().any(|d| d.id == gone.id) {
+            out.push(Update::DeviceGone { id: gone.id });
+        }
+    }
     if old.grants != new.grants {
         out.push(Update::Grants {
             grants: new.grants.clone(),
@@ -697,4 +806,42 @@ pub(crate) fn changes(
         });
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listening(network: Option<Network>) -> Listening {
+        Listening {
+            address: "127.0.0.1:7000".parse().unwrap(),
+            network,
+            accepting: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invitation_to_a_loopback_server_has_no_pin() {
+        let (addresses, pin) = listening(None).invitation();
+        assert_eq!(addresses, ["ws://127.0.0.1:7000"]);
+        assert_eq!(pin, None);
+    }
+
+    #[test]
+    fn an_invitation_gives_the_network_addresses_first_and_the_pin() {
+        let identity = hamlet_tls::Identity::make().unwrap();
+        let pin = identity.pin().unwrap();
+        let network = Network {
+            address: "0.0.0.0:7001".parse().unwrap(),
+            advertised: vec!["wss://192.168.1.5:7001".to_owned()],
+            pin,
+        };
+        let (addresses, given) =
+            listening(Some(network)).invitation();
+        assert_eq!(
+            addresses,
+            ["wss://192.168.1.5:7001", "ws://127.0.0.1:7000"]
+        );
+        assert_eq!(given, Some(pin.to_string()));
+    }
 }

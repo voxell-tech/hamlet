@@ -706,3 +706,25 @@ CREATE TABLE job (
     failure TEXT
 ) STRICT;
 CREATE UNIQUE INDEX job_waiting ON job(key) WHERE key IS NOT NULL;
+
+-- A machine a chief reaches the server from, with a key of its own
+-- (S31). Only its public key is kept, as 43 characters of unpadded
+-- URL-safe base64. A name is unique among the living devices,
+-- whatever its case. The local device is the server's own machine,
+-- which has no key and is reached by the connection token; it is
+-- never revoked. Times are milliseconds.
+CREATE TABLE device (
+    id INTEGER PRIMARY KEY,
+    chief INTEGER NOT NULL REFERENCES chief(id),
+    name TEXT NOT NULL CHECK (name <> ''),
+    level TEXT NOT NULL CHECK (level IN ('view', 'chat', 'full')),
+    public_key TEXT,
+    paired_at INTEGER NOT NULL,
+    last_seen INTEGER,
+    revoked_at INTEGER,
+    local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1))
+) STRICT;
+CREATE UNIQUE INDEX device_name
+    ON device(chief, name COLLATE NOCASE) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX device_key
+    ON device(public_key) WHERE revoked_at IS NULL;

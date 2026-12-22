@@ -7,6 +7,7 @@ use anyhow::Result;
 use bevy_ecs::change_detection::Mut;
 use bevy_ecs::lifecycle::Remove;
 use bevy_ecs::observer::On;
+use bevy_log::info;
 use hamlet_protocol::client::{
     self as protocol, ChatRef, ClientMessage, ImportProject,
     RequestId, ServerMessage, Transcript, Update,
@@ -17,7 +18,7 @@ use hamlet_store::ids::{Actor, AgentId, ConversationId};
 use super::check::{fault, reply};
 use super::connection::Connection;
 use super::fold::Fold;
-use super::{OwedReply, changes};
+use super::{OwedReply, changes, levels};
 use crate::attachments::files::Files;
 use crate::conversations::activity::Activity;
 use crate::conversations::{
@@ -27,8 +28,8 @@ use crate::core::{Core, Live};
 use crate::realm::change::{Done, done};
 use crate::runtimes::Pending;
 use crate::society::agents::Effort;
-use crate::society::authority;
 use crate::society::rejection::Rejection;
+use crate::society::{authority, devices};
 
 #[cfg(test)]
 mod tests;
@@ -114,6 +115,7 @@ impl Core<'_, '_> {
             return Ok(None);
         }
         let welcomed = found.welcomed;
+        let level = found.level;
         let message = match self.clients.protocol_schema.parse(text) {
             Ok(message) => message,
             Err(failed) => {
@@ -131,32 +133,18 @@ impl Core<'_, '_> {
         };
         match message {
             ClientMessage::Hello(hello) if !welcomed => {
-                if !self.credentials.is_connection_token(&hello.token)
-                {
-                    self.connections.refuse(
-                        client,
-                        "That token is not this server's.",
-                        4001,
-                    );
+                self.hello(client, &hello)?;
+                Ok(None)
+            }
+            ClientMessage::Prove(prove) if !welcomed => {
+                self.prove(client, &prove)?;
+                Ok(None)
+            }
+            ClientMessage::Pair(pair) if !welcomed => {
+                if !self.is_compatible(client, "pair", &pair.v) {
                     return Ok(None);
                 }
-                let ours = protocol::VERSION;
-                if !ours.is_compatible(&hello.v) {
-                    let words = format!(
-                        "This `hello` message does not fit the \
-                         protocol: `v` {} is not compatible with \
-                         {ours}.",
-                        hello.v
-                    );
-                    self.connections.refuse(client, &words, 4002);
-                    return Ok(None);
-                }
-                if let Some(mut found) = self.connection(client) {
-                    found.welcomed = true;
-                }
-                let state = self.compose()?;
-                self.clients.sent_whole(state.clone());
-                self.answer(client, ServerMessage::State(state))?;
+                self.pair(client, &pair)?;
                 Ok(None)
             }
             _ if !welcomed => {
@@ -167,7 +155,22 @@ impl Core<'_, '_> {
                 );
                 Ok(None)
             }
-            message => Ok(Some(message)),
+            message => {
+                let needs = levels::required(&message);
+                if level < needs {
+                    let refused = Rejection::DeviceLevel {
+                        level: level.to_string(),
+                    };
+                    let answer = match message.id() {
+                        Some(id) => reply(id, Err(refused)),
+                        None => fault(None, refused.to_string()),
+                    };
+                    self.answer(client, answer)?;
+                    return Ok(None);
+                }
+                self.seen(client)?;
+                Ok(Some(message))
+            }
         }
     }
 
@@ -213,6 +216,11 @@ impl Core<'_, '_> {
             }
         };
         let request = say.id.as_str().to_owned();
+        let device = self.stamp(client)?;
+        info!(
+            "a line to {agent:?} from device {:?}",
+            device.as_ref().map(|stamp| stamp.id)
+        );
         let line = attached.place(&say.text, |words| {
             self.credentials.scrub_text(words)
         });
@@ -227,6 +235,7 @@ impl Core<'_, '_> {
                 chats::Delivery {
                     queue: say.queue,
                     defer_compaction: say.defer_compaction,
+                    device,
                 },
             )
         })?;
@@ -844,6 +853,7 @@ impl Core<'_, '_> {
     /// The state as it is now.
     pub(crate) fn compose(&mut self) -> Result<protocol::State> {
         let activity = self.activity(|_| true)?;
+        let online = self.connections.online_devices();
         self.prune_terminals()?;
         let terminals = self.terminals.views();
         let chief = self.realm.chief();
@@ -856,6 +866,7 @@ impl Core<'_, '_> {
             .map(|c| c.name)
             .unwrap_or_default();
         let waits = crate::society::oversight::views(db)?;
+        let shown = devices::views(db, &online)?;
         let mut library = Vec::new();
         for (name, description) in
             crate::knowledge::library::skills(&layout)?
@@ -897,6 +908,7 @@ impl Core<'_, '_> {
             waits,
             library,
             terminals,
+            devices: shown,
         };
         let clients = &mut *self.clients;
         super::state::compose(

@@ -14,6 +14,7 @@ use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client::ServerMessage;
+use hamlet_store::ids::DeviceId;
 use hamlet_tls::TlsAcceptor;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -32,6 +33,7 @@ use super::check::fault;
 use super::handlers::ClientEvent;
 use crate::app::input::InputSender;
 use crate::realm::credentials::Credentials;
+use crate::society::devices::Level;
 
 const LARGEST: usize = 1_048_576;
 pub(crate) const GRACE: Duration = Duration::from_secs(1);
@@ -64,6 +66,9 @@ const BEHIND: u16 = 1013;
 pub(crate) struct Incoming {
     pub stream: TcpStream,
     pub tls: Option<TlsAcceptor>,
+    /// The pin of the key the TLS link presents: what a device's
+    /// proof is bound to (S33).
+    pub pin: Option<hamlet_tls::Pin>,
 }
 
 /// What a WebSocket is carried on: a TCP stream, or one in TLS.
@@ -97,6 +102,24 @@ pub(crate) struct Connection {
     behind: Arc<Notify>,
     pub(crate) welcomed: bool,
     pub(crate) refused: bool,
+    /// The device this connection is, once it said hello or paired.
+    pub(crate) device: Option<DeviceId>,
+    /// How far its device may go.
+    pub(crate) level: Level,
+    /// When its device was last noted seen, in unix milliseconds.
+    pub(crate) seen: i64,
+    /// The pin of the server key its link is in TLS with, none on
+    /// plain loopback.
+    pub(crate) pin: Option<hamlet_tls::Pin>,
+    /// The challenge a device was asked to sign, good once.
+    pub(crate) challenge: Option<Pending>,
+}
+
+/// A challenge sent to the device `device`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pending {
+    pub device: DeviceId,
+    pub bytes: [u8; 32],
 }
 
 /// Something a connection is sending in parts, such as an image or a
@@ -120,7 +143,8 @@ pub(crate) fn accept(
     tasks: &mut JoinSet<()>,
     sockets: &Handle,
 ) -> Connection {
-    let (opened, receive) = open(id);
+    let (mut opened, receive) = open(id);
+    opened.pin = incoming.pin;
     tasks.spawn_on(
         connection(
             incoming,
@@ -145,6 +169,11 @@ pub(crate) fn open(id: u64) -> (Connection, mpsc::Receiver<Out>) {
         behind: Arc::new(Notify::new()),
         welcomed: false,
         refused: false,
+        device: None,
+        level: Level::View,
+        seen: 0,
+        pin: None,
+        challenge: None,
     };
     (opened, receive)
 }
@@ -176,10 +205,16 @@ pub(crate) fn refuse(
     code: u16,
 ) -> Result<()> {
     client.refused = true;
-    let _ = client.send.try_send(Out::Message(
-        serde_json::to_string(&fault(None, text))?,
-    ));
-    let _ = client.send.try_send(Out::Close(code));
+    let queued = client
+        .send
+        .try_send(Out::Message(serde_json::to_string(&fault(
+            None, text,
+        ))?))
+        .is_ok()
+        && client.send.try_send(Out::Close(code)).is_ok();
+    if !queued {
+        client.behind.notify_one();
+    }
     Ok(())
 }
 

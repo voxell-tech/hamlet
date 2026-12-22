@@ -232,3 +232,41 @@ write hooks and config, including in nested repositories; the chief accepts
 that these may run under the chief's own git later (C18, ADR 0007).
 Profiles' repositories are another matter: the server alone writes them, and
 no git program is run on them (ADR 0011).
+
+## Devices
+
+**S31.** A chief reaches the server from devices, each with a name that is
+unique among the living ones, a key of its own and a level: `view` reads,
+`chat` also talks to agents (says, withdraws, steers, stops, resumes,
+rewinds, compacts, retries and uploads), and `full` does everything else.
+The connection token (S7) is the token of the realm's first device, the
+`local` one named after the machine, which is `full` and cannot be
+revoked or renamed, so the window, the CLI and tunnels work as before. A
+message above a connection's level is refused with an error reply and the
+connection stays. The level of every kind of client message is one table,
+checked where the message is taken in.
+
+**S32.** A `full` device asks for an invitation for a level: a code of
+eight characters from an alphabet without look-alikes that lives five
+minutes, works once for that level; ten wrong tries in a row burn every
+open code. A new device sends it in `pair` as its first
+message with the name it wants and its public key. A name another
+device has is refused with the next free one suggested. The invitation
+carries a list of addresses and the pin of the server's public key, never
+one address alone, so a way of reaching the server can be added without
+changing what a device holds. The server listens off loopback only over
+TLS, never in plain.
+
+**S33.** A paired device keeps a keypair and proves it holds the private
+key to log in; the server keeps only the public key, from the pairing, and
+no token. The proof is a signature over a challenge made for the
+connection, the device's id and the server's pin, so it cannot be replayed.
+No code or challenge is logged, written to a conversation or sent to a
+model. A revoked device is refused, and its open connections close at once. Pairing and revoking are
+decisions of the record. A device's last time seen is kept at most a
+minute late.
+
+**S34.** The server notes the device each chief line came from, apart from the
+chief's name, and the log keeps the device's id. The client has no field to
+claim a device.
+

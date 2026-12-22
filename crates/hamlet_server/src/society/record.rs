@@ -79,6 +79,10 @@ pub(crate) enum DecisionKind {
     Purpose,
     /// A chief took back a message another agent sent.
     Withdrew,
+    /// A device was paired with the server (S32).
+    Paired,
+    /// A device was revoked (S33).
+    Revoked,
     // Channels are gone; their decisions are kept and read as they
     // were.
     Channel,
@@ -270,6 +274,8 @@ impl DecisionKind {
             Self::Purpose => "changed the purpose of",
             Self::MadeProfile => "made a profile of the Hall of",
             Self::Withdrew => "took back a message to",
+            Self::Paired => "paired the device",
+            Self::Revoked => "revoked the device",
             _ => "changed",
         }
     }

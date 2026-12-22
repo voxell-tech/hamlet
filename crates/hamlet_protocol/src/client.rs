@@ -10,6 +10,7 @@ pub mod discovery;
 pub mod transcript;
 
 mod chat;
+mod devices;
 mod documents;
 mod files;
 mod hash_id;
@@ -27,6 +28,7 @@ mod web;
 mod web_ide;
 
 pub use chat::*;
+pub use devices::*;
 pub use documents::*;
 pub use files::*;
 pub use history::*;
@@ -47,6 +49,8 @@ impl ClientMessage {
     pub fn id(&self) -> Option<&RequestId> {
         match self {
             Self::Hello(_)
+            | Self::Prove(_)
+            | Self::Pair(_)
             | Self::Close(_)
             | Self::WebWindow(_)
             | Self::Web(_)
@@ -110,7 +114,12 @@ impl ClientMessage {
                 | Terminal::Cancel { id, .. }
                 | Terminal::Rename { id, .. },
             )
-            | Self::WebIde(WebIde { id, .. }) => Some(id),
+            | Self::WebIde(WebIde { id, .. })
+            | Self::Device(
+                DeviceRequest::Invite { id, .. }
+                | DeviceRequest::Revoke { id, .. }
+                | DeviceRequest::Rename { id, .. },
+            ) => Some(id),
         }
     }
 }
@@ -133,7 +142,11 @@ impl ServerMessage {
                 | ReadResult::History { to, .. }
                 | ReadResult::Diff { to, .. },
             ) => Some(to),
+            Self::Invitation(invitation) => Some(&invitation.to),
             Self::State(_)
+            | Self::Welcome(_)
+            | Self::Challenge(_)
+            | Self::Paired(_)
             | Self::Change(_)
             | Self::Turn(_)
             | Self::Web(_) => None,
@@ -151,6 +164,10 @@ pub const VERSION: Version = Version::new(0, 1, 0);
 pub enum ClientMessage {
     #[serde(rename = "hello")]
     Hello(Hello),
+    /// The answer to a `challenge`, as the next message after the
+    /// `hello` that brought it.
+    #[serde(rename = "prove")]
+    Prove(Prove),
     #[serde(rename = "say")]
     Say(Say),
     #[serde(rename = "put-image")]
@@ -203,6 +220,12 @@ pub enum ClientMessage {
     WebWindow(WebWindow),
     #[serde(rename = "web")]
     Web(WebAnswer),
+    /// The first message in place of `hello` for a device not paired
+    /// yet.
+    #[serde(rename = "pair")]
+    Pair(Pair),
+    #[serde(rename = "device")]
+    Device(DeviceRequest),
 }
 
 #[derive(
@@ -234,6 +257,15 @@ pub enum ServerMessage {
     Terminal(TerminalOutput),
     #[serde(rename = "web")]
     Web(WebAsk),
+    #[serde(rename = "welcome")]
+    Welcome(Welcome),
+    /// What a device that said `hello` with its `device` must sign.
+    #[serde(rename = "challenge")]
+    Challenge(Challenge),
+    #[serde(rename = "paired")]
+    Paired(Paired),
+    #[serde(rename = "invitation")]
+    Invitation(Invitation),
 }
 
 #[derive(
@@ -241,7 +273,14 @@ pub enum ServerMessage {
 )]
 #[serde(deny_unknown_fields)]
 pub struct Hello {
-    pub token: String,
+    /// The connection token, which is the local device's. Exactly
+    /// one of `token` and `device` is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// A paired device logging in: the server answers with a
+    /// `challenge`, and the next message is a `prove`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     pub v: Version,
 }
 

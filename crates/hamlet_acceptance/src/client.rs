@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use base64::prelude::BASE64_STANDARD;
+use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client::*;
 use hamlet_testing::Server;
@@ -37,22 +37,107 @@ pub struct Client {
 
 impl Client {
     /// Connects, sends hello with the server's token and reads the
-    /// first state.
+    /// welcome and then the first state.
     pub async fn join(server: &Server) -> Self {
         let mut wire = Wire::open(&server.url).await;
         wire.send_json(&ClientMessage::Hello(Hello {
-            token: server.token.clone(),
+            token: Some(server.token.clone()),
+            device: None,
             v: VERSION,
         }))
         .await;
+        let welcome = wire.message().await;
+        assert!(
+            matches!(welcome, Some(ServerMessage::Welcome(_))),
+            "a hello gets a welcome first, not {welcome:?}"
+        );
         let first = wire.message().await;
         assert!(
             matches!(first, Some(ServerMessage::State(_))),
-            "a hello gets a state first, not {first:?}"
+            "a welcome is followed by a state, not {first:?}"
         );
         Self {
             wire,
-            log: first.into_iter().collect(),
+            log: welcome.into_iter().chain(first).collect(),
+            pages: HashSet::new(),
+        }
+    }
+
+    /// Pairs a new device named `name` with `code` and `key`, over a
+    /// plain loopback link, and reads the welcome and the state: the
+    /// client, and the device's id.
+    pub async fn pair(
+        server: &Server,
+        code: &str,
+        name: &str,
+        key: &hamlet_tls::DeviceKey,
+    ) -> (Self, DeviceId) {
+        let mut wire = Wire::open(&server.url).await;
+        wire.send_json(&ClientMessage::Pair(Pair {
+            code: code.into(),
+            name: name.into(),
+            key: key.public().to_string(),
+            v: VERSION,
+        }))
+        .await;
+        let paired = wire.message().await;
+        let Some(ServerMessage::Paired(paired)) = paired else {
+            panic!("a pair gets paired first, not {paired:?}");
+        };
+        let mut client = Self::welcomed(wire).await;
+        client.log.insert(0, ServerMessage::Paired(paired.clone()));
+        (client, paired.device)
+    }
+
+    /// Logs in as `device` with `key`, over a plain loopback link:
+    /// says hello, signs the challenge, and reads the welcome and the
+    /// state.
+    pub async fn login(
+        server: &Server,
+        device: DeviceId,
+        key: &hamlet_tls::DeviceKey,
+    ) -> Self {
+        let mut wire = Wire::open(&server.url).await;
+        wire.send_json(&ClientMessage::Hello(Hello {
+            token: None,
+            device: Some(device),
+            v: VERSION,
+        }))
+        .await;
+        let challenge = wire.message().await;
+        let Some(ServerMessage::Challenge(challenge)) = challenge
+        else {
+            panic!(
+                "a device hello gets a challenge, not {challenge:?}"
+            );
+        };
+        let signature = key.prove(
+            &decode_challenge(&challenge.challenge),
+            device.0,
+            None,
+        );
+        wire.send_json(&ClientMessage::Prove(Prove {
+            signature: signature.to_string(),
+        }))
+        .await;
+        Self::welcomed(wire).await
+    }
+
+    /// Reads the welcome and the state a wire is owed.
+    async fn welcomed(mut wire: Wire) -> Self {
+        let welcome = wire.message().await;
+        assert!(
+            matches!(welcome, Some(ServerMessage::Welcome(_))),
+            "a welcome comes first, not {welcome:?}"
+        );
+        let first = wire.message().await;
+        assert!(
+            matches!(first, Some(ServerMessage::State(_))),
+            "a welcome is followed by a state, not {first:?}"
+        );
+        Self {
+            wire,
+            log: welcome.into_iter().chain(first).collect(),
             pages: HashSet::new(),
         }
     }
@@ -756,4 +841,13 @@ fn is_same(a: &Value, b: &Value) -> bool {
         }
         _ => a == b,
     }
+}
+
+/// The 32 bytes of a challenge's text.
+pub fn decode_challenge(text: &str) -> [u8; 32] {
+    let bytes = BASE64_URL_SAFE_NO_PAD
+        .decode(text)
+        .expect("a challenge is base64");
+    <[u8; 32]>::try_from(bytes.as_slice())
+        .expect("a challenge is 32 bytes")
 }

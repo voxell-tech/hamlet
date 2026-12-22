@@ -254,7 +254,8 @@ async fn keeps_its_token_and_refuses_a_second_server_on_one_home() {
 async fn rejects_a_second_hello_and_stays_open() {
     let mut s = Session::start(Faux::new()).await;
     let hello = ClientMessage::Hello(Hello {
-        token: s.server.token.clone(),
+        token: Some(s.server.token.clone()),
+        device: None,
         v: VERSION,
     });
     s.chief.send(hello).await;

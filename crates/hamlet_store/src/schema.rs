@@ -139,6 +139,20 @@ diesel::table! {
 }
 
 diesel::table! {
+    device (id) {
+        id -> BigInt,
+        chief -> BigInt,
+        name -> Text,
+        level -> Text,
+        public_key -> Nullable<Text>,
+        paired_at -> BigInt,
+        last_seen -> Nullable<BigInt>,
+        revoked_at -> Nullable<BigInt>,
+        local -> Bool,
+    }
+}
+
+diesel::table! {
     document (kind) {
         kind -> Text,
         value -> Text,
@@ -582,6 +596,7 @@ diesel::joinable!(conversation -> runtime (runtime));
 diesel::joinable!(decision -> hamlet (hamlet));
 diesel::joinable!(decision -> profile (profile));
 diesel::joinable!(decision -> task (task));
+diesel::joinable!(device -> chief (chief));
 diesel::joinable!(document -> chief (chief));
 diesel::joinable!(dream -> conversation (conversation));
 diesel::joinable!(dream -> hamlet_agent (agent));
@@ -646,6 +661,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     chief,
     conversation,
     decision,
+    device,
     document,
     dream,
     hamlet,

@@ -11,6 +11,22 @@ shown as a world of hamlets.
 A human a realm answers to. Can overrule anything. Never an agent.
 _Avoid_: user, owner, admin
 
+**Device**:
+A machine a chief reaches the server from, with a name, a key of its own
+and a level (`view`, `chat` or `full`). The server's own machine is the
+`local` one.
+_Avoid_: client machine, session, peer, account, user
+
+**Pairing**:
+Making a new device known to the server with an invitation's code, once.
+_Avoid_: login, registration, enrolment, sign-up
+
+**Invitation**:
+What a `full` device asks for to pair another: a short-lived one-use code
+with the addresses of the server and the pin of its key, as a link or a
+typed code.
+_Avoid_: invite link, ticket, pairing token
+
 ### Agents
 
 **Agent**:

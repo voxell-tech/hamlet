@@ -380,7 +380,8 @@ async fn connect(
             let hello =
                 protocol::ClientMessage::Hello(protocol::Hello {
                     v: protocol::VERSION,
-                    token: server.token.clone(),
+                    token: Some(server.token.clone()),
+                    device: None,
                 });
             if socket.send(wire(&hello)).await.is_ok() {
                 if frames
