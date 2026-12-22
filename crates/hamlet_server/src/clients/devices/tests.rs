@@ -77,7 +77,10 @@ fn pair_with(code: &str, name: &str, key: &DeviceKey) -> Value {
 /// is answered with.
 fn without_state(mut sent: Vec<ServerMessage>) -> Vec<ServerMessage> {
     let published = |m: &ServerMessage| {
-        matches!(m, ServerMessage::State(_) | ServerMessage::Change(_))
+        matches!(
+            m,
+            ServerMessage::State(_) | ServerMessage::Change(_)
+        )
     };
     sent.drain(..).skip_while(published).collect()
 }
