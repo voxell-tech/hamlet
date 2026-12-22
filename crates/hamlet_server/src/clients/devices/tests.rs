@@ -30,9 +30,11 @@ fn send(served: &mut Served, message: &Value) {
 }
 
 /// Makes the client a connection that has said nothing yet, with what
-/// the server sent before it (such as the state at start) read and
-/// dropped.
+/// the server sends before a hello (the state at start) read and
+/// dropped once it is sent.
 fn stranger(served: &mut Served) {
+    // The start-up state is sent once the app settles.
+    served.settle();
     served.sent_and_closed();
     let mut core = served.core();
     let mut found = core.connection(1).unwrap();
