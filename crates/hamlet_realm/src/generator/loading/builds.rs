@@ -2,7 +2,6 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_vfx::NowOffset;
 use hamlet_vfx::flag::{
     FlagMaterial, FlagSettings, Waving, cloth, flag,
@@ -39,7 +38,6 @@ pub(in crate::generator) fn finish_loading(
         Res<FlagSettings>,
     )>,
     offset: Res<NowOffset>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if loading.landed && *phase.get() == Phase::Loading {
         next.set(Phase::Ready);
@@ -63,8 +61,6 @@ pub(in crate::generator) fn finish_loading(
         *offset,
     );
     tally.count(&society, &drawn);
-    // Keep frames coming while the world fills in.
-    redraw.write(RequestRedraw);
 }
 
 /// Puts finished houses, roads and commons into the world, unless

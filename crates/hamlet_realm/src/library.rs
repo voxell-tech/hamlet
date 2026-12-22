@@ -7,7 +7,6 @@ mod librarian;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_society::pick::Thing;
 
 pub use self::librarian::Librarian;
@@ -281,7 +280,6 @@ fn shine(
     windows: Query<&Windows>,
     mut beacons: Query<&mut PointLight, With<Beacon>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let level = librarians
         .iter()
@@ -310,9 +308,6 @@ fn shine(
         {
             glass.emissive = to;
         }
-    }
-    if level > 0.0 {
-        redraw.write(RequestRedraw);
     }
 }
 

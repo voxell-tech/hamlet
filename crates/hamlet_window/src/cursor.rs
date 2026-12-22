@@ -24,6 +24,7 @@ use hamlet_core::fynix::Theme;
 use hamlet_core::pointer::{
     AskedCursor, Busy, Pointing, WorldPointer,
 };
+use hamlet_core::ui::frames::FrameNeed;
 use hamlet_core::ui::theme::{
     HamletTheme, Palette, ThemeChanged, Themes,
 };
@@ -36,7 +37,8 @@ use crate::appearance::Appearance;
 const FAINT: f32 = 0.4;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(First, draw.run_if(on_message::<ThemeChanged>))
+    app.init_resource::<FrameNeed>()
+        .add_systems(First, draw.run_if(on_message::<ThemeChanged>))
         .add_systems(
             PostUpdate,
             dress
@@ -219,6 +221,14 @@ pub fn inks(p: &Palette) -> Inks {
 pub(crate) struct Cursors(Vec<(Mode, [Vec<Handle<Image>>; 2])>);
 
 impl Cursors {
+    /// Whether the picture of `mode` has more than one frame.
+    fn animated(&self, mode: Mode) -> bool {
+        self.0
+            .iter()
+            .find(|(of, _)| *of == mode)
+            .is_some_and(|(_, both)| both[0].len() > 1)
+    }
+
     /// The picture of `mode` at `seconds`, the faint one if `faint`.
     pub(crate) fn at(
         &self,
@@ -289,6 +299,7 @@ pub(crate) fn dress(
         With<PrimaryWindow>,
     >,
     mut commands: Commands,
+    frames: Res<FrameNeed>,
 ) {
     let world = world.map(|world| *world).unwrap_or_default();
     for (window, shown) in &windows {
@@ -306,6 +317,9 @@ pub(crate) fn dress(
         else {
             continue;
         };
+        if cursors.animated(mode) {
+            frames.need();
+        }
         let wanted = CursorIcon::Custom(CustomCursor::Image(
             CustomCursorImage {
                 handle: image.clone(),

@@ -15,6 +15,7 @@ use bevy::ui::{
 };
 
 use super::{EffectColors, Tuned};
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 
 /// The layers the dock library puts its drop hint and the dragged
@@ -65,6 +66,7 @@ pub(super) fn dress_drag(
     tuned: Tuned,
     theme: Themed,
     mut drawn: Query<Dragged, Without<ChildOf>>,
+    frames: Res<FrameNeed>,
 ) {
     let set = tuned.get();
     let colors = EffectColors::of(&theme);
@@ -72,6 +74,7 @@ pub(super) fn dress_drag(
         + 0.5
             * (time.elapsed_secs() * set.drop_hint_pulse_rate).sin();
     let dt = time.delta_secs();
+    let mut any = false;
     for (
         id,
         layer,
@@ -94,6 +97,7 @@ pub(super) fn dress_drag(
             ),
             _ => continue,
         };
+        any = true;
         // Its share of the way in, 0 to 1, fast at first.
         let come = match age {
             Some(mut age) => {
@@ -159,5 +163,8 @@ pub(super) fn dress_drag(
         fill.0 = pane.with_alpha(pane.alpha() * come);
         *edge =
             BorderColor::all(line.with_alpha(line.alpha() * come));
+    }
+    if any {
+        frames.need();
     }
 }

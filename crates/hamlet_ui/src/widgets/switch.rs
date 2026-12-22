@@ -21,6 +21,7 @@ use bevy_fynix::views::{FrameProps, frame, label, row};
 use bevy_fynix::{EntityCursor, Prop, component, style};
 
 use super::effects::ease;
+use crate::frames::FrameNeed;
 use crate::theme::{HamletTheme, Themed};
 use crate::{AnyView, Cx, View};
 
@@ -179,6 +180,7 @@ fn slide(
     theme: Themed,
     on: Query<(), With<Checked>>,
     mut knobs: Query<(&mut Knob, &mut Node)>,
+    frames: Res<FrameNeed>,
 ) {
     let rate = theme.motion.interact.recip();
     let dt = time.delta_secs();
@@ -192,6 +194,9 @@ fn slide(
         if knob.at != Some(at) {
             knob.at = Some(at);
             node.left = px(at);
+            if at != to {
+                frames.need();
+            }
         }
     }
 }

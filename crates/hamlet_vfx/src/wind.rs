@@ -17,7 +17,6 @@ use bevy::render::render_resource::{
     Extent3d, Face, ShaderType, TextureDimension, TextureFormat,
 };
 use bevy::shader::load_shader_library;
-use bevy::window::RequestRedraw;
 
 use crate::{Now, Tints, VfxSystems};
 
@@ -400,12 +399,10 @@ fn blow(
     tints: Res<Tints>,
     gusts: Query<(Entity, &Gust)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if gusts.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
     for (entity, gust) in &gusts {
         let u = (now.0 - gust.began) / set.time.max(1e-3);
         if u >= 1.0 {

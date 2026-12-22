@@ -18,6 +18,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::Table;
 
+use crate::display::PacingEval;
+use crate::ui::frames::FrameNeed;
+
 /// Seconds a change waits before it is written, so that dragging a
 /// divider writes once.
 const SETTLE: f32 = 0.8;
@@ -132,7 +135,9 @@ impl RememberAppExt for App {
         // The first section kept sets up the writing.
         if !self.world().contains_resource::<Unwritten>() {
             self.init_resource::<Unwritten>()
-                .add_systems(Last, write);
+                .init_resource::<FrameNeed>()
+                .configure_sets(Last, PacingEval)
+                .add_systems(Last, write.before(PacingEval));
         }
         self.init_resource::<Remembered>().init_resource::<R>();
         let world = self.world_mut();
@@ -172,12 +177,14 @@ fn write(
     folder: Option<Res<ViewFolder>>,
     mut unwritten: ResMut<Unwritten>,
     mut written: Local<Option<Table>>,
+    frames: Res<FrameNeed>,
 ) {
     let now = time.elapsed_secs();
     let (Some(folder), Some(at)) = (folder, unwritten.due) else {
         return;
     };
     if now < at {
+        frames.later();
         return;
     }
     unwritten.due = None;
@@ -199,6 +206,7 @@ fn write(
         false => {
             *written = None;
             unwritten.due = Some(now + RETRY);
+            frames.later();
         }
     }
 }

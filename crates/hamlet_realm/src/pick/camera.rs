@@ -314,7 +314,6 @@ fn glide(
     orbit: Res<Orbit>,
     buttons: Res<ButtonInput<MouseButton>>,
     mut shown: ResMut<Glide>,
-    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
     if shown.0 == *orbit {
         return;
@@ -340,7 +339,6 @@ fn glide(
         && (next.yaw - orbit.yaw).abs() < 0.0005
         && (next.pitch - orbit.pitch).abs() < 0.0005;
     shown.0 = if near { *orbit } else { next };
-    redraw.write(bevy::window::RequestRedraw);
 }
 
 /// The way a drag on the world moves the camera.

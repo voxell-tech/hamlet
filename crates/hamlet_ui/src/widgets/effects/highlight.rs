@@ -18,6 +18,7 @@ use bevy_fynix::views::{BehaviorExt, frame};
 
 use super::{EffectColors, Tuned, ease, flicker, pool};
 use crate::View;
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 
 /// How far the attention glow reaches down from the panel's top,
@@ -109,6 +110,7 @@ pub(super) fn update_highlights(
         Option<&BackgroundGradient>,
     )>,
     mut counted: Local<usize>,
+    frames: Res<FrameNeed>,
 ) {
     let set = tuned.get();
     let dt = time.delta_secs();
@@ -123,6 +125,7 @@ pub(super) fn update_highlights(
     // A glow is never quite still.
     let brightness =
         1.0 + set.flicker * flicker(time.elapsed_secs(), 1.0);
+    let mut moving = false;
     for (panel, highlight, mut state, gradient) in &mut panels {
         let raised = if !highlight.attention {
             0.0
@@ -138,9 +141,11 @@ pub(super) fn update_highlights(
         };
         if state.attention != raised {
             state.attention = raised;
+            moving = true;
         }
         if state.flash != flash {
             state.flash = flash;
+            moving = true;
         }
         let waits = if highlight.attention { count } else { 0 };
         if state.count != waits {
@@ -193,5 +198,8 @@ pub(super) fn update_highlights(
         if gradient != Some(&next) {
             commands.entity(panel).try_insert(next);
         }
+    }
+    if moving {
+        frames.need();
     }
 }

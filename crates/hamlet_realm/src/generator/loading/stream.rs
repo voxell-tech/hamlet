@@ -8,7 +8,6 @@ use bevy::camera::visibility::NoAutoAabb;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::tasks::AsyncComputeTaskPool;
-use bevy::window::RequestRedraw;
 use hamlet_vfx::patch::{self, Patch};
 use hamlet_vfx::water::{self, WaterSettings, Waves};
 
@@ -101,7 +100,6 @@ pub(in crate::generator) fn stream(
     standing: Query<(), With<Standing>>,
     mut tally: ResMut<Tally>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let loading = &mut *loading;
     let chunk = land.set.land.chunk;
@@ -423,7 +421,5 @@ pub(in crate::generator) fn stream(
     if came > 0 || plant > 0 || !loading.is_settled() {
         tally.tiles = ground_patches;
         tally.trees = standing.iter().len();
-        // Keep frames coming while the world fills in.
-        redraw.write(RequestRedraw);
     }
 }

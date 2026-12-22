@@ -26,6 +26,7 @@ use bevy::ui_render::{
 use bevy::ui_widgets::popover::Popover;
 
 use super::effects::EffectSettings;
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 
 /// Brings popups in and casts their shadows.
@@ -112,8 +113,10 @@ fn arrive(
     children: Query<&Children>,
     mut nodes: Query<&mut ComputedNode>,
     mut commands: Commands,
+    frames: Res<FrameNeed>,
 ) {
     let full = theme.shadow();
+    let mut coming_any = false;
     for (float, arrival, cast, fill) in &mut floats {
         let (shown, coming) = match arrival {
             None => {
@@ -141,6 +144,7 @@ fn arrive(
         if !coming {
             continue;
         }
+        coming_any = true;
         // Handed to the renderer anew, faded or at last whole.
         for node in core::iter::once(float)
             .chain(children.iter_descendants(float))
@@ -154,6 +158,9 @@ fn arrive(
                 computed.set_changed();
             }
         }
+    }
+    if coming_any {
+        frames.need();
     }
 }
 

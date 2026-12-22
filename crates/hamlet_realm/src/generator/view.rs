@@ -2,7 +2,6 @@
 
 use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 
 use super::ground::{DetailSettings, Sight};
 use super::land::Land;
@@ -213,7 +212,6 @@ pub(super) fn aim(
     time: Res<Time>,
     clock: Res<Clock>,
     mut level: Local<Option<f32>>,
-    mut redraw: MessageWriter<RequestRedraw>,
     camera: Single<
         (Entity, &mut Transform, &mut DistanceFog),
         With<WorldCamera>,
@@ -245,9 +243,6 @@ pub(super) fn aim(
         && !moved
     {
         return;
-    }
-    if !settled {
-        redraw.write(RequestRedraw);
     }
     let (_, mut at, mut fog) = camera.into_inner();
     let lift = Vec3::Y * (eased - focus.y);
