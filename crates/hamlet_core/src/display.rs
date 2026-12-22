@@ -53,7 +53,7 @@ pub enum Interaction {
 }
 
 /// What the UI and delayed tasks need: nothing, a low-power wake for
-/// a pending timer, or display-rate frames for motion.
+/// a pending timer, or live frames for motion.
 #[derive(
     States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
 )]
@@ -84,7 +84,7 @@ pub enum Pacing {
     Sleeping,
     Waiting,
     Behind,
-    Thirty,
+    Sixty,
     Interactive,
 }
 
@@ -108,7 +108,7 @@ impl ComputedStates for Pacing {
             if focus == WindowFocus::Unfocused && !web {
                 Self::Behind
             } else {
-                Self::Thirty
+                Self::Sixty
             }
         } else if waiting {
             Self::Waiting
@@ -130,7 +130,8 @@ impl Default for Vsync {
     }
 }
 
-/// The most frames a second the window draws.
+/// The most frames a second the window draws. The window never draws
+/// more than sixty.
 #[derive(
     Resource,
     Clone,
@@ -144,38 +145,49 @@ impl Default for Vsync {
 )]
 #[serde(rename_all = "lowercase")]
 pub enum FrameCap {
-    /// As fast as the screen and the work allow.
     #[default]
-    Display,
+    #[serde(alias = "display")]
     Sixty,
     Thirty,
 }
 
 impl FrameCap {
-    pub const ALL: [Self; 3] =
-        [Self::Display, Self::Sixty, Self::Thirty];
+    pub const ALL: [Self; 2] = [Self::Sixty, Self::Thirty];
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Display => "Display",
             Self::Sixty => "60 fps",
             Self::Thirty => "30 fps",
         }
     }
 
-    /// The time one frame takes at the cap, if there is one.
-    pub fn interval(self) -> Option<Duration> {
+    /// The time one frame takes at the cap.
+    pub fn interval(self) -> Duration {
         match self {
-            Self::Display => None,
-            Self::Sixty => Some(Duration::from_secs_f64(1.0 / 60.0)),
-            Self::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
+            Self::Sixty => Duration::from_secs_f64(1.0 / 60.0),
+            Self::Thirty => Duration::from_secs_f64(1.0 / 30.0),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+
+    #[test]
+    fn frame_cap_never_exceeds_sixty() {
+        assert_eq!(FrameCap::default(), FrameCap::Sixty);
+        assert_eq!(
+            FrameCap::Sixty.interval(),
+            Duration::from_secs_f64(1.0 / 60.0)
+        );
+        assert_eq!(
+            FrameCap::Thirty.interval(),
+            Duration::from_secs_f64(1.0 / 30.0)
+        );
+    }
 
     fn pacing(
         world: WorldPace,
@@ -208,7 +220,7 @@ mod tests {
                 WebPace::Hidden,
                 Interaction::Idle,
             ),
-            Pacing::Thirty
+            Pacing::Sixty
         );
         assert_eq!(
             pacing(
@@ -224,7 +236,7 @@ mod tests {
                 WebPace::Hidden,
                 Interaction::Active,
             ),
-            Pacing::Thirty
+            Pacing::Sixty
         );
         assert_eq!(
             pacing(
@@ -250,7 +262,7 @@ mod tests {
                 UiPace::Busy,
                 WindowFocus::Focused,
             ),
-            Pacing::Thirty
+            Pacing::Sixty
         );
         assert_eq!(
             pace(
@@ -290,7 +302,7 @@ mod tests {
                 UiPace::Idle,
                 WindowFocus::Unfocused,
             ),
-            Pacing::Thirty
+            Pacing::Sixty
         );
         assert_eq!(
             pace(
@@ -310,7 +322,7 @@ mod tests {
                 UiPace::Waiting,
                 WindowFocus::Unfocused,
             ),
-            Pacing::Thirty
+            Pacing::Sixty
         );
     }
 }
