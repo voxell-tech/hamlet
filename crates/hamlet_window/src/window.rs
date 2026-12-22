@@ -448,7 +448,7 @@ mod tests {
     }
 
     fn asked_redraw(app: &mut App) -> bool {
-        let messages =
+        let mut messages =
             app.world_mut().resource_mut::<Messages<RequestRedraw>>();
         let asked = !messages.is_empty();
         messages.clear();
