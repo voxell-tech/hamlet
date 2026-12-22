@@ -140,6 +140,10 @@ export function claudeProvider(given: string): Provider | undefined {
             );
         return out;
     };
+    const snapshot = anthropicProvider()
+        .getModels()
+        .filter((m) => !/-20\d{6}$/.test(m.id));
+    const known = new Map(snapshot.map((m) => [m.id, m]));
     const made = createProvider({
         id: PROVIDER,
         name: "Claude",
@@ -167,11 +171,29 @@ export function claudeProvider(given: string): Provider | undefined {
                 toAuth: async (credential) => ({ apiKey: credential.access }),
             },
         },
-        models: anthropicProvider()
-            .getModels()
-            .filter((m) => !/-20\d{6}$/.test(m.id))
-            .map((m) => ({ ...m, provider: PROVIDER })),
+        models: snapshot.map((m) => ({ ...m, provider: PROVIDER })),
         api: { stream: streamed, streamSimple: streamed },
+        // The Claude program knows the models the chief's plan offers, more
+        // recent than the snapshot pi was built with.
+        fetchModels: async ({ signal }) => {
+            const program = await ready(() => {}, signal);
+            const loaded = await import("./claude-query.ts");
+            const offered = await loaded.offeredModels({ at, program }, signal);
+            if (offered.length === 0) return [];
+            return offered.flatMap((model) => {
+                const shape =
+                    known.get(model.value) ?? familyOf(snapshot, model.value);
+                if (shape === undefined) return [];
+                return [
+                    {
+                        ...shape,
+                        id: model.value,
+                        name: model.displayName || model.value,
+                        provider: PROVIDER,
+                    },
+                ];
+            });
+        },
     });
     programs.set(made, () => {
         const from = local ? undefined : downloaded(home);
@@ -181,6 +203,19 @@ export function claudeProvider(given: string): Provider | undefined {
         return program === undefined ? undefined : { at, program };
     });
     return made;
+}
+
+/** The snapshot's newest model of the family `id` names, such as `claude-opus-5-6` of Opus 5.5. */
+function familyOf(
+    snapshot: readonly Model<Api>[],
+    id: string,
+): Model<Api> | undefined {
+    const family = /^claude-([a-z]+)-\d+/.exec(id)?.[1];
+    if (family === undefined) return undefined;
+    const same = snapshot.filter((m) => m.id.startsWith(`claude-${family}-`));
+    return same.sort((a, b) =>
+        b.id.localeCompare(a.id, undefined, { numeric: true }),
+    )[0];
 }
 
 /**

@@ -81,6 +81,10 @@ lists every chat model it names over the snapshot's. The server asks for
 it at start and on the models page's Refresh once OpenRouter is signed
 in to, and keeps the last list when a read fails.
 
+### Claude's models
+
+pi's own Anthropic snapshot is made when pi was built, so it tops out at the Claude models of that day (Claude Opus 5.5 and Sonnet 5.5 in pi-ai 1.2.0). A `refresh` of `claude` asks Claude's own program, through the Agent SDK's `supportedModels`, which models the chief's plan offers, and lists those over the snapshot. A model the snapshot knows keeps its own price and limits; a newer one of a known family, such as `claude-opus-5-6`, takes the newest snapshot model of that family. A program that offers none leaves the snapshot as it is. The server asks for it at start and on the models page's Refresh once Claude is signed in to, and keeps the last list when a read fails.
+
 ### Provider limits
 
 A `provider_request` with the action `limits` asks how much of a
