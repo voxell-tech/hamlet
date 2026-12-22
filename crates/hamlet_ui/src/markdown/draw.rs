@@ -125,6 +125,9 @@ fn anchored(
         world.get_resource::<PathLinks>().map(|links| links.resolve);
     let names =
         world.get_resource::<AgentLinks>().map(|links| links.name);
+    let addresses = world
+        .get_resource::<AgentLinks>()
+        .map(|links| links.address);
     let mut all = Vec::<Piece>::new();
     for mut span in spans {
         let anchor = match span.link.take() {
@@ -133,6 +136,9 @@ fn anchored(
                 .and_then(|resolve| resolve(world, under, &path))
                 .map(Anchor::File),
             Some(Target::Agent(address)) => {
+                let canonical = addresses
+                    .and_then(|resolve| resolve(world, &address))
+                    .unwrap_or_else(|| address.clone());
                 let name =
                     names.and_then(|name| name(world, &address));
                 // A written mention shows the name it has now.
@@ -142,7 +148,7 @@ fn anchored(
                 {
                     span.text = format!("@{name}");
                 }
-                name.map(|_| Anchor::Agent(address))
+                name.map(|_| Anchor::Agent(canonical))
             }
             None => None,
         };
@@ -832,6 +838,9 @@ mod tests {
                 name: |_, address| {
                     (address == "agent#2").then(|| "Usability".into())
                 },
+                address: |_, address| {
+                    (address == "agent#2").then(|| address.into())
+                },
                 generation: 0,
             });
         theme::show(app.world_mut(), HamletTheme::designed());
@@ -912,6 +921,51 @@ mod tests {
     }
 
     #[test]
+    fn an_alias_mention_shows_the_agents_name_and_links_to_its_address()
+     {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default())
+            .insert_resource(AgentLinks {
+                is_address: |word| {
+                    word == "agent#2" || word == "Docs.Mira"
+                },
+                name: |_, token| {
+                    (token == "agent#2" || token == "Docs.Mira")
+                        .then(|| "Usability".into())
+                },
+                address: |_, token| {
+                    (token == "agent#2" || token == "Docs.Mira")
+                        .then(|| "agent#2".into())
+                },
+                generation: 0,
+            });
+        theme::show(app.world_mut(), HamletTheme::designed());
+        mount::<HamletTheme>(
+            app.world_mut(),
+            fixed("Ask @Docs.Mira now.", Tone::Body),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let spans = world
+            .query::<(&TextSpan, Option<&Anchor>)>()
+            .iter(world)
+            .map(|(text, anchor)| (text.0.clone(), anchor.cloned()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            spans
+                .iter()
+                .filter(|(_, anchor)| anchor.is_some())
+                .collect::<Vec<_>>(),
+            [&(
+                "@Usability".to_string(),
+                Some(Anchor::Agent("agent#2".into()))
+            )]
+        );
+    }
+
+    #[test]
     fn a_mention_shows_a_name_and_a_bare_address_stays_words() {
         let mut app = ui_app(1000, 1.0);
         app.add_plugins(FynixPlugin::<HamletTheme>::default())
@@ -919,6 +973,9 @@ mod tests {
                 is_address: |word| word == "agent#2",
                 name: |_, address| {
                     (address == "agent#2").then(|| "Usability".into())
+                },
+                address: |_, address| {
+                    (address == "agent#2").then(|| address.into())
                 },
                 generation: 0,
             });

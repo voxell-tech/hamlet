@@ -154,6 +154,7 @@ pub struct PathLinks {
 pub struct AgentLinks {
     pub is_address: IsAddress,
     pub name: fn(&World, &str) -> Option<String>,
+    pub address: fn(&World, &str) -> Option<String>,
     /// Moved on when the answers may have changed.
     pub generation: u64,
 }

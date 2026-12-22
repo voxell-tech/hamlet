@@ -362,3 +362,35 @@ fn the_names_of_the_realm_follow_it_and_a_lead_is_one_agent() {
         "Sol and Sol"
     );
 }
+
+#[test]
+fn mention_aliases_follow_realm_names() {
+    use hamlet_client::names::{mention, mention_name};
+    let mut app = app();
+    let mut state = state();
+    state.hamlets[0].name = "Fynix".into();
+    state.agents[1].name = Some("Fynix Lead".into());
+    receive(app.world_mut(), protocol::ServerMessage::State(state));
+    app.update();
+    assert_eq!(
+        mention(app.world(), "fynix.fynix lead").as_deref(),
+        Some("agent#2")
+    );
+    assert_eq!(
+        mention_name(app.world(), "FYNIX.FYNIX LEAD").as_deref(),
+        Some("Fynix Lead")
+    );
+    let mut renamed = agent(2, "home", true);
+    renamed.name = Some("Opal".into());
+    change(
+        app.world_mut(),
+        1,
+        vec![protocol::Update::Agent { agent: renamed }],
+    );
+    app.update();
+    assert_eq!(
+        mention(app.world(), "fynix.opaL").as_deref(),
+        Some("agent#2")
+    );
+    assert_eq!(mention(app.world(), "fynix.fynix lead"), None);
+}
