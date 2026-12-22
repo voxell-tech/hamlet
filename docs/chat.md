@@ -108,7 +108,9 @@ name:
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |
 
-`$5` is money and `#3` a wait, so neither opens the list. Each kind is a
+`$5` is money and `#3` a wait, so neither opens the list. A `$name`
+skill call is drawn as a tinted reference chip in the field and in the
+transcript, so a sent skill stays visible as an action. Each kind is a
 `Source` in `crates/hamlet_hub/src/chat/suggestions/`, added with
 `add_source`.
 
@@ -149,9 +151,11 @@ folder, unopened.
 ## Agents named in the chat
 
 A mention is the words `@` and an address: `@agent#<id>`, `@worker#<id>`,
-`@profile#<id>`, `@lead@<hamlet>` or `@hand`. It is drawn as `@` and the
-current name of what it names, in the link colour, and a click opens that
-agent's chat, the Hand's, or the profile.
+`@profile#<id>`, `@lead@<hamlet>` or `@hand`, or a single-token visible
+alias `@<hamlet>.<agent>` (case does not matter, and a unique agent name is
+accepted). It is drawn as `@` and the current name of what it names, in the
+link colour, and a click opens that agent's chat, the Hand's, or the
+profile.
 
 - A mention is found in running text and in the address of a link, as
   `[Mira](agent#3)`. It is not found in inline code or a fenced code
@@ -162,9 +166,11 @@ agent's chat, the Hand's, or the profile.
   follows it (`unsettle` in `hamlet_ui/src/markdown/draw.rs`), because
   its address may still grow.
 
-In the field a mention is the words as written, coloured as a link is
-(`hamlet_ui::markdown::marks`). Picking from the `@` list writes them, and
-copying an agent from its menu copies them.
+In the field a mention picked from the `@` list shows the current name in
+plain accent text, while it is sent and copied as its canonical address.
+A mention typed as words stays as written and is coloured as a link is
+(`hamlet_ui::markdown::marks`). Copying an agent from its menu copies its
+canonical mention.
 
 ## Edits
 

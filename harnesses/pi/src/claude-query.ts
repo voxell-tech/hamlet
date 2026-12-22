@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
     type EffortLevel,
+    type ModelInfo,
     type Options,
     type Query,
     query,
@@ -1004,6 +1005,41 @@ export async function limits(
         });
         if (signal.aborted) throw new Error("in time");
         return claudeUsage(usage);
+    } finally {
+        signal.removeEventListener("abort", stop);
+        input.end();
+        asked.close();
+    }
+}
+
+/**
+ * The models the Claude program offers, read from it through its SDK's `supportedModels`: a program that lacks it,
+ * or answers with nothing, offers none.
+ */
+export async function offeredModels(
+    claude: Program,
+    signal: AbortSignal,
+): Promise<ModelInfo[]> {
+    const input = new Waiting();
+    const asked = query({
+        prompt: input,
+        options: {
+            pathToClaudeCodeExecutable: claude.program,
+            cwd: claude.at.work,
+            env: environment(claude.at),
+            tools: [],
+            settingSources: [],
+            strictMcpConfig: true,
+            stderr: (data) => process.stderr.write(`claude: ${data}`),
+        },
+    });
+    const stop = () => asked.close();
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+        if (typeof asked.supportedModels !== "function") return [];
+        const answer = await asked.supportedModels();
+        if (signal.aborted) throw new Error("in time");
+        return Array.isArray(answer) ? answer : [];
     } finally {
         signal.removeEventListener("abort", stop);
         input.end();

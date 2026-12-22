@@ -26,7 +26,6 @@ use hamlet_core::ui::styles::{
     text_input,
 };
 use hamlet_core::ui::theme::HamletTheme;
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::effects::{Edge, Variant, Wash};
 use hamlet_core::ui::widgets::hint::hinted;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
@@ -154,17 +153,15 @@ pub(super) fn sheet(
         let line = theme.palette.hairline;
         let pad = UiRect::all(px(space.overlay_padding));
         // Only the body scrolls, and only up and down.
-        let body = faded(
-            scroll((column((body,))
-                .gap(space.gap)
-                .padding(pad)
-                .width(percent(100.0))
-                .min_width(px(0.0)),))
-            .overflow(Overflow::scroll_y())
-            // Shorter than what it holds when the card is.
-            .grow(1.0)
-            .min_height(px(0.0)),
-        );
+        let body = scroll((column((body,))
+            .gap(space.gap)
+            .padding(pad)
+            .width(percent(100.0))
+            .min_width(px(0.0)),))
+        .overflow(Overflow::scroll_y())
+        // Shorter than what it holds when the card is.
+        .grow(1.0)
+        .min_height(px(0.0));
         column((
             column((head,)).padding(pad).shrink(0.0),
             hairline(line).shrink(0.0),

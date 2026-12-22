@@ -191,7 +191,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
                                 agents: [],
                                 output_style: "default",
                                 available_output_styles: ["default"],
-                                models: [],
+                                models: script.models ?? [],
                                 account: {},
                             }
                           : {},

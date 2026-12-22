@@ -199,6 +199,21 @@ impl Credentials {
         self.stored.models.contains_key(provider)
     }
 
+    /// Every provider that is signed in to or has a key kept: its
+    /// stored credential, and the realm's own key for the serving
+    /// one.
+    pub(crate) fn configured(&self, serving: &str) -> Vec<String> {
+        let mut names =
+            self.stored.models.keys().cloned().collect::<Vec<_>>();
+        if self.api_key.is_some()
+            && !serving.is_empty()
+            && !names.iter().any(|name| name == serving)
+        {
+            names.push(serving.to_owned());
+        }
+        names
+    }
+
     pub(crate) fn revision(&self, provider: &str) -> u64 {
         self.revisions.get(provider).copied().unwrap_or_default()
     }

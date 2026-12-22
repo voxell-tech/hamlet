@@ -35,7 +35,7 @@ pub(super) fn web(address: &str) -> Option<Target> {
 }
 
 /// The marks that make a word worth reading as a link.
-const MARKS: [char; 5] = ['/', '\\', '.', '#', '@'];
+const MARKS: [char; 6] = ['/', '\\', '.', '#', '@', '$'];
 
 fn agent(text: &str, is_address: IsAddress) -> Option<Target> {
     (text.len() <= LONGEST && is_address(text))
@@ -45,6 +45,17 @@ fn agent(text: &str, is_address: IsAddress) -> Option<Target> {
 /// The agent, worker, profile or Hand `@agent#3` or `@hand` mentions.
 fn mention(text: &str, is_address: IsAddress) -> Option<Target> {
     agent(text.strip_prefix('@')?, is_address)
+}
+
+/// A skill named after `$`, as the field lists them; money such as
+/// `$5` is not one.
+fn skill(text: &str) -> Option<Target> {
+    let name = text.strip_prefix('$')?;
+    let refused = name
+        .trim_start_matches('.')
+        .starts_with(|c: char| c.is_ascii_digit());
+    (!name.is_empty() && !refused)
+        .then(|| Target::Skill(format!("${name}")))
 }
 
 /// `word` with no `:line` or `:line:column` after it.
@@ -212,8 +223,10 @@ fn word(
             break;
         }
     }
-    let target =
-        web(link).or(mention(link, is_address)).or_else(|| {
+    let target = web(link)
+        .or_else(|| skill(link))
+        .or(mention(link, is_address))
+        .or_else(|| {
             let path = sans_place(link);
             is_path(path, paths)
                 .then(|| Target::Path(path.to_string()))
@@ -451,6 +464,13 @@ mod tests {
         assert_eq!(
             address("mailto:chief@hamlet.gg", is_address),
             Some(Target::Web("mailto:chief@hamlet.gg".into()))
+        );
+        assert_eq!(
+            links("Call $purge-merged for $5 and $1.50."),
+            [(
+                "$purge-merged",
+                Target::Skill("$purge-merged".into())
+            )]
         );
     }
 }

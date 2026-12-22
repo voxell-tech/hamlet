@@ -815,7 +815,7 @@ fn message_bar_in(
                 marks(
                     text,
                     &inks,
-                    hamlet_core::protocol::address::is_address,
+                    hamlet_core::protocol::address::is_mention,
                 )
             })
             .enter(Enter::Submit)

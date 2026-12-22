@@ -145,13 +145,19 @@ pub fn marks(
                     )
                 });
                 if !in_link {
-                    for (found, _) in
+                    for (found, target) in
                         find(&text[range.clone()], is_address)
                     {
                         let at = range.start;
+                        let style = match target {
+                            super::Target::Skill(_) => {
+                                skill_checked(inks)
+                            }
+                            _ => linked(inks),
+                        };
                         marks.push(look(
                             at + found.start..at + found.end,
-                            linked(inks),
+                            style,
                         ));
                     }
                 }
@@ -181,6 +187,14 @@ fn linked(inks: &Inks) -> SpanStyle {
     SpanStyle {
         color: Some(inks.reference),
         underline: Some(LineColor::Text),
+        ..SpanStyle::default()
+    }
+}
+
+fn skill_checked(inks: &Inks) -> SpanStyle {
+    SpanStyle {
+        color: Some(inks.reference),
+        background: Some(inks.code_fill),
         ..SpanStyle::default()
     }
 }
@@ -405,6 +419,16 @@ mod tests {
     fn a_quote_hides_its_signs_but_on_a_line_of_signs_alone() {
         assert_eq!(shown("> one\n>\n> two"), "one\n>\ntwo");
         assert_eq!(shown("> > deep"), "deep");
+    }
+
+    #[test]
+    fn a_skill_call_is_marked_as_a_reference() {
+        let marks =
+            marks("Call $purge-merged for $5", &inks(), |_| false);
+        let tinted = marks.iter().filter(|mark| {
+            matches!(&mark.kind, MarkKind::Look(look) if look.background.is_some())
+        }).map(|mark| mark.range.clone()).collect::<Vec<_>>();
+        assert_eq!(tinted, vec![5..18]);
     }
 
     #[test]

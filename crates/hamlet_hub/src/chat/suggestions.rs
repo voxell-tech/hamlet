@@ -24,16 +24,18 @@ use bevy::ecs::world::World;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::FocusedInput;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, px};
+use bevy::window::SystemCursorIcon;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     self, Atom, BehaviorExt, FrameProps, Piece, button, column,
     frame, label, row,
 };
 use hamlet_core::fynix::{
-    ScopedExt, ViewExt, derived, every_frame, keyed,
+    EntityCursor, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
 use hamlet_core::panels::PanelSystems;
 use hamlet_core::protocol::signs::{self, Sign};
+use hamlet_core::ui::markdown::Anchor;
 use hamlet_core::ui::styles::{bare, reference_chip, small_rules};
 use hamlet_core::ui::theme::HamletTheme;
 use hamlet_core::ui::{AnyView, Cx, View};
@@ -114,16 +116,18 @@ impl Sources {
     }
 }
 
-/// Each sign with what it lists, as in `@ agents (hamlet.agent), /
-/// commands`.
+/// Each sign with what it lists, as in `@ agents (name or
+/// hamlet.agent), / commands`.
 pub(super) fn hint(world: &World) -> String {
-    world
-        .resource::<Sources>()
-        .0
+    let sources = &world.resource::<Sources>().0;
+    let mut parts = sources
         .iter()
         .map(|added| format!("{} {}", added.sign.char(), added.lists))
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    if sources.iter().any(|added| added.sign == Sign::Mention) {
+        parts.push("Tab or Enter picks".into());
+    }
+    parts.join(" · ")
 }
 
 /// A line of the list.
@@ -137,6 +141,9 @@ pub(super) struct Entry {
 pub(super) enum Pick {
     /// Puts a chip in its place, showing `shown` and sent as `sent`.
     Chip { shown: String, sent: String },
+    /// Puts a mention in its place: drawn with `shown`, sent and
+    /// copied as `address`.
+    Mention { shown: String, address: String },
     /// Puts these words in its place.
     Words(String),
     /// Removes it and attaches this file or folder.
@@ -320,6 +327,9 @@ fn pick(world: &mut World, hub: Entity, index: usize) {
         Pick::Chip { shown, sent } => {
             chip(world, token_atom(key, sent, shown));
         }
+        Pick::Mention { shown, address } => {
+            chip(world, mention_atom(key, address, shown));
+        }
         Pick::Words(words) => {
             field::replace(
                 world,
@@ -429,10 +439,56 @@ fn token_atom(key: String, sent: String, shown: String) -> Atom {
     })
 }
 
+/// A mention in the field: plain accent words showing the name, while
+/// sending and copying the canonical address.
+fn mention_atom(key: String, address: String, shown: String) -> Atom {
+    let copied = format!("@{address}");
+    Atom::new::<HamletTheme>(key, copied, move || {
+        let shown = shown.clone();
+        let address = address.clone();
+        AnyView::new(move |cx: &mut Cx| {
+            let node = cx.build(
+                label(format!("@{shown}"))
+                    .tone(Tone::Accent)
+                    .wrap(false),
+            );
+            cx.world.entity_mut(node).insert((
+                Anchor::Agent(address.clone()),
+                EntityCursor(SystemCursorIcon::Pointer),
+            ));
+            node
+        })
+    })
+}
+
 /// A chip of words alone, filled as an agent's chip is.
 fn token_chip(shown: String) -> AnyView {
     AnyView::new(move |cx: &mut Cx| {
         let chip = reference_chip(cx, None, shown.clone());
         cx.build(chip)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mention_atom_shows_the_name_but_copies_the_address() {
+        let atom = mention_atom(
+            "@0".into(),
+            "agent#2".into(),
+            "Fynix Lead".into(),
+        );
+        assert_eq!(atom.text(), "@agent#2");
+    }
+
+    #[test]
+    fn the_hint_names_aliases_and_the_pick_keys() {
+        let mut app = crate::testing::panel_app();
+        app.add_plugins(plugin);
+        let hint = hint(app.world());
+        assert!(hint.contains("@ agents (name or hamlet.agent)"));
+        assert!(hint.contains("Tab or Enter picks"));
+    }
 }

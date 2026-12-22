@@ -47,11 +47,6 @@ const LOCAL_RATE: f64 = 0.1;
 /// The provider of the faux models a faux realm runs.
 pub(crate) const FAUX: &str = "faux";
 
-/// The built-in providers whose models are also read from them once
-/// signed in to, so each model they list can be chosen, not only the
-/// ones the harness knew when it was built.
-const LIVE: [&str; 1] = ["openrouter"];
-
 /// Lays `before`, what was last read from a provider, over `list`,
 /// the snapshot: a model both list keeps the entry read, and one
 /// only read is added.
@@ -358,7 +353,9 @@ impl Core<'_, '_> {
     }
 
     /// The providers whose models are read from them live: each
-    /// endpoint, and each provider of [`LIVE`] that is signed in to.
+    /// endpoint, and every built-in provider that is signed in to or
+    /// given a key. Every provider's list is read live, never only
+    /// from the harness's snapshot.
     fn listed_live(&self) -> Vec<String> {
         let mut names = self
             .env
@@ -369,13 +366,9 @@ impl Core<'_, '_> {
             .collect::<Vec<_>>();
         let serving =
             self.env.settings.provider().unwrap_or_default();
-        names.extend(
-            LIVE.iter()
-                .filter(|name| {
-                    self.credentials.model(name, serving).is_some()
-                })
-                .map(|name| (*name).to_owned()),
-        );
+        names.extend(self.credentials.configured(serving));
+        names.sort();
+        names.dedup();
         names
     }
 
@@ -1048,11 +1041,9 @@ impl Core<'_, '_> {
                 grouped.entry(pending.provider.clone()).or_default();
             }
             for (provider, mut list) in grouped {
-                // What the harness knows is the least a live provider
+                // What the harness knows is the least a provider
                 // lists: it does not drop the models read from it.
-                if pending.action == ProviderRequestAction::Describe
-                    && LIVE.contains(&provider.as_str())
-                {
+                if pending.action == ProviderRequestAction::Describe {
                     let before = self
                         .providers
                         .lists

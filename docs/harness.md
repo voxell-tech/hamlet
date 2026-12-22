@@ -72,14 +72,31 @@ stays), `ended` or `unknown`. A runtime that fails with a withdrawal
 unanswered leaves it unknown to the server, which tells the chief to
 try again.
 
-### OpenRouter's models
+### Live model lists
 
-pi's own OpenRouter list is a snapshot made when pi was built, so it
-lacks newer models and dated variants. A `refresh` of `openrouter` reads
-the live list, `GET /models/user` with the key (else `GET /models`), and
-lists every chat model it names over the snapshot's. The server asks for
-it at start and on the models page's Refresh once OpenRouter is signed
-in to, and keeps the last list when a read fails.
+pi's own list of every provider's models is a snapshot made when pi was
+built, so it lacks newer releases and dated variants. It is never the
+source once a provider lists its models live: a `refresh` of a provider
+reads its live list and lays it over the snapshot, and the server asks
+for it at start and on the models page's Refresh for every provider that
+is signed in to or given a key, and keeps the last list when a read
+fails.
+
+- `openrouter`: `GET /models/user` with the key, else `GET /models`.
+- `claude`: Claude's own program, through the Agent SDK's
+  `supportedModels`, which names the models the chief's plan offers.
+- Every other provider that answers a model list at its own address:
+  `GET <baseUrl>/models` with the bearer key. Anthropic answers
+  `GET /v1/models` with `x-api-key` and `anthropic-version`; Gemini
+  answers `GET /v1beta/models` with `x-goog-api-key`. A provider with no
+  list to read, or whose read fails, keeps its snapshot.
+
+A model the snapshot knows keeps its shape; a newer one of a known
+family, such as `claude-opus-5-6`, takes the shape of the newest snapshot
+model of that family. OpenRouter's own list may name a model of no family
+the snapshot knows, which is served over OpenRouter's common API. The
+snapshot is therefore only the fallback, for a provider that is signed
+out, offline or unreachable.
 
 ### Provider limits
 

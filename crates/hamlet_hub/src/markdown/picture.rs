@@ -154,7 +154,9 @@ fn chip(content: impl View) -> impl View {
 fn missing(caption: &str, target: &Target, why: &str) -> impl View {
     let written = match target {
         Target::Web(address) => address,
-        Target::Path(path) | Target::Agent(path) => path,
+        Target::Path(path)
+        | Target::Agent(path)
+        | Target::Skill(path) => path,
     };
     let mut said = Vec::new();
     if !caption.is_empty() && caption != written {
@@ -202,9 +204,9 @@ pub(crate) fn picture_view(
                         {
                             "is no picture"
                         }
-                        Target::Path(_) | Target::Agent(_) => {
-                            "not found"
-                        }
+                        Target::Path(_)
+                        | Target::Agent(_)
+                        | Target::Skill(_) => "not found",
                         Target::Web(_) => "is no web address",
                     };
                     let card = missing(&caption, &target, why);

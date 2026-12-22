@@ -177,14 +177,25 @@ mod tests {
         let view = (top, bottom - area.scrollbar_size.y);
         let track = kids
             .iter()
-            .find(|&&kid| world.get::<IgnoreScroll>(kid).is_some())
-            .copied()
+            .filter_map(|&kid| {
+                world.get::<IgnoreScroll>(kid).map(|_| kid)
+            })
+            .find(|&kid| world.get::<Children>(kid).is_some())
             .unwrap();
         let mut rows = world
             .get::<Children>(track)
             .unwrap()
             .iter()
-            .map(|&slot| edges(world, slot))
+            .flat_map(|&kid| {
+                world
+                    .get::<Children>(kid)
+                    .map(|children| {
+                        children.iter().copied().collect::<Vec<_>>()
+                    })
+                    .unwrap_or_else(|| vec![kid])
+            })
+            .filter(|&slot| world.get::<ComputedNode>(slot).is_some())
+            .map(|slot| edges(world, slot))
             .collect::<Vec<_>>();
         rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         (rows, view)
@@ -230,6 +241,16 @@ mod tests {
             app.world_mut(),
             transcript(hub),
         );
+        // This test measures the list rows; the fade overlay runs in
+        // its own pass and is covered by fynix's scroll tests.
+        let scroll = app
+            .world_mut()
+            .query_filtered::<Entity, With<ChatScroll>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(scroll)
+            .insert(hamlet_core::fynix::scroll::NoEdgeFade);
         let room = app
             .world_mut()
             .spawn(Node {

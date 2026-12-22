@@ -3,7 +3,6 @@
 pub mod dial;
 pub mod diff;
 pub mod disclosure;
-pub mod edges;
 pub mod effects;
 pub mod ellipsis;
 pub mod floats;
@@ -40,7 +39,6 @@ pub fn plugin(app: &mut App) {
         icons::plugin,
         effects::plugin,
         switch::plugin,
-        edges::plugin,
         floats::FloatsPlugin,
         pixels::plugin,
         ellipsis::plugin,
