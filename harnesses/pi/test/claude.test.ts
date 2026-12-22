@@ -493,6 +493,26 @@ test("a program that lists aliases resolves each to its wire model", async () =>
     expect(opus?.provider).toBe("claude");
 });
 
+test("a resolved model the snapshot does not know takes its wire ID, not the first alias's name", async () => {
+    const { made } = provider([], undefined, [
+        {
+            value: "default",
+            resolvedModel: "claude-opus-5-7",
+            displayName: "Default (recommended)",
+            description: "Default model",
+        },
+        {
+            value: "opus",
+            resolvedModel: "claude-opus-5-7",
+            displayName: "Opus",
+            description: "Most capable",
+        },
+    ]);
+    await refreshed(made);
+    const opus = made.getModels().find((m) => m.id === "claude-opus-5-7");
+    expect(opus?.name).toBe("claude-opus-5-7");
+});
+
 test("a program that offers no models keeps the snapshot", async () => {
     const { made } = provider([]);
     const before = made.getModels().map((m) => m.id);

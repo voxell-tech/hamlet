@@ -261,6 +261,8 @@ class Runtime {
     readonly #recovery: ReturnType<typeof recoveryTask>;
     readonly #signins = new Map<string, ReturnType<typeof signIn>>();
     readonly #credentialJobs = new Set<Promise<unknown>>();
+    /** Set once the server asked the runtime to close, so the Session's end lets the close handler exit. */
+    #closing = false;
     readonly #providers: Provider[];
     #providerFaux: Provider | undefined;
 
@@ -509,8 +511,11 @@ class Runtime {
                 for (const conversation of changed) this.#tell(conversation);
                 for (const message of settled) this.#channel.send(message);
             },
-            // The runtime ends with its Session: a closed Session runs no conversation.
-            end: () => process.exit(0),
+            // The runtime ends with its Session: a closed Session runs no conversation. A close the server asked for
+            // is the close handler's to finish (its credential drain ends it), so the exit is only for an unexpected end.
+            end: () => {
+                if (!this.#closing) process.exit(0);
+            },
         });
         this.#channel.serve(
             (request) => this.#serve(request),
@@ -1012,6 +1017,7 @@ class Runtime {
             }
             case "close": {
                 // Running work is signalled and waited on; what it did not finish carries on in the next runtime.
+                this.#closing = true;
                 for (const session of this.#signins.values()) session.stop();
                 await this.#harness.close(context).catch(() => {});
                 while (this.#credentialJobs.size)
