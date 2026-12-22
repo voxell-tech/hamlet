@@ -10,7 +10,7 @@ use bevy_app::{App, PreUpdate};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::{SystemParam, SystemState};
-use hamlet_protocol::address::Address;
+use hamlet_protocol::address::{Address, named_parts, same_name};
 
 use crate::realm::{
     HamletId, Kind, Lead, LivesIn, Profile, Shown, profile_address,
@@ -97,7 +97,7 @@ struct Directory<'w, 's> {
         ),
         With<Kind>,
     >,
-    hamlets: Query<'w, 's, &'static HamletId>,
+    hamlets: Query<'w, 's, (&'static HamletId, &'static Name)>,
     profiles: Query<'w, 's, (&'static Name, &'static Profile)>,
 }
 
@@ -116,13 +116,25 @@ impl Directory<'_, '_> {
                 shown.0.clone(),
             ));
             let hamlet = lives.and_then(|lives| {
-                self.hamlets.get(lives.0).ok().map(|id| &id.0)
+                self.hamlets
+                    .get(lives.0)
+                    .ok()
+                    .map(|(id, name)| (&id.0, name.as_str()))
             });
-            if let (true, Some(hamlet)) = (lead, hamlet) {
+            if let Some((id, name)) = hamlet {
+                if lead {
+                    aliases.push((
+                        format!("lead@{id}"),
+                        address.as_str().to_string(),
+                    ));
+                }
+                let address = address.as_str().to_string();
+                let name = name.to_string();
                 aliases.push((
-                    format!("lead@{hamlet}"),
-                    address.as_str().to_string(),
+                    hamlet_alias(&name, &shown.0),
+                    address.clone(),
                 ));
+                aliases.push((hamlet_alias(id, &shown.0), address));
             }
         }
         found.extend(
@@ -140,12 +152,17 @@ pub struct Names {
     shown: HashMap<String, Called>,
 }
 
+fn hamlet_alias(hamlet: &str, agent: &str) -> String {
+    format!("{}.{}", hamlet.trim(), agent.trim()).to_lowercase()
+}
+
 /// What an address is shown as.
 #[derive(Debug, PartialEq, Eq)]
 struct Called {
     /// The name, with its address after it where two share it.
     shown: String,
     name: String,
+    address: String,
 }
 
 impl Names {
@@ -199,6 +216,7 @@ impl Names {
                     Called {
                         shown,
                         name: name.clone(),
+                        address: address.clone(),
                     },
                 )
             })
@@ -208,8 +226,9 @@ impl Names {
                 let found = Called {
                     shown: found.shown.clone(),
                     name: found.name.clone(),
+                    address: found.address.clone(),
                 };
-                shown.insert(alias, found);
+                shown.insert(alias.to_lowercase(), found);
             }
         }
         Self { shown }
@@ -218,6 +237,35 @@ impl Names {
     /// What `address` is shown as, if it is known.
     pub fn name(&self, address: &str) -> Option<&str> {
         self.shown.get(address).map(|found| found.shown.as_str())
+    }
+
+    /// The address for a mention `token`, without its `@`: an
+    /// address, a lead alias, or a unique `<hamlet>.<agent>` name.
+    pub fn mention(&self, token: &str) -> Option<String> {
+        let token = token.to_lowercase();
+        if let Some(found) = self.shown.get(&token) {
+            return Some(found.address.clone());
+        }
+        for (hamlet, agent) in named_parts(&token) {
+            let alias = hamlet_alias(hamlet, agent);
+            if let Some(found) = self.shown.get(&alias) {
+                return Some(found.address.clone());
+            }
+        }
+        let mut matches = self
+            .shown
+            .values()
+            .filter(|found| same_name(&found.name, &token));
+        let first = matches.next()?;
+        matches
+            .all(|other| other.address == first.address)
+            .then(|| first.address.clone())
+    }
+
+    /// The display name for a mention token, if it names someone.
+    pub fn mention_name(&self, token: &str) -> Option<String> {
+        let address = self.mention(token)?;
+        self.shown.get(&address).map(|found| found.shown.clone())
     }
 
     /// `text` with each address of a known agent, worker, lead or
@@ -251,6 +299,16 @@ impl Names {
         said.push_str(rest);
         said
     }
+}
+
+/// The canonical address for a mention token, without its `@`.
+pub fn mention(world: &World, token: &str) -> Option<String> {
+    world.get_resource::<Names>()?.mention(token)
+}
+
+/// The current display name for a mention token, without its `@`.
+pub fn mention_name(world: &World, token: &str) -> Option<String> {
+    world.get_resource::<Names>()?.mention_name(token)
 }
 
 /// `text` with the addresses in it said as names, as far as the
@@ -382,6 +440,39 @@ mod tests {
         );
         // A lead under two addresses is one agent, not two of a name.
         assert_eq!(names.say("agent#2"), "Sol");
+    }
+
+    #[test]
+    fn mention_aliases_resolve_to_the_canonical_address_and_name() {
+        let names = Names::from_pairs(
+            [
+                ("agent#2".to_string(), "Sol".to_string()),
+                ("agent#4".to_string(), "Scout".to_string()),
+            ],
+            [
+                ("fynix.sol".to_string(), "agent#2".to_string()),
+                ("fynix.scout".to_string(), "agent#4".to_string()),
+            ],
+        );
+        assert_eq!(names.mention("agent#2"), Some("agent#2".into()));
+        assert_eq!(
+            names.mention("FYNIX.SOL"),
+            Some("agent#2".into())
+        );
+        assert_eq!(
+            names.mention_name("fynix.sol"),
+            Some("Sol".into())
+        );
+        assert_eq!(names.mention("fynix"), None);
+        // A unique shown name is an alias too.
+        assert_eq!(names.mention("sol"), Some("agent#2".into()));
+    }
+
+    #[test]
+    fn a_shared_name_does_not_resolve_as_an_alias() {
+        let names =
+            names_of(&[("agent#1", "Mira"), ("agent#2", "Mira")]);
+        assert_eq!(names.mention("mira"), None);
     }
 
     #[test]

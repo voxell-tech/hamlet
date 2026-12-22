@@ -103,6 +103,12 @@ pub fn is_address(text: &str) -> bool {
     text.parse::<Address>().is_ok()
 }
 
+/// Whether `text` can name someone as a mention: an address or the
+/// visible `<hamlet>.<agent>` form.
+pub fn is_mention(text: &str) -> bool {
+    is_address(text) || !named_parts(text).is_empty()
+}
+
 /// The typed form of a hamlet's agent from the names shown for them:
 /// the hamlet's name, a dot and the agent's name, as in `Docs.Mira`.
 /// It is read case-insensitively ([`same_name`]), and names may hold
@@ -193,5 +199,14 @@ mod tests {
         }
         assert!(same_name("DOCS", " docs"));
         assert!(!same_name("docs", "doc"));
+    }
+
+    #[test]
+    fn a_mention_accepts_addresses_and_named_aliases() {
+        assert!(is_mention("agent#2"));
+        assert!(is_mention("hand"));
+        assert!(is_mention("Fynix.Fynix Lead"));
+        assert!(!is_mention(""));
+        assert!(!is_mention(".Mira"));
     }
 }

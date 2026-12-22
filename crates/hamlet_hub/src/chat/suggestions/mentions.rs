@@ -20,7 +20,7 @@ pub(super) struct Mentions;
 
 impl Source for Mentions {
     const SIGN: Sign = Sign::Mention;
-    const LISTS: &str = "agents (hamlet.agent)";
+    const LISTS: &str = "agents (name or hamlet.agent)";
 
     fn entries(world: &World, hub: Entity, rest: &str) -> Vec<Entry> {
         let Some(agent) =
@@ -62,8 +62,10 @@ impl Source for Mentions {
                     Some(hamlet) => format!("{address} in {hamlet}"),
                     None => address.clone(),
                 },
-                // A mention is plain words: the address after `@`.
-                pick: Pick::Words(format!("@{address} ")),
+                pick: Pick::Mention {
+                    shown,
+                    address: address.clone(),
+                },
             })
             .collect()
     }
@@ -104,12 +106,14 @@ mod tests {
         let picks = Mentions::entries(app.world(), hub, "lea")
             .into_iter()
             .map(|entry| match entry.pick {
-                Pick::Words(words) => words,
+                Pick::Mention { shown, address } => {
+                    format!("{shown} <{address}>")
+                }
                 _ => String::new(),
             })
             .collect::<Vec<_>>();
         assert!(
-            picks.contains(&"@agent#2 ".to_string()),
+            picks.contains(&"Hamlet Lead <agent#2>".to_string()),
             "{picks:?}"
         );
     }
@@ -125,5 +129,9 @@ mod tests {
             );
         }
         assert!(listed("other.lea").is_empty());
+        assert!(
+            listed("hamlet lead")
+                .contains(&"@Hamlet Lead".to_string())
+        );
     }
 }

@@ -15,7 +15,7 @@ use hamlet_core::client::realm::{
 };
 use hamlet_core::desktop::clipboard::CopyRich;
 use hamlet_core::panels::PanelSystems;
-use hamlet_core::protocol::address::{Address, is_address};
+use hamlet_core::protocol::address::{Address, is_mention};
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::markdown::AgentLinks;
 use hamlet_core::ui::styles::reference_chip;
@@ -39,8 +39,9 @@ pub(crate) fn plugin(app: &mut App) {
 /// them as.
 pub(crate) fn links() -> AgentLinks {
     AgentLinks {
-        is_address,
+        is_address: is_mention,
         name: name_of_address,
+        address: address_of_mention,
         generation: 0,
     }
 }
@@ -52,14 +53,35 @@ pub(crate) enum Named {
     Profile(Entity),
 }
 
+/// The canonical address for a mention token, including aliases.
+fn address_of_mention(world: &World, text: &str) -> Option<String> {
+    if let Some(address) =
+        hamlet_core::client::names::mention(world, text)
+    {
+        return Some(address);
+    }
+    match named(world, text) {
+        Some(Named::Agent(agent)) => {
+            Some(agents::name_of(world, agent))
+        }
+        Some(Named::Profile(profile)) => {
+            Some(agents::profile_address(
+                world.get::<Profile>(profile)?.0.id,
+            ))
+        }
+        None => None,
+    }
+}
+
 /// The name of what `address` names, as a mention is drawn.
 fn name_of_address(world: &World, address: &str) -> Option<String> {
-    Some(match named(world, address)? {
-        Named::Agent(agent) => agents::shown_of(world, agent),
+    let canonical = address_of_mention(world, address)?;
+    match named(world, &canonical)? {
+        Named::Agent(agent) => Some(agents::shown_of(world, agent)),
         Named::Profile(profile) => {
-            world.get::<Profile>(profile)?.0.name.clone()
+            Some(world.get::<Profile>(profile)?.0.name.clone())
         }
-    })
+    }
 }
 
 /// Opens what the mention of `address` names: a chat with an agent,
@@ -193,6 +215,28 @@ fn named_moved(
 mod tests {
     use super::*;
     use crate::testing::panel_app;
+
+    #[test]
+    fn a_mention_alias_resolves_to_its_agents_address_and_name() {
+        let mut app = panel_app();
+        let world = app.world_mut();
+        let home = hamlet_core::client::realm::hamlet(world, "home")
+            .unwrap();
+        world.entity_mut(home).insert(Name::new("Fynix"));
+        let lead = agents::named(world, "agent#2").unwrap();
+        world.entity_mut(lead).insert(Shown("Fynix Lead".into()));
+        app.update();
+        let world = app.world();
+        assert_eq!(
+            address_of_mention(world, "Fynix.Fynix Lead").as_deref(),
+            Some("agent#2")
+        );
+        assert_eq!(
+            name_of_address(world, "Fynix.Fynix Lead").as_deref(),
+            Some("Fynix Lead")
+        );
+        assert_eq!(address_of_mention(world, "Fynix nobody"), None);
+    }
 
     #[test]
     fn a_mention_is_named_by_what_its_address_names() {
