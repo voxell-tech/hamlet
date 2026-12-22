@@ -398,15 +398,20 @@ fn blow(
     now: Res<Now>,
     set: Res<WindSettings>,
     tints: Res<Tints>,
-    gusts: Query<(Entity, &Gust)>,
+    gusts: Query<(Entity, &Gust, &ViewVisibility)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if gusts.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
-    for (entity, gust) in &gusts {
+    // A gust no camera sees needs no frame: with the world's tab
+    // closed the gusts still go, and a redraw each would keep the
+    // whole window awake.
+    if gusts.iter().any(|(_, _, seen)| seen.get()) {
+        redraw.write(RequestRedraw);
+    }
+    for (entity, gust, _) in &gusts {
         let u = (now.0 - gust.began) / set.time.max(1e-3);
         if u >= 1.0 {
             materials.remove(&gust.line);
@@ -426,5 +431,64 @@ fn blow(
                 .with_alpha(set.light * gust.light * shown),
         );
         line.uv_transform = slide(&set, u);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::asset::Assets;
+
+    use super::*;
+    use crate::Tints;
+
+    fn app(seen: bool) -> App {
+        let mut app = App::new();
+        app.add_message::<RequestRedraw>()
+            .init_resource::<Now>()
+            .init_resource::<WindSettings>()
+            .insert_resource(Tints {
+                ember: Vec3::ZERO,
+                firefly: Vec3::ZERO,
+                rune: Vec3::ZERO,
+                wind: Vec3::ONE,
+            })
+            .init_resource::<Assets<StandardMaterial>>()
+            .add_systems(Update, blow);
+        let line = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let view = if seen {
+            ViewVisibility::VISIBLE
+        } else {
+            ViewVisibility::HIDDEN
+        };
+        app.world_mut().spawn((
+            Gust {
+                began: 0.0,
+                light: 1.0,
+                line,
+            },
+            view,
+        ));
+        app
+    }
+
+    #[test]
+    fn a_gust_in_view_asks_for_a_frame() {
+        let mut app = app(true);
+        app.update();
+        let redraws = app.world().resource::<Messages<RequestRedraw>>();
+        assert!(!redraws.is_empty());
+    }
+
+    #[test]
+    fn a_gust_out_of_view_asks_for_none() {
+        // The world's tab is closed: the gusts still go, unseen, and
+        // must not keep the window awake.
+        let mut app = app(false);
+        app.update();
+        let redraws = app.world().resource::<Messages<RequestRedraw>>();
+        assert!(redraws.is_empty());
     }
 }
