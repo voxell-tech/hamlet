@@ -215,13 +215,13 @@ impl Core<'_, '_> {
         device: &Device,
     ) -> Result<()> {
         let at = clock::now();
-        let state = self.compose()?;
         if let Some(mut found) = self.connection(client) {
             found.welcomed = true;
             found.device = Some(device.id);
             found.level = device.level;
             found.seen = at;
         }
+        let state = self.compose()?;
         devices::touch(
             self.realm.store().connection(),
             device.id,
