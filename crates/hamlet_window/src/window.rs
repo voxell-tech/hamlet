@@ -108,12 +108,22 @@ fn sync(
     }
 }
 
+/// When a frame starts, given the last frame's start and the current
+/// interval, so a pace change uses the new interval at once.
+fn frame_start(
+    last: Option<Instant>,
+    now: Instant,
+    interval: Duration,
+) -> Instant {
+    last.map_or(now, |last| (last + interval).max(now))
+}
+
 /// Delays the end of a frame until the active cap's interval has
 /// passed since the last one.
 fn limit_frames(
     cap: Res<FrameCap>,
     pacing: Res<State<Pacing>>,
-    mut due: Local<Option<Instant>>,
+    mut last: Local<Option<Instant>>,
 ) {
     let pace = match pacing.get() {
         Pacing::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
@@ -127,12 +137,12 @@ fn limit_frames(
         (cap, pace) => cap.or(pace),
     };
     let Some(interval) = interval else {
-        *due = None;
+        *last = None;
         return;
     };
     let now = Instant::now();
     // Behind, as after an idle wait, there are no frames to catch up.
-    let start = due.map_or(now, |due| due.max(now));
+    let start = frame_start(*last, now, interval);
     if start > now {
         // The thread's sleep can overshoot by milliseconds, notably
         // on Windows, so the last of the wait is a spin-wait.
@@ -144,7 +154,7 @@ fn limit_frames(
             std::hint::spin_loop();
         }
     }
-    *due = Some(start + interval);
+    *last = Some(start);
 }
 
 /// The window plugin at the size last kept in the view folder, with
@@ -568,6 +578,21 @@ mod tests {
                 UpdateMode::reactive_low_power(Duration::MAX),
                 UpdateMode::reactive_low_power(Duration::MAX),
             )
+        );
+    }
+
+    #[test]
+    fn sixty_cap_does_not_carry_thirty_interval_into_interactive() {
+        let base = Instant::now();
+        let thirty = Duration::from_secs_f64(1.0 / 30.0);
+        let sixty = Duration::from_secs_f64(1.0 / 60.0);
+        let last = frame_start(None, base, thirty);
+        let now = base + Duration::from_millis(18);
+        assert_eq!(frame_start(Some(last), now, sixty), now);
+        let early = base + Duration::from_millis(10);
+        assert_eq!(
+            frame_start(Some(last), early, sixty),
+            last + sixty
         );
     }
 
