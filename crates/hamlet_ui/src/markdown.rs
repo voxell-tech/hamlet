@@ -37,6 +37,7 @@ pub struct Style {
     pub bold: bool,
     pub italic: bool,
     pub code: bool,
+    pub skill: bool,
     pub strike: bool,
 }
 
@@ -49,6 +50,8 @@ pub enum Target {
     Path(String),
     /// An agent's or a profile's address, which may name no one.
     Agent(String),
+    /// A skill the chat's agent can use, written as `$name`.
+    Skill(String),
 }
 
 /// A run of text in one style.

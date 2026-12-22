@@ -108,7 +108,9 @@ name:
 | `$` | the library's skills and the agent's own | a chip, sent as `$name` |
 | `#` | the files and folders of the hamlet's folder | attached where the word stood (C33) |
 
-`$5` is money and `#3` a wait, so neither opens the list. Each kind is a
+`$5` is money and `#3` a wait, so neither opens the list. A `$name`
+skill call is drawn as a tinted reference chip in the field and in the
+transcript, so a sent skill stays visible as an action. Each kind is a
 `Source` in `crates/hamlet_hub/src/chat/suggestions/`, added with
 `add_source`.
 
