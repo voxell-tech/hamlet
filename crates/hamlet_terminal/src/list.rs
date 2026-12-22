@@ -22,6 +22,7 @@ use bevy::text::{EditableText, TextEdit};
 use bevy::ui::{
     AlignItems, JustifyContent, Overflow, UiRect, percent, px,
 };
+use hamlet_core::client::devices::ThisDevice;
 use hamlet_core::client::realm;
 use hamlet_core::client::terminals::{self, Terminal, TerminalKind};
 use hamlet_core::fynix::tokens::Tone;
@@ -488,16 +489,25 @@ pub(super) fn side(panel: &PanelId) -> impl View + use<> {
             row((
                 row((caption("Terminals".to_string(), Tone::Faint),))
                     .grow(1.0),
-                button(glyph(Glyph::Plus, ICON).tone(Tone::Dim))
-                    .padding(UiRect::all(px(4.0)))
-                    .rules(link_row)
-                    .tooltip(|| note("New terminal or pin a bash"))
-                    .on_activate_with({
-                        let panel = panel.clone();
-                        move |world, node| {
-                            super::pick::toggle(world, node, &panel);
-                        }
-                    }),
+                if ThisDevice::can_full(cx.world) {
+                    button(glyph(Glyph::Plus, ICON).tone(Tone::Dim))
+                        .padding(UiRect::all(px(4.0)))
+                        .rules(link_row)
+                        .tooltip(|| {
+                            note("New terminal or pin a bash")
+                        })
+                        .on_activate_with({
+                            let panel = panel.clone();
+                            move |world, node| {
+                                super::pick::toggle(
+                                    world, node, &panel,
+                                );
+                            }
+                        })
+                        .boxed()
+                } else {
+                    frame().boxed()
+                },
             ))
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)

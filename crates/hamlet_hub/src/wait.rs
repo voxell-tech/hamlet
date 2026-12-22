@@ -15,6 +15,7 @@ use bevy::ecs::world::World;
 use bevy::time::Time;
 use bevy::ui::{AlignItems, Display, percent, px};
 use hamlet_core::client::chats::{Chat, Entry, Transcript};
+use hamlet_core::client::devices::ThisDevice;
 use hamlet_core::client::messages::Answer;
 use hamlet_core::client::realm::{self, Kind, Parent, Purpose};
 use hamlet_core::client::waits::{
@@ -41,7 +42,7 @@ use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::platform::MonoText;
-use hamlet_core::ui::{AnyView, Cx, View, with_cx};
+use hamlet_core::ui::{AnyView, Cx, View, built, with_cx};
 use hamlet_society::pick::{TagAnswered, TagOpened};
 use hamlet_society::standing::Standing;
 
@@ -321,6 +322,27 @@ pub fn open(world: &mut World, wait: Entity) {
 /// The buttons of the answers `need` takes, on a card in `hub` or
 /// outside any.
 pub fn answers(hub: Option<Entity>, need: &Need) -> AnyView {
+    let need = need.clone();
+    built(move |cx| {
+        let full = ThisDevice::can_full(cx.world);
+        let mut need = need.clone();
+        // A device that may only chat can reply in the chat.
+        if !full {
+            need.answers.retain(|choice| *choice == Choice::Reply);
+        }
+        let buttons = answer_buttons(hub, &need);
+        if full || need.answers.is_empty() && need.chat.is_none() {
+            return cx.build(buttons);
+        }
+        cx.build(column((
+            note("Answering needs a device with Full access."),
+            buttons,
+        )))
+    })
+    .boxed()
+}
+
+fn answer_buttons(hub: Option<Entity>, need: &Need) -> AnyView {
     let (refusing, agreeing): (Vec<usize>, Vec<usize>) =
         (0..need.answers.len()).partition(|&at| {
             matches!(
