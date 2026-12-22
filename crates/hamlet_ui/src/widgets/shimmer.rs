@@ -84,7 +84,7 @@ fn glide(
     let crossed = (now % PERIOD / PERIOD) as f32;
     let mut any = false;
     for (root, children, font) in &words {
-        let mut at = *root;
+        let mut at = root;
         let mut shown = true;
         while let Ok((node, parent)) = nodes.get(at) {
             if node.display == Display::None {
