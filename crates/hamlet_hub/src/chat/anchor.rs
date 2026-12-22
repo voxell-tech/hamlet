@@ -175,9 +175,6 @@ mod tests {
         };
         let (top, bottom) = edges(world, list);
         let view = (top, bottom - area.scrollbar_size.y);
-        // Latest fynix adds an IgnoreScroll slot container and the
-        // spacer shares IgnoreScroll; older builds put the slots
-        // directly under the track.
         let track = kids
             .iter()
             .filter_map(|&kid| {
