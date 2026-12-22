@@ -39,6 +39,7 @@ use bevy::input_focus::InputFocusSystems;
 use bevy::picking::PickingSystems;
 use bevy::ui::{ComputedNode, Overflow, ScrollPosition, UiRect, px};
 use hamlet_core::client::chats::Chat;
+use hamlet_core::client::devices::ThisDevice;
 use hamlet_core::client::messages::{
     ChiefMessage, Compact, Response, Resume, Rewind, ServerFault,
 };
@@ -484,6 +485,10 @@ pub(crate) fn send(
     places: &attach::Places,
     queue: bool,
 ) -> bool {
+    if !ThisDevice::can_chat(world) {
+        tell(world, Some(hub), VIEW_ONLY);
+        return false;
+    }
     let text = text.trim().to_string();
     let owner = attach::Owner::of(world, hub);
     let ready = world
@@ -584,6 +589,12 @@ fn told(tell: On<Tell>, mut commands: Commands) {
     });
 }
 
+/// Said where a device that may only view tries to talk.
+const VIEW_ONLY: &str = "This device may only view.";
+
+/// Said where a device below full tries a slash command.
+const FULL_ONLY: &str = "Commands need a device with Full access.";
+
 /// What a typed command the list does not offer is shown.
 const UNLISTED: &str = "Only the commands listed as you type / run \
                         here. The rest are in the menus, or \
@@ -620,6 +631,12 @@ pub(crate) fn send_typed(world: &mut World, hub: Entity) {
     };
     // Only the commands the list offers run here: the rest each have
     // a button or a menu.
+    if plain.text.trim_start().starts_with('/')
+        && !ThisDevice::can_full(world)
+    {
+        tell(world, Some(hub), FULL_ONLY);
+        return;
+    }
     if plain.text.trim_start().starts_with('/') {
         let line = plain.text.trim().to_owned();
         match suggestions::commands::run(world, hub, &line) {
