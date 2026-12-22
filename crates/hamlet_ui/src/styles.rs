@@ -665,6 +665,25 @@ pub fn scroll_area(
     }))
 }
 
+/// `view` centred on the height of a standard button, for a row that
+/// sits at its top and holds buttons: a chip, a mark, a note or one
+/// line of words then share a middle with them, whatever their own
+/// height or the size of the lettering.
+pub fn first_line(view: impl View) -> impl View {
+    row((view,))
+        .min_height(px(CONTROL))
+        .align(AlignItems::Center)
+        .shrink(0.0)
+}
+
+/// The room above words of `size` that sets their first line level
+/// with the middle of a standard button, for words that may run to
+/// several lines, as [`first_line`] does for one.
+pub fn first_line_inset(size: f32) -> UiRect {
+    // A line of lettering is a fifth taller than its size.
+    UiRect::top(px(((CONTROL - size * 1.2) / 2.0).max(0.0)))
+}
+
 /// A button with `text`.
 pub fn lettered(
     text: impl Into<Prop<String>>,
@@ -1742,4 +1761,70 @@ pub fn pill(text: impl Into<Prop<String>>) -> impl View {
         .fill(theme.palette.button_hover)
         .radius(theme.text.small + 4.0)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::app::App;
+    use bevy::ecs::entity::Entity;
+    use bevy::ecs::hierarchy::Children;
+    use bevy::ui::{ComputedNode, UiGlobalTransform};
+    use bevy_fynix::{FynixPlugin, mount};
+
+    use super::*;
+    use crate::testing::ui_app;
+    use crate::theme::{self, HamletTheme};
+
+    /// The vertical middle of `node`, in physical pixels.
+    fn middle(app: &App, node: Entity) -> f32 {
+        app.world()
+            .get::<UiGlobalTransform>(node)
+            .unwrap()
+            .translation
+            .y
+    }
+
+    #[test]
+    fn a_chip_and_a_note_share_a_middle_with_a_button_in_a_row_at_its_top()
+     {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default());
+        theme::show(app.world_mut(), HamletTheme::designed());
+        let held = mount::<HamletTheme>(
+            app.world_mut(),
+            row((
+                first_line(chip((label("Developer Manager"),))),
+                first_line(label("Queued").size(11.0)),
+                frame().height(px(CONTROL)).width(px(40.0)),
+                chip((label("bare"),)),
+            ))
+            .align(AlignItems::FlexStart),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let kids = app
+            .world()
+            .get::<Children>(held)
+            .unwrap()
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        let button = middle(&app, kids[2]);
+        for centred in [kids[0], kids[1]] {
+            assert!(
+                (middle(&app, centred) - button).abs() < 0.5,
+                "a centred view is level with the button"
+            );
+            let inner =
+                app.world().get::<Children>(centred).unwrap()[0];
+            assert!((middle(&app, inner) - button).abs() < 0.5);
+        }
+        let bare = app.world().get::<ComputedNode>(kids[3]).unwrap();
+        assert!(bare.size().y < CONTROL);
+        assert!(
+            (middle(&app, kids[3]) - button).abs() > 1.0,
+            "a chip set bare sits above the middle"
+        );
+    }
 }

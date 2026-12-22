@@ -25,7 +25,9 @@ use hamlet_core::fynix::{ViewExt, derived, each, every_frame};
 use hamlet_core::protocol::client::{
     AgentId, Fault, Reply, ReplyKind, ServerMessage,
 };
-use hamlet_core::ui::styles::{action, ghost_icon, note};
+use hamlet_core::ui::styles::{
+    action, first_line, first_line_inset, ghost_icon, note,
+};
 use hamlet_core::ui::widgets::ellipsis::{cut, one_line};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View, with_cx};
@@ -250,10 +252,6 @@ pub(super) fn strip(hub: Entity) -> impl View {
     .within(column(()).gap(2.0))
 }
 
-/// How far the words of a waiting line sit below the top of its row,
-/// in line with the buttons.
-const LEVEL: f32 = 5.0;
-
 /// One waiting line: what it says, how it waits, and its buttons.
 fn waiting(hub: Entity, line: &Waiting) -> AnyView {
     let (id, text, can_withdraw, full, from) = (
@@ -356,9 +354,9 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
         let sender = match from.and_then(|from| {
             hamlet_core::client::realm::agent(cx.world, from)
         }) {
-            Some(agent) => row((agent_chip(cx.world, agent),))
-                .shrink(0.0)
-                .boxed(),
+            Some(agent) => {
+                first_line(agent_chip(cx.world, agent)).boxed()
+            }
             None => frame().boxed(),
         };
         let short = one_line(label(text.clone()).tone(Tone::Dim));
@@ -381,10 +379,11 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             })
             .when(every_frame());
         // The words start level with the first line of the buttons
-        // beside them, which are taller.
-        let level = UiRect::top(px(LEVEL));
+        // beside them, which are taller, as the chip and the notes
+        // do.
+        let level = first_line_inset(theme.text.body);
         row((
-            row((toggle,)).padding(level),
+            first_line(toggle),
             sender,
             column((
                 column((short,)).display(words_short),
@@ -394,7 +393,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             .min_width(px(0.0))
             .padding(level)
             .overflow(Overflow::clip()),
-            row((note(words),)).padding(level),
+            first_line(note(words)),
             now,
             cancel,
         ))
