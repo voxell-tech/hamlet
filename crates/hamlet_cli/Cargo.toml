@@ -30,7 +30,6 @@ hamlet_protocol.workspace = true
 hamlet_update.workspace = true
 jiff.workspace = true
 rfd.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
