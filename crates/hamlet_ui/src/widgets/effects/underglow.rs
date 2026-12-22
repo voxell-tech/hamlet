@@ -121,6 +121,7 @@ pub(super) fn update_underglow(
                 commands.entity(node).try_insert(BackgroundGradient(
                     vec![lamp_glow(theme.palette.glow, peak * level)],
                 ));
+                frames.need();
             }
             continue;
         }

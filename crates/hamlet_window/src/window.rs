@@ -299,6 +299,10 @@ fn choose_focus(
     }
 }
 
+/// Runs in Last, after the Update systems that write Interaction and
+/// WindowFocus, so every source state settles together at the next
+/// StateTransition; their RequestRedraw wakes a sleeping window for
+/// that frame.
 fn evaluate_ui_pace(
     frames: Res<FrameNeed>,
     pace: Res<State<UiPace>>,
