@@ -736,7 +736,9 @@ impl Core<'_, '_> {
                     whole.revision = 0;
                     self.clients.sent_whole(state);
                     let message = ServerMessage::State(whole);
-                    return self.connections.broadcast(&message);
+                    return self
+                        .connections
+                        .broadcast(&self.credentials, &message);
                 };
                 self.clients.sent_whole(state);
                 updates
@@ -751,7 +753,7 @@ impl Core<'_, '_> {
             epoch: self.clients.state_epoch,
             revision: self.clients.state_revision,
         });
-        self.connections.broadcast(&message)
+        self.connections.broadcast(&self.credentials, &message)
     }
 
     /// The updates to the state the clients were sent last when the
