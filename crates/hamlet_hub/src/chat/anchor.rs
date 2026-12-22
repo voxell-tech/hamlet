@@ -175,16 +175,34 @@ mod tests {
         };
         let (top, bottom) = edges(world, list);
         let view = (top, bottom - area.scrollbar_size.y);
+        // Latest fynix adds an IgnoreScroll slot container and the
+        // spacer shares IgnoreScroll; older builds put the slots
+        // directly under the track.
         let track = kids
             .iter()
-            .find(|&&kid| world.get::<IgnoreScroll>(kid).is_some())
-            .copied()
+            .filter_map(|&kid| {
+                world.get::<IgnoreScroll>(kid).map(|_| kid)
+            })
+            .find(|&kid| world.get::<Children>(kid).is_some())
             .unwrap();
         let mut rows = world
             .get::<Children>(track)
             .unwrap()
             .iter()
-            .map(|&slot| edges(world, slot))
+            .flat_map(|&kid| {
+                world
+                    .get::<Children>(kid)
+                    .map(|children| {
+                        children.iter().copied().collect::<Vec<_>>()
+                    })
+                    .unwrap_or_else(|| vec![kid])
+            })
+            .filter_map(|slot| {
+                world
+                    .get::<ComputedNode>(slot)
+                    .is_some()
+                    .then(|| edges(world, slot))
+            })
             .collect::<Vec<_>>();
         rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         (rows, view)

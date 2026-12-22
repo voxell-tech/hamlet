@@ -6,6 +6,7 @@ use bevy::ui::{
     AlignItems, JustifyContent, Overflow, UiRect, percent, px,
 };
 use hamlet_core::client::realm::{Providers, Settings};
+use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     self, BehaviorExt, Frame, FrameProps, Stack, column, frame,
@@ -161,6 +162,7 @@ pub(super) fn sheet(
                 .width(percent(100.0))
                 .min_width(px(0.0)),))
             .overflow(Overflow::scroll_y())
+            .with(NoEdgeFade)
             // Shorter than what it holds when the card is.
             .grow(1.0)
             .min_height(px(0.0)),

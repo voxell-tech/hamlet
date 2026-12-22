@@ -33,6 +33,7 @@ use hamlet_core::decree::Decree;
 use hamlet_core::desktop::awake::KeepAwake;
 use hamlet_core::desktop::editor::{Edit, Edited};
 use hamlet_core::fynix::dock::DockWindowKind;
+use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, Scope, ShortcutAppExt,
 };
@@ -835,6 +836,7 @@ pub fn screen() -> AnyView {
                         x: OverflowAxis::Clip,
                         y: OverflowAxis::Scroll,
                     })
+                    .with(NoEdgeFade)
                     .tagged(Lasting(format!(
                         "settings.{}",
                         pane.0.unwrap_or("front")

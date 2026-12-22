@@ -23,6 +23,7 @@ use hamlet_core::client::chats::{self, Entry, Transcript};
 use hamlet_core::client::messages::Response;
 use hamlet_core::client::realm::Kind;
 use hamlet_core::drops::FileDrop;
+use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, RowSlot, VirtualList, button, column,
@@ -1119,6 +1120,7 @@ pub fn transcript(hub: Entity) -> impl View {
         move |slot| chat_row(hub, slot),
     )
     .follow_bottom(true)
+    .tagged(NoEdgeFade)
     .tagged(ChatScroll(hub))
     .tagged(FileDrop)
     // Shown once put where its chat was left.

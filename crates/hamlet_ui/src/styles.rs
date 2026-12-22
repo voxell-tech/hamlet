@@ -8,6 +8,7 @@ use bevy::ui::{
     AlignItems, InteractionDisabled, JustifyContent, Overflow,
     OverflowAxis, PositionType, UiRect, percent, px,
 };
+use bevy_fynix::scroll::NoEdgeFade;
 use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use bevy_fynix::views::{
     self, BehaviorExt, Frame, FrameProps, Label, Stack, TooltipExt,
@@ -660,6 +661,7 @@ pub fn scroll_area(
                 x: OverflowAxis::Clip,
                 y: OverflowAxis::Scroll,
             })
+            .with(NoEdgeFade)
             .gap(cx.theme().space.gap)
             .fills_height()
     }))

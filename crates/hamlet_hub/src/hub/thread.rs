@@ -18,6 +18,7 @@ use hamlet_core::client::realm::{
     Profile, id_of, name_of, shown_of,
 };
 use hamlet_core::desktop::choose::What;
+use hamlet_core::fynix::scroll::NoEdgeFade;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, Button, FrameProps, TooltipExt, button, column,
@@ -1177,6 +1178,7 @@ fn prompt_sections(
         let page = faded(
             scroll((column(parts).gap(gap),))
                 .overflow(Overflow::scroll_x())
+                .with(NoEdgeFade)
                 .width(percent(100.0)),
         );
         column((card((page,)),))
