@@ -121,14 +121,15 @@ fn frame_start(
 /// The interval between frames for the cap and pace in force, never
 /// shorter than the sixty frames a second ceiling.
 fn frame_interval(cap: FrameCap, pacing: Pacing) -> Duration {
+    let sixty = Duration::from_secs_f64(1.0 / 60.0);
     let pace = match pacing {
-        Pacing::Sixty => Duration::from_secs_f64(1.0 / 60.0),
+        Pacing::Sixty => sixty,
         Pacing::Sleeping
         | Pacing::Waiting
         | Pacing::Behind
         | Pacing::Interactive => Duration::ZERO,
     };
-    cap.interval().max(pace)
+    cap.interval().max(pace).max(sixty)
 }
 
 /// Delays the end of a frame until the active cap's interval has
