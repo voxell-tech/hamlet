@@ -430,6 +430,16 @@ mod tests {
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.add_plugins(plugin);
         app.update();
+        // Let the remembered defaults settle so their pending write
+        // does not keep the window waiting in later assertions.
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs(1));
+        app.update();
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<RequestRedraw>>()
+            .clear();
         (app, dir)
     }
 
