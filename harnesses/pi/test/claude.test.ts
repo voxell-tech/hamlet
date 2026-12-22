@@ -426,9 +426,10 @@ test("the models Claude's program offers are listed over the snapshot, newer one
             supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
         },
         { value: "claude-opus-5-5", displayName: "Opus 5.5" },
+        { value: "claude-opus-5-7", displayName: "Opus 5.7" },
     ]);
     const before = made.getModels().map((m) => m.id);
-    expect(before).not.toContain("claude-opus-5-6");
+    // The snapshot carries the releases of the day pi-ai was built; the program's list may name a newer one.
     await refreshed(made);
     const models = made.getModels();
     // The snapshot stays, with the program's own list laid over it.
@@ -437,24 +438,59 @@ test("the models Claude's program offers are listed over the snapshot, newer one
     for (const id of before)
         if (id !== "claude-opus-5-5")
             expect(models.map((m) => m.id)).toContain(id);
-    // The program's aliases and models the snapshot cannot place are left out.
+    // The program's aliases are left out.
     const ids = models.map((m) => m.id);
     expect(ids).not.toContain("default");
     expect(ids).not.toContain("sonnet");
-    const newer = models.find((m) => m.id === "claude-opus-5-6");
+    const listed = models.find((m) => m.id === "claude-opus-5-6");
     const older = models.find((m) => m.id === "claude-opus-5-5");
-    expect(newer?.name).toBe("Opus 5.6");
-    expect(newer?.provider).toBe("claude");
+    const family = models.find((m) => m.id === "claude-opus-5-7");
+    expect(listed?.name).toBe("Opus 5.6");
+    expect(listed?.provider).toBe("claude");
+    // The snapshot's own 5.6 keeps its shape, and its name too, since the snapshot knows it.
+    expect(listed?.cost).toEqual(snapshotOpus("claude-opus-5-6")?.cost);
     // A model the snapshot knows keeps its own cost and limits.
     expect(older).toEqual({
-        ...snapshotOpus(),
+        ...snapshotOpus("claude-opus-5-5"),
         provider: "claude",
         name: "Opus 5.5",
     });
     // A newer one of a known family is priced and sized like the family's newest snapshot model.
-    expect(newer?.cost).toEqual(older?.cost);
-    expect(newer?.contextWindow).toBe(older?.contextWindow);
-    expect(newer?.maxTokens).toBe(older?.maxTokens);
+    expect(family?.cost).toEqual(listed?.cost);
+    expect(family?.contextWindow).toBe(listed?.contextWindow);
+    expect(family?.maxTokens).toBe(listed?.maxTokens);
+});
+
+test("a program that lists aliases resolves each to its wire model", async () => {
+    const { made } = provider([], undefined, [
+        {
+            value: "default",
+            resolvedModel: "claude-opus-5-6",
+            displayName: "Default (recommended)",
+            description: "Default model",
+        },
+        {
+            value: "opus",
+            resolvedModel: "claude-opus-5-6",
+            displayName: "Opus",
+            description: "Most capable",
+        },
+        {
+            value: "sonnet",
+            resolvedModel: "claude-sonnet-5-6",
+            displayName: "Sonnet",
+            description: "Everyday tasks",
+        },
+    ]);
+    await refreshed(made);
+    const ids = made.getModels().map((m) => m.id);
+    expect(ids).toContain("claude-opus-5-6");
+    expect(ids).toContain("claude-sonnet-5-6");
+    expect(ids).not.toContain("opus");
+    expect(ids).not.toContain("sonnet");
+    expect(ids).not.toContain("default");
+    const opus = made.getModels().find((m) => m.id === "claude-opus-5-6");
+    expect(opus?.provider).toBe("claude");
 });
 
 test("a program that offers no models keeps the snapshot", async () => {
@@ -465,10 +501,10 @@ test("a program that offers no models keeps the snapshot", async () => {
     expect(before).toContain("claude-opus-5-5");
 });
 
-function snapshotOpus() {
+function snapshotOpus(id: string) {
     const { made } = provider([]);
-    const model = made.getModels().find((m) => m.id === "claude-opus-5-5");
-    if (model === undefined) throw new Error("no Opus 5.5 in the snapshot");
+    const model = made.getModels().find((m) => m.id === id);
+    if (model === undefined) throw new Error(`no ${id} in the snapshot`);
     return model;
 }
 

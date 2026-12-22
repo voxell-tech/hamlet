@@ -1,5 +1,5 @@
 // The limits a provider keeps on a plan or key: read when the server asks, and seen as turns run.
-import { getPiUserAgent } from "@earendil-works/pi-ai/utils/pi-user-agent";
+import { getIdentityHeaders } from "@earendil-works/pi-ai/utils/identity";
 import type { Limits, LimitWindow } from "./protocol.ts";
 
 /** Records what a turn learnt of `provider`'s limits. */
@@ -177,7 +177,7 @@ export async function chatgptLimits(
             Authorization: `Bearer ${token}`,
             ...(account === undefined ? {} : { "chatgpt-account-id": account }),
             originator: "pi",
-            "User-Agent": getPiUserAgent(),
+            ...getIdentityHeaders({ provider: "chatgpt", baseUrl: address }),
         },
         signal,
     });
