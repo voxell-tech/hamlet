@@ -671,6 +671,7 @@ pub(crate) fn state(world: &mut World, state: protocol::State) {
         ),
     );
     replace(world, Closed(state.closed));
+    crate::devices::set(world, state.devices);
     replace(world, Chief(state.chief));
     replace(world, Confinement(state.confinement));
     replace(world, Settings(state.settings));
@@ -1018,9 +1019,12 @@ pub(crate) fn changes(world: &mut World, changes: protocol::Changes) {
             protocol::Update::TerminalGone { id } => {
                 crate::terminals::gone(world, &id);
             }
-            // The device list is kept by whoever shows it.
-            protocol::Update::Device { .. }
-            | protocol::Update::DeviceGone { .. } => {}
+            protocol::Update::Device { device } => {
+                crate::devices::upsert(world, device);
+            }
+            protocol::Update::DeviceGone { id } => {
+                crate::devices::gone(world, id);
+            }
         }
     }
     departures(world);

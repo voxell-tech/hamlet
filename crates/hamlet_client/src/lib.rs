@@ -2,6 +2,7 @@
 
 pub mod chats;
 pub mod connection;
+pub mod devices;
 pub mod files;
 pub mod images;
 pub mod imports;
@@ -55,6 +56,7 @@ impl Plugin for ClientPlugin {
                 images::plugin,
                 imports::plugin,
                 terminals::plugin,
+                devices::plugin,
             ));
     }
 }
@@ -91,6 +93,12 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
         message @ (protocol::ServerMessage::Transcript(_)
         | protocol::ServerMessage::Turn(_)) => {
             chats::receive(world, message);
+        }
+        protocol::ServerMessage::Welcome(welcome) => {
+            devices::welcomed(world, welcome);
+        }
+        protocol::ServerMessage::Invitation(invitation) => {
+            devices::invited(world, invitation);
         }
         _ => {}
     }
