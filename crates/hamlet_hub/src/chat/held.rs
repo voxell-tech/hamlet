@@ -34,7 +34,7 @@ use hamlet_core::ui::{AnyView, View, with_cx};
 
 use super::{reply, rewind};
 use crate::convo;
-use crate::reference::agent_chip;
+use crate::reference::agent_mention;
 
 /// The cancels sent whose answer has not come, by request: the chat
 /// and the line each is for.
@@ -355,7 +355,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
             hamlet_core::client::realm::agent(cx.world, from)
         }) {
             Some(agent) => {
-                first_line(agent_chip(cx.world, agent)).boxed()
+                first_line(agent_mention(cx.world, agent)).boxed()
             }
             None => frame().boxed(),
         };

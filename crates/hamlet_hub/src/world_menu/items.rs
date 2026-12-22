@@ -25,7 +25,7 @@ use hamlet_society::thing_items::ThingItems;
 use super::action::Action;
 use super::{close, restore, stop};
 use crate::profile_tag::ProfileTag;
-use crate::reference::agent_chip;
+use crate::reference::agent_mention;
 
 /// A living agent of a hamlet that is not its lead.
 fn plain_agent(world: &World, thing: Thing) -> Option<Entity> {
@@ -49,7 +49,7 @@ fn naming(
 ) -> impl View {
     row((
         label(before.to_owned()).wrap(false),
-        agent_chip(world, them),
+        agent_mention(world, them),
         label(after.to_owned()).wrap(false),
     ))
     .gap(5.0)

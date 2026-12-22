@@ -20,8 +20,8 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 
 pub use self::draw::{
-    ATOM, AtomWords, Face, Ink, JOINER, document, fixed, page,
-    picture_words, rich, typed, typed_with, unsettle,
+    ATOM, AtomWords, Face, Ink, JOINER, document, fixed, mention,
+    page, picture_words, rich, typed, typed_with, unsettle,
 };
 pub use self::marks::{Inks, marks};
 pub use self::parse::{Reading, hashed, parse, parse_typed};
