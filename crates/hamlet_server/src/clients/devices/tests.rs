@@ -72,6 +72,15 @@ fn pair_with(code: &str, name: &str, key: &DeviceKey) -> Value {
     })
 }
 
+/// Drops a leading state a publish sent to the stranger before it
+/// said hello: it is not part of what the hello is answered with.
+fn without_state(mut sent: Vec<ServerMessage>) -> Vec<ServerMessage> {
+    if matches!(sent.first(), Some(ServerMessage::State(_))) {
+        sent.remove(0);
+    }
+    sent
+}
+
 /// Pairs a device with `key` at `level` and returns its id.
 fn paired(
     served: &mut Served,
@@ -82,7 +91,7 @@ fn paired(
     stranger(served);
     let code = invite(served, level);
     send(served, &pair_with(&code, name, key));
-    let sent = served.sent();
+    let sent = without_state(served.sent());
     let ServerMessage::Paired(paired) = &sent[0] else {
         panic!("paired: {sent:#?}");
     };
@@ -97,6 +106,7 @@ fn hello_as(served: &mut Served, device: u64) -> Option<[u8; 32]> {
         &json!({"type": "hello", "v": "0.1.0", "device": device}),
     );
     let (sent, closed) = served.sent_and_closed();
+    let sent = without_state(sent);
     let Some(ServerMessage::Challenge(challenge)) = sent.first()
     else {
         assert!(!closed.is_empty(), "{sent:#?}");
@@ -126,6 +136,7 @@ async fn a_device_pairs_once_and_is_welcomed_with_its_level() {
     send(&mut served, &pair(&code, "iPhone"));
     let (sent, closed) = served.sent_and_closed();
     assert!(closed.is_empty(), "{closed:?}");
+    let sent = without_state(sent);
     let kinds = sent
         .iter()
         .map(|message| match message {
@@ -232,7 +243,7 @@ async fn the_connection_token_is_the_local_full_device() {
         &mut served,
         &json!({"type": "hello", "v": "0.1.0", "token": token}),
     );
-    let sent = served.sent();
+    let sent = without_state(served.sent());
     let Some(ServerMessage::Welcome(welcome)) = sent.first() else {
         panic!("a welcome first: {sent:#?}");
     };
