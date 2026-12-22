@@ -32,7 +32,7 @@ import {
     machine,
     useDownloaded,
 } from "./claude-install.ts";
-import { familyOf } from "./live-models.ts";
+import { withLiveModels } from "./live-models.ts";
 
 export const PROVIDER = "claude";
 
@@ -144,58 +144,54 @@ export function claudeProvider(given: string): Provider | undefined {
     const snapshot = anthropicProvider()
         .getModels()
         .filter((m) => !/-20\d{6}$/.test(m.id));
-    const known = new Map(snapshot.map((m) => [m.id, m]));
-    const made = createProvider({
-        id: PROVIDER,
-        name: "Claude",
-        auth: {
-            oauth: {
-                name: "Claude",
-                isSubscription: true,
-                loginLabel: "Sign in to Claude",
-                // The login stays in the Claude program; the server keeps only this marker that it was made.
-                login: async (interaction) => {
-                    const program = await ready(
-                        (message) =>
-                            interaction.notify({ type: "progress", message }),
-                        interaction.signal,
-                    );
-                    await signIn(at, program, interaction);
-                    return {
-                        type: "oauth",
-                        access: randomUUID(),
-                        refresh: randomUUID(),
-                        expires: Number.MAX_SAFE_INTEGER,
-                    };
+    const made = withLiveModels(
+        createProvider({
+            id: PROVIDER,
+            name: "Claude",
+            auth: {
+                oauth: {
+                    name: "Claude",
+                    isSubscription: true,
+                    loginLabel: "Sign in to Claude",
+                    // The login stays in the Claude program; the server keeps only this marker that it was made.
+                    login: async (interaction) => {
+                        const program = await ready(
+                            (message) =>
+                                interaction.notify({
+                                    type: "progress",
+                                    message,
+                                }),
+                            interaction.signal,
+                        );
+                        await signIn(at, program, interaction);
+                        return {
+                            type: "oauth",
+                            access: randomUUID(),
+                            refresh: randomUUID(),
+                            expires: Number.MAX_SAFE_INTEGER,
+                        };
+                    },
+                    refresh: async (credential) => credential,
+                    toAuth: async (credential) => ({
+                        apiKey: credential.access,
+                    }),
                 },
-                refresh: async (credential) => credential,
-                toAuth: async (credential) => ({ apiKey: credential.access }),
             },
-        },
-        models: snapshot.map((m) => ({ ...m, provider: PROVIDER })),
-        api: { stream: streamed, streamSimple: streamed },
+            models: snapshot.map((m) => ({ ...m, provider: PROVIDER })),
+            api: { stream: streamed, streamSimple: streamed },
+        }),
         // The Claude program knows the models the chief's plan offers, more
         // recent than the snapshot pi was built with.
-        fetchModels: async ({ signal }) => {
+        async (_root, _key, signal) => {
             const program = await ready(() => {}, signal);
             const loaded = await import("./claude-query.ts");
             const offered = await loaded.offeredModels({ at, program }, signal);
-            if (offered.length === 0) return [];
-            return offered.flatMap((model) => {
-                const shape =
-                    known.get(model.value) ?? familyOf(snapshot, model.value);
-                if (shape === undefined) return [];
-                return [
-                    {
-                        ...shape,
-                        id: model.value,
-                        name: model.displayName || model.value,
-                        provider: PROVIDER,
-                    },
-                ];
-            });
+            return offered.map((model) => ({
+                id: model.value,
+                name: model.displayName || model.value,
+            }));
         },
-    });
+    );
     programs.set(made, () => {
         const from = local ? undefined : downloaded(home);
         if (!local && from === undefined) return undefined;

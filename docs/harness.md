@@ -93,8 +93,10 @@ fails.
 
 A model the snapshot knows keeps its shape; a newer one of a known
 family, such as `claude-opus-5-6`, takes the shape of the newest snapshot
-model of that family. The snapshot is therefore only the fallback, for a
-provider that is signed out, offline or unreachable.
+model of that family. OpenRouter's own list may name a model of no family
+the snapshot knows, which is served over OpenRouter's common API. The
+snapshot is therefore only the fallback, for a provider that is signed
+out, offline or unreachable.
 
 ### Provider limits
 
