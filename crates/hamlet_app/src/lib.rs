@@ -85,6 +85,7 @@ mod tests {
         let (woke, wakes) = std::sync::mpsc::channel();
         let mut app = App::new();
         app.add_plugins((
+            bevy::state::app::StatesPlugin,
             bevy::time::TimePlugin,
             ClientPlugin {
                 server: Some(ServerAddress {
