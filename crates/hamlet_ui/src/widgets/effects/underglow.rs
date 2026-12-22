@@ -17,6 +17,7 @@ use bevy::ui::{
 use super::control::ControlEffect;
 use super::wash::{Edge, wash};
 use super::{EffectColors, EffectSettings, ease, lit_panels};
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 
 /// The opacity of a lamp's glow about its mark at its brightest,
@@ -95,6 +96,7 @@ pub(super) fn update_underglow(
     set: Res<EffectSettings>,
     theme: Themed,
     mut glows: Query<Glowing>,
+    frames: Res<FrameNeed>,
 ) {
     let colors = EffectColors::of(&theme);
     let dt = time.delta_secs();
@@ -128,6 +130,9 @@ pub(super) fn update_underglow(
             && glow.filled == fills;
         if steady && (shown || level == 0.0) {
             continue;
+        }
+        if level != glow.level && level != want {
+            frames.need();
         }
         glow.level = level;
         glow.filled = fills;

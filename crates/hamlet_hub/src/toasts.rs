@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use bevy::app::{App, PreUpdate};
+use bevy::app::{App, PostUpdate, PreUpdate};
 use bevy::clipboard::Clipboard;
 use bevy::color::Color;
 use bevy::ecs::component::Component;
@@ -44,6 +44,7 @@ use hamlet_core::protocol::client::{
     Setup, SetupCause, WaitDetail,
 };
 use hamlet_core::toasts::{Offer, WatchRequest, Withdraw};
+use hamlet_core::ui::frames::FrameNeed;
 use hamlet_core::ui::styles::{
     ICON, action, buttons, card_name, close_button, note, quoted,
     status_mark,
@@ -81,7 +82,8 @@ const WIDTH: f32 = 430.0;
 const HAND: &str = "hand";
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Toasts>()
+    app.init_resource::<FrameNeed>()
+        .init_resource::<Toasts>()
         .init_resource::<Decreed>()
         .add_overlay(10, || stack().boxed())
         .add_observer(answered)
@@ -96,7 +98,15 @@ pub fn plugin(app: &mut App) {
             (raise, judged, keep.after(wait::follow), settle)
                 .chain()
                 .in_set(PanelSystems::Bind),
-        );
+        )
+        .add_systems(PostUpdate, ask_frames);
+}
+
+/// Asks for frames while any toast is shown.
+fn ask_frames(toasts: Res<Toasts>, frames: Res<FrameNeed>) {
+    if !toasts.shown.is_empty() {
+        frames.need();
+    }
 }
 
 /// The toasts on show, oldest first.

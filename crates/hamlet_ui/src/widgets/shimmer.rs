@@ -15,6 +15,7 @@ use bevy_fynix::ReducedMotion;
 use bevy_fynix::tokens::{TextTokens, Tone};
 use bevy_fynix::views::label;
 
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 use crate::{AnyView, Cx};
 
@@ -68,6 +69,7 @@ fn glide(
         (&mut TextColor, &mut TextFont),
         (With<TextSpan>, Without<Shimmer>),
     >,
+    frames: Res<FrameNeed>,
 ) {
     let (dim, bright) =
         (theme.tone(Tone::Dim), theme.tone(Tone::Body));
@@ -77,7 +79,9 @@ fn glide(
         - 0.5 * (TAU * (now % PULSE / PULSE) as f32).cos())
         * PULSE_REACH;
     let crossed = (now % PERIOD / PERIOD) as f32;
+    let mut any = false;
     for (children, font) in &words {
+        any = true;
         let count = children.len() as f32;
         // From before the first letter to past the last.
         let band = crossed * (count + 2.0 * SPREAD) - SPREAD;
@@ -101,5 +105,8 @@ fn glide(
                 *kept = font.clone();
             }
         }
+    }
+    if any {
+        frames.need();
     }
 }

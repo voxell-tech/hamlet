@@ -3,6 +3,7 @@
 //! client state; the window in `hamlet_app` does.
 
 pub mod fields;
+pub mod frames;
 pub mod kinds;
 pub mod markdown;
 pub mod rules;
@@ -22,6 +23,7 @@ use self::theme::HamletTheme;
 /// The theme, the widgets, the fields and Markdown.
 pub fn plugin(app: &mut App) {
     app.add_plugins((
+        frames::plugin,
         theme::plugin,
         widgets::plugin,
         fields::plugin,

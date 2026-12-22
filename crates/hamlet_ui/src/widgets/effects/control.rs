@@ -34,6 +34,7 @@ use super::{
     ControlSound, EffectColors, EffectSettings, Tuned, Variant, ease,
     flicker, pool,
 };
+use crate::frames::FrameNeed;
 use crate::theme::Themed;
 
 /// A button's animated state, each 0 to 1.
@@ -251,6 +252,7 @@ pub(super) fn animate(
     time: Res<Time>,
     tuned: Tuned,
     mut buttons: Query<Animated>,
+    frames: Res<FrameNeed>,
 ) {
     let set = tuned.get();
     let dt = time.delta_secs();
@@ -309,6 +311,9 @@ pub(super) fn animate(
         let steady = rest + (near - rest) * heat;
         if still && steady == 0.0 && effect.glow == 0.0 {
             continue;
+        }
+        if !still {
+            frames.need();
         }
         // A refusal shakes it side to side as it dies away.
         let slide =
@@ -678,7 +683,11 @@ pub(super) fn particles(
         &mut Node,
         &mut BackgroundColor,
     )>,
+    frames: Res<FrameNeed>,
 ) {
+    if !sparks.is_empty() {
+        frames.need();
+    }
     let colors = EffectColors::of(&theme);
     for (id, mut particle, mut node, mut fill) in &mut sparks {
         particle.age += time.delta_secs();
