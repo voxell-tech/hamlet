@@ -49,8 +49,8 @@ pub(crate) const FAUX: &str = "faux";
 
 /// The built-in providers whose models are also read from them once
 /// signed in to, so each model they list can be chosen, not only the
-/// ones the harness knew when it was built: OpenRouter's live list, and
-/// the Claude program's own list of the models a plan offers.
+/// ones the harness knew when it was built: OpenRouter's live list,
+/// and the Claude program's own list of the models a plan offers.
 const LIVE: [&str; 2] = ["openrouter", "claude"];
 
 /// Lays `before`, what was last read from a provider, over `list`,
