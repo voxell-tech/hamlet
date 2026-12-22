@@ -488,7 +488,13 @@ fn providers(world: &World) -> Vec<(String, String)> {
 }
 
 /// How well `model` answers every word of `search`, best lowest.
-fn rank(world: &World, model: &str, search: &str) -> Option<usize> {
+/// Only a search over favourites matches the provider's name.
+fn rank(
+    world: &World,
+    model: &str,
+    search: &str,
+    over_favorites: bool,
+) -> Option<usize> {
     let names = [
         model_name(model).to_lowercase(),
         model_title(world, model).to_lowercase(),
@@ -519,8 +525,9 @@ fn rank(world: &World, model: &str, search: &str) -> Option<usize> {
             .filter_map(|name| answers(name, word))
             .min()
             .or_else(|| {
-                (whole.contains(word) || provider.contains(word))
-                    .then_some(4)
+                (whole.contains(word)
+                    || (over_favorites && provider.contains(word)))
+                .then_some(4)
             })?;
         Some(sum + score)
     })
@@ -542,19 +549,23 @@ fn favourites(world: &World) -> Vec<String> {
         .collect()
 }
 
-/// The models the search finds, else those of the side chosen.
+/// The models the search finds of the side chosen, else those of
+/// the side chosen: a provider's, or the favourites.
 fn listed(world: &World) -> Vec<String> {
     let picking = world.resource::<Picking>();
-    let names = world
-        .get_resource::<Shelf>()
-        .into_iter()
-        .flat_map(|shelf| shelf.models.iter())
-        .map(|model| model.name.clone());
     let search = picking.search.trim().to_lowercase();
     if !search.is_empty() {
+        let over_favorites = matches!(picking.side, Side::Favorites);
+        let names: Vec<String> = match &picking.side {
+            Side::Favorites => favourites(world),
+            Side::Provider(id) => of_provider(world, id),
+        };
         let mut found = names
+            .into_iter()
             .filter_map(|name| {
-                Some((rank(world, &name, &search)?, name))
+                let score =
+                    rank(world, &name, &search, over_favorites)?;
+                Some((score, name))
             })
             .collect::<Vec<_>>();
         found.sort_by_key(|(score, name)| {
@@ -762,7 +773,6 @@ fn rail() -> impl View {
     keyed(
         derived(|world: &World| {
             let picking = world.resource::<Picking>();
-            let searching = !picking.search.trim().is_empty();
             let plans =
                 world.get_resource::<hamlet_settings::plans::Plans>();
             // A plan that refuses or runs short says so beside its
@@ -788,17 +798,13 @@ fn rail() -> impl View {
                     (id, name, warns)
                 })
                 .collect::<Vec<_>>();
-            (providers, picking.side.clone(), searching)
+            (providers, picking.side.clone())
         })
         .when(every_frame()),
-        |(providers, on, searching)| {
-            let searching = *searching;
+        |(providers, on)| {
             let tab = |side: Side, face: AnyView, name: String| {
                 let chosen = *on == side;
-                // Faded while a search runs over every provider.
-                let state = if searching {
-                    RailRow::Dimmed
-                } else if chosen {
+                let state = if chosen {
                     RailRow::Chosen
                 } else {
                     RailRow::Plain
@@ -942,10 +948,17 @@ fn models(agent: Entity, search: String) -> impl View {
                 favourites(world),
                 (!searching).then(|| picking.side.clone()),
                 older(world),
+                searching,
             )
         })
         .when(every_frame()),
-        move |(models, now, favorites, side, older)| {
+        move |(models, now, favorites, side, older, searching)| {
+            let searching = *searching;
+            let side = if searching {
+                side.clone().filter(|_| !favorites.is_empty())
+            } else {
+                side.clone()
+            };
             if models.is_empty() {
                 return match side {
                     None => nothing(
@@ -962,19 +975,21 @@ fn models(agent: Entity, search: String) -> impl View {
                     ),
                 };
             }
-            // A search runs over every provider.
+            // A search of the favourites runs over every provider
+            // they come from; a provider's search stays in it.
             let over = match side {
                 None => {
                     over_rows("From every provider", Detail::Source)
                 }
                 Some(_) => frame().boxed(),
             };
+            let side_shown = side.clone();
             let rows = models
                 .iter()
                 .map(|name| {
                     let at = favorites.iter().position(|f| f == name);
                     // Only favourites have keys.
-                    let cap = match (side, at) {
+                    let cap = match (&side_shown, at) {
                         (Some(Side::Favorites), Some(at)) => {
                             key_cap(at)
                         }
@@ -1467,6 +1482,11 @@ mod tests {
 
     /// The popup of `agent#2`'s model over a catalogue of two.
     fn picking() -> (App, Entity) {
+        picking_of(&["lantern::wren-large", "lantern::wren-mini"])
+    }
+
+    /// The popup of `agent#2`'s model over `names`.
+    fn picking_of(names: &[&str]) -> (App, Entity) {
         let mut app = panel_app();
         app.add_plugins(super::super::plugin)
             .add_observer(crate::chat::decreed)
@@ -1485,10 +1505,8 @@ mod tests {
             priced: protocol::ListedPriced::Unknown,
             title: String::new(),
         };
-        app.world_mut().resource_mut::<Shelf>().models = vec![
-            listed("lantern::wren-large"),
-            listed("lantern::wren-mini"),
-        ];
+        app.world_mut().resource_mut::<Shelf>().models =
+            names.iter().map(|name| listed(name)).collect();
         let ada = realm::named(app.world_mut(), "agent#2").unwrap();
         // The chip it hangs from, laid out.
         app.world_mut().spawn((
@@ -1506,6 +1524,41 @@ mod tests {
         );
         app.update();
         (app, ada)
+    }
+
+    /// The side chosen in the popup.
+    fn on_provider(app: &mut App, id: &str) {
+        app.world_mut().resource_mut::<Picking>().side =
+            Side::Provider(id.into());
+    }
+
+    #[test]
+    fn a_provider_search_finds_only_its_own_models() {
+        let (mut app, _) =
+            picking_of(&["lantern::wren-large", "ember::wren-old"]);
+        on_provider(&mut app, "lantern");
+        search(app.world_mut(), "wren");
+        app.update();
+        assert_eq!(listed(app.world()), ["lantern::wren-large"]);
+        // The provider's name does not match its models.
+        search(app.world_mut(), "ember");
+        app.update();
+        assert!(listed(app.world()).is_empty());
+        // Nor another provider's.
+        on_provider(&mut app, "ember");
+        app.update();
+        assert_eq!(listed(app.world()), ["ember::wren-old"]);
+    }
+
+    #[test]
+    fn a_favourites_search_finds_only_favourites() {
+        let (mut app, _) =
+            picking_of(&["lantern::wren-large", "ember::wren-old"]);
+        app.world_mut().resource_mut::<Favorites>().0 =
+            vec!["ember::wren-old".into()];
+        search(app.world_mut(), "wren");
+        app.update();
+        assert_eq!(listed(app.world()), ["ember::wren-old"]);
     }
 
     #[test]
