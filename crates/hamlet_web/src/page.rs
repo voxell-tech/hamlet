@@ -10,17 +10,19 @@ use bevy::camera::visibility::Visibility;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::message::MessageWriter;
 use bevy::ecs::observer::On;
 use bevy::ecs::query::{Has, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::{IntoScheduleConfigs, SystemSet};
 use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
+use bevy::state::state::{NextState, State};
 use bevy::time::{Real, Time};
 use bevy::ui::widget::Text;
 use bevy::ui::{Node, PositionType, percent};
 use bevy::ui_render::prelude::MaterialNode;
-use bevy::winit::{UpdateMode, WinitSettings};
+use bevy::window::RequestRedraw;
 use bevy_cef::prelude::{
     AddressChanged, BeginFrameInterval, CefPlugin, CommandLineConfig,
     PopupRequested, PreloadScripts, RequestNavigate, TitleChanged,
@@ -28,7 +30,7 @@ use bevy_cef::prelude::{
     WebviewTitle, WebviewUiMaterial,
 };
 use hamlet_core::client::ViewFolder;
-use hamlet_core::display::{FOCUSED_WAIT, Pace, UNFOCUSED_WAIT};
+use hamlet_core::display::WebPace;
 use hamlet_core::fynix::dock::{
     DockTab, DockTree, DropTarget, NodeId, TabId,
 };
@@ -58,10 +60,6 @@ const HELPER_APP: &str = "Hamlet Helper";
 /// window's frames and each of its frames shows for as long.
 const FRAME_GAP: Duration = Duration::from_millis(1);
 
-/// The frames the window draws each second while it is not in front
-/// and a page is in sight.
-const FRAMES_BEHIND: u64 = 30;
-
 /// How long a page is out of sight before it sleeps: it stops drawing
 /// and its timers slow, and it shows its last frame when it is back.
 const SLEEP_AFTER: Duration = Duration::from_secs(30);
@@ -83,7 +81,6 @@ pub(super) fn plugin(app: &mut App) {
         ..CefPlugin::default()
     })
     .insert_resource(BeginFrameInterval(FRAME_GAP))
-    .init_resource::<InSight>()
     .add_observer(follow_address)
     .add_observer(keep_title)
     .add_observer(open_popup)
@@ -94,7 +91,6 @@ pub(super) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(Opening)
                 .after(DeskCapture),
-            pace.after(Pace),
             name_tabs,
         ),
     );
@@ -151,10 +147,6 @@ pub(super) struct Opening;
 /// The webview of a Web panel.
 #[derive(Component)]
 pub(super) struct Page(pub PanelId);
-
-/// Whether any Web panel's page is in sight.
-#[derive(Resource, Default)]
-pub(super) struct InSight(pub bool);
 
 /// The time a page went out of sight.
 #[derive(Component)]
@@ -325,7 +317,9 @@ fn place(
     surfaces: Query<(Entity, &Surface)>,
     away: Query<Entity, With<Away>>,
     time: Res<Time<Real>>,
-    mut in_sight: ResMut<InSight>,
+    shown: Res<State<WebPace>>,
+    mut next: ResMut<NextState<WebPace>>,
+    mut redraw: MessageWriter<RequestRedraw>,
     mut commands: Commands,
     mut made: Local<Option<Entity>>,
 ) {
@@ -374,8 +368,10 @@ fn place(
             _ => {}
         }
     }
-    if in_sight.0 != any {
-        in_sight.0 = any;
+    let want = if any { WebPace::Shown } else { WebPace::Hidden };
+    if shown.get() != &want {
+        next.set(want);
+        redraw.write(RequestRedraw);
     }
 }
 
@@ -543,32 +539,6 @@ fn name_tabs(
             text.0 = name;
         }
     }
-}
-
-/// Draws every frame while a page is in sight and the window is in
-/// front, which the window's slow tick would starve, and at
-/// [`FRAMES_BEHIND`] while it is behind.
-fn pace(
-    in_sight: Res<InSight>,
-    mut winit: ResMut<WinitSettings>,
-    mut was: Local<bool>,
-) {
-    if in_sight.0 {
-        if winit.focused_mode != UpdateMode::Continuous {
-            winit.focused_mode = UpdateMode::Continuous;
-        }
-        let behind = UpdateMode::reactive(Duration::from_millis(
-            1000 / FRAMES_BEHIND,
-        ));
-        if winit.unfocused_mode != behind {
-            winit.unfocused_mode = behind;
-        }
-    } else if *was {
-        winit.focused_mode = UpdateMode::reactive(FOCUSED_WAIT);
-        winit.unfocused_mode =
-            UpdateMode::reactive_low_power(UNFOCUSED_WAIT);
-    }
-    *was = in_sight.0;
 }
 
 #[cfg(test)]

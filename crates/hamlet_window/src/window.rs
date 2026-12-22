@@ -12,14 +12,15 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::{
     resource_changed, resource_exists,
 };
-use bevy::ecs::system::{Commands, Local, Query, Res};
+use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
+use bevy::state::state::{NextState, OnEnter, State};
 use bevy::time::Time;
 use bevy::window::{
-    ExitCondition, Ime, PresentMode, PrimaryWindow, RequestRedraw,
-    Window, WindowCloseRequested, WindowPlugin,
+    CursorMoved, ExitCondition, Ime, PresentMode, PrimaryWindow,
+    RequestRedraw, Window, WindowCloseRequested, WindowPlugin,
     WindowResizeConstraints, WindowResized, WindowResolution,
 };
 use bevy::winit::{
@@ -27,9 +28,7 @@ use bevy::winit::{
 };
 use hamlet_core::client::ViewFolder;
 use hamlet_core::client::connection::Wake;
-use hamlet_core::display::{
-    FOCUSED_WAIT, FrameCap, UNFOCUSED_WAIT, Vsync,
-};
+use hamlet_core::display::{FrameCap, Interaction, Pacing, Vsync};
 use hamlet_core::remember::{RememberAppExt, unparsed};
 
 use crate::chrome;
@@ -47,12 +46,13 @@ pub fn plugin(app: &mut App) {
         |vsync, kept| vsync.0 = kept,
     )
     .remember::<FrameCap>("frame_cap")
-    .insert_resource(winit_settings())
+    .insert_resource(sleeping_settings())
     // Here too for an app without the input and window plugins.
     .add_message::<KeyboardInput>()
     .add_message::<Ime>()
     .add_message::<MouseButtonInput>()
     .add_message::<MouseWheel>()
+    .add_message::<CursorMoved>()
     .add_message::<RequestRedraw>()
     .add_systems(
         Startup,
@@ -64,10 +64,13 @@ pub fn plugin(app: &mut App) {
         (
             intercept_close,
             remember_size,
-            settle_after_input,
+            choose_interaction,
             sync.run_if(resource_changed::<Vsync>),
         ),
     )
+    .add_systems(OnEnter(Pacing::Sleeping), sleep)
+    .add_systems(OnEnter(Pacing::Thirty), animate)
+    .add_systems(OnEnter(Pacing::Interactive), interact)
     .add_systems(Last, limit_frames);
 }
 
@@ -93,10 +96,22 @@ fn sync(
     }
 }
 
-/// Delays the end of a frame until the cap's interval has passed
-/// since the last one.
-fn limit_frames(cap: Res<FrameCap>, mut due: Local<Option<Instant>>) {
-    let Some(interval) = cap.interval() else {
+/// Delays the end of a frame until the active cap's interval has
+/// passed since the last one.
+fn limit_frames(
+    cap: Res<FrameCap>,
+    pacing: Res<State<Pacing>>,
+    mut due: Local<Option<Instant>>,
+) {
+    let pace = match pacing.get() {
+        Pacing::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
+        Pacing::Sleeping | Pacing::Interactive => None,
+    };
+    let interval = match (cap.interval(), pace) {
+        (Some(cap), Some(pace)) => Some(cap.max(pace)),
+        (cap, pace) => cap.or(pace),
+    };
+    let Some(interval) = interval else {
         *due = None;
         return;
     };
@@ -104,15 +119,7 @@ fn limit_frames(cap: Res<FrameCap>, mut due: Local<Option<Instant>>) {
     // Behind, as after an idle wait, there are no frames to catch up.
     let start = due.map_or(now, |due| due.max(now));
     if start > now {
-        // The thread's sleep can overshoot by milliseconds, notably
-        // on Windows, so the last of the wait is a spin-wait.
-        const SPIN: Duration = Duration::from_millis(2);
-        if let Some(rest) = (start - now).checked_sub(SPIN) {
-            std::thread::sleep(rest);
-        }
-        while Instant::now() < start {
-            std::hint::spin_loop();
-        }
+        std::thread::sleep(start - now);
     }
     *due = Some(start + interval);
 }
@@ -197,42 +204,64 @@ pub(crate) fn remember_size(
     }
 }
 
-/// The frames drawn after an input. The UI shows some of what an
-/// input changes a frame or two later, as a field that grows by the
-/// line just typed, and the reactive loop would draw that only at its
-/// next tick.
+/// The frames kept interactive after an input.
 const SETTLE_FRAMES: u8 = 4;
 
-/// Draws the next frames at the display's rate after a key, a typed
-/// text, a button or a scroll.
-fn settle_after_input(
+fn choose_interaction(
+    interaction: Res<State<Interaction>>,
     mut keys: MessageReader<KeyboardInput>,
     mut ime: MessageReader<Ime>,
     mut buttons: MessageReader<MouseButtonInput>,
     mut wheel: MessageReader<MouseWheel>,
+    mut cursors: MessageReader<CursorMoved>,
     mut left: Local<u8>,
+    mut next: ResMut<NextState<Interaction>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let inputs = keys.read().count()
         + ime.read().count()
         + buttons.read().count()
-        + wheel.read().count();
+        + wheel.read().count()
+        + cursors.read().count();
     if inputs > 0 {
         *left = SETTLE_FRAMES;
     }
-    if *left > 0 {
+    let active = *left > 0;
+    let want = if active {
         *left -= 1;
+        Interaction::Active
+    } else {
+        Interaction::Idle
+    };
+    let changed = interaction.get() != &want;
+    if changed {
+        next.set(want);
+    }
+    // Let the frames that show a field growing after an input draw
+    // even while the window is otherwise sleeping.
+    if changed || active {
         redraw.write(RequestRedraw);
     }
 }
 
-fn winit_settings() -> WinitSettings {
+fn sleeping_settings() -> WinitSettings {
+    let mode = UpdateMode::reactive_low_power(Duration::MAX);
     WinitSettings {
-        focused_mode: UpdateMode::reactive(FOCUSED_WAIT),
-        unfocused_mode: UpdateMode::reactive_low_power(
-            UNFOCUSED_WAIT,
-        ),
+        focused_mode: mode,
+        unfocused_mode: mode,
     }
+}
+
+fn sleep(mut winit: ResMut<WinitSettings>) {
+    *winit = sleeping_settings();
+}
+
+fn animate(mut winit: ResMut<WinitSettings>) {
+    *winit = WinitSettings::continuous();
+}
+
+fn interact(mut winit: ResMut<WinitSettings>) {
+    *winit = WinitSettings::continuous();
 }
 
 /// Wakes the reactive loop when the connection delivers a frame,
@@ -264,6 +293,7 @@ pub(crate) fn quit(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use bevy::app::AppExit;
+    use bevy::ecs::message::Messages;
     use bevy::ecs::query::With;
     use bevy::state::app::StatesPlugin;
     use bevy::window::PrimaryWindow;
@@ -275,6 +305,7 @@ mod tests {
         let dir = Scratch::new(tag);
         let mut app = App::new();
         app.add_plugins(StatesPlugin)
+            .add_plugins(hamlet_core::display::plugin)
             .add_message::<WindowCloseRequested>()
             .add_message::<WindowResized>()
             .init_resource::<Time>()
@@ -292,6 +323,97 @@ mod tests {
             .single(world)
             .unwrap()
             .clone()
+    }
+
+    fn modes(app: &App) -> (UpdateMode, UpdateMode) {
+        let settings = app.world().resource::<WinitSettings>();
+        (settings.focused_mode, settings.unfocused_mode)
+    }
+
+    fn asked_redraw(app: &mut App) -> bool {
+        let messages =
+            app.world_mut().resource_mut::<Messages<RequestRedraw>>();
+        let asked = !messages.is_empty();
+        messages.clear();
+        asked
+    }
+
+    #[test]
+    fn sleeping_waits_only_for_events() {
+        let (app, _dir) = app("window-sleeping");
+        let asleep = UpdateMode::reactive_low_power(Duration::MAX);
+        assert_eq!(modes(&app), (asleep, asleep));
+        assert_eq!(
+            app.world().resource::<State<Pacing>>().get(),
+            &Pacing::Sleeping
+        );
+    }
+
+    #[test]
+    fn visible_and_interactive_paces_run_continuously() {
+        let (mut app, _dir) = app("window-active-paces");
+        app.world_mut()
+            .resource_mut::<NextState<hamlet_core::display::WorldPace>>()
+            .set(hamlet_core::display::WorldPace::Near);
+        app.update();
+        assert_eq!(
+            app.world().resource::<State<Pacing>>().get(),
+            &Pacing::Thirty
+        );
+        assert_eq!(
+            modes(&app),
+            (UpdateMode::Continuous, UpdateMode::Continuous)
+        );
+
+        app.world_mut()
+            .resource_mut::<NextState<Interaction>>()
+            .set(Interaction::Active);
+        app.update();
+        assert_eq!(
+            app.world().resource::<State<Pacing>>().get(),
+            &Pacing::Interactive
+        );
+        assert_eq!(
+            modes(&app),
+            (UpdateMode::Continuous, UpdateMode::Continuous)
+        );
+    }
+
+    #[test]
+    fn input_keeps_four_frames_interactive_then_settles() {
+        let (mut app, _dir) = app("window-input-settles");
+        let primary = app
+            .world_mut()
+            .query_filtered::<bevy::ecs::entity::Entity, With<PrimaryWindow>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().write_message(CursorMoved {
+            window: primary,
+            position: bevy::math::Vec2::ZERO,
+            delta: None,
+        });
+        app.update();
+        assert!(asked_redraw(&mut app));
+        app.update();
+        assert!(asked_redraw(&mut app));
+        assert_eq!(
+            app.world().resource::<State<Interaction>>().get(),
+            &Interaction::Active
+        );
+        for _ in 0..3 {
+            app.update();
+            assert!(asked_redraw(&mut app));
+        }
+        assert_eq!(
+            app.world().resource::<State<Interaction>>().get(),
+            &Interaction::Active
+        );
+        app.update();
+        assert!(!asked_redraw(&mut app));
+        assert_eq!(
+            app.world().resource::<State<Interaction>>().get(),
+            &Interaction::Idle
+        );
     }
 
     #[test]

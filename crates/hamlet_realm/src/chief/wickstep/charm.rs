@@ -4,7 +4,6 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
 use hamlet_vfx::magic::chance;
 use hamlet_vfx::mark::{MarkMaterial, Marks, Shape, lie};
 
@@ -127,12 +126,10 @@ pub(in crate::chief) fn cast(
     mut motes: Query<(Entity, &Mote, &mut Transform), Without<Rune>>,
     mut materials: ResMut<Assets<MarkMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     if runes.is_empty() && motes.is_empty() {
         return;
     }
-    redraw.write(RequestRedraw);
     for (entity, rune, mut at) in &mut runes {
         let u = (clock.t - rune.began) / rune.long;
         if !(0.0..1.0).contains(&u) {

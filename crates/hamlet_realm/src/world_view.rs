@@ -8,7 +8,7 @@ use bevy::camera::{
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
-use bevy::ecs::message::MessageReader;
+use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::ecs::query::{Or, With, Without};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -24,16 +24,14 @@ use bevy::render::render_resource::{
     TextureDimension, TextureFormat, TextureUsages,
 };
 use bevy::state::app::AppExtStates;
-use bevy::state::condition::in_state;
 use bevy::state::state::{NextState, OnEnter, State, States};
 use bevy::time::Time;
 use bevy::ui::widget::ViewportNode;
 use bevy::ui::{Display, Node, Overflow, UiSystems, px};
-use bevy::window::{PrimaryWindow, Window, WindowOccluded};
-use bevy::winit::{UpdateMode, WinitSettings};
-use hamlet_core::client::realm::Busy;
-use hamlet_core::client::waits::Waiting;
-use hamlet_core::display::{FOCUSED_WAIT, Pace};
+use bevy::window::{
+    PrimaryWindow, RequestRedraw, Window, WindowOccluded,
+};
+use hamlet_core::display::WorldPace;
 use hamlet_core::fynix::ViewExt;
 use hamlet_core::fynix::dock::{DockTree, DockWindowKind};
 use hamlet_core::fynix::views::{
@@ -49,8 +47,8 @@ use crate::beacon::{Badge, Beacon};
 use crate::bubble::Bubble;
 use crate::hand::Readout;
 use crate::needs::NeedTag;
-use crate::pick::{NameTag, Sign, WorldSurface};
-use crate::sky::SkySettings;
+use crate::pick::{NameTag, Sign, Stance, WorldSurface};
+use crate::sky::{CameraSettings, SkySettings};
 use crate::{Hour, North, RealmSystems, Sky, Stage, WorldCamera};
 
 type WorldCameras<'w, 's> = Query<
@@ -80,14 +78,13 @@ pub(crate) fn plugin(app: &mut App) {
         |north| north.0,
         |north, kept: f32| north.0 = kept.rem_euclid(360.0),
     )
-    .init_resource::<Gliding>()
     .add_systems(Startup, start_north)
     .insert_resource(crate::pick::NoNameTag)
     .add_systems(
         Update,
         (
             (glide_sky, drive).chain().in_set(RealmSystems::Steer),
-            pace.run_if(in_state(WorldShown::Shown)).in_set(Pace),
+            choose_pace.after(RealmSystems::Bridge),
             adopt_tags,
             follow_scale,
             watch_panel.run_if(resource_exists::<DockTree>),
@@ -103,6 +100,10 @@ pub(crate) fn plugin(app: &mut App) {
     .add_systems(OnEnter(WorldShown::Shown), draw)
     .add_systems(OnEnter(WorldShown::Hidden), rest);
 }
+
+/// A view farther than this many starting camera distances stays at
+/// the autonomous cadence while it is moved by hand.
+const FAR_VIEW: f32 = 4.0;
 
 /// Whether the realm panel is in front in a window that can be seen,
 /// so that the window draws the world.
@@ -124,6 +125,7 @@ fn watch_panel(
     mut occluded: Local<bool>,
     shown: Res<State<WorldShown>>,
     mut next: ResMut<NextState<WorldShown>>,
+    mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let (entity, window) = *window;
     for occlusion in occlusions.read() {
@@ -143,6 +145,7 @@ fn watch_panel(
     };
     if *shown.get() != want {
         next.set(want);
+        redraw.write(RequestRedraw);
     }
 }
 
@@ -206,10 +209,6 @@ fn start_north(target: Res<NorthTarget>, mut north: ResMut<North>) {
     north.0 = target.0;
 }
 
-/// True while the sky glides to the hour or the north chosen.
-#[derive(Resource, Default)]
-pub(crate) struct Gliding(bool);
-
 /// The share of what is left that the sky closes each second.
 const GLIDE: f32 = 4.0;
 
@@ -225,7 +224,6 @@ pub(crate) fn glide_sky(
     target: Res<NorthTarget>,
     mut north: ResMut<North>,
     mut hour: ResMut<Hour>,
-    mut gliding: ResMut<Gliding>,
     mut began: Local<bool>,
 ) {
     let k = if *began {
@@ -257,9 +255,6 @@ pub(crate) fn glide_sky(
     };
     if north.0 != at {
         north.0 = at;
-    }
-    if gliding.0 != (turning || swinging) {
-        gliding.0 = turning || swinging;
     }
 }
 
@@ -439,21 +434,29 @@ pub(crate) fn drive(
     }
 }
 
-/// Draws every frame while something moves, else at the slow tick.
-pub(crate) fn pace(
-    busy: Query<(), With<Busy>>,
-    waiting: Query<(), With<Waiting>>,
-    gliding: Res<Gliding>,
-    mut winit: ResMut<WinitSettings>,
+fn choose_pace(
+    shown: Res<State<WorldShown>>,
+    pace: Res<State<WorldPace>>,
+    stance: Res<Stance>,
+    camera: Res<CameraSettings>,
+    mut next: ResMut<NextState<WorldPace>>,
+    mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let moving = !busy.is_empty() || !waiting.is_empty() || gliding.0;
-    let mode = if moving {
-        UpdateMode::Continuous
-    } else {
-        UpdateMode::reactive(FOCUSED_WAIT)
+    let want = match shown.get() {
+        WorldShown::Hidden => WorldPace::Hidden,
+        WorldShown::Shown => {
+            if stance.0.is_some_and(|(distance, _)| {
+                distance >= camera.distance * FAR_VIEW
+            }) {
+                WorldPace::Far
+            } else {
+                WorldPace::Near
+            }
+        }
     };
-    if winit.focused_mode != mode {
-        winit.focused_mode = mode;
+    if pace.get() != &want {
+        next.set(want);
+        redraw.write(RequestRedraw);
     }
 }
 

@@ -21,7 +21,6 @@ use bevy::render::render_resource::{
     SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
 use bevy::shader::{ShaderRef, load_shader_library};
-use bevy::window::RequestRedraw;
 
 use crate::ground::{PagesUniform, blank_pages};
 use crate::wind::WindSettings;
@@ -507,16 +506,13 @@ pub struct Waves;
 /// second.
 const TURN: f32 = 2.0;
 
-/// Sets the water's time, and requests frames while water is
-/// in view.
+/// Sets the water's time.
 pub(crate) fn flow(
     now: Res<Now>,
     offset: Res<NowOffset>,
     set: Res<WaterSettings>,
     wind: Res<WindSettings>,
-    waves: Query<&ViewVisibility, With<Waves>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
-    mut redraw: MessageWriter<RequestRedraw>,
     mut told: Local<Option<(f32, NowOffset)>>,
     mut heading: Local<Option<f32>>,
 ) {
@@ -554,8 +550,5 @@ pub(crate) fn flow(
             water.extension.water.time = time;
             water.extension.water.wind = way;
         }
-    }
-    if waves.iter().any(|seen| seen.get()) {
-        redraw.write(RequestRedraw);
     }
 }

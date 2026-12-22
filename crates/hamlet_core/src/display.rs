@@ -1,11 +1,78 @@
 //! How the window draws: whether it waits for the display, the most
-//! frames a second, and how often it updates when nothing moves.
+//! frames a second, and how often it updates.
 
 use std::time::Duration;
 
+use bevy::app::App;
 use bevy::ecs::resource::Resource;
-use bevy::ecs::schedule::SystemSet;
+use bevy::state::app::AppExtStates;
+use bevy::state::state::{ComputedStates, States};
 use serde::{Deserialize, Serialize};
+
+pub fn plugin(app: &mut App) {
+    app.init_state::<WorldPace>()
+        .init_state::<WebPace>()
+        .init_state::<Interaction>()
+        .add_computed_state::<Pacing>();
+}
+
+/// How often the visible realm needs frames.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum WorldPace {
+    #[default]
+    Hidden,
+    Near,
+    Far,
+}
+
+/// Whether a Web page is visible.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum WebPace {
+    #[default]
+    Hidden,
+    Shown,
+}
+
+/// Whether input needs display-rate frames.
+#[derive(
+    States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
+pub enum Interaction {
+    #[default]
+    Idle,
+    Active,
+}
+
+/// How often the window draws.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Pacing {
+    Sleeping,
+    Thirty,
+    Interactive,
+}
+
+impl ComputedStates for Pacing {
+    type SourceStates = (WorldPace, WebPace, Interaction);
+
+    fn compute(
+        (world, web, interaction): Self::SourceStates,
+    ) -> Option<Self> {
+        let interactive = interaction == Interaction::Active
+            && (web == WebPace::Shown || world == WorldPace::Near);
+        Some(if interactive {
+            Self::Interactive
+        } else if web == WebPace::Shown || world != WorldPace::Hidden
+        {
+            Self::Thirty
+        } else {
+            Self::Sleeping
+        })
+    }
+}
 
 /// Whether the window waits for the display before it shows each
 /// frame, so that no frame shows torn. On unless the chief turned it
@@ -62,15 +129,59 @@ impl FrameCap {
     }
 }
 
-/// The longest the window waits for an update while it has the focus
-/// and nothing asks for a frame.
-pub const FOCUSED_WAIT: Duration = Duration::from_millis(50);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// The longest it waits while it has not the focus.
-pub const UNFOCUSED_WAIT: Duration = Duration::from_millis(250);
+    fn pacing(
+        world: WorldPace,
+        web: WebPace,
+        interaction: Interaction,
+    ) -> Pacing {
+        Pacing::compute((world, web, interaction)).unwrap()
+    }
 
-/// Where a part sets how often the window updates from what it shows.
-/// A part that must draw every frame for something of its own sets it
-/// after this.
-#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Pace;
+    #[test]
+    fn pacing_uses_the_highest_visible_need() {
+        assert_eq!(
+            pacing(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Idle,
+            ),
+            Pacing::Sleeping
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Near,
+                WebPace::Hidden,
+                Interaction::Idle,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Near,
+                WebPace::Hidden,
+                Interaction::Active,
+            ),
+            Pacing::Interactive
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Far,
+                WebPace::Hidden,
+                Interaction::Active,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pacing(
+                WorldPace::Hidden,
+                WebPace::Shown,
+                Interaction::Active,
+            ),
+            Pacing::Interactive
+        );
+    }
+}
