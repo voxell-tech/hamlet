@@ -103,6 +103,23 @@ fn paired(
 }
 
 /// Says hello as `device`; the challenge it is given, if any.
+/// Says hello as `device`; the challenge it is given, else the code
+/// it was closed with.
+fn hello_closed(served: &mut Served, device: u64) -> Option<u16> {
+    stranger(served);
+    send(
+        served,
+        &json!({"type": "hello", "v": "0.1.0", "device": device}),
+    );
+    let (sent, closed) = served.sent_and_closed();
+    let sent = without_state(sent);
+    assert!(
+        sent.is_empty(),
+        "a refused hello gets no challenge: {sent:#?}"
+    );
+    closed.first().copied()
+}
+
 fn hello_as(served: &mut Served, device: u64) -> Option<[u8; 32]> {
     stranger(served);
     send(
@@ -277,7 +294,7 @@ async fn a_revoked_device_is_closed_and_refused_with_4005() {
     let (_, closed) = served.sent_and_closed();
     assert_eq!(closed, [4005]);
     // Its hello is refused before any challenge.
-    assert_eq!(hello_as(&mut served, device), None);
+    assert_eq!(hello_closed(&mut served, device), Some(4005));
 }
 
 #[tokio::test]
@@ -380,14 +397,14 @@ async fn a_challenge_is_good_once() {
 async fn an_unknown_device_closes_with_4001_and_a_hello_gives_one_way()
  {
     let mut served = Served::new();
-    assert_eq!(hello_as(&mut served, 99), None);
+    assert_eq!(hello_closed(&mut served, 99), Some(4001));
     // The local device has no key to prove.
     let local = {
         let mut core = served.core();
         let db = core.realm.store().connection();
         devices::local(db).unwrap().unwrap().id
     };
-    assert_eq!(hello_as(&mut served, local.0 as u64), None);
+    assert_eq!(hello_closed(&mut served, local.0 as u64), Some(4001));
     // A hello with a token and a device, or with neither.
     for hello in [
         json!({"type": "hello", "v": "0.1.0", "token": "t", "device": 1}),

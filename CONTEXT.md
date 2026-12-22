@@ -14,7 +14,7 @@ _Avoid_: user, owner, admin
 **Device**:
 A machine a chief reaches the server from, with a name, a key of its own
 and a level (`view`, `chat` or `full`). The server's own machine is the
-`local` one. Revoked at once from Settings.
+`local` one.
 _Avoid_: client machine, session, peer, account, user
 
 **Pairing**:

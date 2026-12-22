@@ -102,6 +102,8 @@ fn take_in_client_event(
                 return Ok(());
             }
             Event::Gone(client) => {
+                // Its device is no longer online.
+                core.publish();
                 // Its hooks and observers take what the client held,
                 // and its uploads go with it.
                 core.terminals.gone(client);
