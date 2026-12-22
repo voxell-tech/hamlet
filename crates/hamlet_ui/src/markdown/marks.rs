@@ -389,7 +389,7 @@ mod tests {
             body: 13.0,
             small: 12.0,
             reference: Color::WHITE,
-            mention: Color::YELLOW,
+            mention: Color::srgb(1.0, 1.0, 0.0),
             dim: Color::WHITE,
             bar: Color::WHITE,
             code_fill: Color::WHITE,
