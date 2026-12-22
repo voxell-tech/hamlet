@@ -100,7 +100,6 @@ interprocess = "2"
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 # SQLite itself, built in, for Diesel.
 libsqlite3-sys = { version = "0.38", features = ["bundled"] }
-keyring = "4"
 libc = "0.2"
 # Microsoft's sandbox: ProcessContainer on Windows, bubblewrap on Linux and
 # Seatbelt on macOS, behind one API (ADR 0020).
@@ -110,7 +109,6 @@ notify = "8.2"
 # The text layout Bevy's text is built on, for selecting drawn words.
 # Held to the version `bevy_text` uses, so its layouts are this crate's.
 parley = { version = "0.11", default-features = false, features = ["std"] }
-process-wrap = { version = "10.0.1", features = ["tokio1"] }
 pty-process = { version = "0.5", features = ["async"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
