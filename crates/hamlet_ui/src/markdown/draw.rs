@@ -132,6 +132,10 @@ fn anchored(
     for mut span in spans {
         let anchor = match span.link.take() {
             Some(Target::Web(address)) => Some(Anchor::Web(address)),
+            Some(Target::Skill(_)) => {
+                span.style.skill = true;
+                None
+            }
             Some(Target::Path(path)) => paths
                 .and_then(|resolve| resolve(world, under, &path))
                 .map(Anchor::File),
@@ -245,11 +249,13 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                     bold,
                     italic,
                     code,
+                    skill,
                     strike,
                 } = span.style;
-                let tone = match anchor {
-                    Some(_) => Tone::Accent,
-                    None => ink.tone,
+                let tone = match (anchor.is_some(), skill) {
+                    (true, _) => Tone::Accent,
+                    (false, true) => Tone::Reference,
+                    _ => ink.tone,
                 };
                 let style = if italic {
                     FontStyle::Italic
@@ -263,7 +269,7 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                     .unwrap_or_default();
                 let font = TextFont {
                     font: faces.face(face, style),
-                    font_size: FontSize::Px(if code {
+                    font_size: FontSize::Px(if code || skill {
                         size - 1.0
                     } else {
                         size
@@ -291,6 +297,14 @@ fn set_rich(spans: &[Span], ink: Ink, setting: Setting) -> AnyView {
                 if code {
                     entity.insert((
                         MonoText,
+                        TextColor(theme.tone(Tone::Reference)),
+                        TextBackgroundColor(
+                            theme.palette.status.info.fill,
+                        ),
+                    ));
+                }
+                if skill {
+                    entity.insert((
                         TextColor(theme.tone(Tone::Reference)),
                         TextBackgroundColor(
                             theme.palette.status.info.fill,
@@ -618,7 +632,9 @@ pub fn picture_words(
 ) -> AnyView {
     let written = match target {
         Target::Web(address) => address,
-        Target::Path(path) | Target::Agent(path) => path,
+        Target::Path(path)
+        | Target::Agent(path)
+        | Target::Skill(path) => path,
     };
     let link = Span {
         text: if caption.is_empty() { written } else { caption }
@@ -709,6 +725,17 @@ pub fn typed_with(
                             Some(_) => run
                                 .color(accent)
                                 .underline(LineColor::Text),
+                            None if piece.starts_with('$') => run
+                                .color(
+                                    cx.theme().tone(Tone::Reference),
+                                )
+                                .background(
+                                    cx.theme()
+                                        .palette
+                                        .status
+                                        .info
+                                        .fill,
+                                ),
                             None => run,
                         });
                         leads.push(anchor.clone());
@@ -790,7 +817,11 @@ fn paged(mut blocks: Vec<Block>) -> Vec<Block> {
         for span in spans {
             if matches!(
                 span.link,
-                Some(Target::Path(_) | Target::Agent(_))
+                Some(
+                    Target::Path(_)
+                        | Target::Agent(_)
+                        | Target::Skill(_)
+                )
             ) {
                 span.link = None;
                 span.style.code = true;
@@ -962,6 +993,40 @@ mod tests {
                 "@Usability".to_string(),
                 Some(Anchor::Agent("agent#2".into()))
             )]
+        );
+    }
+
+    #[test]
+    fn a_skill_call_is_tinted_as_a_reference() {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default());
+        theme::show(app.world_mut(), HamletTheme::designed());
+        mount::<HamletTheme>(
+            app.world_mut(),
+            fixed("Call $purge-merged for $5.", Tone::Body),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let spans = world
+            .query::<(&TextSpan, Option<&TextBackgroundColor>)>()
+            .iter(world)
+            .map(|(text, background)| {
+                (text.0.clone(), background.is_some())
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            spans.iter().any(|(text, tinted)| {
+                text == "$purge-merged" && *tinted
+            }),
+            "{spans:?}"
+        );
+        assert!(
+            spans.iter().any(|(text, tinted)| {
+                text.contains("$5") && !*tinted
+            }),
+            "{spans:?}"
         );
     }
 

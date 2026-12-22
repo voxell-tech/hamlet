@@ -121,6 +121,7 @@ impl Reader {
             bold: self.bold > 0,
             italic: self.italic > 0,
             code,
+            skill: false,
             strike: self.strike > 0,
         };
         let link = self.links.last().cloned().flatten();
