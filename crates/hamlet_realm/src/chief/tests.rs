@@ -2,7 +2,7 @@ use bevy::transform::TransformPlugin;
 use hamlet_core::testing::Scratch;
 
 use super::mascot::Doing;
-use super::wickstep::Rune;
+use super::wickstep::{Phase, Rune};
 use super::*;
 use crate::Clock;
 use crate::generator::Passage;
@@ -105,7 +105,7 @@ impl Cast {
     fn until(&mut self, stay: Stay) -> f32 {
         for frame in 0..600 {
             let mascot = self.mascot();
-            if mascot.stay == stay && !mascot.is_stepping() {
+            if mascot.stay == stay && mascot.phase == Phase::Lit {
                 return frame as f32 / 60.0;
             }
             self.run(1.0 / 60.0);

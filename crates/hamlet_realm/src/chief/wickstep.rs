@@ -134,11 +134,6 @@ impl Mascot {
             self.changed = now;
         }
     }
-
-    /// True when it is in the middle of a Wickstep.
-    pub(crate) fn is_stepping(&self) -> bool {
-        self.phase != Phase::Lit
-    }
 }
 
 /// The rotation about Y that turns +Z to face along `way`.
