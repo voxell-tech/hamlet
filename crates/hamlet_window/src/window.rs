@@ -78,7 +78,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnEnter(Pacing::Sleeping), sleep)
         .add_systems(OnEnter(Pacing::Waiting), wait)
         .add_systems(OnEnter(Pacing::Behind), behind)
-        .add_systems(OnEnter(Pacing::Thirty), animate)
+        .add_systems(OnEnter(Pacing::Sixty), animate)
         .add_systems(OnEnter(Pacing::Interactive), interact)
         .add_systems(
             Last,
@@ -118,6 +118,19 @@ fn frame_start(
     last.map_or(now, |last| (last + interval).max(now))
 }
 
+/// The interval between frames for the cap and pace in force, never
+/// shorter than the sixty frames a second ceiling.
+fn frame_interval(cap: FrameCap, pacing: Pacing) -> Duration {
+    let pace = match pacing {
+        Pacing::Sixty => Duration::from_secs_f64(1.0 / 60.0),
+        Pacing::Sleeping
+        | Pacing::Waiting
+        | Pacing::Behind
+        | Pacing::Interactive => Duration::ZERO,
+    };
+    cap.interval().max(pace)
+}
+
 /// Delays the end of a frame until the active cap's interval has
 /// passed since the last one.
 fn limit_frames(
@@ -125,21 +138,7 @@ fn limit_frames(
     pacing: Res<State<Pacing>>,
     mut last: Local<Option<Instant>>,
 ) {
-    let pace = match pacing.get() {
-        Pacing::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
-        Pacing::Sleeping
-        | Pacing::Waiting
-        | Pacing::Behind
-        | Pacing::Interactive => None,
-    };
-    let interval = match (cap.interval(), pace) {
-        (Some(cap), Some(pace)) => Some(cap.max(pace)),
-        (cap, pace) => cap.or(pace),
-    };
-    let Some(interval) = interval else {
-        *last = None;
-        return;
-    };
+    let interval = frame_interval(*cap, *pacing.get());
     let now = Instant::now();
     // Behind, as after an idle wait, there are no frames to catch up.
     let start = frame_start(*last, now, interval);
@@ -495,7 +494,7 @@ mod tests {
         app.update();
         assert_eq!(
             app.world().resource::<State<Pacing>>().get(),
-            &Pacing::Thirty
+            &Pacing::Sixty
         );
         assert_eq!(
             modes(&app),
@@ -525,7 +524,7 @@ mod tests {
         app.update();
         assert_eq!(
             app.world().resource::<State<Pacing>>().get(),
-            &Pacing::Thirty
+            &Pacing::Sixty
         );
         let world = app.world_mut();
         world
@@ -561,7 +560,7 @@ mod tests {
         app.update();
         assert_eq!(
             app.world().resource::<State<Pacing>>().get(),
-            &Pacing::Thirty
+            &Pacing::Sixty
         );
         assert_eq!(
             modes(&app),
@@ -578,6 +577,28 @@ mod tests {
                 UpdateMode::reactive_low_power(Duration::MAX),
                 UpdateMode::reactive_low_power(Duration::MAX),
             )
+        );
+    }
+
+    #[test]
+    fn frame_interval_caps_interactive_at_sixty() {
+        let sixty = Duration::from_secs_f64(1.0 / 60.0);
+        let thirty = Duration::from_secs_f64(1.0 / 30.0);
+        assert_eq!(
+            frame_interval(FrameCap::Sixty, Pacing::Interactive),
+            sixty
+        );
+        assert_eq!(
+            frame_interval(FrameCap::Sixty, Pacing::Sixty),
+            sixty
+        );
+        assert_eq!(
+            frame_interval(FrameCap::Thirty, Pacing::Interactive),
+            thirty
+        );
+        assert_eq!(
+            frame_interval(FrameCap::Thirty, Pacing::Sixty),
+            thirty
         );
     }
 
