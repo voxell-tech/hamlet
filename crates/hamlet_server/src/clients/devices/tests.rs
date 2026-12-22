@@ -113,9 +113,10 @@ fn hello_closed(served: &mut Served, device: u64) -> Option<u16> {
     );
     let (sent, closed) = served.sent_and_closed();
     let sent = without_state(sent);
+    // A refusal tells why, then closes, and gives no challenge.
     assert!(
-        sent.is_empty(),
-        "a refused hello gets no challenge: {sent:#?}"
+        matches!(sent.as_slice(), [] | [ServerMessage::Fault(_)]),
+        "a refused hello gets a fault or nothing: {sent:#?}"
     );
     closed.first().copied()
 }
