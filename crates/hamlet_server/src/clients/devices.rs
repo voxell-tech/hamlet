@@ -228,6 +228,7 @@ impl Core<'_, '_> {
             at,
         )?;
         info!("device {} ({}) connected", device.id, device.name);
+        self.connections.greet(client);
         self.answer(
             client,
             ServerMessage::Welcome(protocol::Welcome {

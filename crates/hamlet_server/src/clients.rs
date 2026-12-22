@@ -43,7 +43,7 @@ use crate::realm::credentials::Credentials;
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.add_message::<OutgoingClientMessage>()
-        .init_resource::<QueuedClients>()
+        .init_resource::<Greeting>()
         .add_observer(requests::left)
         .add_plugins((handlers::plugin, commands::plugin));
 }
@@ -118,16 +118,17 @@ pub(crate) struct Connections<'w, 's> {
         (Entity, &'static OwedReplyTo, &'static OwedReply),
     >,
     outgoing_messages: ResMut<'w, Messages<OutgoingClientMessage>>,
-    /// The clients with a message queued for them that has not gone.
-    pub queued: ResMut<'w, QueuedClients>,
+    /// The clients whose welcome and first state are still queued.
+    pub greeting: ResMut<'w, Greeting>,
     commands: Commands<'w, 's>,
 }
 
-/// The clients that have a message queued for them, not yet sent.
+/// The clients whose welcome and first state are queued, not yet
+/// sent: what is broadcast to them waits until those go.
 #[derive(Resource, Default)]
-pub(crate) struct QueuedClients(std::collections::BTreeSet<u64>);
+pub(crate) struct Greeting(std::collections::BTreeSet<u64>);
 
-impl QueuedClients {
+impl Greeting {
     pub fn has(&self, client: u64) -> bool {
         self.0.contains(&client)
     }
@@ -179,7 +180,6 @@ impl Connections<'_, '_> {
 
     /// Queues `message` for `client`.
     pub fn send(&mut self, client: u64, message: ServerMessage) {
-        self.queued.0.insert(client);
         self.outgoing_messages.write(OutgoingClientMessage::Message(
             client,
             Box::new(message),
@@ -218,7 +218,6 @@ impl Connections<'_, '_> {
     /// Queues a refusal of `client` in `text`, closing it with
     /// `code`.
     pub fn refuse(&mut self, client: u64, text: &str, code: u16) {
-        self.queued.0.insert(client);
         self.outgoing_messages.write(OutgoingClientMessage::Refusal(
             client,
             text.into(),
@@ -239,10 +238,17 @@ impl Connections<'_, '_> {
         self.outgoing_messages.write_batch(refusals);
     }
 
+    /// Notes that `client` is being greeted: its welcome and first
+    /// state are queued, and what is broadcast waits until they go,
+    /// so a state does not pass them.
+    pub fn greet(&mut self, client: u64) {
+        self.greeting.0.insert(client);
+    }
+
     /// Sends `message` to every welcomed client now, but for one
-    /// with messages still queued for it: it is queued after them, so
-    /// a state published while a client is being welcomed does not
-    /// pass its welcome and first state.
+    /// that is being greeted: it is queued after its welcome and
+    /// first state, so a state published meanwhile does not pass
+    /// them.
     pub fn broadcast(
         &mut self,
         credentials: &Credentials,
@@ -253,7 +259,7 @@ impl Connections<'_, '_> {
             if !found.welcomed {
                 continue;
             }
-            if self.queued.has(found.id) {
+            if self.greeting.has(found.id) {
                 held.push(found.id);
             } else {
                 connection::send(
@@ -272,7 +278,7 @@ impl Connections<'_, '_> {
     /// Sends what is queued, in order, with every credential taken
     /// out. A message that cannot be sent is logged and dropped.
     pub fn deliver(&mut self, credentials: &Credentials) {
-        self.queued.0.clear();
+        self.greeting.0.clear();
         let queued =
             self.outgoing_messages.drain().collect::<Vec<_>>();
         for outgoing in queued {
