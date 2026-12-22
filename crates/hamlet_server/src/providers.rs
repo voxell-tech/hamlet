@@ -47,6 +47,34 @@ const LOCAL_RATE: f64 = 0.1;
 /// The provider of the faux models a faux realm runs.
 pub(crate) const FAUX: &str = "faux";
 
+/// The built-in providers whose models are also read from them once
+/// signed in to, so each model they list can be chosen, not only the
+/// ones the harness knew when it was built.
+const LIVE: [&str; 1] = ["openrouter"];
+
+/// Lays `before`, what was last read from a provider, over `list`,
+/// the snapshot: a model both list keeps the entry read, and one
+/// only read is added.
+fn keep_stored(list: &mut Vec<Value>, before: Vec<Value>) {
+    let stored = before
+        .into_iter()
+        .map(|model| (Listing::of(&model).id, model))
+        .collect::<BTreeMap<_, _>>();
+    for model in list.iter_mut() {
+        let id = Listing::of(model).id;
+        if let Some(kept) = stored.get(&id) {
+            *model = kept.clone();
+        }
+    }
+    let listed =
+        list.iter().map(|m| Listing::of(m).id).collect::<Vec<_>>();
+    for (id, model) in stored {
+        if !listed.contains(&id) {
+            list.push(model);
+        }
+    }
+}
+
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.add_timer(expiry_due, expire);
 }
@@ -315,11 +343,10 @@ impl Core<'_, '_> {
             Settles::Reply,
         )?;
         if !self.providers.faux {
-            let endpoints = self.env.settings.endpoints.clone();
-            for endpoint in &endpoints {
+            for name in self.listed_live() {
                 self.send_provider_request(
                     None,
-                    &endpoint.name,
+                    &name,
                     ProviderRequestAction::Refresh,
                     None,
                     None,
@@ -328,6 +355,28 @@ impl Core<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// The providers whose models are read from them live: each
+    /// endpoint, and each provider of [`LIVE`] that is signed in to.
+    fn listed_live(&self) -> Vec<String> {
+        let mut names = self
+            .env
+            .settings
+            .endpoints
+            .iter()
+            .map(|endpoint| endpoint.name.clone())
+            .collect::<Vec<_>>();
+        let serving =
+            self.env.settings.provider().unwrap_or_default();
+        names.extend(
+            LIVE.iter()
+                .filter(|name| {
+                    self.credentials.model(name, serving).is_some()
+                })
+                .map(|name| (*name).to_owned()),
+        );
+        names
     }
 
     fn send_provider_request(
@@ -596,7 +645,7 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let endpoints =
             if refresh == Some(true) && !self.providers.faux {
-                self.env.settings.endpoints.clone()
+                self.listed_live()
             } else {
                 Vec::new()
             };
@@ -608,7 +657,7 @@ impl Core<'_, '_> {
         for endpoint in &endpoints {
             self.send_provider_request(
                 Some((client, id)),
-                &endpoint.name,
+                endpoint,
                 ProviderRequestAction::Refresh,
                 None,
                 None,
@@ -999,6 +1048,19 @@ impl Core<'_, '_> {
                 grouped.entry(pending.provider.clone()).or_default();
             }
             for (provider, mut list) in grouped {
+                // What the harness knows is the least a live provider
+                // lists: it does not drop the models read from it.
+                if pending.action == ProviderRequestAction::Describe
+                    && LIVE.contains(&provider.as_str())
+                {
+                    let before = self
+                        .providers
+                        .lists
+                        .get(&provider)
+                        .cloned()
+                        .unwrap_or_default();
+                    keep_stored(&mut list, before);
+                }
                 for model in &mut list {
                     self.credentials.scrub(model);
                 }
@@ -1039,11 +1101,21 @@ impl Core<'_, '_> {
                 })
             }
         };
-        // A request no chief made, such as the refresh at start, does
-        // not settle a check under way; the check's own result does.
+        // A background or catalogue refresh of a provider that is not
+        // the one being checked says nothing of the link; the check's
+        // own result, and the selected provider's refresh, do.
         let checking =
             self.env.settings.link.state == LinkState::Testing;
-        if pending.from.is_some() || !checking {
+        let selected = self
+            .env
+            .settings
+            .provider()
+            .is_none_or(|p| p == pending.provider);
+        let says_link = pending.from.is_some()
+            || (!checking
+                && (selected
+                    || matches!(pending.settles, Settles::Reply)));
+        if says_link {
             self.model_link(
                 if result.error.is_some() {
                     LinkState::Failed
@@ -1623,6 +1695,27 @@ fn plainly(error: &str, action: &ProviderRequestAction) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_live_providers_stored_list_wins_over_its_snapshot() {
+        let mut snapshot = vec![
+            serde_json::json!({"id": "a/b", "contextWindow": 100}),
+            serde_json::json!({"id": "a/c"}),
+        ];
+        keep_stored(
+            &mut snapshot,
+            vec![
+                serde_json::json!({"id": "a/b", "contextWindow": 200}),
+                serde_json::json!({"id": "a/b-1214"}),
+            ],
+        );
+        let ids = snapshot
+            .iter()
+            .map(|m| Listing::of(m).id)
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["a/b", "a/c", "a/b-1214"]);
+        assert_eq!(snapshot[0]["contextWindow"], 200);
+    }
 
     #[test]
     fn a_card_kept_before_images_takes_what_its_provider_lists() {
