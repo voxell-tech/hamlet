@@ -10,6 +10,7 @@ pub mod mcp;
 pub mod models;
 pub mod pages;
 pub mod plans;
+mod qr;
 #[cfg(test)]
 mod testing;
 mod visits;
