@@ -616,18 +616,20 @@ pub fn section(text: impl Into<Prop<String>>) -> impl View {
     })
 }
 
-/// The name on a card, in `tone`: heading size and bold.
+/// The name on a card, in `tone`: heading size and bold, cut short
+/// with an ellipsis where its card is narrower.
 pub fn card_name(
     text: impl Into<Prop<String>>,
     tone: Tone,
 ) -> impl View {
     let text = text.into();
     with_cx(move |cx| {
-        label(text)
-            .size(cx.theme().text.heading)
-            .bold(true)
-            .tone(tone)
-            .wrap(false)
+        one_line(
+            label(text)
+                .size(cx.theme().text.heading)
+                .bold(true)
+                .tone(tone),
+        )
     })
 }
 
