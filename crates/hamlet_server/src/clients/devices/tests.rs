@@ -72,13 +72,14 @@ fn pair_with(code: &str, name: &str, key: &DeviceKey) -> Value {
     })
 }
 
-/// Drops a leading state a publish sent to the stranger before it
-/// said hello: it is not part of what the hello is answered with.
+/// Drops leading whole states and changes, published while the client
+/// waited for its answer: they are not part of what the last message
+/// is answered with.
 fn without_state(mut sent: Vec<ServerMessage>) -> Vec<ServerMessage> {
-    if matches!(sent.first(), Some(ServerMessage::State(_))) {
-        sent.remove(0);
-    }
-    sent
+    let published = |m: &ServerMessage| {
+        matches!(m, ServerMessage::State(_) | ServerMessage::Change(_))
+    };
+    sent.drain(..).skip_while(published).collect()
 }
 
 /// Pairs a device with `key` at `level` and returns its id.
@@ -125,7 +126,8 @@ fn prove(
         served,
         &json!({"type": "prove", "signature": signature.to_string()}),
     );
-    served.sent_and_closed()
+    let (sent, closed) = served.sent_and_closed();
+    (without_state(sent), closed)
 }
 
 #[tokio::test]
@@ -197,6 +199,7 @@ async fn a_name_that_is_taken_is_refused_and_the_code_stays_good() {
     send(&mut served, &pair(&code, &local));
     let (sent, closed) = served.sent_and_closed();
     assert!(closed.is_empty(), "the connection stays: {closed:?}");
+    let sent = without_state(sent);
     let ServerMessage::Fault(fault) = &sent[0] else {
         panic!("a fault: {sent:#?}");
     };
@@ -226,6 +229,7 @@ async fn a_message_above_the_level_is_answered_and_the_connection_stays()
     );
     let (sent, closed) = served.sent_and_closed();
     assert!(closed.is_empty());
+    let sent = without_state(sent);
     let ServerMessage::Reply(reply) = &sent[0] else {
         panic!("a reply: {sent:#?}");
     };
@@ -405,6 +409,7 @@ async fn a_second_hello_while_a_challenge_waits_is_a_fault() {
     );
     let (sent, closed) = served.sent_and_closed();
     assert!(closed.is_empty(), "{closed:?}");
+    let sent = without_state(sent);
     assert!(matches!(sent[0], ServerMessage::Fault(_)));
     // The first challenge still serves.
     let (sent, _) =
