@@ -224,20 +224,21 @@ impl Connections<'_, '_> {
         self.outgoing_messages.write_batch(refusals);
     }
 
-    /// Sends `message` to every welcomed client now.
+    /// Queues `message` for every welcomed client, after what was
+    /// queued for them before, so a state published while a client is
+    /// being welcomed does not pass its welcome and first state.
     pub fn broadcast(
         &mut self,
-        credentials: &Credentials,
         message: &ServerMessage,
     ) -> Result<()> {
-        for (_, mut found) in &mut self.connection_entities {
-            if found.welcomed {
-                connection::send(
-                    &mut found,
-                    credentials,
-                    message.clone(),
-                )?;
-            }
+        let clients = self
+            .connection_entities
+            .iter()
+            .filter(|(_, found)| found.welcomed)
+            .map(|(_, found)| found.id)
+            .collect::<Vec<_>>();
+        for client in clients {
+            self.send(client, message.clone());
         }
         Ok(())
     }

@@ -215,6 +215,7 @@ impl Core<'_, '_> {
         device: &Device,
     ) -> Result<()> {
         let at = clock::now();
+        let state = self.compose()?;
         if let Some(mut found) = self.connection(client) {
             found.welcomed = true;
             found.device = Some(device.id);
@@ -235,7 +236,7 @@ impl Core<'_, '_> {
                 name: device.name.clone(),
             }),
         )?;
-        let state = self.compose()?;
+        self.clients.sent_whole(state.clone());
         self.answer(client, ServerMessage::State(state))?;
         // The others see it online.
         self.publish();
