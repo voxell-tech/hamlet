@@ -361,6 +361,7 @@ fn invitation() -> AnyView {
                         .tone(Tone::Dim)
                         .boxed(),
                 );
+                parts.push(crate::qr::view(link.clone(), 168.0));
                 parts.push(
                     row((
                         action(
