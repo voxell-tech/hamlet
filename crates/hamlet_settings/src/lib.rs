@@ -55,7 +55,6 @@ use hamlet_core::ui::styles::{
     buttons, close, description, filling, list, nav_list, note,
     parts, pick, pill, small_rules, text_input, title, valued_row,
 };
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::ellipsis::cut;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::keys::Keys;
@@ -839,12 +838,9 @@ pub fn screen() -> AnyView {
                         "settings.{}",
                         pane.0.unwrap_or("front")
                     )));
-            column((
-                column((head,)).max_width(width),
-                faded(scrolled),
-            ))
-            .gap(space.section)
-            .fills_height()
+            column((column((head,)).max_width(width), scrolled))
+                .gap(space.section)
+                .fills_height()
         })
         .boxed()
     })

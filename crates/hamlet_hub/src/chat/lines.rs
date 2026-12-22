@@ -38,7 +38,6 @@ use hamlet_core::ui::styles::{
     Fills, Looks, Tipped, command, lettered, note, quiet_text_button,
     small_rules,
 };
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::icons::{Glyph, fold_mark, glyph};
 use hamlet_core::ui::widgets::shimmer::shimmer;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
@@ -1148,7 +1147,7 @@ pub fn transcript(hub: Entity) -> impl View {
     let corner = overlay((back,))
         .justify(JustifyContent::FlexEnd)
         .align(AlignItems::FlexEnd);
-    column((faded(said), quiet(hub), corner)).fills_height()
+    column((said, quiet(hub), corner)).fills_height()
 }
 
 /// The greeting and starters over `hub`'s chat while it is empty.

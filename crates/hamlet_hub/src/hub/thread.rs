@@ -37,7 +37,6 @@ use hamlet_core::ui::styles::{
     transparent,
 };
 use hamlet_core::ui::theme::{HamletTheme, Themed};
-use hamlet_core::ui::widgets::edges::faded;
 use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::ellipsis::{one_line, short};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph, share_ring};
@@ -1174,11 +1173,9 @@ fn prompt_sections(
             }
             parts.push(section);
         }
-        let page = faded(
-            scroll((column(parts).gap(gap),))
-                .overflow(Overflow::scroll_x())
-                .width(percent(100.0)),
-        );
+        let page = scroll((column(parts).gap(gap),))
+            .overflow(Overflow::scroll_x())
+            .width(percent(100.0));
         column((card((page,)),))
             .padding(UiRect::right(px(12.0)))
             .min_width(px(0.0))
