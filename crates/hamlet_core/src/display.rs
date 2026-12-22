@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use bevy::app::App;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::SystemSet;
 use bevy::state::app::AppExtStates;
 use bevy::state::state::{ComputedStates, States};
 use hamlet_ui::frames::FrameNeed;
@@ -51,15 +52,21 @@ pub enum Interaction {
     Active,
 }
 
-/// Whether visible UI needs frames for an animation or timer.
+/// What the UI and delayed tasks need: nothing, a low-power wake for
+/// a pending timer, or display-rate frames for motion.
 #[derive(
     States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
 )]
 pub enum UiPace {
     #[default]
     Idle,
+    Waiting,
     Busy,
 }
+
+/// The system set that evaluates FrameNeed into UiPace.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PacingEval;
 
 /// Whether the window has the focus.
 #[derive(
@@ -75,6 +82,7 @@ pub enum WindowFocus {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Pacing {
     Sleeping,
+    Waiting,
     Behind,
     Thirty,
     Interactive,
@@ -88,19 +96,24 @@ impl ComputedStates for Pacing {
         (world, web, interaction, ui, focus): Self::SourceStates,
     ) -> Option<Self> {
         let web = web == WebPace::Shown;
-        let ui = ui == UiPace::Busy;
-        let visible = web || world != WorldPace::Hidden || ui;
+        let busy = ui == UiPace::Busy;
+        let waiting = ui == UiPace::Waiting;
+        let visible = web || world != WorldPace::Hidden || busy;
         let interactive = focus == WindowFocus::Focused
             && interaction == Interaction::Active
             && (web || world != WorldPace::Far);
         Some(if interactive {
             Self::Interactive
-        } else if !visible {
-            Self::Sleeping
-        } else if focus == WindowFocus::Unfocused && !web {
-            Self::Behind
+        } else if visible {
+            if focus == WindowFocus::Unfocused && !web {
+                Self::Behind
+            } else {
+                Self::Thirty
+            }
+        } else if waiting {
+            Self::Waiting
         } else {
-            Self::Thirty
+            Self::Sleeping
         })
     }
 }
@@ -275,6 +288,26 @@ mod tests {
                 WebPace::Shown,
                 Interaction::Idle,
                 UiPace::Idle,
+                WindowFocus::Unfocused,
+            ),
+            Pacing::Thirty
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Hidden,
+                Interaction::Idle,
+                UiPace::Waiting,
+                WindowFocus::Focused,
+            ),
+            Pacing::Waiting
+        );
+        assert_eq!(
+            pace(
+                WorldPace::Hidden,
+                WebPace::Shown,
+                Interaction::Idle,
+                UiPace::Waiting,
                 WindowFocus::Unfocused,
             ),
             Pacing::Thirty

@@ -35,6 +35,7 @@ use hamlet_core::fynix::dock::{
     DockTab, DockTree, DropTarget, NodeId, TabId,
 };
 use hamlet_core::panels::{DeskCapture, on_a_desk, open_numbered};
+use hamlet_core::ui::frames::FrameNeed;
 
 use super::agents::{AgentNames, Waits};
 use super::panel::{PanelId, Surface, has_page, is_panel, tab_name};
@@ -387,16 +388,19 @@ fn sleep(
     )>,
     waits: Option<Res<Waits>>,
     mut commands: Commands,
+    frames: Res<FrameNeed>,
 ) {
     for (page, Page(panel), out, hidden) in &pages {
         // An agent's page it waits on stays awake.
         let waited = waits.as_ref().is_some_and(|w| w.has(&panel.0));
-        let asleep = !waited
-            && out.is_some_and(|out| {
-                time.elapsed() - out.0 >= SLEEP_AFTER
-            });
+        let away_for = out.map(|out| time.elapsed() - out.0);
+        let asleep =
+            !waited && away_for.is_some_and(|out| out >= SLEEP_AFTER);
         if hidden.is_some_and(|hidden| hidden.0) != asleep {
             commands.entity(page).try_insert(WebviewHidden(asleep));
+        }
+        if !waited && away_for.is_some_and(|out| out < SLEEP_AFTER) {
+            frames.later();
         }
     }
 }

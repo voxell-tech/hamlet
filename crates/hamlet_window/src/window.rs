@@ -29,7 +29,8 @@ use bevy::winit::{
 use hamlet_core::client::ViewFolder;
 use hamlet_core::client::connection::Wake;
 use hamlet_core::display::{
-    FrameCap, Interaction, Pacing, UiPace, Vsync, WindowFocus,
+    FrameCap, Interaction, Pacing, PacingEval, UiPace, Vsync,
+    WindowFocus,
 };
 use hamlet_core::remember::{RememberAppExt, unparsed};
 use hamlet_core::ui::frames::FrameNeed;
@@ -75,10 +76,14 @@ pub fn plugin(app: &mut App) {
             ),
         )
         .add_systems(OnEnter(Pacing::Sleeping), sleep)
+        .add_systems(OnEnter(Pacing::Waiting), wait)
         .add_systems(OnEnter(Pacing::Behind), behind)
         .add_systems(OnEnter(Pacing::Thirty), animate)
         .add_systems(OnEnter(Pacing::Interactive), interact)
-        .add_systems(Last, (evaluate_ui_pace, limit_frames));
+        .add_systems(
+            Last,
+            (evaluate_ui_pace.in_set(PacingEval), limit_frames),
+        );
 }
 
 fn size_file(view: &Path) -> PathBuf {
@@ -112,9 +117,10 @@ fn limit_frames(
 ) {
     let pace = match pacing.get() {
         Pacing::Thirty => Some(Duration::from_secs_f64(1.0 / 30.0)),
-        Pacing::Sleeping | Pacing::Behind | Pacing::Interactive => {
-            None
-        }
+        Pacing::Sleeping
+        | Pacing::Waiting
+        | Pacing::Behind
+        | Pacing::Interactive => None,
     };
     let interval = match (cap.interval(), pace) {
         (Some(cap), Some(pace)) => Some(cap.max(pace)),
@@ -309,8 +315,12 @@ fn evaluate_ui_pace(
     mut next: ResMut<NextState<UiPace>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let want = if frames.take() {
+    let busy = frames.take();
+    let waiting = frames.take_later();
+    let want = if busy {
         UiPace::Busy
+    } else if waiting {
+        UiPace::Waiting
     } else {
         UiPace::Idle
     };
@@ -323,6 +333,10 @@ fn evaluate_ui_pace(
 /// How long the window waits between frames while unfocused and only
 /// visible world or UI motion is shown.
 const BEHIND_WAIT: Duration = Duration::from_millis(250);
+
+/// How long the window waits between ticks while a delayed task such
+/// as a settings write or a page going to sleep is pending.
+const WAITING_WAIT: Duration = Duration::from_millis(250);
 
 fn sleeping_settings() -> WinitSettings {
     let mode = UpdateMode::reactive_low_power(Duration::MAX);
@@ -339,8 +353,20 @@ fn behind_settings() -> WinitSettings {
     }
 }
 
+fn waiting_settings() -> WinitSettings {
+    let mode = UpdateMode::reactive_low_power(WAITING_WAIT);
+    WinitSettings {
+        focused_mode: mode,
+        unfocused_mode: mode,
+    }
+}
+
 fn sleep(mut winit: ResMut<WinitSettings>) {
     *winit = sleeping_settings();
+}
+
+fn wait(mut winit: ResMut<WinitSettings>) {
+    *winit = waiting_settings();
 }
 
 fn behind(mut winit: ResMut<WinitSettings>) {
@@ -533,6 +559,28 @@ mod tests {
                 UpdateMode::reactive_low_power(Duration::MAX),
             )
         );
+    }
+
+    #[test]
+    fn pending_timers_tick_at_low_power_then_sleep() {
+        let (mut app, _dir) = app("window-waiting");
+        app.world().resource::<FrameNeed>().later();
+        app.update();
+        assert!(asked_redraw(&mut app));
+        app.update();
+        assert_eq!(
+            app.world().resource::<State<Pacing>>().get(),
+            &Pacing::Waiting
+        );
+        let tick = UpdateMode::reactive_low_power(WAITING_WAIT);
+        assert_eq!(modes(&app), (tick, tick));
+        app.update();
+        assert_eq!(
+            app.world().resource::<State<Pacing>>().get(),
+            &Pacing::Sleeping
+        );
+        let asleep = UpdateMode::reactive_low_power(Duration::MAX);
+        assert_eq!(modes(&app), (asleep, asleep));
     }
 
     #[test]
