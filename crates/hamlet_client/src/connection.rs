@@ -12,24 +12,26 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bevy_app::{App, Last, PreUpdate};
 use bevy_ecs::prelude::*;
 use futures::{SinkExt, StreamExt};
 use hamlet_protocol::client as protocol;
 use hamlet_protocol::client::discovery::ServerAddress;
-use tokio::net::TcpStream;
+use hamlet_tls::Pin;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::frame::coding;
 use tokio_tungstenite::tungstenite::{Error, Message};
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::Tokio;
+use crate::link::{
+    Credential, InvalidAddress, Key, Socket, Target, dial_all,
+    validate_all,
+};
 use crate::messages::Reconnected;
 use crate::outbox::Outbox;
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The window's connection, its incoming frames and its requests.
 pub fn plugin(app: &mut App) {
@@ -97,6 +99,22 @@ impl Wake {
 #[derive(Resource, Clone, Debug)]
 pub struct Server(pub ServerAddress);
 
+/// A server reached by the addresses of an invitation, in place of
+/// the local one: this device pairs with it, or holds its token.
+#[derive(Resource, Clone, Debug)]
+pub struct Remote(pub Target);
+
+/// What the window connects to: the remote server, else the chosen
+/// one.
+fn target_of(world: &World) -> Option<Target> {
+    if let Some(remote) = world.get_resource::<Remote>() {
+        return Some(remote.0.clone());
+    }
+    world.get_resource::<Server>().map(|server| {
+        Target::local(server.0.url.clone(), server.0.token.clone())
+    })
+}
+
 /// The first reconnect wait and its ceiling.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct Retry {
@@ -148,7 +166,7 @@ impl Drop for Bridge {
 )]
 enum Incoming {
     Connected { again: bool },
-    Lost { answered: bool },
+    Lost { answered: bool, tried: String },
     Refused(String),
     Invalid(InvalidAddress),
     Frame(protocol::ServerMessage),
@@ -187,8 +205,21 @@ struct Discovery {
 fn is_searching(
     local: Option<Res<LocalServer>>,
     server: Option<Res<Server>>,
+    remote: Option<Res<Remote>>,
 ) -> bool {
-    local.is_some() && server.is_none()
+    local.is_some() && server.is_none() && remote.is_none()
+}
+
+/// Connects to the server `target` names instead of the local one,
+/// dropping the connection there is.
+pub fn connect_to(world: &mut World, target: Target) {
+    world.remove_resource::<Bridge>();
+    world.insert_resource(Connection {
+        state: Contact::Connecting,
+        words: format!("Connecting to {}...", target.words()),
+    });
+    world.insert_resource(crate::devices::PairResult::default());
+    world.insert_resource(Remote(target));
 }
 
 fn discover(
@@ -227,10 +258,13 @@ fn discover(
 
 fn can_open(
     server: Option<Res<Server>>,
+    remote: Option<Res<Remote>>,
     runtime: Option<Res<Tokio>>,
     bridge: Option<Res<Bridge>>,
 ) -> bool {
-    server.is_some() && runtime.is_some() && bridge.is_none()
+    (server.is_some() || remote.is_some())
+        && runtime.is_some()
+        && bridge.is_none()
 }
 
 /// Spawns the connect task, which shares the [`Wake`] if there is
@@ -242,13 +276,13 @@ fn open(world: &mut World) {
         sender,
         wake: world.get_resource::<Wake>().cloned(),
     };
-    let server = world.resource::<Server>().0.clone();
+    let target = target_of(world).expect("a server to open");
     let retry = *world.resource::<Retry>();
     let heartbeat = *world.resource::<Heartbeat>();
     let task = world
         .resource::<Tokio>()
         .0
-        .spawn(connect(server, frames, requests, retry, heartbeat));
+        .spawn(connect(target, frames, requests, retry, heartbeat));
     world.insert_resource(Bridge {
         incoming,
         outgoing,
@@ -265,7 +299,9 @@ fn receive(world: &mut World) {
         while let Ok(incoming) = bridge.incoming.try_recv() {
             match incoming {
                 Incoming::Connected { again } => {
-                    let url = &world.resource::<Server>().0.url;
+                    let url = target_of(world)
+                        .map(|target| target.words())
+                        .unwrap_or_default();
                     let words = format!("Connected to {url}.");
                     world.insert_resource(Connection {
                         state: Contact::Connected,
@@ -275,17 +311,25 @@ fn receive(world: &mut World) {
                         world.trigger(Reconnected);
                     }
                 }
-                Incoming::Lost { answered } => {
-                    let url = &world.resource::<Server>().0.url;
+                Incoming::Lost { answered, tried } => {
+                    let target = target_of(world);
+                    let url = target
+                        .as_ref()
+                        .map(Target::words)
+                        .unwrap_or_default();
+                    let plain =
+                        target.as_ref().is_some_and(Target::is_plain);
                     let words = if answered {
                         format!(
                             "Lost the server at {url}; trying again."
                         )
-                    } else {
+                    } else if plain {
                         format!(
                             "No server answered at {url}. Start one \
                              with hamlet server."
                         )
+                    } else {
+                        format!("No server answered: {tried}.")
                     };
                     world.insert_resource(Connection {
                         state: Contact::Lost,
@@ -293,7 +337,9 @@ fn receive(world: &mut World) {
                     });
                 }
                 Incoming::Refused(text) => {
-                    let url = &world.resource::<Server>().0.url;
+                    let url = target_of(world)
+                        .map(|target| target.words())
+                        .unwrap_or_default();
                     let words = format!(
                         "The server at {url} refused this window: \
                          {text}"
@@ -359,13 +405,13 @@ fn greeted(world: &mut World) {
 }
 
 async fn connect(
-    server: ServerAddress,
+    mut target: Target,
     frames: Handoff,
     mut requests: mpsc::Receiver<Vec<protocol::ClientMessage>>,
     retry: Retry,
     heartbeat: Heartbeat,
 ) {
-    if let Err(address) = validate(&server.url) {
+    if let Err(address) = validate_all(&target) {
         let _ = frames.send(Incoming::Invalid(address));
         return;
     }
@@ -374,40 +420,90 @@ async fn connect(
     let mut pending = VecDeque::new();
     let mut reported = false;
     loop {
-        if let Ok((mut socket, _)) =
-            tokio_tungstenite::connect_async(&server.url).await
-        {
-            let hello =
-                protocol::ClientMessage::Hello(protocol::Hello {
-                    v: protocol::VERSION,
-                    token: Some(server.token.clone()),
-                    device: None,
-                });
-            if socket.send(wire(&hello)).await.is_ok() {
-                if frames
-                    .send(Incoming::Connected { again: answered })
-                    .is_err()
+        let mut tried = String::new();
+        match dial_all(&target).await {
+            Ok((mut socket, address)) => {
+                let first = match &target.credential {
+                    Credential::Token(token) => {
+                        protocol::ClientMessage::Hello(
+                            protocol::Hello {
+                                v: protocol::VERSION,
+                                token: Some(token.clone()),
+                                device: None,
+                            },
+                        )
+                    }
+                    Credential::Device { id, .. } => {
+                        protocol::ClientMessage::Hello(
+                            protocol::Hello {
+                                v: protocol::VERSION,
+                                token: None,
+                                device: Some(*id),
+                            },
+                        )
+                    }
+                    Credential::Pair { code, name, key } => {
+                        protocol::ClientMessage::Pair(
+                            protocol::Pair {
+                                code: code.clone(),
+                                name: name.clone(),
+                                key: key.public().to_string(),
+                                v: protocol::VERSION,
+                            },
+                        )
+                    }
+                };
+                let mut sent =
+                    socket.send(wire(&first)).await.is_ok();
+                if sent
+                    && let Credential::Device { id, key } =
+                        &target.credential
                 {
-                    return;
+                    // The proof binds this server's key on a TLS
+                    // link, and nothing on a plain one.
+                    let pin = target
+                        .pin
+                        .filter(|_| address.starts_with("wss://"));
+                    match prove(&mut socket, *id, key, pin.as_ref())
+                        .await
+                    {
+                        Ok(()) => {}
+                        Err(Proof::Refused(text)) => {
+                            let _ =
+                                frames.send(Incoming::Refused(text));
+                            return;
+                        }
+                        Err(Proof::Lost) => sent = false,
+                    }
                 }
-                answered = true;
-                delay = retry.first.min(retry.cap);
-                if let Some(text) = exchange(
-                    &mut socket,
-                    &frames,
-                    &mut requests,
-                    &mut pending,
-                    &mut reported,
-                    heartbeat,
-                )
-                .await
-                {
-                    let _ = frames.send(Incoming::Refused(text));
-                    return;
+                if sent {
+                    if frames
+                        .send(Incoming::Connected { again: answered })
+                        .is_err()
+                    {
+                        return;
+                    }
+                    answered = true;
+                    delay = retry.first.min(retry.cap);
+                    if let Some(text) = exchange(
+                        &mut socket,
+                        &frames,
+                        &mut requests,
+                        &mut pending,
+                        &mut reported,
+                        &mut target.credential,
+                        heartbeat,
+                    )
+                    .await
+                    {
+                        let _ = frames.send(Incoming::Refused(text));
+                        return;
+                    }
                 }
             }
+            Err(reasons) => tried = reasons,
         }
-        if frames.send(Incoming::Lost { answered }).is_err() {
+        if frames.send(Incoming::Lost { answered, tried }).is_err() {
             return;
         }
         tokio::time::sleep(delay).await;
@@ -415,26 +511,69 @@ async fn connect(
     }
 }
 
-/// A server URL this window cannot connect to.
-#[derive(Debug, thiserror::Error)]
-enum InvalidAddress {
-    #[error("Not a WebSocket address: {0}. Use ws://host:port.")]
-    NotWebSocket(String),
-    #[error(
-        "Cannot connect to {0}: TLS is not available in this \
-         window. Use ws:// through a secure tunnel."
-    )]
-    Tls(String),
+/// How long a server has to answer a device's `hello` with its
+/// challenge.
+const CHALLENGE: Duration = Duration::from_secs(10);
+
+/// Why a device could not prove itself.
+enum Proof {
+    /// The server said what is wrong, and a new try would not help.
+    Refused(String),
+    /// The link broke, or the server said nothing fitting.
+    Lost,
 }
 
-fn validate(url: &str) -> Result<(), InvalidAddress> {
-    let invalid = || InvalidAddress::NotWebSocket(url.to_owned());
-    let request = url.into_client_request().map_err(|_| invalid())?;
-    match request.uri().scheme_str() {
-        Some("ws") => Ok(()),
-        Some("wss") => Err(InvalidAddress::Tls(url.to_owned())),
-        _ => Err(invalid()),
-    }
+/// Answers the challenge the server gives a device that said its
+/// `hello`: signs it with `key` as `id`, for a server with `pin`, and
+/// sends the proof as the next message.
+async fn prove(
+    socket: &mut Socket,
+    id: protocol::DeviceId,
+    key: &Key,
+    pin: Option<&Pin>,
+) -> Result<(), Proof> {
+    let waited = tokio::time::timeout(CHALLENGE, async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(text))) => {
+                    if let Ok(protocol::ServerMessage::Challenge(
+                        challenge,
+                    )) = serde_json::from_str(&text)
+                    {
+                        return Ok(challenge);
+                    }
+                }
+                Some(Ok(Message::Close(close))) => {
+                    let credential = Credential::Device {
+                        id,
+                        key: key.clone(),
+                    };
+                    return Err(
+                        match close.and_then(|close| {
+                            closed_for(close.code, &credential)
+                        }) {
+                            Some(text) => Proof::Refused(text.into()),
+                            None => Proof::Lost,
+                        },
+                    );
+                }
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => return Err(Proof::Lost),
+            }
+        }
+    })
+    .await;
+    let challenge = waited.map_err(|_| Proof::Lost)??;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(&challenge.challenge)
+        .ok()
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+        .ok_or(Proof::Lost)?;
+    let signature = key.prove(&bytes, id, pin);
+    let proof = protocol::ClientMessage::Prove(protocol::Prove {
+        signature: signature.to_string(),
+    });
+    socket.send(wire(&proof)).await.map_err(|_| Proof::Lost)
 }
 
 fn wire(message: &protocol::ClientMessage) -> Message {
@@ -447,6 +586,7 @@ async fn exchange(
     requests: &mut mpsc::Receiver<Vec<protocol::ClientMessage>>,
     pending: &mut VecDeque<protocol::ClientMessage>,
     reported: &mut bool,
+    credential: &mut Credential,
     heartbeat: Heartbeat,
 ) -> Option<String> {
     let mut fault = None;
@@ -491,6 +631,18 @@ async fn exchange(
                     &text,
                 ) {
                     Ok(message) => {
+                        // A pairing is spent: from now on this device
+                        // proves it holds the key it paired with.
+                        if let protocol::ServerMessage::Paired(paired) =
+                            &message
+                            && let Credential::Pair { key, .. } =
+                                credential
+                        {
+                            *credential = Credential::Device {
+                                id: paired.device,
+                                key: key.clone(),
+                            };
+                        }
                         if let protocol::ServerMessage::Fault(message) =
                             &message
                             && message.to.is_none()
@@ -515,6 +667,11 @@ async fn exchange(
                 }
             }
             SocketEvent::Frame(Some(Ok(Message::Close(close)))) => {
+                if let Some(text) = close.as_ref().and_then(|close| {
+                    closed_for(close.code, credential)
+                }) {
+                    return Some(text.into());
+                }
                 return close
                     .filter(|close| {
                         close.code == coding::CloseCode::Policy
@@ -525,6 +682,30 @@ async fn exchange(
             | SocketEvent::Sent(Err(_)) => return None,
             _ => {}
         }
+    }
+}
+
+/// What a close code of the devices says in words, for a device that
+/// is logging in as `credential` says.
+fn closed_for(
+    code: coding::CloseCode,
+    credential: &Credential,
+) -> Option<&'static str> {
+    match u16::from(code) {
+        4001 if matches!(credential, Credential::Device { .. }) => {
+            Some(
+                "The server does not know this device, or it could \
+                 not prove itself. Pair it again.",
+            )
+        }
+        4003 => Some(
+            "That pairing code is wrong, used or expired. Ask for a \
+             new one.",
+        ),
+        4005 => Some(
+            "This device was revoked. Pair it again to reconnect.",
+        ),
+        _ => None,
     }
 }
 
@@ -673,6 +854,198 @@ mod tests {
         );
         assert_eq!(app.world().resource::<Server>().0.url, url);
         task.abort();
+    }
+
+    /// A server that answers a pairing with `device` 7, then asks the
+    /// device that logs in for a proof of `challenge`, and says what
+    /// it heard of each connection.
+    fn serve_pairing(
+        runtime: &tokio::runtime::Runtime,
+        challenge: [u8; 32],
+        after: Option<u16>,
+    ) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (said, heard) = std::sync::mpsc::channel();
+        runtime.spawn(async move {
+            for round in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut socket =
+                    tokio_tungstenite::accept_async(stream)
+                        .await
+                        .unwrap();
+                let first = socket.next().await.unwrap().unwrap();
+                said.send(first.into_text().unwrap().to_string())
+                    .unwrap();
+                if round == 0 {
+                    let paired = protocol::ServerMessage::Paired(
+                        protocol::Paired {
+                            device: protocol::DeviceId(7),
+                            level: protocol::DeviceLevel::Chat,
+                            name: "Phone".into(),
+                        },
+                    );
+                    socket
+                        .send(Message::text(
+                            serde_json::to_string(&paired).unwrap(),
+                        ))
+                        .await
+                        .ok();
+                    socket.close(None).await.ok();
+                    continue;
+                }
+                let asked = protocol::ServerMessage::Challenge(
+                    protocol::Challenge {
+                        challenge: URL_SAFE_NO_PAD.encode(challenge),
+                    },
+                );
+                socket
+                    .send(Message::text(
+                        serde_json::to_string(&asked).unwrap(),
+                    ))
+                    .await
+                    .unwrap();
+                let proof = socket.next().await.unwrap().unwrap();
+                said.send(proof.into_text().unwrap().to_string())
+                    .unwrap();
+                if let Some(code) = after {
+                    socket
+                        .close(Some(
+                            tokio_tungstenite::tungstenite::protocol::CloseFrame {
+                                code: code.into(),
+                                reason: "no".into(),
+                            },
+                        ))
+                        .await
+                        .ok();
+                } else {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+            }
+        });
+        (url, heard)
+    }
+
+    fn pairing_app(
+        runtime: &tokio::runtime::Runtime,
+        url: String,
+    ) -> App {
+        let mut app = App::new();
+        app.add_plugins(ClientPlugin { server: None })
+            .insert_resource(Tokio(runtime.handle().clone()))
+            .insert_resource(Remote(Target {
+                addresses: vec![url],
+                pin: None,
+                credential: Credential::Pair {
+                    code: "K7M2QX9A".into(),
+                    name: "Phone".into(),
+                    key: Key::make().unwrap(),
+                },
+            }))
+            .insert_resource(Retry {
+                first: Duration::ZERO,
+                cap: Duration::ZERO,
+            });
+        app
+    }
+
+    fn heard_next(
+        app: &mut App,
+        heard: &std::sync::mpsc::Receiver<String>,
+    ) -> String {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.update();
+            if let Ok(text) =
+                heard.recv_timeout(Duration::from_millis(20))
+            {
+                return text;
+            }
+            assert!(Instant::now() < until, "nothing was said");
+        }
+    }
+
+    #[test]
+    fn a_pairing_sends_a_public_key_and_the_device_proves_it_after() {
+        use std::str::FromStr;
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let challenge = [9u8; 32];
+        let (url, heard) = serve_pairing(&runtime, challenge, None);
+        let mut app = pairing_app(&runtime, url);
+        let first = heard_next(&mut app, &heard);
+        let pair: serde_json::Value =
+            serde_json::from_str(&first).unwrap();
+        assert_eq!(pair["type"], "pair", "{first}");
+        assert_eq!(pair["code"], "K7M2QX9A");
+        let public = hamlet_tls::PublicKey::from_str(
+            pair["key"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert!(!first.contains("token"), "{first}");
+        let second = heard_next(&mut app, &heard);
+        let hello: serde_json::Value =
+            serde_json::from_str(&second).unwrap();
+        assert_eq!(hello["type"], "hello", "{second}");
+        assert_eq!(hello["device"], 7);
+        assert!(hello.get("token").is_none(), "{second}");
+        let third = heard_next(&mut app, &heard);
+        let proof: serde_json::Value =
+            serde_json::from_str(&third).unwrap();
+        assert_eq!(proof["type"], "prove", "{third}");
+        let signature = hamlet_tls::Signature::from_str(
+            proof["signature"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert!(public.verifies(&signature, &challenge, 7, None));
+        assert!(
+            !public.verifies(&signature, &challenge, 8, None),
+            "a proof is for the device that made it"
+        );
+        // The frames of the first connection reach the window.
+        for _ in 0..20 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            app.world()
+                .resource::<crate::devices::PairResult>()
+                .paired
+                .as_ref()
+                .map(|(_, name, _)| name.as_str()),
+            Some("Phone")
+        );
+        assert!(matches!(
+            app.world().resource::<Remote>().0.credential,
+            Credential::Device { .. }
+        ));
+    }
+
+    #[test]
+    fn a_device_the_server_does_not_know_is_told_so_and_not_retried()
+    {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (url, heard) =
+            serve_pairing(&runtime, [1u8; 32], Some(4001));
+        let mut app = pairing_app(&runtime, url);
+        heard_next(&mut app, &heard);
+        heard_next(&mut app, &heard);
+        heard_next(&mut app, &heard);
+        let until = Instant::now() + Duration::from_secs(5);
+        while app.world().resource::<Connection>().state
+            != Contact::Refused
+        {
+            app.update();
+            std::thread::sleep(Duration::from_millis(5));
+            assert!(Instant::now() < until, "not refused");
+        }
+        assert!(
+            app.world()
+                .resource::<Connection>()
+                .words
+                .contains("Pair it again")
+        );
     }
 
     #[test]

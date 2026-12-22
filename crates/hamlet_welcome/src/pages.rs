@@ -861,6 +861,7 @@ fn screen() -> AnyView {
                              window. For local development, use \
                              hamlet dev.",
                         ),
+                        super::connect::form(),
                     )),))
                     .padding(UiRect::all(px(cx
                         .theme()

@@ -7,6 +7,7 @@ pub mod files;
 pub mod images;
 pub mod imports;
 mod index;
+pub mod link;
 pub mod messages;
 pub mod names;
 pub mod outbox;
@@ -96,6 +97,14 @@ pub fn receive(world: &mut World, message: protocol::ServerMessage) {
         }
         protocol::ServerMessage::Welcome(welcome) => {
             devices::welcomed(world, welcome);
+        }
+        protocol::ServerMessage::Fault(fault)
+            if fault.to.is_none() =>
+        {
+            devices::faulted(world, fault.text);
+        }
+        protocol::ServerMessage::Paired(paired) => {
+            devices::paired(world, paired);
         }
         protocol::ServerMessage::Invitation(invitation) => {
             devices::invited(world, invitation);
