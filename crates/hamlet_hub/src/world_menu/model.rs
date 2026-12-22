@@ -493,7 +493,7 @@ fn rank(
     world: &World,
     model: &str,
     search: &str,
-    provider: bool,
+    over_favorites: bool,
 ) -> Option<usize> {
     let names = [
         model_name(model).to_lowercase(),
@@ -525,9 +525,9 @@ fn rank(
             .filter_map(|name| answers(name, word))
             .min()
             .or_else(|| {
-                let named = provider.contains(word);
-                (whole.contains(word) || (provider && named))
-                    .then_some(4)
+                (whole.contains(word)
+                    || (over_favorites && provider.contains(word)))
+                .then_some(4)
             })?;
         Some(sum + score)
     })
@@ -773,7 +773,6 @@ fn rail() -> impl View {
     keyed(
         derived(|world: &World| {
             let picking = world.resource::<Picking>();
-            let searching = !picking.search.trim().is_empty();
             let plans =
                 world.get_resource::<hamlet_settings::plans::Plans>();
             // A plan that refuses or runs short says so beside its
@@ -799,11 +798,10 @@ fn rail() -> impl View {
                     (id, name, warns)
                 })
                 .collect::<Vec<_>>();
-            (providers, picking.side.clone(), searching)
+            (providers, picking.side.clone())
         })
         .when(every_frame()),
-        |(providers, on, searching)| {
-            let searching = *searching;
+        |(providers, on)| {
             let tab = |side: Side, face: AnyView, name: String| {
                 let chosen = *on == side;
                 let state = if chosen {
@@ -955,12 +953,13 @@ fn models(agent: Entity, search: String) -> impl View {
         })
         .when(every_frame()),
         move |(models, now, favorites, side, older, searching)| {
+            let searching = *searching;
+            let side = if searching {
+                side.clone().filter(|_| !favorites.is_empty())
+            } else {
+                side.clone()
+            };
             if models.is_empty() {
-                let side = if searching {
-                    side.filter(|_| !favorites.is_empty())
-                } else {
-                    side
-                };
                 return match side {
                     None => nothing(
                         "No models found",
@@ -978,23 +977,19 @@ fn models(agent: Entity, search: String) -> impl View {
             }
             // A search of the favourites runs over every provider
             // they come from; a provider's search stays in it.
-            let side = if searching {
-                side.filter(|_| !favorites.is_empty())
-            } else {
-                side
-            };
             let over = match side {
                 None => {
                     over_rows("From every provider", Detail::Source)
                 }
                 Some(_) => frame().boxed(),
             };
+            let side_shown = side.clone();
             let rows = models
                 .iter()
                 .map(|name| {
                     let at = favorites.iter().position(|f| f == name);
                     // Only favourites have keys.
-                    let cap = match (side, at) {
+                    let cap = match (&side_shown, at) {
                         (Some(Side::Favorites), Some(at)) => {
                             key_cap(at)
                         }
