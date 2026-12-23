@@ -8,14 +8,13 @@ use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, row,
 };
 use hamlet_core::ui::styles::{
-    Fills, action, bad_action, breadcrumb, buttons, scroll_area,
-    status_pill, tinted_action,
+    Fills, bad_action, breadcrumb, buttons, scroll_area, status_pill,
+    tinted_action,
 };
 use hamlet_core::ui::theme::StatusKind;
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::widgets::platform::Wraps;
 use hamlet_core::ui::{View, built, with_cx};
-use hamlet_society::orders::CarryLibrary;
 use hamlet_society::pick::{Thing, select};
 
 use super::thread::dim;
@@ -115,10 +114,6 @@ pub(super) fn library(hub: Entity) -> impl View {
                 "The library",
                 move |world, _| to_realm(world, hub),
             ),
-            // Wraps when the panel is narrow.
-            buttons(vec![action(Glyph::Move, "Move", |world| {
-                world.trigger(CarryLibrary);
-            })]),
             dim("Every agent shares these skills. An agent offers \
                  one and the librarian decides whether to keep it."),
             scroll_area((lists::skills(),)),
