@@ -178,11 +178,12 @@ export async function run(
         },
         context,
     );
-    let recorded: string | null;
-    if (exists) {
-        const stored = await harness.snapshot(RuntimeDoc, context);
-        recorded = stored === undefined ? null : stored.id;
-    } else {
+    let recorded = exists
+        ? ((await harness.snapshot(RuntimeDoc, context))?.id ?? null)
+        : null;
+    // The store's file is made before its id is kept, so a first start that was stopped between them leaves a store with
+    // no id, which the next one takes.
+    if (recorded === null && options.fresh) {
         await harness.commit(async (tx) => {
             (await tx.doc(RuntimeDoc)).id = options.runtime;
         }, context);

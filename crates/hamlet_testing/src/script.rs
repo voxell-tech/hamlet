@@ -27,6 +27,8 @@ pub struct Answer {
     #[serde(skip_serializing_if = "Option::is_none")]
     stall_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    hold_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fill: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     limits: Option<Value>,
@@ -73,6 +75,12 @@ pub fn failure(message: &str) -> Step {
 }
 
 impl Step {
+    /// The same answer, given only once `file` exists. A relative
+    /// path is from the script's folder.
+    pub fn held_until(self, file: &str) -> Step {
+        self.with(|answer| answer.hold_until = Some(file.into()))
+    }
+
     /// The same answer, each `{{name}}` in its calls' arguments
     /// replaced by its words in the JSON object of `file` as the
     /// answer is asked for: for what is made only once the server

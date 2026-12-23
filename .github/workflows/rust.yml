@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A push to a pull request ends the run of the push before it, whose
+# jobs would hold the few macOS runners there are. Every commit on main
+# is checked, so its runs share no group.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # No debug info and no incremental build: with them the runner has too
 # little room to link every test and example, and the linker is killed.
 env:
@@ -45,12 +52,16 @@ jobs:
         with:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
       - run: cargo xtask clippy
       - run: cargo xtask cross
       # The server and the CLI compile C, so their cross-check needs
       # mingw-w64.
-      - run: sudo apt-get install --no-install-recommends gcc-mingw-w64-x86-64
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-mingw-w64-x86-64
       - run: cargo clippy --locked -p hamlet_server -p hamlet_cli --all-targets --target x86_64-pc-windows-gnu -- -D warnings
 
   # The clippy job on macOS, which compiles the code only macOS builds.
@@ -101,7 +112,9 @@ jobs:
         with:
           shared-key: ci
           save-if: false
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config
       - run: cargo xtask doc
 
   # Faux and loopback providers only. `cargo xtask test` runs the doc
@@ -124,7 +137,9 @@ jobs:
           node-version-file: harnesses/pi/.nvmrc
       # Ubuntu 24.04 blocks bubblewrap's unprivileged user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config bubblewrap slirp4netns iptables iproute2
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config bubblewrap slirp4netns iptables iproute2
       - run: cargo xtask test
       - run: cargo xtask acceptance
       - run: cargo xtask harness

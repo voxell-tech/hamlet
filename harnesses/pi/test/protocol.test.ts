@@ -28,9 +28,11 @@ async function converse(
     answer: (operation: unknown) => string,
     done: (item: unknown) => boolean,
     images: { data: string; mime: string }[] = [],
+    prepare: (store: string) => void = () => {},
 ) {
     const folder = mkdtempSync(join(tmpdir(), "hamlet-pi-protocol-"));
     folders.push(folder);
+    prepare(join(folder, "pi.sqlite"));
     const faux = join(folder, "faux.json");
     writeFileSync(faux, JSON.stringify(script));
     const child = spawn(
@@ -141,6 +143,19 @@ test("a runtime speaks only the protocol's messages from hello to an answer, and
     expect(heard.map((message) => field(message, "type"))).toContain(
         "admitted",
     );
+});
+
+test("a fresh runtime takes a store that a stopped start left without an id", async () => {
+    const { heard } = await converse(
+        { agents: { "0": ["hi"] } },
+        [],
+        () => "",
+        answered("hi"),
+        [],
+        // What SQLite leaves when the process ends before its first commit.
+        (store) => writeFileSync(store, ""),
+    );
+    expect(heard[0]).toMatchObject({ type: "hello", runtime: "pi-test" });
 });
 
 test("a tool that retains the tail keeps the end of a long result, and one without keeps the start", async () => {

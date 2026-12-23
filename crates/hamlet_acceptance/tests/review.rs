@@ -6,30 +6,10 @@ use hamlet_protocol::client::*;
 use hamlet_testing::words;
 use serde_json::json;
 
-#[tokio::test]
-async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
-{
-    let mut s = Session::start(
-        Faux::new()
-            .agent(
-                3,
-                [
-                    words("Plain done."),
-                    // Long enough for the review to end first on a
-                    // slow machine: an objection to finished work is
-                    // dropped.
-                    words("Odd done.").stalled(12_000),
-                ],
-            )
-            .kind(
-                "errand",
-                [
-                    words("PASS"),
-                    words("OBJECT: the odd line breaks the plan."),
-                ],
-            ),
-    )
-    .await;
+/// A hamlet whose lead, agent 2, reviews every chief's line to the
+/// agent under it, agent 3, whose chat is open.
+async fn reviewing(faux: Faux) -> (Session, AgentId) {
+    let mut s = Session::start(faux).await;
     let ada = s.found("docs", "ada", "keep the docs").await;
     let bob = s.add_agent(ada, "bob", "write tests").await;
     assert_eq!(bob.0, 3);
@@ -38,16 +18,42 @@ async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
         .limit(Some("docs"), "asking", "review", json!("always"))
         .await;
     assert_eq!(reply.kind, ReplyKind::Notice, "{}", reply.text);
-    let now = chat(bob);
-    s.chief.open(&now).await;
+    s.chief.open(&chat(bob)).await;
+    (s, bob)
+}
 
-    // A line the parent passes is done.
+#[tokio::test]
+async fn a_line_its_agents_parent_passes_asks_nothing_of_the_chief() {
+    let (mut s, bob) = reviewing(
+        Faux::new()
+            .agent(3, [words("Plain done.")])
+            .kind("errand", [words("PASS")]),
+    )
+    .await;
     s.chief.tell(bob, "Plain line.").await;
-    s.chief.shows(&now, "Plain done.").await;
+    s.chief.shows(&chat(bob), "Plain done.").await;
+    s.chief
+        .until("the parent's review", |c| {
+            c.agent("agent#2").is_some_and(|a| a.spent.tokens > 0)
+        })
+        .await;
+    s.chief.settle(std::time::Duration::from_millis(500)).await;
     assert!(s.chief.waits().is_empty());
+}
 
-    // A line it objects to waits for the chief, while the work it
-    // reviewed is still going on.
+#[tokio::test]
+async fn a_parent_may_object_to_a_chiefs_line_to_its_agent() {
+    // The work goes on until the chief rules: an objection to
+    // finished work is dropped.
+    let (mut s, bob) = reviewing(
+        Faux::new()
+            .agent(3, [words("Odd done.").held_until("ruled")])
+            .kind(
+                "errand",
+                [words("OBJECT: the odd line breaks the plan.")],
+            ),
+    )
+    .await;
     s.chief.tell(bob, "Odd line.").await;
     let objection = s
         .chief
@@ -65,7 +71,8 @@ async fn a_parent_reviews_a_chiefs_line_to_its_agent_and_may_object()
     );
     assert_eq!(objection.answers, [Choice::Go, Choice::Withdraw]);
     s.chief.command(bob, "/go carry on").await;
-    s.chief.shows(&now, "Odd done.").await;
+    std::fs::write(s.home.side().join("ruled"), "").unwrap();
+    s.chief.shows(&chat(bob), "Odd done.").await;
 }
 
 #[tokio::test]
