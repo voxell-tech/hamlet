@@ -6,15 +6,13 @@ use bevy::color::{Alpha, Color};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::event::EntityEvent;
-use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::hierarchy::Children;
 use bevy::ecs::observer::On;
-use bevy::ecs::query::{Added, With};
+use bevy::ecs::query::Added;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
-use bevy::ecs::system::{Commands, Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
-use bevy::input::ButtonInput;
-use bevy::input::keyboard::KeyCode;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::picking::events::PointerClick;
 use bevy::picking::pointer::PointerButton;
@@ -41,6 +39,7 @@ use hamlet_core::ui::styles::{
 };
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::platform::MonoText;
+use hamlet_core::ui::widgets::renaming::{NameKeys, is_entered};
 use hamlet_core::ui::{AnyView, View, with_cx};
 
 use super::resize::NARROWEST;
@@ -961,14 +960,7 @@ fn rename_field(
 ) -> AnyView {
     text_field(Binding::new(name, move |world, name: String| {
         // Focus leaving before Enter drops the name.
-        let entered = world
-            .resource::<InputFocus>()
-            .get()
-            .and_then(|input| world.get::<ChildOf>(input))
-            .is_some_and(|parent| {
-                world.get::<RenameField>(parent.parent()).is_some()
-            });
-        if !entered {
+        if !is_entered::<RenameField>(world) {
             return;
         }
         terminals::rename(world, terminal, &name);
@@ -1019,30 +1011,19 @@ fn focus_field(
 
 /// Drops the name being typed on Escape or once focus leaves.
 fn end_rename(
-    keys: Res<ButtonInput<KeyCode>>,
-    focus: Res<InputFocus>,
-    fields: Query<Entity, With<RenameField>>,
-    parents: Query<&ChildOf>,
+    keys: NameKeys<RenameField>,
     mut renaming: ResMut<Renaming>,
     mut commands: Commands,
 ) {
     let Some((_, panel, had_keys)) = renaming.0.clone() else {
         return;
     };
-    let inside = fields.iter().any(|field| {
-        focus.get().is_some_and(|input| {
-            input == field
-                || parents
-                    .iter_ancestors(input)
-                    .any(|above| above == field)
-        })
-    });
-    if keys.just_pressed(KeyCode::Escape) {
+    if keys.is_escaped() {
         renaming.0 = None;
         commands.queue(move |world: &mut World| {
             world.resource_mut::<Handing>().0 = Some(panel);
         });
-    } else if had_keys && !inside {
+    } else if had_keys && !keys.is_inside() {
         renaming.0 = None;
     }
 }

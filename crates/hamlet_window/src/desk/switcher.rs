@@ -13,23 +13,20 @@ use bevy::ecs::change_detection::DetectChangesMut;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::event::EntityEvent;
-use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::observer::On;
-use bevy::ecs::query::{Added, Has, With};
+use bevy::ecs::query::{Has, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
-use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
-use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::math::{Rect, Rot2};
 use bevy::picking::Pickable;
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
-use bevy::text::EditableText;
 use bevy::ui::{
     AlignItems, BackgroundGradient, BoxShadow, Display,
     FlexDirection, Overflow, OverflowAxis, PositionType, ShadowStyle,
@@ -62,6 +59,9 @@ use hamlet_core::ui::widgets::effects::{Edge, EffectSettings, wash};
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::widgets::rect_of;
+use hamlet_core::ui::widgets::renaming::{
+    NameKeys, focus_new, is_entered,
+};
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
 
 use self::motion::TabDrag;
@@ -116,7 +116,7 @@ pub(crate) fn plugin(app: &mut App) {
                 follow,
                 mark_shown,
                 show_close,
-                (focus_field, end_rename).chain(),
+                (focus_new::<RenameField>, end_rename).chain(),
                 retune_underline_glow
                     .run_if(resource_changed::<DeskSettings>),
             ),
@@ -598,16 +598,7 @@ fn renaming_tab(at: usize, name: &str) -> impl View {
                 // Enter keeps the field focused while it commits.
                 // Focus leaving first, as on a press outside, drops
                 // the name.
-                let entered = world
-                    .resource::<InputFocus>()
-                    .get()
-                    .and_then(|input| world.get::<ChildOf>(input))
-                    .is_some_and(|parent| {
-                        world
-                            .get::<RenameField>(parent.parent())
-                            .is_some()
-                    });
-                if !entered {
+                if !is_entered::<RenameField>(world) {
                     return;
                 }
                 world.resource_mut::<Desks>().rename(at, &name);
@@ -778,43 +769,13 @@ fn press_outside(
     }
 }
 
-/// Focuses the keyboard on a new rename field.
-fn focus_field(
-    fields: Query<&Children, Added<RenameField>>,
-    texts: Query<(), With<EditableText>>,
-    mut focus: ResMut<InputFocus>,
-) {
-    for children in &fields {
-        if let Some(&text) =
-            children.iter().find(|&&kid| texts.contains(kid))
-        {
-            focus.set(text, FocusCause::Navigated);
-        }
-    }
-}
-
 /// Leaves the name being typed on Escape, or once the keyboard is
 /// elsewhere.
 fn end_rename(
-    keys: Res<ButtonInput<KeyCode>>,
-    focus: Res<InputFocus>,
-    fields: Query<Entity, With<RenameField>>,
-    parents: Query<&ChildOf>,
+    keys: NameKeys<RenameField>,
     mut renaming: ResMut<Renaming>,
 ) {
-    if renaming.0.is_none() {
-        return;
-    }
-    let Ok(field) = fields.single() else {
-        return;
-    };
-    let inside = focus.get().is_some_and(|input| {
-        input == field
-            || parents
-                .iter_ancestors(input)
-                .any(|above| above == field)
-    });
-    if keys.just_pressed(KeyCode::Escape) || !inside {
+    if renaming.0.is_some() && keys.is_dropped() {
         renaming.0 = None;
     }
 }
