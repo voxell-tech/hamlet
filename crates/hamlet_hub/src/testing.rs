@@ -6,8 +6,6 @@ use bevy::app::App;
 use bevy::ecs::entity::Entity;
 use bevy::math::UVec2;
 use hamlet_core::fynix::dock::{DockAreaStyle, DockLeaf, DockTree};
-#[cfg(feature = "dictation")]
-use hamlet_core::ui::theme::HamletTheme;
 use image::{ImageFormat, RgbaImage};
 
 /// A window's panels on the fixture state, with no first-run setup.
