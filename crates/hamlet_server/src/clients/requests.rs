@@ -785,9 +785,11 @@ impl Core<'_, '_> {
         let agents = effects.activity_changed.clone();
         let activity =
             self.activity(|agent| agents.contains(&agent))?;
-        let Some(sent) = self.clients.last_sent_state.as_mut() else {
+        let clients = &mut *self.clients;
+        let Some(sent) = clients.last_sent_state.as_mut() else {
             return Ok(None);
         };
+        let ledger = &mut clients.ledger;
         let layout = self.realm.layout().clone();
         let sources = super::state::AgentSources {
             layout: &layout,
@@ -802,8 +804,9 @@ impl Core<'_, '_> {
         // clients hold.
         let mut views = Vec::new();
         for agent in agents {
-            let Some(view) =
-                super::state::compose_agent(db, &sources, agent, at)?
+            let Some(view) = super::state::compose_agent(
+                db, &sources, ledger, agent, at,
+            )?
             else {
                 return Ok(None);
             };
@@ -925,6 +928,7 @@ impl Core<'_, '_> {
             db,
             &sources,
             &mut clients.repositories,
+            &mut clients.ledger,
             clients.state_epoch,
             clients.state_revision,
             crate::app::clock::now(),

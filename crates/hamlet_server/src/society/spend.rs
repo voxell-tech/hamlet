@@ -1,5 +1,7 @@
 //! What the realm spends (H8).
 
+use std::collections::BTreeMap;
+
 use anyhow::{Context, Result};
 use diesel::dsl::max;
 use diesel::prelude::*;
@@ -158,6 +160,14 @@ fn of_agents(
     start: i64,
 ) -> Result<Amount> {
     let reset = last_reset(db, payer, start)?;
+    sum_of(db, ids, Counted { start, reset })
+}
+
+fn sum_of(
+    db: &mut Db,
+    ids: &[AgentId],
+    counted: Counted,
+) -> Result<Amount> {
     Ok(Amount::from(
         usage::table
             .inner_join(
@@ -166,8 +176,8 @@ fn of_agents(
                     .and(attempt::key.eq(usage::key))),
             )
             .filter(attempt::agent.eq_any(ids))
-            .filter(usage::at.ge(start))
-            .filter(usage::ordinal.gt(reset))
+            .filter(usage::at.ge(counted.start))
+            .filter(usage::ordinal.gt(counted.reset))
             .select((
                 total(usage::micros),
                 total(usage::ms),
@@ -190,6 +200,109 @@ pub(crate) fn of_agent(
     };
     let period = budget_of(db, payer.as_ref())?.period;
     of_agents(db, &[agent], payer.as_ref(), period_start(period, at)?)
+}
+
+/// The usage that counts in a payer's period: from its start, after
+/// its last reset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Counted {
+    start: i64,
+    reset: i64,
+}
+
+impl Counted {
+    /// What counts in `payer`'s period at `at`.
+    pub fn of(
+        db: &mut Db,
+        payer: Option<&HamletId>,
+        period: Period,
+        at: i64,
+    ) -> Result<Self> {
+        let start = period_start(period, at)?;
+        let reset = last_reset(db, payer, start)?;
+        Ok(Self { start, reset })
+    }
+}
+
+/// What each agent spent in its period, kept from one state to the
+/// next. Usage is only ever added, so the sums are brought up to date
+/// with what was charged since and never made again within a period.
+#[derive(Debug)]
+pub(crate) struct Ledger {
+    /// The ordinal of the last usage in the sums.
+    last: i64,
+    by_agent: BTreeMap<AgentId, (Counted, Amount)>,
+}
+
+impl Default for Ledger {
+    fn default() -> Self {
+        Self {
+            last: -1,
+            by_agent: BTreeMap::new(),
+        }
+    }
+}
+
+impl Ledger {
+    /// Adds what was charged since the last call.
+    pub fn catch_up(&mut self, db: &mut Db) -> Result<()> {
+        let last = usage::table
+            .select(max(usage::ordinal))
+            .first::<Option<i64>>(db)?
+            .unwrap_or(-1);
+        if last < self.last {
+            // What was counted was rolled back.
+            self.by_agent.clear();
+        } else if last > self.last && !self.by_agent.is_empty() {
+            let charged = usage::table
+                .inner_join(
+                    attempt::table.on(attempt::runtime
+                        .eq(usage::runtime)
+                        .and(attempt::key.eq(usage::key))),
+                )
+                .filter(usage::ordinal.gt(self.last))
+                .select((
+                    attempt::agent,
+                    usage::at,
+                    usage::ordinal,
+                    usage::micros,
+                    usage::ms,
+                    usage::input + usage::output,
+                ))
+                .load::<(AgentId, i64, i64, i64, i64, i64)>(db)?;
+            for (agent, at, ordinal, micros, ms, tokens) in charged {
+                if let Some((counted, sum)) =
+                    self.by_agent.get_mut(&agent)
+                    && at >= counted.start
+                    && ordinal > counted.reset
+                {
+                    sum.micros += micros;
+                    sum.ms += ms;
+                    sum.tokens += tokens;
+                }
+            }
+        }
+        self.last = last;
+        Ok(())
+    }
+
+    /// What `agent` spent of what is `counted`, as of the last
+    /// [`Self::catch_up`].
+    pub fn of_agent(
+        &mut self,
+        db: &mut Db,
+        agent: AgentId,
+        counted: Counted,
+    ) -> Result<Amount> {
+        if let Some((held, sum)) = self.by_agent.get(&agent)
+            && *held == counted
+        {
+            return Ok(*sum);
+        }
+        let sum = sum_of(db, &[agent], counted)?;
+        self.by_agent.insert(agent, (counted, sum));
+        Ok(sum)
+    }
 }
 
 /// The budget of `payer`, a hamlet's or the realm's.

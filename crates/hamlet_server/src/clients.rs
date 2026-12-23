@@ -40,6 +40,7 @@ use self::connection::{Connection, Incoming};
 use self::handlers::ClientConnected;
 use crate::app::input::InputSender;
 use crate::realm::credentials::Credentials;
+use crate::society::spend::Ledger;
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.add_message::<OutgoingClientMessage>()
@@ -444,6 +445,7 @@ pub(crate) struct Clients {
     /// The invitations waiting to be used.
     pub pairings: pairing::Pairings,
     pub repositories: state::RepositoryViews,
+    pub ledger: Ledger,
     /// The windows that draw Web panels, for the agents' web tools.
     pub web: crate::web::Windows,
 }
@@ -463,6 +465,7 @@ impl Clients {
             state_revision: 0,
             pairings: pairing::Pairings::default(),
             repositories: state::RepositoryViews::default(),
+            ledger: Ledger::default(),
             web: crate::web::Windows::default(),
         })
     }
