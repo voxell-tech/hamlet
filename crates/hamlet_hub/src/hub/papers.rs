@@ -10,7 +10,9 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use hamlet_core::client::chats::TalksTo;
-use hamlet_core::client::messages::{JobFinished, Response};
+use hamlet_core::client::messages::{
+    JobFinished, Reconnected, Response,
+};
 use hamlet_core::client::outbox::{Outbox, RequestId};
 use hamlet_core::client::realm::{OfProfile, Profile, id_of};
 use hamlet_core::desktop::editor::{Edit, Edited};
@@ -170,6 +172,21 @@ pub fn keep_papers(world: &mut World) {
             read(world, hub, of);
         }
     }
+}
+
+/// Has each Hub read its papers again, as a lost connection may have
+/// left the read unanswered.
+pub(super) fn reconnected(
+    _: On<Reconnected>,
+    mut commands: Commands,
+) {
+    commands.queue(|world: &mut World| {
+        for hub in hubs(world) {
+            if let Some(mut asked) = world.get_mut::<Asked>(hub) {
+                asked.keeper = None;
+            }
+        }
+    });
 }
 
 /// Reads the whole prompt of `agent` for `hub`.

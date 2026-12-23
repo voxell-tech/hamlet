@@ -17,7 +17,9 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::ui::ComputedNode;
-use hamlet_core::client::messages::{JobFinished, Response};
+use hamlet_core::client::messages::{
+    JobFinished, Reconnected, Response,
+};
 use hamlet_core::client::outbox::{Outbox, RequestId};
 use hamlet_core::client::realm::{OfProfile, Profile};
 use hamlet_core::protocol::client as protocol;
@@ -33,6 +35,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Histories>()
         .add_observer(response)
         .add_observer(on_job)
+        .add_observer(reconnected)
         .add_systems(
             Update,
             (moved, measure, keep_histories).chain(),
@@ -197,6 +200,18 @@ fn moved(
 /// Marks every history read when an agent's turn ends, as it may have
 /// committed.
 fn on_job(_: On<JobFinished>, mut histories: ResMut<Histories>) {
+    let read =
+        histories.histories.keys().copied().collect::<Vec<_>>();
+    histories.stale.extend(read);
+}
+
+/// Asks again for what a lost connection left unanswered, and reads
+/// every history again, as it may have moved meanwhile.
+fn reconnected(_: On<Reconnected>, mut histories: ResMut<Histories>) {
+    histories.pending.clear();
+    histories
+        .diffs
+        .retain(|_, read| !matches!(read, Read::Waiting));
     let read =
         histories.histories.keys().copied().collect::<Vec<_>>();
     histories.stale.extend(read);
