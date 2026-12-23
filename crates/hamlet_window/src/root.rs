@@ -10,7 +10,9 @@ use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::render::view::Msaa;
-use bevy::ui::{AlignItems, IsDefaultUiCamera, UiRect, percent, px};
+use bevy::ui::{
+    AlignItems, IsDefaultUiCamera, PositionType, UiRect, percent, px,
+};
 use hamlet_core::fynix::dock::dock;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
@@ -61,6 +63,11 @@ fn root() -> impl View {
         parts.extend(overlays(cx));
         cx.build(
             column(parts)
+                // Bevy lays a root out in a grid cell fitted to its
+                // content, which measures every text at its narrowest
+                // and its widest. An absolute one is as large as the
+                // window.
+                .position(PositionType::Absolute)
                 .width(percent(100.0))
                 .height(percent(100.0))
                 .min_width(px(0.0))
