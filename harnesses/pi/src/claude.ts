@@ -187,16 +187,20 @@ export function claudeProvider(given: string): Provider | undefined {
             const loaded = await import("./claude-query.ts");
             const offered = await loaded.offeredModels({ at, program }, signal);
             // A program may list aliases (`opus`, `sonnet`) that resolve to a wire model, or the wire model itself.
-            // An alias of a model the snapshot knows keeps the snapshot's name; any other takes the program's.
+            // An alias of a model the snapshot knows keeps the snapshot's name; any other unresolved entry takes
+            // the program's display name. A resolved model the snapshot does not know takes its wire ID, so that
+            // an alias listed before it (`default` before `opus`) cannot name it after the alias.
             const listed = new Map<string, { id: string; name?: string }>();
             for (const model of offered) {
                 const id = model.resolvedModel ?? model.value;
                 if (listed.has(id)) continue;
                 const known = snapshot.some((m) => m.id === id);
-                const name =
-                    model.resolvedModel !== undefined && known
+                const resolved = model.resolvedModel !== undefined;
+                const name = resolved
+                    ? known
                         ? undefined
-                        : model.displayName || id;
+                        : id
+                    : model.displayName || id;
                 listed.set(id, { id, ...(name === undefined ? {} : { name }) });
             }
             return [...listed.values()];
