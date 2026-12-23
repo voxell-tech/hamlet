@@ -27,7 +27,9 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
 };
-use bevy::render::view::{ColorGrading, ColorGradingGlobal};
+use bevy::render::view::{
+    ColorGrading, ColorGradingGlobal, NoIndirectDrawing,
+};
 use hamlet_core::assets::tint;
 use hamlet_core::remember::RememberAppExt;
 use hamlet_vfx::inlay::{self, EMBER, InlayPlugin};
@@ -744,6 +746,9 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         // The water is seen through, so what is drawn before it is
         // copied for it to look at.
         ScreenSpaceTransmission::default(),
+        // Few enough meshes that finding those in view on the GPU
+        // takes more passes than it spares draws.
+        NoIndirectDrawing,
         Projection::Perspective(PerspectiveProjection {
             fov: settings.fov.to_radians(),
             near: settings.near,
