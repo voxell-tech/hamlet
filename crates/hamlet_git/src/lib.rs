@@ -991,38 +991,47 @@ fn copy_object(
     to: &gix::Repository,
     id: ObjectId,
 ) -> Result<()> {
-    if to.has_object(id) {
-        return Ok(());
-    }
-    let object = from.find_object(id)?;
-    match object.kind {
-        gix::objs::Kind::Tree => {
-            let tree = object.clone().into_tree();
-            for entry in tree.decode()?.entries.iter() {
-                if !entry.mode.is_commit() {
-                    copy_object(from, to, entry.oid.to_owned())?;
+    // What an object reaches is written before it, without recursion:
+    // a history can be long.
+    let mut stack = vec![(id, false)];
+    while let Some((id, ready)) = stack.pop() {
+        if to.has_object(id) {
+            continue;
+        }
+        let object = from.find_object(id)?;
+        if ready {
+            let written = to
+                .write_buf(object.kind, &object.data)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            if written != id {
+                bail!("copying {id} gave {written}");
+            }
+            continue;
+        }
+        stack.push((id, true));
+        match object.kind {
+            gix::objs::Kind::Tree => {
+                let tree = object.clone().into_tree();
+                for entry in tree.decode()?.entries.iter() {
+                    if !entry.mode.is_commit() {
+                        stack.push((entry.oid.to_owned(), false));
+                    }
                 }
             }
-        }
-        gix::objs::Kind::Commit => {
-            let commit = object.clone().into_commit();
-            let decoded = commit.decode()?;
-            copy_object(from, to, decoded.tree())?;
-            for parent in decoded.parents() {
-                copy_object(from, to, parent)?;
+            gix::objs::Kind::Commit => {
+                let commit = object.clone().into_commit();
+                let decoded = commit.decode()?;
+                stack.push((decoded.tree(), false));
+                for parent in decoded.parents() {
+                    stack.push((parent, false));
+                }
             }
+            gix::objs::Kind::Tag => {
+                let tag = object.clone().into_tag();
+                stack.push((tag.target_id()?.detach(), false));
+            }
+            gix::objs::Kind::Blob => {}
         }
-        gix::objs::Kind::Tag => {
-            let tag = object.clone().into_tag();
-            copy_object(from, to, tag.target_id()?.detach())?;
-        }
-        gix::objs::Kind::Blob => {}
-    }
-    let written = to
-        .write_buf(object.kind, &object.data)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    if written != id {
-        bail!("copying {id} gave {written}");
     }
     Ok(())
 }

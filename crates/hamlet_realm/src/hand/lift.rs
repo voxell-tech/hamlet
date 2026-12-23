@@ -106,6 +106,7 @@ pub(super) fn carry(
     boxes: Query<(Entity, &Thing, &ChildOf)>,
     plain: Query<&Robot>,
     agents: Query<(Entity, &Housed, Has<Lead>)>,
+    passages: Query<&Passage>,
     mut robots: Query<(&Robot, &mut Transform, &mut Mood)>,
     mut played: MessageWriter<Played>,
 ) {
@@ -115,6 +116,14 @@ pub(super) fn carry(
         }
         return;
     };
+    // One that began to leave while in the hand is dropped: another
+    // motion would replace its way out, and it would never be gone.
+    if passages.get(robot).is_ok_and(|p| p.act().is_vanishing()) {
+        hand.held = None;
+        hand.released = false;
+        taken.drag = false;
+        return;
+    }
     let released = hand.released
         || mouse
             .is_some_and(|mouse| !mouse.pressed(MouseButton::Left));

@@ -306,8 +306,17 @@ class Runtime {
                     action: "end",
                 });
             },
+            // By model: conversations of other windows run beside this one.
             selected: (model) => {
-                SETTINGS.compaction = compaction(model.contextWindow);
+                SETTINGS.compaction = {
+                    ...SETTINGS.compaction,
+                    modelOverrides: {
+                        ...SETTINGS.compaction.modelOverrides,
+                        [`${model.provider}/${model.id}`]: compaction(
+                            model.contextWindow,
+                        ),
+                    },
+                };
             },
             attempt: async (sessionId, model) => {
                 const known =
@@ -345,7 +354,11 @@ class Runtime {
                             known.conversation,
                             BACKGROUND_CONTEXT,
                         );
-                        if (live?.compactions?.some((item) => item.blocking)) {
+                        // Without a run the call is a compaction asked for by
+                        // itself: no turn to end, and its signal never aborts.
+                        if (live?.run === undefined)
+                            return { ok: false, words: answer.words };
+                        if (live.compactions?.some((item) => item.blocking)) {
                             await harness.commit(async (tx) => {
                                 (
                                     await tx.doc(

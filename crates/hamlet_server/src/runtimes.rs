@@ -269,14 +269,18 @@ impl Runtimes<'_, '_> {
                 && runtime
                     .restart_at
                     .is_none_or(|at| at <= Instant::now())
-            {
-                launch(
+                && let Err(error) = launch(
                     &self.harness,
                     &mut runtime,
                     entity,
                     layout,
                     !begun,
-                )?;
+                )
+            {
+                // Else its timer stays due, and it is tried again
+                // without a pause.
+                runtime.restart_at = Some(Instant::now() + MOST_WAIT);
+                return Err(error);
             }
         }
         Ok(())
@@ -532,6 +536,28 @@ impl Runtimes<'_, '_> {
         let pending = found.awaited_reply.take()?;
         self.commands.entity(line).despawn();
         Some((to.0, pending))
+    }
+
+    /// The client, and its request, whose withdrawal `request_id`
+    /// asked, when the runtime answered it with an error. Its line
+    /// goes. Other requests stay: they would be sent again at once.
+    pub fn refused_withdrawal(
+        &mut self,
+        request_id: &str,
+    ) -> Option<(u64, hamlet_protocol::client::RequestId)> {
+        let (line, asked) =
+            self.lines.iter().find_map(|(line, _, found)| {
+                match &found.awaited_reply {
+                    Some(Pending::Withdraw {
+                        client, reply, ..
+                    }) if found.line_id == request_id => {
+                        Some((line, (*client, reply.clone())))
+                    }
+                    _ => None,
+                }
+            })?;
+        self.commands.entity(line).despawn();
+        Some(asked)
     }
 
     /// The inputs sent to a runtime whose admission was not heard.

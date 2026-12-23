@@ -219,7 +219,9 @@ async fn called_back(loopback: &TcpListener) -> Option<String> {
         let mut head = Vec::new();
         let mut byte = [0; 1];
         while !head.ends_with(b"\r\n\r\n") && head.len() < REQUEST {
-            if stream.read(&mut byte).await.ok()? == 0 {
+            // A connection that fails ends alone; the loopback goes
+            // on listening.
+            if stream.read(&mut byte).await.unwrap_or(0) == 0 {
                 break;
             }
             head.push(byte[0]);

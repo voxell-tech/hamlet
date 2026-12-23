@@ -169,9 +169,12 @@ fn offer(
 ) {
     let ended = *was_open && !welcome.open && !welcome.adding;
     *was_open = welcome.open && !welcome.adding;
-    let offered =
-        folder.is_none_or(|folder| folder.0.join(OFFERED).exists());
-    if ended && hamlets.is_empty() && !offered {
+    // The file is looked for only then, not every frame.
+    if ended
+        && hamlets.is_empty()
+        && folder
+            .is_some_and(|folder| !folder.0.join(OFFERED).exists())
+    {
         commands.queue(open);
     }
 }

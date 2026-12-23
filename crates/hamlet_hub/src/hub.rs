@@ -102,6 +102,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(papers::response)
         .add_observer(papers::edited)
         .add_observer(papers::papers_on_job)
+        .add_observer(papers::reconnected)
         .add_systems(
             Update,
             (

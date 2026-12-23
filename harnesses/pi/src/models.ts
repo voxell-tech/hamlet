@@ -183,7 +183,8 @@ function allowed<O extends StreamOptions>(
             }
             model.contextWindow = selected.contextWindow;
             model.maxTokens = selected.maxTokens;
-            gate.selected?.(selected);
+            // The conversation's own model, which the selection may stand in for.
+            gate.selected?.(model);
             const started = Date.now();
             let firstTokenMs: number | undefined;
             // What the endpoint says it billed, which stands over pi-ai's own price.

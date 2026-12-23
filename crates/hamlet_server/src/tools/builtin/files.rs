@@ -220,7 +220,8 @@ async fn read_text(
         } else {
             ""
         };
-        let cut = character_end(line.as_bytes(), MAX_BYTES);
+        let cut =
+            character_end(line.as_bytes(), MAX_BYTES).min(line.len());
         out.text = line[..cut].to_owned();
         out.diagnostics.push(diagnostic(
             DiagnosticSeverity::Warn,

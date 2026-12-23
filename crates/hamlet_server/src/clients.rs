@@ -630,15 +630,21 @@ fn accept_on(
     };
     Ok(sockets.spawn(async move {
         loop {
-            if let Ok((stream, _)) = listener.accept().await
-                && inputs
-                    .send(ClientConnected(Incoming {
-                        stream,
-                        tls: tls.clone(),
-                        pin,
-                    }))
-                    .is_err()
-            {
+            let Ok((stream, _)) = listener.accept().await else {
+                // Such as no file descriptor left, which fails again
+                // at once.
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    100,
+                ))
+                .await;
+                continue;
+            };
+            let incoming = Incoming {
+                stream,
+                tls: tls.clone(),
+                pin,
+            };
+            if inputs.send(ClientConnected(incoming)).is_err() {
                 return;
             }
         }
