@@ -256,6 +256,8 @@ class Runtime {
     readonly #generations = new Map<string, TaskId>();
     /** Each conversation's requests, handled in their order. */
     readonly #lines = new Map<string, Promise<void>>();
+    /** The input each conversation is admitting, until the server is told its submission. */
+    readonly #admitting = new Map<string, Promise<void>>();
     readonly #waits = new Waits();
     readonly #gate: Gate;
     readonly #recovery: ReturnType<typeof recoveryTask>;
@@ -601,7 +603,10 @@ class Runtime {
             .finally(() => this.#tell(conversation));
     }
 
-    /** The runtime's submission id of the input whose turn `conversation` runs now. */
+    /**
+     * The runtime's submission id of the input whose turn `conversation` runs now, once the server was told of it. The
+     * turn may begin before then, and the server cannot tell whose turn an unknown submission is.
+     */
     async #input(conversation: ConversationId): Promise<string | undefined> {
         const live = await this.#harness.snapshot(
             LiveDoc,
@@ -609,7 +614,9 @@ class Runtime {
             BACKGROUND_CONTEXT,
         );
         const input = live?.run?.inputs[0];
-        return input === undefined ? undefined : String(input);
+        if (input === undefined) return undefined;
+        await this.#admitting.get(String(conversation));
+        return String(input);
     }
 
     /**
@@ -717,8 +724,8 @@ class Runtime {
                     ? request.conversation
                     : "";
         const previous = this.#lines.get(line) ?? Promise.resolve();
-        const next = previous.then(() =>
-            this.#answer(request).catch((error: unknown) => {
+        const next = previous.then(async () => {
+            const answered = this.#answer(request).catch((error: unknown) => {
                 this.#channel.send({
                     type: "error",
                     re: request.id,
@@ -726,8 +733,12 @@ class Runtime {
                     message:
                         error instanceof Error ? error.message : String(error),
                 });
-            }),
-        );
+            });
+            if (request.type !== "submit") return answered;
+            this.#admitting.set(line, answered);
+            await answered;
+            this.#admitting.delete(line);
+        });
         this.#lines.set(line, next);
         void next.finally(() => {
             if (this.#lines.get(line) === next) this.#lines.delete(line);
