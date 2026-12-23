@@ -221,9 +221,10 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let Some(chosen) = self.credentials.workspace().cloned()
         else {
-            return self.answer(
+            return self.reply(
                 client,
-                reply(id, Err(Rejection::NoWorkspaceChosen)),
+                id,
+                Err(Rejection::NoWorkspaceChosen),
             );
         };
         let transport = Transport::new(chosen)?;

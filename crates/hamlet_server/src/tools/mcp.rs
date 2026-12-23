@@ -637,10 +637,7 @@ impl Core<'_, '_> {
     ) -> anyhow::Result<()> {
         let answer = self.mcp_act(request.act);
         self.follow_mcp();
-        self.answer(
-            client,
-            crate::clients::check::reply(&request.id, answer),
-        )
+        self.reply(client, &request.id, answer)
     }
 
     /// Adds the MCP server an agent asked for, `asked`, once a chief

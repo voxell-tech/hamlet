@@ -11,7 +11,7 @@ use hamlet_protocol::client::{
 use hamlet_store::ids::Actor;
 
 use super::Listening;
-use super::check::{fault, reply};
+use super::check::fault;
 use super::connection::Pending;
 use crate::app::clock;
 use crate::core::Core;
@@ -378,7 +378,7 @@ impl Core<'_, '_> {
                     self.publish();
                     String::new()
                 });
-                self.answer(client, reply(&id, words))
+                self.reply(client, &id, words)
             }
             DeviceRequest::Rename { device, id, name } => {
                 let target = devices::from_wire(device);
@@ -390,7 +390,7 @@ impl Core<'_, '_> {
                     self.publish();
                     String::new()
                 });
-                self.answer(client, reply(&id, words))
+                self.reply(client, &id, words)
             }
         }
     }

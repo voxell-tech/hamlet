@@ -56,9 +56,11 @@ fn asked(
     mut core: Core,
     mut ides: ResMut<WebIdes>,
 ) -> bevy_ecs::error::Result {
-    received
-        .drain()
-        .try_for_each(|FromClient { client, request }| {
+    received.drain().try_for_each(
+        |FromClient {
+             from: client,
+             message: request,
+         }| {
             let to = request.id.clone();
             let hamlet = HamletId(request.hamlet.clone());
             let theme = request.theme.as_ref();
@@ -90,7 +92,8 @@ fn asked(
                 }
             }
             Ok(())
-        })
+        },
+    )
 }
 
 /// The reply to the ask `to`: the web IDE's address, or why there is
@@ -103,16 +106,7 @@ fn reply(
         Ok(address) => (protocol::ReplyKind::Address, address),
         Err(words) => (protocol::ReplyKind::Error, words),
     };
-    ServerMessage::Reply(protocol::Reply {
-        file: None,
-        files: Vec::new(),
-        image: None,
-        images: Vec::new(),
-        kind,
-        text,
-        to,
-        upload: None,
-    })
+    ServerMessage::Reply(protocol::Reply::new(to, kind, text))
 }
 
 /// The variable that names the `openvscode-server` script to run,
