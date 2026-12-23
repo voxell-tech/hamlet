@@ -24,6 +24,35 @@ fn the_first_checkout_keeps_what_was_written_before_it() {
 }
 
 #[test]
+fn an_early_file_stands_where_the_profile_has_a_folder_or_file() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada");
+    let profile = profile_with(
+        &mut realm,
+        "scout",
+        "",
+        &[
+            ("memory/notes/topic.md", "profile"),
+            ("memory/plans", "profile"),
+            ("memory/tea.md", "profile"),
+        ],
+    );
+    let scout = agent_of(&mut realm, &lead, profile);
+    let memory = realm
+        .layout()
+        .worktree(&scout.hamlet, scout.agent)
+        .join("memory");
+    std::fs::create_dir_all(memory.join("plans")).unwrap();
+    std::fs::write(memory.join("notes"), "early").unwrap();
+    std::fs::write(memory.join("plans/may.md"), "early").unwrap();
+    realm.work();
+    let held = |path| read(&memory.join(path)).unwrap();
+    assert_eq!(held("notes"), "early");
+    assert_eq!(held("plans/may.md"), "early");
+    assert_eq!(held("tea.md"), "profile");
+}
+
+#[test]
 fn an_agent_learns_in_its_worktree_and_takes_in_its_profile() {
     let mut realm = Realm::new();
     let layout = realm.layout();
@@ -332,7 +361,7 @@ fn agent_of(
     profile: hamlet_store::ids::ProfileId,
 ) -> hamlet_agents::NewAgent {
     let owner = realm.chief;
-    let added = realm
+    realm
         .chief(|cx| {
             hamlet_agents::add(
                 cx,
@@ -349,9 +378,7 @@ fn agent_of(
                 },
             )
         })
-        .unwrap();
-    realm.work();
-    added
+        .unwrap()
 }
 
 fn read(path: &std::path::Path) -> Option<String> {
@@ -465,6 +492,7 @@ fn an_agent_adopted_from_a_hall_profile_leaves_its_memory_behind() {
         ],
     );
     let added = agent_of(&mut realm, &lead, ada);
+    realm.work();
     let worktree = layout.worktree(&lead.hamlet, added.agent);
     assert_eq!(
         read(&worktree.join("memory/ada.md")).as_deref(),
