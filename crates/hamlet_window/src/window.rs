@@ -20,8 +20,9 @@ use bevy::state::state::{NextState, OnEnter, State};
 use bevy::time::Time;
 use bevy::window::{
     CursorMoved, ExitCondition, Ime, PresentMode, PrimaryWindow,
-    RequestRedraw, Window, WindowCloseRequested, WindowPlugin,
-    WindowResizeConstraints, WindowResized, WindowResolution,
+    RequestRedraw, Window, WindowCloseRequested, WindowOccluded,
+    WindowPlugin, WindowResizeConstraints, WindowResized,
+    WindowResolution,
 };
 use bevy::winit::{
     EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent,
@@ -59,6 +60,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<MouseWheel>()
         .add_message::<CursorMoved>()
         .add_message::<WindowResized>()
+        .add_message::<WindowOccluded>()
         .add_message::<RequestRedraw>()
         .add_systems(
             Startup,
@@ -351,11 +353,20 @@ fn choose_focus(
 fn evaluate_ui_pace(
     frames: Res<FrameNeed>,
     pace: Res<State<UiPace>>,
+    windows: Query<(), With<PrimaryWindow>>,
+    mut occlusions: MessageReader<WindowOccluded>,
+    mut covered: Local<bool>,
     mut next: ResMut<NextState<UiPace>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
+    for occlusion in occlusions.read() {
+        if windows.contains(occlusion.window) {
+            *covered = occlusion.occluded;
+        }
+    }
     let busy = frames.take();
-    let waiting = frames.take_later();
+    let glows = frames.take_later_if_seen();
+    let waiting = frames.take_later() || glows && !*covered;
     let want = if busy {
         UiPace::Busy
     } else if waiting {
@@ -667,6 +678,28 @@ mod tests {
         );
         let asleep = UpdateMode::reactive_low_power(Duration::MAX);
         assert_eq!(modes(&app), (asleep, asleep));
+    }
+
+    #[test]
+    fn a_glow_wakes_only_a_window_that_is_seen() {
+        let (mut app, _dir) = app("window-glow");
+        let window = app
+            .world_mut()
+            .query_filtered::<bevy::ecs::entity::Entity, With<PrimaryWindow>>()
+            .single(app.world())
+            .unwrap();
+        for (occluded, want) in
+            [(true, Pacing::Sleeping), (false, Pacing::Waiting)]
+        {
+            app.world_mut()
+                .write_message(WindowOccluded { window, occluded });
+            for _ in 0..3 {
+                app.world().resource::<FrameNeed>().later_if_seen();
+                app.update();
+            }
+            let pacing = app.world().resource::<State<Pacing>>();
+            assert_eq!(pacing.get(), &want);
+        }
     }
 
     #[test]
