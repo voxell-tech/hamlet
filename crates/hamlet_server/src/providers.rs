@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use bevy_ecs::entity::Entity;
+use bevy_log::warn;
 use diesel::prelude::*;
 use hamlet_protocol::client::{
     Check, EditCatalogueSet, ImageInput, LinkState, Listed,
@@ -46,6 +47,22 @@ const RATE: f64 = 1.0;
 const LOCAL_RATE: f64 = 0.1;
 /// The provider of the faux models a faux realm runs.
 pub(crate) const FAUX: &str = "faux";
+/// How long a client's request may wait for a runtime to take it.
+const QUEUED_TIME: Duration = Duration::from_secs(60);
+
+/// How long a runtime has to answer `action`. A sign-in waits on its
+/// person, and the providers' list is wanted however late it comes.
+fn answer_time(action: &ProviderRequestAction) -> Option<Duration> {
+    let seconds = match action {
+        ProviderRequestAction::Refresh => 12,
+        ProviderRequestAction::Hello => 95,
+        ProviderRequestAction::Limits
+        | ProviderRequestAction::Logout => 20,
+        ProviderRequestAction::Describe
+        | ProviderRequestAction::Login => return None,
+    };
+    Some(Duration::from_secs(seconds))
+}
 
 /// Lays `before`, what was last read from a provider, over `list`,
 /// the snapshot: a model both list keeps the entry read, and one
@@ -326,17 +343,8 @@ impl Providers {
 }
 
 impl Core<'_, '_> {
-    /// Requests what the providers offer, and each endpoint's
-    /// models.
+    /// Requests each endpoint's models.
     pub(crate) fn start_providers(&mut self) -> Result<()> {
-        self.send_provider_request(
-            None,
-            "",
-            ProviderRequestAction::Describe,
-            None,
-            None,
-            Settles::Reply,
-        )?;
         if !self.providers.faux {
             for name in self.listed_live() {
                 self.send_provider_request(
@@ -349,6 +357,26 @@ impl Core<'_, '_> {
                 )?;
             }
         }
+        Ok(())
+    }
+
+    /// Requests the providers' list from a runtime that just
+    /// started, in place of a read an earlier one never answered.
+    pub(crate) fn describe_providers(&mut self) -> Result<()> {
+        self.providers.pending.retain(|_, p| {
+            p.action != ProviderRequestAction::Describe
+        });
+        self.providers
+            .outgoing
+            .retain(|r| r.action != ProviderRequestAction::Describe);
+        self.send_provider_request(
+            None,
+            "",
+            ProviderRequestAction::Describe,
+            None,
+            None,
+            Settles::Reply,
+        )?;
         Ok(())
     }
 
@@ -397,15 +425,11 @@ impl Core<'_, '_> {
             .map(crate::realm::credentials::pack)
             .transpose()?;
         let key = format!("provider:{}", uuid::Uuid::new_v4());
-        let expires = match action {
-            ProviderRequestAction::Describe
-            | ProviderRequestAction::Refresh => Some(12),
-            ProviderRequestAction::Hello => Some(95),
-            ProviderRequestAction::Limits
-            | ProviderRequestAction::Logout => Some(20),
-            ProviderRequestAction::Login => None,
-        }
-        .map(|seconds| Instant::now() + Duration::from_secs(seconds));
+        // Its answer is timed from when it is sent. Until then only
+        // a client, who is waiting, has a limit.
+        let expires = from
+            .and(answer_time(&action))
+            .map(|_| Instant::now() + QUEUED_TIME);
         self.providers.pending.insert(
             key.clone(),
             Pending {
@@ -461,6 +485,12 @@ impl Core<'_, '_> {
         // A request keeps its own id, which its result answers.
         for request in std::mem::take(&mut self.providers.outgoing) {
             self.leases.grant(to, &request.id, &request.provider);
+            if let Some(pending) =
+                self.providers.pending.get_mut(&request.id)
+            {
+                pending.expires = answer_time(&request.action)
+                    .map(|time| Instant::now() + time);
+            }
             self.runtimes.send(to, |_, _| {
                 runtime::ServerMessage::ProviderRequest(request)
             });
@@ -942,6 +972,8 @@ impl Core<'_, '_> {
             return Ok(());
         };
         if result.id == "timeout" {
+            // One still queued is never sent.
+            self.providers.outgoing.retain(|r| r.id != result.re);
             self.providers
                 .controls
                 .push(control(&result.re, None, None));
@@ -1024,6 +1056,15 @@ impl Core<'_, '_> {
             }
             self.publish();
             return Ok(());
+        }
+        // Without the list, no built-in provider is offered or known.
+        if pending.action == ProviderRequestAction::Describe
+            && let Some(error) = &result.error
+        {
+            warn!(
+                "Reading the providers failed: {}",
+                self.credentials.scrub_text(error)
+            );
         }
         if let Some(providers) = result.providers {
             self.providers.providers = providers;
