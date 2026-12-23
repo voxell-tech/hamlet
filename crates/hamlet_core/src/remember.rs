@@ -2,11 +2,13 @@
 //! `view.toml`: each part keeps its own section, put back as the part
 //! is added and written a moment after it changes.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
-use bevy::app::{App, Last};
+use bevy::app::{App, AppExit, Last};
 use bevy::ecs::component::{Component, Mutable};
+use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_changed;
@@ -35,6 +37,18 @@ pub fn unparsed(file: &Path, why: &str) -> anyhow::Error {
         "{} does not parse: {why}. Fix it or remove it.",
         file.display()
     )
+}
+
+/// Writes `text` as the whole of `file`: beside it first and then
+/// renamed over it, so that a write that ends early leaves what
+/// `file` held.
+pub fn replace(file: &Path, text: &str) -> std::io::Result<()> {
+    let part = file.with_extension("part");
+    let mut written = std::fs::File::create(&part)?;
+    written.write_all(text.as_bytes())?;
+    written.sync_all()?;
+    drop(written);
+    std::fs::rename(&part, file)
 }
 
 /// The view kept in the window's folder, as read at launch; empty
@@ -171,8 +185,10 @@ impl RememberAppExt for App {
     }
 }
 
-/// Writes the view once it has changed and then stood still.
+/// Writes the view once it has changed and then stood still, or at
+/// once as the window closes.
 fn write(
+    mut exits: MessageReader<AppExit>,
     time: Res<Time>,
     folder: Option<Res<ViewFolder>>,
     mut unwritten: ResMut<Unwritten>,
@@ -183,7 +199,7 @@ fn write(
     let (Some(folder), Some(at)) = (folder, unwritten.due) else {
         return;
     };
-    if now < at {
+    if now < at && exits.read().next().is_none() {
         frames.later();
         return;
     }
@@ -196,13 +212,11 @@ fn write(
     }
     let saved = toml::to_string(&view).is_ok_and(|text| {
         std::fs::create_dir_all(&folder.0).is_ok()
-            && std::fs::write(file(&folder.0), text).is_ok()
+            && replace(&file(&folder.0), &text).is_ok()
     });
     match saved {
         true => *written = Some(view),
-        // Tried again a while later, as the folder may come back. A
-        // failed write may have cut the file short, so what it held
-        // is no longer known.
+        // Tried again a while later, as the folder may come back.
         false => {
             *written = None;
             unwritten.due = Some(now + RETRY);
