@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use hamlet_protocol::client::{
     AgentId as WireAgent, Change, Item, ItemKind, ItemMessage,
     ItemTool, LastActivity, ToolCall, TranscriptOperation,
+    transcript,
 };
 use hamlet_protocol::runtime::{self, Block};
 use hamlet_sandbox::scrub::Scrubber;
@@ -161,21 +162,7 @@ impl Fold {
                 change,
                 agent,
             } = ending(entry)?;
-            if let Some(item) =
-                self.items.iter_mut().find(|i| i.id == id)
-                && let Some(tool) = item.tool.as_mut()
-            {
-                tool.exit = Some(exit);
-                tool.ms = millis;
-                tool.failure.clone_from(&failure);
-                if change.is_some() {
-                    tool.change.clone_from(&change);
-                }
-                if agent.is_some() {
-                    tool.agent = agent;
-                }
-            }
-            self.operations.push(TranscriptOperation::Close {
+            self.apply(TranscriptOperation::Close {
                 agent,
                 item: id,
                 exit,
@@ -282,47 +269,38 @@ impl Fold {
                     self.add(item, None);
                 }
                 Some(at) => {
-                    let shown = &mut self.items[at];
-                    if item.text.len() > shown.text.len()
-                        && item.text.starts_with(&shown.text)
+                    let shown = &self.items[at];
+                    if let Some(text) =
+                        item.text.strip_prefix(&shown.text)
+                        && !text.is_empty()
                     {
-                        let text =
-                            item.text[shown.text.len()..].to_owned();
-                        shown.text = item.text;
-                        self.operations.push(
-                            TranscriptOperation::Append {
-                                item: shown.id.clone(),
-                                text,
-                            },
-                        );
+                        self.apply(TranscriptOperation::Append {
+                            item: shown.id.clone(),
+                            text: text.to_owned(),
+                        });
                     }
                 }
             }
         }
     }
 
-    /// Adds `item` last, before the queued lines unless it is one, in
-    /// the place of the item `replaced` when it is given.
-    fn add(&mut self, item: Item, replaced: Option<String>) {
-        if let Some(replaced) = &replaced
-            && let Some(at) =
-                self.items.iter().position(|i| &i.id == replaced)
-        {
-            self.items.remove(at);
-        }
-        self.operations.push(TranscriptOperation::Add {
-            item: item.clone(),
-            replaces: replaced,
-        });
-        let at = if item.queued {
-            self.items.len()
-        } else {
-            self.items
-                .iter()
-                .position(|i| i.queued)
-                .unwrap_or(self.items.len())
-        };
-        self.items.insert(at, item);
+    /// Changes the items by `operation`, as each client changes its
+    /// own, and keeps it to be sent.
+    fn apply(&mut self, operation: TranscriptOperation) {
+        // One that names an item the fold does not hold is sent all
+        // the same, as a client may hold it.
+        let _ = transcript::apply(
+            &mut self.items,
+            &operation,
+            Item::clone,
+        );
+        self.operations.push(operation);
+    }
+
+    /// Adds `item` last, before the queued lines unless it is one,
+    /// and takes the item `replaces` away when it is given.
+    fn add(&mut self, item: Item, replaces: Option<String>) {
+        self.apply(TranscriptOperation::Add { item, replaces });
     }
 
     /// Shows `queue` in place of the queued lines shown.
@@ -351,9 +329,7 @@ impl Fold {
             return;
         }
         for (id, _) in shown {
-            self.items.retain(|i| i.id != id);
-            self.operations
-                .push(TranscriptOperation::Remove { item: id });
+            self.apply(TranscriptOperation::Remove { item: id });
         }
         for item in queued {
             self.add(item, None);
