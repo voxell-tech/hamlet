@@ -16,7 +16,7 @@ hamlet_society.workspace = true
 hamlet_settings.workspace = true
 hamlet_update = { workspace = true, features = ["check"] }
 anyhow.workspace = true
-bevy = { workspace = true, features = ["bevy_asset", "bevy_camera", "bevy_input_focus", "bevy_log", "bevy_picking", "bevy_render", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_window", "bevy_winit", "custom_cursor"] }
+bevy = { workspace = true, features = ["bevy_asset", "bevy_camera", "bevy_core_pipeline", "bevy_input_focus", "bevy_log", "bevy_picking", "bevy_render", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_window", "bevy_winit", "custom_cursor"] }
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true

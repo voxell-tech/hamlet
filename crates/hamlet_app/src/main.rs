@@ -93,6 +93,7 @@ fn main() -> Result<()> {
             DefaultPlugins
                 .set(window)
                 .set(engine::render_plugin())
+                .set(engine::task_pools())
                 .set(log_plugin()),
         );
     client(&mut app, |key| std::env::var(key).ok());
@@ -101,6 +102,7 @@ fn main() -> Result<()> {
             RealmPlugin,
             UiPlugin,
             DesktopPlugin { window: true },
+            engine::InTurn,
         ))
         .run();
     rt.shutdown_background();
