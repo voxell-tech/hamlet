@@ -230,7 +230,13 @@ function listAt(id: string): Source {
         } else if (key !== undefined) {
             headers.authorization = `Bearer ${key}`;
         }
-        const url = id === "anthropic" ? `${root}/v1/models` : `${root}/models`;
+        // Gemini pages at 50 unless asked for more.
+        const url =
+            id === "anthropic"
+                ? `${root}/v1/models`
+                : id === "google"
+                  ? `${root}/models?pageSize=1000`
+                  : `${root}/models`;
         const response = await fetch(url, { signal, headers });
         if (!response.ok) return [];
         const body = record(await response.json());
@@ -238,9 +244,16 @@ function listAt(id: string): Source {
         if (!Array.isArray(entries)) return [];
         return entries.flatMap((entry) => {
             const value = record(entry);
-            const valueId = value.id;
+            // Gemini names its models `models/<id>`, with no `id`.
+            const valueId =
+                id === "google" && typeof value.name === "string"
+                    ? value.name.replace(/^models\//, "")
+                    : value.id;
             if (typeof valueId !== "string" || valueId === "") return [];
-            const name = value.display_name ?? value.name;
+            const name =
+                id === "google"
+                    ? value.displayName
+                    : (value.display_name ?? value.name);
             return [
                 {
                     id: valueId,
