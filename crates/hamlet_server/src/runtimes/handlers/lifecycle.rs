@@ -77,6 +77,7 @@ fn hello(
                         })
                     });
                     core.flush_one(from, Resend::Unended)?;
+                    core.describe_providers()?;
                     core.send_providers()?;
                 }
             }
