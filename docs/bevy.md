@@ -81,8 +81,13 @@ that runs every frame also keeps the app from resting.
   on Metal each is a command buffer handed to the kernel. The bloom is one
   compute pass and one draw (`hamlet_vfx/src/bloom.rs`), and the world's
   few lamps and meshes are sorted on the CPU, which takes no pass.
-- **The window's camera takes no multisampling**, as the panels smooth
-  their own edges.
+- **The window's camera takes no multisampling and no depth texture**, as
+  the panels smooth their own edges and read no depth. A texture as large
+  as the window takes 30 MB on a dense screen, so measure there.
+- **A node is made with what it ends up with** (`hamlet_ui/src/nodes.rs`).
+  Bevy keeps a table for every set of components a node ever had, so one
+  added later to all of them leaves the last table behind, empty and
+  never freed.
 
 ## Order
 
