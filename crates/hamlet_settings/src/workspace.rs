@@ -517,16 +517,11 @@ mod tests {
         );
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: id,
-                kind: protocol::ReplyKind::Notice,
-                text: "Saved.".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                id,
+                protocol::ReplyKind::Notice,
+                "Saved.",
+            )),
         );
         received(
             &mut app,

@@ -646,17 +646,11 @@ mod tests {
         assert_eq!(item, "queued:req-9");
         hamlet_core::client::receive(
             app.world_mut(),
-            ServerMessage::Reply(Reply {
+            ServerMessage::Reply(Reply::new(
                 to,
-                kind: ReplyKind::Error,
-                text: "That message is not yours to take back."
-                    .into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+                ReplyKind::Error,
+                "That message is not yours to take back.",
+            )),
         );
         app.update();
         let draft = app.world().get::<Draft>(hub).unwrap();
@@ -865,16 +859,11 @@ mod tests {
         assert!(!can_send_now(app.world(), chat, "line"));
         app.world_mut().trigger(Response {
             to: steer,
-            message: ServerMessage::Reply(Reply {
-                kind: ReplyKind::Error,
-                text: "steer refused".into(),
-                to: RequestId::new(),
-                file: None,
-                files: Vec::new(),
-                image: None,
-                images: Vec::new(),
-                upload: None,
-            }),
+            message: ServerMessage::Reply(Reply::new(
+                RequestId::new(),
+                ReplyKind::Error,
+                "steer refused",
+            )),
         });
         app.update();
         assert_eq!(

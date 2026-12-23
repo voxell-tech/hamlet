@@ -251,6 +251,26 @@ pub struct Reply {
     pub upload: Option<String>,
 }
 
+impl Reply {
+    /// A reply of words alone.
+    pub fn new(
+        to: RequestId,
+        kind: ReplyKind,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            file: None,
+            files: Vec::new(),
+            image: None,
+            images: Vec::new(),
+            kind,
+            text: text.into(),
+            to,
+            upload: None,
+        }
+    }
+}
+
 #[wire]
 pub enum ReplyKind {
     Notice,

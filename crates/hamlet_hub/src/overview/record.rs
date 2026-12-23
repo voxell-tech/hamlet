@@ -360,16 +360,11 @@ mod tests {
         assert_ne!(first, retry);
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: retry,
-                kind: protocol::ReplyKind::Notice,
-                text: "The record recovered".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                retry,
+                protocol::ReplyKind::Notice,
+                "The record recovered",
+            )),
         );
         app.update();
         assert!(

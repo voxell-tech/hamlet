@@ -783,16 +783,11 @@ mod tests {
             edits(&app)[0]["id"].as_str().unwrap().parse().unwrap();
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
+            protocol::ServerMessage::Reply(protocol::Reply::new(
                 to,
-                kind: protocol::ReplyKind::Error,
-                text: "The daily cost was rejected.".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+                protocol::ReplyKind::Error,
+                "The daily cost was rejected.",
+            )),
         );
         app.update();
         assert!(

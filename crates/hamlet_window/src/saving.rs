@@ -246,16 +246,11 @@ mod tests {
             .expect("the final poll queues the edit before closing");
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: id,
-                kind: protocol::ReplyKind::Notice,
-                text: "Saved.".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                id,
+                protocol::ReplyKind::Notice,
+                "Saved.",
+            )),
         );
         app.update();
         assert_eq!(app.should_exit(), Some(AppExit::Success));

@@ -11,16 +11,7 @@ use hamlet_client::{ClientPlugin, Tokio, receive};
 use hamlet_protocol::client as protocol;
 
 fn reply(to: &protocol::RequestId) -> protocol::Reply {
-    protocol::Reply {
-        to: to.clone(),
-        kind: protocol::ReplyKind::Notice,
-        text: String::new(),
-        upload: None,
-        file: None,
-        files: Vec::new(),
-        image: None,
-        images: Vec::new(),
-    }
+    protocol::Reply::new(to.clone(), protocol::ReplyKind::Notice, "")
 }
 
 fn sent(app: &mut App) -> Vec<protocol::ClientMessage> {
