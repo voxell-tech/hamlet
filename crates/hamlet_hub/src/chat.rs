@@ -423,18 +423,35 @@ pub(crate) fn add_to_field(
     words: &str,
     pictures: Vec<Vec<u8>>,
 ) {
-    let added = field::with_field(world, hub, |mut field| {
-        let mut pieces = field.pieces();
-        let lead = match pieces.last() {
-            None => "",
-            Some(Piece::Text(text)) if text.trim().is_empty() => "",
-            Some(Piece::Text(text)) if text.ends_with("\n\n") => "",
-            Some(Piece::Text(text)) if text.ends_with('\n') => "\n",
-            Some(_) => "\n\n",
-        };
-        pieces.push(Piece::Text(format!("{lead}{words}")));
-        field.set_content(pieces);
-    });
+    let ready = field::holding_drafts(world).contains(&hub);
+    let added = ready
+        .then(|| {
+            field::with_field(world, hub, |mut field| {
+                let mut pieces = field.pieces();
+                let lead = match pieces.last() {
+                    None => "",
+                    Some(Piece::Text(text))
+                        if text.trim().is_empty() =>
+                    {
+                        ""
+                    }
+                    Some(Piece::Text(text))
+                        if text.ends_with("\n\n") =>
+                    {
+                        ""
+                    }
+                    Some(Piece::Text(text))
+                        if text.ends_with('\n') =>
+                    {
+                        "\n"
+                    }
+                    Some(_) => "\n\n",
+                };
+                pieces.push(Piece::Text(format!("{lead}{words}")));
+                field.set_content(pieces);
+            })
+        })
+        .flatten();
     if added.is_none() {
         world.resource_mut::<ToAdd>().0.push((
             hub,
@@ -458,11 +475,7 @@ fn add_waiting(world: &mut World) {
     if world.resource::<ToAdd>().0.is_empty() {
         return;
     }
-    let shown = world
-        .query::<&ChatField>()
-        .iter(world)
-        .map(|field| field.0)
-        .collect::<Vec<_>>();
+    let shown = field::holding_drafts(world);
     let (ready, waiting) =
         std::mem::take(&mut world.resource_mut::<ToAdd>().0)
             .into_iter()
