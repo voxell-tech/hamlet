@@ -10,7 +10,7 @@ use hamlet_store::schema::{
 };
 use serde_json::json;
 
-use super::addresses::profile_address;
+use super::addresses::{self, Reach, profile_address};
 use super::agents::EndHow;
 use super::hamlet_agents::{self, LastDream};
 use super::hand;
@@ -131,7 +131,7 @@ pub(crate) fn make_of_agent(
     } else {
         let Some(commit) = commit else {
             reject!(Rejection::NoBranch {
-                name: super::addresses::name_of(cx.db, agent)?,
+                name: addresses::name_of(cx.db, agent)?,
             });
         };
         let fork = Fork {
@@ -287,6 +287,56 @@ fn let_in(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
         .execute(cx.db)?;
     cx.touched.profiles.insert(id);
     Ok(())
+}
+
+/// Where a chief or the Hand has a profile stand with the Hall.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Housing {
+    Remove,
+    Restore,
+    Erase,
+    Welcome,
+    TurnAway,
+}
+
+impl Housing {
+    /// The profiles it may be made of: an archived one comes back or
+    /// is erased.
+    pub(crate) fn reach(self) -> Reach {
+        match self {
+            Self::Restore | Self::Erase => Reach::Kept,
+            Self::Remove | Self::Welcome | Self::TurnAway => {
+                Reach::Living
+            }
+        }
+    }
+
+    /// Makes the change to `id`, and says what was done.
+    pub(crate) fn make(
+        self,
+        cx: &mut Change<'_>,
+        id: ProfileId,
+        reason: &str,
+    ) -> Done<String> {
+        let name = addresses::profile_name_of(cx.db, id)?;
+        let (made, words) = match self {
+            Self::Remove => (
+                archive(cx, id, reason)?,
+                "left the Hall, with its agents",
+            ),
+            Self::Restore => {
+                (restore(cx, id, reason)?, "is back in the Hall")
+            }
+            Self::Erase => (erase(cx, id)?, "was erased for good"),
+            Self::Welcome => {
+                (welcome(cx, id, reason)?, "moved into the Hall")
+            }
+            Self::TurnAway => {
+                (turn_away(cx, id, reason)?, "waits at the harbor")
+            }
+        };
+        Ok(made.map(|()| format!("{name} {words}.")))
+    }
 }
 
 /// Lets the newcomer `id` into the Hall.
@@ -538,7 +588,7 @@ pub(crate) fn restore(
 }
 
 /// Erases the archived profile `id` for good, with every agent of it.
-pub(crate) fn erase(cx: &mut Change<'_>, id: ProfileId) -> Done<()> {
+fn erase(cx: &mut Change<'_>, id: ProfileId) -> Done<()> {
     let profile = get(cx.db, id)?;
     if profile.erased {
         reject!(Rejection::ProfileErased {

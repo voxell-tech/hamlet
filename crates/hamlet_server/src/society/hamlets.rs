@@ -186,7 +186,7 @@ pub(crate) fn rename(
 }
 
 /// Sets where the hamlet `id` stands on the island (H32).
-pub(crate) fn place(
+fn place(
     cx: &mut Change<'_>,
     id: &HamletId,
     x: f64,
@@ -209,7 +209,7 @@ pub(crate) fn place(
 }
 
 /// Sets the tier of agents `id` may hold.
-pub(crate) fn set_tier(
+fn set_tier(
     cx: &mut Change<'_>,
     id: &HamletId,
     tier: i64,
@@ -422,6 +422,54 @@ pub(crate) fn remove(
         Decision::new(DecisionKind::RemovedHamlet, reason).hamlet(id),
     )?;
     Ok(Ok(()))
+}
+
+/// A change to a hamlet that a chief or the Hand makes.
+#[derive(Clone, Debug)]
+pub(crate) enum HamletAct {
+    Rename(String),
+    Place { x: f64, z: f64 },
+    Tier(i64),
+    Remove { reason: String },
+    Restore { reason: String },
+    Erase,
+}
+
+impl HamletAct {
+    /// Makes the change to `id`, and says what was done.
+    pub(crate) fn make(
+        &self,
+        cx: &mut Change<'_>,
+        id: &HamletId,
+    ) -> Done<String> {
+        let (made, words) = match self {
+            Self::Rename(name) => (
+                rename(cx, id, name)?,
+                format!("`{id}` is named {} now.", name.trim()),
+            ),
+            Self::Place { x, z } => (
+                place(cx, id, *x, *z)?,
+                format!("`{id}` is set down at {x}, {z}."),
+            ),
+            Self::Tier(tier) => (
+                set_tier(cx, id, *tier)?,
+                format!("`{id}` holds at most {tier} agents."),
+            ),
+            Self::Remove { reason } => (
+                remove(cx, id, reason)?,
+                format!("`{id}` was removed and its agents ended."),
+            ),
+            Self::Restore { reason } => (
+                restore(cx, id, reason)?,
+                format!("`{id}` is restored."),
+            ),
+            Self::Erase => (
+                erase(cx, id)?,
+                format!("`{id}` was erased for good."),
+            ),
+        };
+        Ok(made.map(|()| words))
+    }
 }
 
 /// Rejects unless `id` is a removed hamlet that is not erased.

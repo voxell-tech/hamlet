@@ -588,9 +588,6 @@ impl Core<'_, '_> {
         authority::owner_for(db, by, here, chief)
     }
 
-    /// Makes the change of `call` and stores its answer in the same
-    /// transaction, so a call replayed after a crash never changes
-    /// anything twice.
     /// Raises the wait for the MCP server `args` requests.
     fn request_mcp_server(
         &mut self,
@@ -656,6 +653,9 @@ impl Core<'_, '_> {
         })
     }
 
+    /// Makes the change of `call` and stores its answer in the same
+    /// transaction, so a call replayed after a crash never changes
+    /// anything twice.
     fn carry(
         &mut self,
         call: &Call<'_>,

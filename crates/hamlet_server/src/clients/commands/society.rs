@@ -1,6 +1,6 @@
 //! The commands that shape the society: hamlets, agents and profiles.
 
-use hamlet_store::ids::{Actor, HamletId};
+use hamlet_store::ids::{Actor, HamletId, ProfileId};
 
 use super::targets::is_profile;
 use super::{Answer, Command, Line};
@@ -11,12 +11,13 @@ use crate::realm::change::done;
 use crate::society::access::Access;
 use crate::society::addresses::{self, Reach};
 use crate::society::agents::{self, AgentKind, Effort, EndHow};
+use crate::society::hall::{self, Housing};
 use crate::society::hamlet_agents::{
     self, LastDream, ProfileChoice, Spec,
 };
-use crate::society::hamlets::{self, Founding};
+use crate::society::hamlets::{self, Founding, HamletAct};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, hall, hand, record, spend, workers};
+use crate::society::{authority, hand, record, spend, workers};
 
 /// The word that stands in place of a profile for a blank agent.
 const BLANK: &str = "blank";
@@ -262,16 +263,6 @@ enum Fate {
     Erase,
 }
 
-/// The place a command assigns a profile in the Hall.
-#[derive(Clone, Copy)]
-enum Housing {
-    Remove,
-    Restore,
-    Erase,
-    Welcome,
-    TurnAway,
-}
-
 fn by(core: &Core<'_, '_>) -> Actor {
     Actor::Chief(core.realm.chief())
 }
@@ -343,37 +334,37 @@ fn create_hamlet(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     )))
 }
 
+/// Makes `act` of the hamlet `id`.
+fn hamlet_act(
+    core: &mut Core<'_, '_>,
+    id: &HamletId,
+    act: &HamletAct,
+) -> Answer {
+    done!(core.chief_of(id));
+    core.attempt(by(core), |cx, _| act.make(cx, id))
+}
+
+/// The hamlet the first word of `line` names.
+fn named_hamlet(line: &Line) -> Option<HamletId> {
+    line.words().first().map(|id| HamletId((*id).to_owned()))
+}
+
 fn name_hamlet(core: &mut Core<'_, '_>, line: &Line) -> Answer {
-    let Some(id) = line.words().first().copied() else {
+    let Some(id) = named_hamlet(line) else {
         return usage(core, line);
     };
-    let id = HamletId(id.to_owned());
-    done!(core.chief_of(&id));
-    let shown = line.tail(1);
-    let done = core.attempt(by(core), |cx, _| {
-        hamlets::rename(cx, &id, &shown)
-    })?;
-    Ok(done.map(|()| {
-        format!("The hamlet `{id}` is named {}.", shown.trim())
-    }))
+    hamlet_act(core, &id, &HamletAct::Rename(line.tail(1)))
 }
 
 fn move_hamlet(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     let words = line.words();
-    let (Some(id), Some(x), Some(z)) = (
-        words.first(),
-        words.get(1).and_then(|w| w.parse::<f64>().ok()),
-        words.get(2).and_then(|w| w.parse::<f64>().ok()),
-    ) else {
+    let number = |at: usize| words.get(at)?.parse::<f64>().ok();
+    let (Some(id), Some(x), Some(z)) =
+        (named_hamlet(line), number(1), number(2))
+    else {
         return usage(core, line);
     };
-    let id = HamletId((*id).to_owned());
-    done!(core.chief_of(&id));
-    let done = core
-        .attempt(by(core), |cx, _| hamlets::place(cx, &id, x, z))?;
-    Ok(done.map(|()| {
-        format!("The hamlet `{id}` is set down at {x}, {z}.")
-    }))
+    hamlet_act(core, &id, &HamletAct::Place { x, z })
 }
 
 fn hamlet_fate(
@@ -381,33 +372,20 @@ fn hamlet_fate(
     line: &Line,
     fate: Fate,
 ) -> Answer {
-    let Some(id) = line.words().first().copied() else {
+    let Some(id) = named_hamlet(line) else {
         return usage(core, line);
     };
-    let id = HamletId(id.to_owned());
-    done!(core.chief_of(&id));
-    // The chief needs no reason to close a hamlet down.
-    let reason = match line.tail(1) {
-        said if !said.is_empty() => said,
-        _ if fate == Fate::Remove => "closed by the chief".to_owned(),
-        said => said,
+    let reason = line.tail(1);
+    let act = match fate {
+        // The chief needs no reason to close a hamlet down.
+        Fate::Remove if reason.is_empty() => HamletAct::Remove {
+            reason: "closed by the chief".into(),
+        },
+        Fate::Remove => HamletAct::Remove { reason },
+        Fate::Restore => HamletAct::Restore { reason },
+        Fate::Erase => HamletAct::Erase,
     };
-    let done = core.attempt(by(core), |cx, _| match fate {
-        Fate::Remove => hamlets::remove(cx, &id, &reason),
-        Fate::Restore => hamlets::restore(cx, &id, &reason),
-        Fate::Erase => hamlets::erase(cx, &id),
-    })?;
-    Ok(done.map(|()| match fate {
-        Fate::Remove => {
-            format!(
-                "The hamlet `{id}` was removed and its agents ended."
-            )
-        }
-        Fate::Restore => format!("The hamlet `{id}` is restored."),
-        Fate::Erase => {
-            format!("The hamlet `{id}` was erased for good.")
-        }
-    }))
+    hamlet_act(core, &id, &act)
 }
 
 fn tier(core: &mut Core<'_, '_>, line: &Line) -> Answer {
@@ -419,13 +397,7 @@ fn tier(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    done!(core.chief_of(&id));
-    let done = core.attempt(by(core), |cx, _| {
-        hamlets::set_tier(cx, &id, tier)
-    })?;
-    Ok(done.map(|()| {
-        format!("The hamlet `{id}` holds at most {tier} agents.")
-    }))
+    hamlet_act(core, &id, &HamletAct::Tier(tier))
 }
 
 fn lead(core: &mut Core<'_, '_>, line: &Line) -> Answer {
@@ -917,46 +889,33 @@ fn new_profile(core: &mut Core<'_, '_>, line: &Line) -> Answer {
 }
 
 fn name_profile(core: &mut Core<'_, '_>, line: &Line) -> Answer {
-    let Some(text) = line.words().first().copied() else {
-        return usage(core, line);
-    };
-    let by = by(core);
-    let db = core.realm.store().connection();
-    let profile =
-        done!(addresses::profile_at(db, text, Reach::Living));
-    if !authority::may_keep(db, by, profile)? {
-        return Ok(Err(Rejection::NotOwner {
-            owner: addresses::profile_name_of(db, profile)?,
-        }));
-    }
+    let profile = done!(kept_profile(core, line, Reach::Living));
     let new = line.tail(1);
-    done!(core.attempt(by, |cx, _| hall::rename(cx, profile, &new)));
-    let db = core.realm.store().connection();
-    Ok(Ok(format!(
-        "The profile is now named `{}`.",
-        addresses::profile_name_of(db, profile)?
-    )))
+    core.attempt(by(core), |cx, _| {
+        done!(hall::rename(cx, profile, &new));
+        let named = addresses::profile_name_of(cx.db, profile)?;
+        Ok(Ok(format!("The profile is now named `{named}`.")))
+    })
 }
 
-/// The profile a profile command names, which the chief keeps, with
-/// the name it is shown by.
+/// The profile a profile command names, which the chief keeps.
 fn kept_profile(
     core: &mut Core<'_, '_>,
     line: &Line,
     reach: Reach,
-) -> crate::realm::change::Done<(hamlet_store::ids::ProfileId, String)>
-{
+) -> crate::realm::change::Done<ProfileId> {
     let Some(text) = line.words().first().copied() else {
         return Ok(Err(core.actions.usage(&line.name)));
     };
     let by = by(core);
     let db = core.realm.store().connection();
     let profile = done!(addresses::profile_at(db, text, reach));
-    let shown = addresses::profile_name_of(db, profile)?;
     if !authority::may_keep(db, by, profile)? {
-        return Ok(Err(Rejection::NotOwner { owner: shown }));
+        return Ok(Err(Rejection::NotOwner {
+            owner: addresses::profile_name_of(db, profile)?,
+        }));
     }
-    Ok(Ok((profile, shown)))
+    Ok(Ok(profile))
 }
 
 fn profile_fate(
@@ -964,30 +923,7 @@ fn profile_fate(
     line: &Line,
     housing: Housing,
 ) -> Answer {
-    let reach =
-        if matches!(housing, Housing::Restore | Housing::Erase) {
-            Reach::Kept
-        } else {
-            Reach::Living
-        };
-    let (profile, text) = done!(kept_profile(core, line, reach));
+    let profile = done!(kept_profile(core, line, housing.reach()));
     let reason = line.tail(1);
-    let done = core.attempt(by(core), |cx, _| match housing {
-        Housing::Remove => hall::archive(cx, profile, &reason),
-        Housing::Restore => hall::restore(cx, profile, &reason),
-        Housing::Welcome => hall::welcome(cx, profile, &reason),
-        Housing::TurnAway => hall::turn_away(cx, profile, &reason),
-        Housing::Erase => hall::erase(cx, profile),
-    })?;
-    Ok(done.map(|()| match housing {
-        Housing::Remove => {
-            format!("`{text}` left the Hall, with its agents.")
-        }
-        Housing::Restore => format!("`{text}` is back in the Hall."),
-        Housing::Welcome => {
-            format!("`{text}` moved into the Hall.")
-        }
-        Housing::TurnAway => format!("`{text}` waits at the harbor."),
-        Housing::Erase => format!("`{text}` was erased for good."),
-    }))
+    core.attempt(by(core), |cx, _| housing.make(cx, profile, &reason))
 }
