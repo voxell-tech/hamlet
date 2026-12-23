@@ -1,8 +1,7 @@
 //! Creating, feeding, forking and closing a runtime's conversations,
 //! and what it reports of them.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 use serde_json::Value;
 
 use crate::Version;
@@ -10,10 +9,7 @@ use crate::runtime::{Item, Mark, ModelRef, Partial, Picture};
 
 /// Creates a conversation once per `key`; asking again answers with
 /// the same conversation.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Create {
     /// The id of the agent it is for.
     pub agent: u64,
@@ -32,10 +28,8 @@ pub struct Create {
 
 /// An entry a created conversation begins with. Times are
 /// milliseconds since the epoch.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "type")]
 pub enum Earlier {
     /// A person's message, given to the model, kept with `mark`.
     User { at: u64, mark: Mark, text: String },
@@ -55,17 +49,8 @@ pub enum Earlier {
 }
 
 /// What a conversation is for.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(rename_all = "lowercase")]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum ConversationKind {
     /// The agent's one conversation, with the chiefs and the agents
     /// that write to it.
@@ -80,10 +65,7 @@ pub enum ConversationKind {
 
 /// The conversation created or forked, by the id the runtime made for
 /// it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Created {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -95,10 +77,7 @@ pub struct Created {
 }
 
 /// An input for a conversation, admitted once by its request id.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Submit {
     pub content: String,
     #[schemars(length(min = 1))]
@@ -109,38 +88,24 @@ pub struct Submit {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<Picture>,
     /// Hamlet's kind and data for the entry that places it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Mark")]
     pub mark: Option<Mark>,
     #[schemars(length(min = 1))]
     pub request: String,
     pub steer: bool,
     pub v: Version,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "u64", range(min = 1))]
+    #[schemars(range(min = 1))]
     pub window: Option<u64>,
 }
 
 /// An entry written without a turn, admitted once by its request id:
 /// one only people see, or with `content`, words for the model's
 /// context.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Write {
     /// Written at a boundary, so the inputs queued behind a run that
     /// ended without them are placed after it and run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "bool")]
     pub boundary: Option<bool>,
     /// Words the model is given as a user message from now on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub content: Option<String>,
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -154,10 +119,7 @@ pub struct Write {
 
 /// Summarizes the earlier part of a conversation now, placing the
 /// summary when idle or at its next boundary. Answered by `admitted`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Compact {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -172,10 +134,7 @@ pub struct Compact {
 
 /// Sets the tools a conversation offers from its next request, kept
 /// in the runtime's store; asking again sets the same.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Configure {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -186,10 +145,8 @@ pub struct Configure {
 }
 
 /// Exactly the `only` tools, or every tool but the `remove` ones.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(untagged, deny_unknown_fields)]
+#[wire]
+#[serde(untagged)]
 pub enum ConfigureTools {
     Only {
         #[schemars(inner(length(min = 1)))]
@@ -202,10 +159,7 @@ pub enum ConfigureTools {
 }
 
 /// The conversation's tools are set.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Configured {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -216,10 +170,7 @@ pub struct Configured {
 
 /// Copies a conversation up to the entry `at`, once per `key`;
 /// answered with the copy as `created`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Fork {
     #[schemars(length(min = 1))]
     pub at: String,
@@ -234,49 +185,31 @@ pub struct Fork {
 
 /// The input is kept in the runtime's store; a repeated request
 /// answers as the first did.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Admitted {
     /// What the harness said of an unanswered input.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Value")]
     pub detail: Option<Value>,
     #[schemars(length(min = 1))]
     pub id: String,
     #[schemars(length(min = 1))]
     pub re: String,
     /// Why an unanswered input ended.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub reason: Option<String>,
     pub status: AdmittedStatus,
     pub submission: String,
     pub v: Version,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum AdmittedStatus {
-    #[serde(rename = "queued")]
     Queued,
-    #[serde(rename = "placed")]
     Placed,
-    #[serde(rename = "done")]
     Done,
-    #[serde(rename = "unanswered")]
     Unanswered,
 }
 
 /// Stops a conversation's running turn and drops its queue.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Cancel {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -286,10 +219,7 @@ pub struct Cancel {
 }
 
 /// The conversation's turn is stopped and its queue dropped.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Cancelled {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -300,10 +230,7 @@ pub struct Cancelled {
 
 /// Takes back an input the runtime admitted and holds, before its
 /// conversation reads it. Answered by `withdrawn`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Withdraw {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -316,30 +243,21 @@ pub struct Withdraw {
 }
 
 /// What became of a withdrawn input.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum WithdrawnHow {
     /// It is taken back and its submission ends unanswered; no
     /// entry holds it.
-    #[serde(rename = "withdrawn")]
     Withdrawn,
     /// The conversation placed it first: its entry stays.
-    #[serde(rename = "placed")]
     Placed,
     /// It had ended already.
-    #[serde(rename = "ended")]
     Ended,
     /// The runtime does not know the submission.
-    #[serde(rename = "unknown")]
     Unknown,
 }
 
 /// The answer to `withdraw`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Withdrawn {
     pub how: WithdrawnHow,
     #[schemars(length(min = 1))]
@@ -351,14 +269,8 @@ pub struct Withdrawn {
 
 /// Requests a page of a conversation's kept entries, newest last,
 /// before the entry `before`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct History {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub before: Option<String>,
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -370,10 +282,7 @@ pub struct History {
 }
 
 /// A page of kept entries, and whether earlier ones remain.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Page {
     pub earlier: bool,
     #[schemars(length(min = 1))]
@@ -386,10 +295,7 @@ pub struct Page {
 
 /// Stops the runtime in order: its running work is signalled and
 /// waited on, then it exits.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Close {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -397,10 +303,7 @@ pub struct Close {
 }
 
 /// Asks what each of the runtime's conversations is doing.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Status {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -408,10 +311,7 @@ pub struct Status {
 }
 
 /// Whether each of the runtime's conversations is running.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Statuses {
     pub conversations: Vec<StatusesConversations>,
     #[schemars(length(min = 1))]
@@ -422,10 +322,7 @@ pub struct Statuses {
 }
 
 /// Whether one conversation is running.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct StatusesConversations {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -434,10 +331,7 @@ pub struct StatusesConversations {
 
 /// A conversation's state, sent as it changes: whether it runs, its
 /// queued inputs and the answer being written.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Live {
     /// Whether the earlier part of the conversation is being
     /// summarized.
@@ -445,17 +339,11 @@ pub struct Live {
     pub compacting: bool,
     /// The tokens the model's context holds now, as last measured;
     /// none while unknown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "u64")]
     pub context: Option<u64>,
     #[schemars(length(min = 1))]
     pub conversation: String,
     #[schemars(length(min = 1))]
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Partial")]
     pub partial: Option<Partial>,
     pub pending: u64,
     pub running: bool,
@@ -463,22 +351,13 @@ pub struct Live {
 }
 
 /// An input or write that ended, by its request id.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Settled {
     #[schemars(length(min = 1))]
     pub conversation: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Value")]
     pub detail: Option<Value>,
     #[schemars(length(min = 1))]
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub reason: Option<String>,
     #[schemars(length(min = 1))]
     pub request: String,
@@ -486,21 +365,14 @@ pub struct Settled {
     pub v: Version,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum SettledStatus {
-    #[serde(rename = "done")]
     Done,
-    #[serde(rename = "unanswered")]
     Unanswered,
 }
 
 /// An entry the runtime kept.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Kept {
     #[schemars(length(min = 1))]
     pub conversation: String,
@@ -513,16 +385,10 @@ pub struct Kept {
 /// The call may not be made, in words of what ran out. With `notice`,
 /// the runtime keeps it and ends the turn as stopped rather than
 /// failed.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Stopped {
     #[schemars(length(min = 1))]
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Mark")]
     pub notice: Option<Mark>,
     #[schemars(length(min = 1))]
     pub re: String,
@@ -531,58 +397,30 @@ pub struct Stopped {
 }
 
 /// Asks whether a final answer stands, before the run ends with it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Yield {
     pub answer: Item,
     #[schemars(length(min = 1))]
     pub conversation: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "bool")]
     pub history: Option<bool>,
     #[schemars(length(min = 1))]
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub input: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "bool")]
     pub retried: Option<bool>,
-    #[serde(rename = "summaryFailure")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub summary_failure: Option<String>,
     pub v: Version,
 }
 
 /// The answer stands, or fails with `words`, after which the run
 /// ends; `notice` is kept with the failure.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Verdict {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "bool")]
     pub compact: Option<bool>,
     #[schemars(length(min = 1))]
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Mark")]
     pub notice: Option<Mark>,
     #[schemars(length(min = 1))]
     pub re: String,
     pub v: Version,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub words: Option<String>,
 }

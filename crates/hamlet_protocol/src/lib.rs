@@ -10,6 +10,8 @@
 //! chief's line starts with to name an agent, a command, a skill or a
 //! file.
 
+use hamlet_protocol_macros::wire;
+
 pub mod address;
 pub mod client;
 pub mod fuzzy;
@@ -28,16 +30,8 @@ pub const LEAD: &str = "lead";
 
 /// How hard a model thinks before it answers, where its provider
 /// lets it be asked.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
     Off,
@@ -47,4 +41,16 @@ pub enum Effort {
     High,
     XHigh,
     Max,
+}
+
+/// A field that is present, so `null` is refused rather than read as
+/// absent.
+pub(crate) fn present<'de, D, T>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }

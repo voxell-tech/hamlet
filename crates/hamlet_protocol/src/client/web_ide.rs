@@ -2,8 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::RequestId;
 
@@ -13,10 +12,7 @@ use crate::client::RequestId;
 /// the kind `address` whose text is the address, or an error reply
 /// that says why there is none. Asked again with another `theme`
 /// alone, the IDE that runs takes it at once and the address stays.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct WebIde {
     pub hamlet: String,
     pub id: RequestId,
@@ -27,10 +23,7 @@ pub struct WebIde {
 }
 
 /// A web IDE's colours, by VS Code's names for them.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct WebIdeTheme {
     /// Whether it is dark: what the colours leave out, VS Code draws
     /// from its own dark or light theme.
@@ -43,10 +36,8 @@ pub struct WebIdeTheme {
 }
 
 /// How code of some TextMate scopes is drawn.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[serde(rename_all = "snake_case")]
 pub struct TokenColor {
     pub scope: Vec<String>,
     /// As `#rrggbb`; none keeps the colour.

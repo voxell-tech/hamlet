@@ -1,8 +1,7 @@
 //! Files and folders a chief attaches to a line: sent in parts, kept
 //! by an id of their bytes, and named with the line (C33).
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::RequestId;
 use crate::client::hash_id::hash_id;
@@ -16,17 +15,13 @@ hash_id! {
 
 /// A file a line carries, sent before it: the bytes the server keeps
 /// under `id`, and the name the agent finds them under.
-#[derive(
-    Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[derive(Eq)]
 pub struct AttachedFile {
     /// The byte offset into the line's text, on a character
     /// boundary and at most the text's length, where the file sits.
     /// Without one it goes after the text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "u64", range(max = 9_007_199_254_740_991_u64))]
+    #[schemars(range(max = 9_007_199_254_740_991_u64))]
     pub at: Option<u64>,
     pub id: FileId,
     /// Its path in the folder it was attached in, or its name alone,
@@ -67,10 +62,7 @@ impl AttachedFile {
 
 /// Begins sending one file of `size` bytes; the reply names the
 /// upload its parts are sent under.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct PutFile {
     pub id: RequestId,
     #[schemars(range(max = 9_007_199_254_740_991_u64))]
@@ -79,10 +71,7 @@ pub struct PutFile {
 
 /// Sends base64 bytes of a file at a byte offset. The part that
 /// completes the file is answered with the file's id.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct PutFilePart {
     pub data: String,
     pub id: RequestId,

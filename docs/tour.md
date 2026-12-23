@@ -62,6 +62,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
+| `hamlet_protocol_macros` | `#[wire]`, the serde and schema conventions of the protocols' types |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
 | `hamlet_desktop` | File and link openers, editor files, dialogs, clipboard, wake locks and window icon |

@@ -1,8 +1,7 @@
 //! Terminals the server runs: the chief's own shells, and each
 //! agent's commands, and the views of what they print.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::{AgentId, RequestId};
 
@@ -13,10 +12,7 @@ pub const CALL_LENGTH: usize = 512;
 pub const TERMINAL_SIZE: u16 = 1000;
 
 /// A terminal the server runs, as the state lists it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct TerminalView {
     /// The name of the shell call its agent started last that is
     /// still running, the one `cancel` ends (C25b): an opaque string
@@ -59,35 +55,22 @@ pub struct TerminalView {
     pub title: String,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum TerminalKind {
     /// The chief's own shell, which takes input.
-    #[serde(rename = "shell")]
     Shell,
     /// The commands an agent's shell tool ran and what they printed.
     /// It takes no input.
-    #[serde(rename = "commands")]
     Commands,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "op", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "op")]
 pub enum Terminal {
     /// Opens the chief's own shell, which runs as the server's
     /// account with no sandbox. Its first output answers `id` and
     /// names it.
-    #[serde(rename = "open")]
     Open {
         #[schemars(range(min = 1, max = TERMINAL_SIZE))]
         cols: u16,
@@ -96,13 +79,11 @@ pub enum Terminal {
         rows: u16,
     },
     /// Types `data` into a terminal, as keys and pastes give it.
-    #[serde(rename = "input")]
     Input {
         #[schemars(length(max = 65_536))]
         data: String,
         terminal: String,
     },
-    #[serde(rename = "resize")]
     Resize {
         #[schemars(range(min = 1, max = TERMINAL_SIZE))]
         cols: u16,
@@ -112,19 +93,23 @@ pub enum Terminal {
     },
     /// Sends what a terminal shows now, then what it prints, until
     /// `unwatch`.
-    #[serde(rename = "watch")]
-    Watch { id: RequestId, terminal: String },
-    #[serde(rename = "unwatch")]
-    Unwatch { terminal: String },
+    Watch {
+        id: RequestId,
+        terminal: String,
+    },
+    Unwatch {
+        terminal: String,
+    },
     /// Ends a terminal's processes and removes it.
-    #[serde(rename = "close")]
-    Close { id: RequestId, terminal: String },
+    Close {
+        id: RequestId,
+        terminal: String,
+    },
     /// Ends one running shell call of an agent's commands terminal
     /// (C25b), `call` as its view names it. The call fails for its
     /// agent with a note that the chief cancelled it, without what it
     /// printed so far, and the agent's turn goes on. Answered with a
     /// notice, or an error when no such call runs.
-    #[serde(rename = "cancel")]
     Cancel {
         #[schemars(length(min = 1, max = 512))]
         call: String,
@@ -133,7 +118,6 @@ pub enum Terminal {
     },
     /// Names a terminal, its name then shown over the title its
     /// programs set.
-    #[serde(rename = "rename")]
     Rename {
         id: RequestId,
         #[schemars(length(min = 1, max = 64))]
@@ -143,10 +127,7 @@ pub enum Terminal {
 }
 
 /// Bytes a watched terminal printed.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct TerminalOutput {
     /// The bytes, in base64. A redraw marks where the terminal
     /// changed size, as [`size_mark`] writes it, so each part is
@@ -157,9 +138,6 @@ pub struct TerminalOutput {
     pub reset: bool,
     pub terminal: String,
     /// The open or watch this answers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "RequestId")]
     pub to: Option<RequestId>,
 }
 

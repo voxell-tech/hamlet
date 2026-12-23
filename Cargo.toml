@@ -27,6 +27,7 @@ hamlet_web = { version = "0.1.0", path = "crates/hamlet_web" }
 hamlet_welcome = { version = "0.1.0", path = "crates/hamlet_welcome" }
 hamlet_window = { version = "0.1.0", path = "crates/hamlet_window" }
 hamlet_protocol = { version = "0.1.0", path = "crates/hamlet_protocol" }
+hamlet_protocol_macros = { version = "0.1.0", path = "crates/hamlet_protocol_macros" }
 hamlet_desktop = { version = "0.1.0", path = "crates/hamlet_desktop" }
 hamlet_os = { version = "0.1.0", path = "crates/hamlet_os" }
 hamlet_assets = { version = "0.1.0", path = "crates/hamlet_assets" }
@@ -110,7 +111,9 @@ notify = "8.2"
 # Held to the version `bevy_text` uses, so its layouts are this crate's.
 parley = { version = "0.11", default-features = false, features = ["std"] }
 pty-process = { version = "0.5", features = ["async"] }
+proc-macro2 = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
+quote = "1"
 regex = "1"
 rfd = "0.17"
 ring = "0.17"
@@ -137,6 +140,7 @@ serde_json = "1"
 sha2 = "0.10"
 similar = "2.7"
 strum = { version = "0.28", features = ["derive"] }
+syn = { version = "2", features = ["full"] }
 thiserror = "2"
 # The icon in the tray. On Linux, freedesktop's StatusNotifierItem
 # over D-Bus, with no GTK to build or install.

@@ -3,18 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::Version;
 use crate::runtime::ToolSpec;
 
 /// The runtime's first message: the versions it speaks, what it is
 /// and what its store records.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Hello {
     pub adapter: String,
     pub capabilities: Vec<Capability>,
@@ -31,46 +27,29 @@ pub struct Hello {
     pub versions: Vec<Version>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum HelloStore {
-    #[serde(rename = "created")]
     Created,
-    #[serde(rename = "opened")]
     Opened,
-    #[serde(rename = "missing")]
     Missing,
 }
 
 /// A thing a runtime can do; the server rejects a runtime that lacks
 /// one Hamlet needs.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum Capability {
-    #[serde(rename = "operations")]
     Operations,
-    #[serde(rename = "attempts")]
     Attempts,
-    #[serde(rename = "admission")]
     Admission,
-    #[serde(rename = "cancel")]
     Cancel,
-    #[serde(rename = "recovery")]
     Recovery,
-    #[serde(rename = "updates")]
     Updates,
-    #[serde(rename = "history")]
     History,
 }
 
 /// The server accepts the runtime, with the tools it runs for the
 /// runtime's conversations.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Welcome {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -84,10 +63,7 @@ pub struct Welcome {
 
 /// The server will not accept the runtime, in words for a chief; the
 /// runtime exits.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Rejected {
     #[schemars(length(min = 1))]
     pub id: String,

@@ -1,8 +1,7 @@
 //! The agents' web tools: the server asks a window with Web panels to
 //! act on an agent's page, and the window answers in words.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 use url::{Host, Url};
 
 use crate::client::{AgentId, RequestId};
@@ -17,18 +16,12 @@ pub const WEB_WAIT_MOST: u32 = 30;
 /// chief used last, so it is the one asked to act on agents' pages.
 /// A window sends it on connecting and each time it comes to the
 /// front.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct WebWindow {}
 
 /// The server asks a window to act on `agent`'s page, in its own Web
 /// tab. The window answers with a [`WebAnswer`] to `id`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct WebAsk {
     pub id: RequestId,
     pub agent: AgentId,
@@ -40,14 +33,11 @@ pub struct WebAsk {
 }
 
 /// What a [`WebAsk`] asks done to an agent's page.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "act", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "act")]
 pub enum WebAct {
     /// Loads `address` in the agent's tab, opening the tab first if
     /// it has none, and waits for it to load.
-    #[serde(rename = "open")]
     Open {
         #[schemars(length(min = 1, max = WEB_ADDRESS_MOST))]
         address: String,
@@ -56,17 +46,14 @@ pub enum WebAct {
     /// text and its links, buttons and fields, numbered for the acts
     /// that take one; with `html`, the page's HTML instead of its
     /// text and elements.
-    #[serde(rename = "read")]
     Read { html: bool },
     /// Returns what the page wrote to its console, the errors that
     /// went uncaught in it and the loads that failed, since the agent
     /// last asked.
-    #[serde(rename = "console")]
     Console {},
     /// Waits up to `seconds` for `text` to show on the page, or for
     /// an element `selector` matches to be on it, or, given
     /// neither, for the page to finish loading.
-    #[serde(rename = "wait")]
     Wait {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
@@ -77,11 +64,9 @@ pub enum WebAct {
     },
     /// Clicks `target`: the number a read gave an element, or a CSS
     /// selector.
-    #[serde(rename = "click")]
     Click { target: String },
     /// Enters `text` in the field `target` names, as `click`'s does,
     /// in place of what it held, then presses Enter when `submit`.
-    #[serde(rename = "type")]
     Type {
         target: String,
         text: String,
@@ -102,10 +87,7 @@ impl WebAct {
 
 /// A window's answer to the [`WebAsk`] `to`: words for the agent,
 /// and whether the act failed.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct WebAnswer {
     pub to: RequestId,
     pub text: String,

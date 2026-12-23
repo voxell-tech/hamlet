@@ -1,18 +1,14 @@
 //! The realm as the server shows it: the snapshot a connection begins
 //! with and the changes that follow.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::{
     Device, DeviceId, Limits, Period, Permission, ProviderView,
     RealmLimits, SettingsView, TerminalView, Wait,
 };
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct State {
     pub actions: Vec<Action>,
     /// The Hand, every agent of a hamlet and every worker, living
@@ -45,54 +41,27 @@ pub struct State {
 }
 
 /// An agent of the realm: the Hand, an agent of a hamlet or a worker.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq, Hash, PartialOrd, Ord)]
 #[serde(transparent)]
 pub struct AgentId(pub u64);
 
 /// A profile of the Hall.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq, Hash, PartialOrd, Ord)]
 #[serde(transparent)]
 pub struct ProfileId(pub u64);
 
 /// What keeps the agents' commands from the rest of the machine.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "kind", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "kind")]
 pub enum Confinement {
     /// A sandbox, which `name` names.
-    #[serde(rename = "sandbox")]
     Sandbox { name: String },
     /// No sandbox runs on this machine, for `reason`. What would
     /// run in one does not start.
-    #[serde(rename = "unavailable")]
     Unavailable { reason: String },
     /// The workspace is another machine, which holds the commands.
-    #[serde(rename = "remote")]
     Remote,
 }
 
@@ -170,58 +139,65 @@ fn put<T: Clone>(
     }
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Changes {
     pub changes: Vec<Update>,
     pub epoch: i64,
     pub revision: i64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "type", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "type")]
 pub enum Update {
-    #[serde(rename = "hamlet")]
-    Hamlet { hamlet: Hamlet },
-    #[serde(rename = "agent")]
-    Agent { agent: Agent },
+    Hamlet {
+        hamlet: Hamlet,
+    },
+    Agent {
+        agent: Agent,
+    },
     /// An agent erased for good.
-    #[serde(rename = "agent-gone")]
-    AgentGone { id: AgentId },
-    #[serde(rename = "profile")]
-    Profile { profile: Profile },
+    AgentGone {
+        id: AgentId,
+    },
+    Profile {
+        profile: Profile,
+    },
     /// A profile erased for good.
-    #[serde(rename = "profile-gone")]
-    ProfileGone { id: ProfileId },
-    #[serde(rename = "wait")]
-    Wait { wait: Wait },
-    #[serde(rename = "wait-closed")]
-    WaitClosed { how: String, id: String },
-    #[serde(rename = "grants")]
-    Grants { grants: Vec<Grant> },
-    #[serde(rename = "settings")]
-    Settings { settings: SettingsView },
-    #[serde(rename = "providers")]
-    Providers { providers: Vec<ProviderView> },
-    #[serde(rename = "terminal")]
-    Terminal { terminal: TerminalView },
-    #[serde(rename = "terminal-gone")]
-    TerminalGone { id: String },
-    #[serde(rename = "device")]
-    Device { device: Device },
+    ProfileGone {
+        id: ProfileId,
+    },
+    Wait {
+        wait: Wait,
+    },
+    WaitClosed {
+        how: String,
+        id: String,
+    },
+    Grants {
+        grants: Vec<Grant>,
+    },
+    Settings {
+        settings: SettingsView,
+    },
+    Providers {
+        providers: Vec<ProviderView>,
+    },
+    Terminal {
+        terminal: TerminalView,
+    },
+    TerminalGone {
+        id: String,
+    },
+    Device {
+        device: Device,
+    },
     /// A device revoked.
-    #[serde(rename = "device-gone")]
-    DeviceGone { id: DeviceId },
+    DeviceGone {
+        id: DeviceId,
+    },
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Agent {
     pub activity: AgentActivity,
     /// How far its edits and commands go without a chief's answer.
@@ -231,9 +207,6 @@ pub struct Agent {
     pub address: String,
     /// The dollars an agent may spend in its hamlet's budget period;
     /// left out while it has no allowance.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "f64")]
     pub allowance: Option<f64>,
     pub busy: bool,
     pub consulting: bool,
@@ -254,9 +227,6 @@ pub struct Agent {
     /// home yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub learned: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Left")]
     pub left: Option<Left>,
     /// The model it runs now.
     pub model: String,
@@ -267,7 +237,6 @@ pub struct Agent {
     pub name: Option<String>,
     /// The model chosen for it; none while it follows its hamlet's,
     /// or the realm's default.
-    #[serde(rename = "ownModel")]
     #[serde(deserialize_with = "Option::deserialize")]
     pub own_model: Option<String>,
     /// The agent it answers to: its parent, the Hand for a
@@ -289,32 +258,18 @@ pub struct Agent {
     pub spent: AgentSpent,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum AgentKind {
-    #[serde(rename = "hand")]
     Hand,
     /// An agent of a hamlet.
-    #[serde(rename = "hamlet")]
     Hamlet,
-    #[serde(rename = "worker")]
     Worker,
 }
 
 /// A profile of the Hall: a repository of its character, memory and
 /// skills.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Profile {
     /// Its living agents and those that may come back.
     pub agents: Vec<AgentId>,
@@ -322,15 +277,11 @@ pub struct Profile {
     pub arrival: Arrival,
     /// Who last let it in, kept it waiting or turned it away: a
     /// chief's name or `hand`. None while it is as it was made.
-    #[serde(rename = "arrivalBy")]
     #[serde(deserialize_with = "Option::deserialize")]
     pub arrival_by: Option<String>,
     /// The chief it belongs to.
     pub chief: String,
     pub id: ProfileId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "ProfileLeft")]
     pub left: Option<ProfileLeft>,
     /// A label that may change and repeat; the profile's address is
     /// `profile#<id>`.
@@ -341,38 +292,23 @@ pub struct Profile {
 }
 
 /// Where a profile stands with the Hall.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum Arrival {
     /// It lives in the Hall.
-    #[serde(rename = "housed")]
     Housed,
     /// It waits at the harbor to be let in.
-    #[serde(rename = "waiting")]
     Waiting,
     /// It was turned away, and waits at the harbor until a chief lets
     /// it in.
-    #[serde(rename = "turned")]
     Turned,
     /// It is a blank agent's own: not of the Hall, and never at the
     /// harbor.
-    #[serde(rename = "apart")]
     Apart,
 }
 
 /// A tag of a profile's history.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct VersionView {
     pub at: u64,
     pub name: String,
@@ -380,41 +316,28 @@ pub struct VersionView {
 }
 
 /// How a profile left the Hall.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ProfileLeft {
     pub at: u64,
     pub by: String,
     pub reason: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct AgentActivity {
     pub doing: Doing,
-    #[serde(rename = "doingWords")]
     pub doing_words: String,
     pub failures: u64,
     pub step: u64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct AgentSaying {
     pub text: String,
     pub thought: bool,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct AgentSpent {
     pub cost: String,
     pub micros: i64,
@@ -422,50 +345,30 @@ pub struct AgentSpent {
     pub tokens: i64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Amount {
     pub micros: i64,
     pub ms: i64,
     pub tokens: i64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum Doing {
-    #[serde(rename = "rest")]
     Rest,
-    #[serde(rename = "think")]
     Think,
-    #[serde(rename = "read-file")]
     ReadFile,
-    #[serde(rename = "read-memory")]
     ReadMemory,
-    #[serde(rename = "read-skill")]
     ReadSkill,
-    #[serde(rename = "write-file")]
     WriteFile,
-    #[serde(rename = "write-memory")]
     WriteMemory,
-    #[serde(rename = "write-skill")]
     WriteSkill,
-    #[serde(rename = "run")]
     Run,
-    #[serde(rename = "fetch")]
     Fetch,
-    #[serde(rename = "custom")]
     Custom,
-    #[serde(rename = "await")]
     Await,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Left {
     pub at: u64,
     pub by: String,
@@ -477,41 +380,23 @@ pub struct Left {
     pub words: String,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum LeftHow {
     /// A parent or a chief ended the agent.
-    #[serde(rename = "ended")]
     Ended,
-    #[serde(rename = "merged")]
     Merged,
     /// Its profile left the Hall.
-    #[serde(rename = "profile")]
     Profile,
     /// Its hamlet was removed.
-    #[serde(rename = "hamlet")]
     Hamlet,
     /// The worker answered its task.
-    #[serde(rename = "answered")]
     Answered,
-    #[serde(rename = "failed")]
     Failed,
-    #[serde(rename = "stopped")]
     Stopped,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Hamlet {
     #[serde(deserialize_with = "Option::deserialize")]
     pub at: Option<TownAt>,
@@ -534,28 +419,19 @@ pub struct Hamlet {
     pub tier: u64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum Access {
     /// Each edit of a folder and each command waits for a chief.
-    #[serde(rename = "supervised")]
     Supervised,
     /// Edits of a folder run; each command waits.
-    #[serde(rename = "accept-edits")]
     AcceptEdits,
     /// Edits and commands run in the sandbox; the network waits.
-    #[serde(rename = "auto")]
     Auto,
     /// Edits and commands run with no sandbox and the network open.
-    #[serde(rename = "full")]
     Full,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ClosedHamlet {
     pub at: i64,
     pub by: String,
@@ -564,69 +440,43 @@ pub struct ClosedHamlet {
     pub reason: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct TownAt {
     pub x: f64,
     pub z: f64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Channel {
     pub a: AgentId,
     pub b: AgentId,
     pub kind: ChannelKind,
-    #[serde(rename = "lastFrom")]
     #[serde(deserialize_with = "Option::deserialize")]
     pub last_from: Option<AgentId>,
     pub level: ChannelLevel,
     pub messages: u64,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum ChannelKind {
     /// An agent and its parent, or the Hand and a lead.
-    #[serde(rename = "tree")]
     Tree,
     /// Two leads.
-    #[serde(rename = "leads")]
     Leads,
     /// Two agents with no way between them that sent each other
     /// messages.
-    #[serde(rename = "messages")]
     Messages,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum ChannelLevel {
-    #[serde(rename = "dirt")]
     Dirt,
-    #[serde(rename = "paved")]
     Paved,
-    #[serde(rename = "rail")]
     Rail,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Grant {
     #[serde(deserialize_with = "Option::deserialize")]
     pub agent: Option<AgentId>,
@@ -637,49 +487,33 @@ pub struct Grant {
     pub source: GrantSource,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum GrantSource {
-    #[serde(rename = "limits")]
     Limits,
-    #[serde(rename = "grant")]
     Grant,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Action {
     pub description: String,
     pub name: String,
     pub usage: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Skill {
     pub description: String,
     pub name: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct LibrarySkill {
     pub by: String,
     pub description: String,
     pub name: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Report {
     pub caps: ReportCaps,
     pub gone: f64,
@@ -687,7 +521,6 @@ pub struct Report {
     pub left: Option<f64>,
     pub lines: Vec<String>,
     pub period: Period,
-    #[serde(rename = "periodWords")]
     pub period_words: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub remains: Option<String>,
@@ -695,10 +528,7 @@ pub struct Report {
     pub summary: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ReportCaps {
     #[serde(deserialize_with = "Option::deserialize")]
     pub micros: Option<i64>,
@@ -706,15 +536,11 @@ pub struct ReportCaps {
     pub ms: Option<i64>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct UsageView {
     pub cached: u64,
     pub calls: u64,
     pub input: u64,
-    #[serde(rename = "lastInput")]
     pub last_input: u64,
     pub micros: u64,
     pub ms: u64,
@@ -727,6 +553,7 @@ pub struct UsageView {
 #[cfg(test)]
 mod tests {
     use hamlet_testing::realm;
+    use serde::Serialize;
     use serde::de::DeserializeOwned;
 
     use super::*;

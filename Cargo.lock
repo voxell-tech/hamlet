@@ -5175,6 +5175,7 @@ dependencies = [
 name = "hamlet_protocol"
 version = "0.1.4"
 dependencies = [
+ "hamlet_protocol_macros",
  "hamlet_testing",
  "schemars",
  "serde",
@@ -5184,6 +5185,15 @@ dependencies = [
  "url",
  "uuid",
  "vt100",
+]
+
+[[package]]
+name = "hamlet_protocol_macros"
+version = "0.1.4"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
