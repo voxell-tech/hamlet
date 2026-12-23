@@ -573,7 +573,14 @@ fn command_to(world: &mut World, agent: Entity, text: String) {
             request: message.request.clone(),
             head: None,
         });
+        let request = message.request.clone();
         world.trigger(message);
+        // Toasted, its rejection does not show under the field too.
+        if let Some(mut requests) =
+            world.get_resource_mut::<Requests>()
+        {
+            requests.0.remove(&request);
+        }
     }
 }
 
