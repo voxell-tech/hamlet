@@ -81,7 +81,12 @@ fn main() -> Result<()> {
     let window = hamlet_window::window::window_plugin(&view)?;
     let remembered = Remembered::read(&view)?;
     let kept = Kept::read(&view)?;
-    let rt = tokio::runtime::Runtime::new()?;
+    // It carries the one connection and what is fetched, and does no
+    // work of its own.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
     let scheme = rt.block_on(ColorScheme::ask());
     let mut app = App::new();
     app.insert_resource(Tokio(rt.handle().clone()))
