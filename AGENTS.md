@@ -63,21 +63,19 @@ HAMLET_HOME=/tmp/hamlet-try cargo run -p hamlet_cli -- dev
 ## Checks
 
 All of these must be clean before a commit. `cargo xtask check` runs
-nine steps in this order, each also `cargo xtask <step>`, and CI calls
+seven steps in this order, each also `cargo xtask <step>`, and CI calls
 them by name:
 
 1. `format`: rustfmt's check on the workspace and xtask. Needs the latest
    nightly (`rustup update nightly`).
-2. `clippy`: `-D warnings` on both.
+2. `clippy`: `-D warnings` on both, and on the two suites below.
 3. `cross`: clippy on `hamlet_os` and `hamlet_testing` for
    `x86_64-pc-windows-gnu`, with no C compiler.
 4. `deny`: `cargo deny check`. Needs `cargo install --locked cargo-deny`.
 5. `test`: `cargo build --all-targets`, then `cargo test`, doc tests
-   included.
-6. `acceptance`: the suite below.
-7. `harness`: the server's tests with the `harness` feature, below.
-8. `doc`: `cargo doc` with `-D warnings`.
-9. `node`: pi's checks, below.
+   included, both with the features of the two suites below.
+6. `doc`: `cargo doc` with `-D warnings`.
+7. `node`: pi's checks, below.
 
 `cargo xtask fmt` formats Rust and pi. Plain `cargo` runs the stable
 toolchain `rust-toolchain.toml` names (`rustup update stable` if it is
@@ -116,7 +114,7 @@ cargo test -p hamlet_acceptance --features acceptance
 `HAMLET_ACCEPTANCE_SERVER` an explicit server command.
 
 The server's `harness` tests start pi and build the server with fault
-points, so run them after the acceptance suite:
+points, which do nothing until a test names one:
 
 ```sh
 cargo clippy -p hamlet_server --all-targets --features harness

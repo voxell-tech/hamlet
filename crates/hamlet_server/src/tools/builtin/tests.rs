@@ -251,8 +251,8 @@ fn size(path: &std::path::Path) -> u64 {
     fs::metadata(path).map_or(0, |meta| meta.len())
 }
 
-const TICKING: &str = "(while true; do echo x >> tick.txt; sleep \
-                       0.05; done) & echo started; sleep 30";
+const TICKING: &str = "echo started; (while true; do echo x >> \
+                       tick.txt; sleep 0.05; done) & sleep 30";
 
 #[tokio::test]
 async fn a_timeout_stops_the_command_and_all_it_started() {
@@ -279,9 +279,13 @@ async fn a_timeout_stops_the_command_and_all_it_started() {
         let before = size(&tick);
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(size(&tick), before);
-        let ending = format!("\n[timed out after {timeout}s]");
-        if before > 0 && stopped.text != ending {
-            assert_eq!(stopped.text, format!("started\n{ending}"));
+        if before > 0 || stopped.text.starts_with("started") {
+            assert_eq!(
+                stopped.text,
+                format!("started\n\n[timed out after {timeout}s]")
+            );
+        }
+        if before > 0 {
             return;
         }
     }

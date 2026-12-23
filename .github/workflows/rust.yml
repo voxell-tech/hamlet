@@ -10,10 +10,11 @@ permissions:
 
 # A push to a pull request ends the run of the push before it, whose
 # jobs would hold the few macOS runners there are. Every commit on main
-# is checked, so its runs share no group.
+# is checked, so its runs share no group. Running jobs again never ends
+# another run: it may be of an older commit.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 # No debug info and no incremental build: with them the runner has too
 # little room to link every test and example, and the linker is killed.
@@ -141,8 +142,12 @@ jobs:
         with:
           packages: libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config bubblewrap slirp4netns iptables iproute2
       - run: cargo xtask test
-      - run: cargo xtask acceptance
-      - run: cargo xtask harness
+        # The tests take seconds and their build minutes, so Hamlet's
+        # crates are not optimized. Its dependencies still are. Set
+        # here and not for the job, where it would change the key of
+        # the cache.
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: 0
       - run: cargo xtask node
 
   # The test job's steps on macOS, where MXC confines tools with Seatbelt.
@@ -165,8 +170,8 @@ jobs:
         with:
           node-version-file: harnesses/pi/.nvmrc
       - run: cargo xtask test
-      - run: cargo xtask acceptance
-      - run: cargo xtask harness
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: 0
       - run: cargo xtask node
 
   # The window and the tray on Windows.
@@ -207,7 +212,11 @@ jobs:
           node-version-file: harnesses/pi/.nvmrc
       - run: npm ci --prefix harnesses/pi
       - run: cargo test --locked -p hamlet_os -p hamlet_server
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: 0
       - run: cargo build --locked -p hamlet_cli -p hamlet_server -p hamlet_app -p hamlet_tray
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: 0
       # The CLI starts a server in the foreground and in the background,
       # reports it and stops it, whether the runner's sandbox is
       # available or not. The window is a program that exits at once,

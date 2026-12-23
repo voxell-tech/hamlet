@@ -267,7 +267,8 @@ fn make_worktree(
     };
     // A chief can write to an agent's memory before this first runs,
     // or before it runs again after a crash. While the branch has no
-    // commit of its own, what the folder holds is newer.
+    // commit of its own, what the folder holds is newer, and a file
+    // of the profile that cannot stand beside it is left out.
     let written = if is_unchanged {
         folder.list(&outside_git)?
     } else {
@@ -275,8 +276,18 @@ fn make_worktree(
     };
     write_tree(&repo, tip, &folder, &|path| {
         outside_git(path)
-            || written.iter().any(|entry| entry.path == path)
+            || written.iter().any(|entry| {
+                entry.path == path
+                    || is_under(&entry.path, path)
+                    || is_under(path, &entry.path)
+            })
     })
+}
+
+/// Whether `path` is inside the folder `folder`.
+fn is_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The commit a branch takes in: its pin's, or `main`'s.
