@@ -14,6 +14,24 @@ const RUNS: [&str; 34] = [
     "workflow", "wsf", "wsh", "zsh",
 ];
 
+/// The endings Windows runs as well, which other systems open in an
+/// editor.
+const RUNS_ON_WINDOWS: [&str; 13] = [
+    "application",
+    "appref-ms",
+    "chm",
+    "cpl",
+    "js",
+    "jse",
+    "msc",
+    "msp",
+    "py",
+    "pyw",
+    "scf",
+    "settingcontent-ms",
+    "vbe",
+];
+
 /// The way a file is shown.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Way {
@@ -77,7 +95,10 @@ fn way(path: &Path) -> Way {
         .extension()
         .and_then(|ending| ending.to_str())
         .is_some_and(|ending| {
-            RUNS.contains(&ending.to_ascii_lowercase().as_str())
+            let ending = ending.to_ascii_lowercase();
+            RUNS.contains(&ending.as_str())
+                || cfg!(windows)
+                    && RUNS_ON_WINDOWS.contains(&ending.as_str())
         });
     if listed || is_executable(path) {
         Way::Reveal
@@ -97,14 +118,8 @@ fn program(path: &Path, way: Way) -> Command {
         open.arg(path);
         open
     } else if cfg!(target_os = "windows") {
-        // The explorer does not read the long form of a path.
-        let path = path.to_string_lossy();
-        let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
         let mut open = Command::new("explorer");
-        match way {
-            Way::Open => open.arg(path),
-            Way::Reveal => open.arg(format!("/select,{path}")),
-        };
+        explorer_args(&mut open, path, way);
         open
     } else {
         let mut open = Command::new("xdg-open");
@@ -115,6 +130,30 @@ fn program(path: &Path, way: Way) -> Command {
         open
     }
 }
+
+/// Gives the explorer `path`, quoted by hand: it splits what it is
+/// given at commas, and does not read `/select` inside quotes.
+#[cfg(windows)]
+fn explorer_args(open: &mut Command, path: &Path, way: Way) {
+    use std::os::windows::process::CommandExt;
+
+    // The explorer does not read the long form of a path, a share's
+    // included.
+    let path = path.to_string_lossy();
+    let path = match path.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => {
+            path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned()
+        }
+    };
+    match way {
+        Way::Open => open.raw_arg(format!("\"{path}\"")),
+        Way::Reveal => open.raw_arg(format!("/select,\"{path}\"")),
+    };
+}
+
+#[cfg(not(windows))]
+fn explorer_args(_: &mut Command, _: &Path, _: Way) {}
 
 /// Shows the file `path` if it is still under `roots`.
 pub fn show(path: &Path, roots: &[PathBuf]) -> Launch {
