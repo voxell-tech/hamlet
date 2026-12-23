@@ -10,7 +10,7 @@ use crate::generator::Common;
 use crate::generator::land::Land;
 use crate::hamlet::Sited;
 use crate::hand::PlaySettings;
-use crate::label::{self, Lens};
+use crate::label::{self, Lens, Plate};
 use crate::{Clock, Sky};
 
 /// On a common that has its meter.
@@ -75,25 +75,7 @@ pub(super) fn readouts(
         if !shown.iter().any(|(_, readout, ..)| readout.of == meter) {
             commands.spawn((
                 Readout { of: meter },
-                Node {
-                    position_type: PositionType::Absolute,
-                    padding: UiRect::axes(px(7), px(2)),
-                    border: UiRect::all(px(1)),
-                    ..default()
-                },
-                BackgroundColor(PLATE),
-                BorderColor::all(EDGE),
-                UiTransform::default(),
-                ZIndex(-1),
-                Pickable::IGNORE,
-                Visibility::Hidden,
-                children![(
-                    ReadoutText,
-                    Text::new(""),
-                    TextFont::from_font_size(12.0),
-                    TextColor(INK),
-                    Pickable::IGNORE,
-                )],
+                PLATE.label(ReadoutText, String::new()),
             ));
         }
     }
@@ -130,16 +112,19 @@ pub(super) fn readouts(
             continue;
         };
         let depth = label::depth(far, set.meter_read_far);
-        transform.scale = Vec2::splat(depth.scale);
-        order.set_if_neq(depth.order);
-        plate.0 = PLATE.with_alpha(PLATE.alpha() * depth.shown);
-        *edge = BorderColor::all(EDGE.with_alpha(depth.shown));
+        PLATE.recede(
+            depth,
+            &mut transform,
+            &mut order,
+            &mut plate,
+            &mut edge,
+        );
         for part in parts.iter() {
             if let Ok((mut text, mut ink)) = texts.get_mut(part) {
                 if text.0 != words {
                     text.0.clone_from(&words);
                 }
-                ink.0 = INK.with_alpha(depth.shown);
+                ink.0 = PLATE.ink.with_alpha(depth.shown);
             }
         }
         label::put(&mut node, label::above(computed, point, 0.0));
@@ -147,10 +132,10 @@ pub(super) fn readouts(
     }
 }
 
-/// A readout's plate, edge and words, at their nearest.
-const PLATE: Color = Color::srgba(0.004, 0.039, 0.075, 0.85);
-const EDGE: Color = Color::srgb(0.486, 0.365, 0.184);
-const INK: Color = Color::srgb(0.949, 0.906, 0.816);
+const PLATE: Plate = Plate {
+    edge: Color::srgb(0.486, 0.365, 0.184),
+    ink: Color::srgb(0.949, 0.906, 0.816),
+};
 
 /// The light a meter throws on what is about it, dark until it is
 /// told how bright.
