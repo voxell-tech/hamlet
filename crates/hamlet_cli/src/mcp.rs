@@ -6,7 +6,7 @@ use hamlet_protocol::client::{
     RequestId, ServerMessage, State, Update,
 };
 
-use crate::client::Client;
+use crate::client::{self, Client, ServerAddress};
 use crate::terminal::{checked, in_editor};
 
 /// What `hamlet mcp` was asked to do.
@@ -160,10 +160,11 @@ fn add(args: &[String]) -> Result<Mcp> {
     })
 }
 
-/// Does `mcp` over `client`, whose realm was `state` when it
-/// connected.
+/// Does `mcp` over `client`, connected to `address`, whose realm was
+/// `state` when it connected.
 pub async fn run(
     client: &mut Client,
+    address: &ServerAddress,
     state: &State,
     mcp: Mcp,
 ) -> Result<()> {
@@ -232,6 +233,9 @@ pub async fn run(
                 .context(
                     "The entry does not fit, so nothing was saved",
                 )?;
+            // The server closes a connection left unread while the
+            // editor was open.
+            *client = client::connect(address).await?.0;
             act(client, McpAct::Put { name, entry }).await
         }
         Mcp::Remove(name) => {
