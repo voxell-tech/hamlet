@@ -7,6 +7,7 @@ pub mod frames;
 pub mod kinds;
 pub mod markdown;
 pub mod nodes;
+pub mod points;
 pub mod rules;
 pub mod still;
 pub mod styles;
@@ -31,6 +32,7 @@ pub fn plugin(app: &mut App) {
         fields::plugin,
         markdown::plugin,
         still::StillPlugin,
+        points::PointsPlugin,
     ));
 }
 

@@ -93,6 +93,7 @@ diesel = { version = "2.3", default-features = false, features = ["sqlite", "ret
 futures = "0.3"
 # Each profile's repository, kept by the server with no git program.
 gix = { version = "0.90", default-features = false, features = ["sha1", "merge", "revision"] }
+bytemuck = { version = "1.25", features = ["derive"] }
 image ={ version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 vt100 = "0.18"
 interprocess = "2"

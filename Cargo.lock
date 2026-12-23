@@ -5374,6 +5374,7 @@ dependencies = [
  "accesskit",
  "bevy",
  "bevy_fynix",
+ "bytemuck",
  "hamlet_assets",
  "image",
  "parley",

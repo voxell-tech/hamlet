@@ -1,15 +1,11 @@
 //! What spares a frame in which no panel changed the work of laying
-//! the panels out and drawing them up again. The world moves in every
-//! frame beside panels that mostly stand still, and Bevy works them
-//! all out anew in each.
+//! the panels out again. The world moves in every frame beside panels
+//! that mostly stand still, and Bevy works them all out anew in each.
 //!
 //! Bevy's own systems do the work. Here they are only told when to
 //! run: whenever anything they read has changed.
 
-use std::ops::Range;
-
 use bevy::app::{App, Plugin, PostUpdate};
-use bevy::asset::AssetId;
 use bevy::camera::Camera2d;
 use bevy::core_pipeline::core_2d::{
     AlphaMask2d, Opaque2d, Transparent2d,
@@ -25,20 +21,15 @@ use bevy::ecs::schedule::{
     IntoScheduleConfigs, IntoSystemSet, ScheduleCleanupPolicy,
     ScheduleLabel,
 };
-use bevy::ecs::system::{
-    Commands, Local, Query, Res, ResMut, SystemState,
-};
+use bevy::ecs::system::{Commands, Local, Query, Res};
 use bevy::ecs::world::World;
-use bevy::image::Image;
 use bevy::log::warn;
 use bevy::math::Vec2;
 use bevy::render::render_phase::{
     ViewBinnedRenderPhases, ViewSortedRenderPhases,
 };
-use bevy::render::render_resource::{Buffer, BufferId};
-use bevy::render::view::{ViewDepthStencilTexture, ViewUniforms};
+use bevy::render::view::ViewDepthStencilTexture;
 use bevy::render::{Render, RenderApp, RenderSystems};
-use bevy::sprite_render::SpriteAssetEvents;
 use bevy::text::{EmSize, RemSize};
 use bevy::ui::update::update_clipping_system;
 use bevy::ui::{
@@ -47,11 +38,9 @@ use bevy::ui::{
     Node, Outline, OverrideClip, ScrollPosition, UiGlobalTransform,
     UiPlugin, UiSystems, UiTransform, ZIndex, ui_layout_system,
 };
-use bevy::ui_render::{
-    ExtractedUiNodes, TransparentUi, UiBatch, prepare_uinodes,
-};
+use bevy::ui_render::TransparentUi;
 
-/// Has the panels worked out only in the frames that change them.
+/// Has the panels laid out only in the frames that change them.
 pub struct StillPlugin;
 
 impl Plugin for StillPlugin {
@@ -87,13 +76,6 @@ impl Plugin for StillPlugin {
         let Some(render) = app.get_sub_app_mut(RenderApp) else {
             return;
         };
-        if take(render.world_mut(), Render, prepare_uinodes) {
-            render.add_systems(
-                Render,
-                prepare_or_keep
-                    .in_set(RenderSystems::PrepareBindGroups),
-            );
-        }
         if take(
             render.world_mut(),
             Render,
@@ -142,7 +124,7 @@ fn drop_depth(
 }
 
 /// Takes `system` out of `schedule`, and says whether it was there.
-fn take<M>(
+pub(crate) fn take<M>(
     world: &mut World,
     schedule: impl ScheduleLabel,
     system: impl IntoSystemSet<M>,
@@ -294,115 +276,6 @@ fn is_clipping_stale(
         | (clip.read().count() > 0)
         | (over.read().count() > 0)
         | (fixed.read().count() > 0)
-}
-
-/// What `prepare_uinodes` last made of the panels' parts: their
-/// points stay in its buffers, and the draws of them are kept here.
-#[derive(Default)]
-struct Kept {
-    /// Every part drawn, in the order drawn.
-    order: Vec<Entity>,
-    /// Where in that order each draw starts, and the parts it takes.
-    draws: Vec<(usize, Range<u32>)>,
-    batches: Vec<(Entity, Range<u32>, AssetId<Image>)>,
-    /// The view's buffer it was bound to.
-    view: Option<BufferId>,
-    /// How many of [`SETTLING`] are left.
-    settling: u8,
-}
-
-type Drawn<'w, 's> = (
-    Res<'w, ExtractedUiNodes>,
-    Res<'w, SpriteAssetEvents>,
-    Res<'w, ViewUniforms>,
-    ResMut<'w, ViewSortedRenderPhases<TransparentUi>>,
-    Query<'w, 's, (Entity, &'static UiBatch)>,
-);
-
-/// The frames after a picture changed in which the panels are drawn
-/// up all the same: a part whose picture is not on the GPU yet is
-/// left out of them.
-const SETTLING: u8 = 2;
-
-/// Runs `prepare_uinodes` when the panels, their order or a picture
-/// has changed, and else draws them as it left them.
-fn prepare_or_keep(
-    world: &mut World,
-    drawn: &mut SystemState<Drawn>,
-    mut kept: Local<Kept>,
-) {
-    let Ok((nodes, pictures, views, mut phases, _)) =
-        drawn.get_mut(world)
-    else {
-        return;
-    };
-    if !pictures.images.is_empty() {
-        kept.settling = SETTLING;
-    }
-    let view = views.uniforms.buffer().map(Buffer::id);
-    let is_same = nodes.changed.is_empty()
-        && kept.settling == 0
-        && view == kept.view
-        && phases
-            .values()
-            .flat_map(|phase| phase.items.values())
-            .map(|item| item.entity.0)
-            .eq(kept.order.iter().copied());
-    if is_same {
-        let mut items = phases
-            .values_mut()
-            .flat_map(|phase| phase.items.values_mut())
-            .enumerate();
-        for (at, parts) in &kept.draws {
-            if let Some((_, item)) = items.find(|(i, _)| i == at) {
-                item.batch_range = parts.clone();
-            }
-        }
-        world.insert_batch(kept.batches.iter().map(
-            |(part, range, image)| {
-                (
-                    *part,
-                    UiBatch {
-                        range: range.clone(),
-                        image: *image,
-                    },
-                )
-            },
-        ));
-        return;
-    }
-    if let Err(error) = world.run_system_cached(prepare_uinodes) {
-        warn!("the panels are not drawn: {error}");
-        return;
-    }
-    let Ok((nodes, _, _, phases, batches)) = drawn.get_mut(world)
-    else {
-        return;
-    };
-    let kept = &mut *kept;
-    kept.view = view;
-    kept.settling = kept.settling.saturating_sub(1);
-    kept.order.clear();
-    kept.draws.clear();
-    for (at, item) in phases
-        .values()
-        .flat_map(|phase| phase.items.values())
-        .enumerate()
-    {
-        kept.order.push(item.entity.0);
-        // Shadows, gradients and slices are drawn up by their own
-        // systems.
-        let is_part = nodes.uinodes.get(&item.entity.1).is_some_and(
-            |(_, parts)| parts.contains_key(&item.entity.0),
-        );
-        if is_part && !item.batch_range.is_empty() {
-            kept.draws.push((at, item.batch_range.clone()));
-        }
-    }
-    kept.batches.clear();
-    kept.batches.extend(batches.iter().map(|(part, batch)| {
-        (part, batch.range.clone(), batch.image)
-    }));
 }
 
 #[cfg(test)]
