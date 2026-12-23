@@ -872,6 +872,7 @@ fn drawn(
 
 #[cfg(test)]
 mod tests {
+    use bevy::app::App;
     use bevy::math::Vec2;
     use bevy::text::TextLayoutInfo;
     use bevy::ui::{ComputedNode, UiGlobalTransform};
@@ -881,21 +882,52 @@ mod tests {
     use crate::testing::ui_app;
     use crate::theme::{self, HamletTheme};
 
+    /// The links of a realm whose `agent#2` is called Usability.
+    fn usability() -> AgentLinks {
+        AgentLinks {
+            is_address: |word| word == "agent#2",
+            name: |_, address| {
+                (address == "agent#2").then(|| "Usability".into())
+            },
+            address: |_, address| {
+                (address == "agent#2").then(|| address.into())
+            },
+            generation: 0,
+        }
+    }
+
+    fn drawing() -> App {
+        let mut app = ui_app(1000, 1.0);
+        app.add_plugins(FynixPlugin::<HamletTheme>::default());
+        theme::show(app.world_mut(), HamletTheme::designed());
+        app
+    }
+
+    /// Mounts `text` and lays it out.
+    fn draw(app: &mut App, text: &str) {
+        mount::<HamletTheme>(
+            app.world_mut(),
+            fixed(text, Tone::Body),
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+    }
+
+    /// The spans drawn, each with where it leads.
+    fn anchored(app: &mut App) -> Vec<(String, Option<Anchor>)> {
+        let world = app.world_mut();
+        world
+            .query::<(&TextSpan, Option<&Anchor>)>()
+            .iter(world)
+            .map(|(text, anchor)| (text.0.clone(), anchor.cloned()))
+            .collect()
+    }
+
     #[test]
     fn the_words_in_a_tables_cells_wrap_inside_them() {
-        let mut app = ui_app(1000, 1.0);
-        app.add_plugins(FynixPlugin::<HamletTheme>::default())
-            .insert_resource(AgentLinks {
-                is_address: |word| word == "agent#2",
-                name: |_, address| {
-                    (address == "agent#2").then(|| "Usability".into())
-                },
-                address: |_, address| {
-                    (address == "agent#2").then(|| address.into())
-                },
-                generation: 0,
-            });
-        theme::show(app.world_mut(), HamletTheme::designed());
+        let mut app = drawing();
+        app.insert_resource(usability());
         let text = "| Agent | Role |\n|---|---|\n| @agent#2 (Hamlet \
                     Reorg Design) | Design for reorganizing \
                     hamlets, with words enough to wrap over two \
@@ -992,19 +1024,8 @@ mod tests {
                 generation: 0,
             });
         theme::show(app.world_mut(), HamletTheme::designed());
-        mount::<HamletTheme>(
-            app.world_mut(),
-            fixed("Ask @Docs.Mira now.", Tone::Body),
-        );
-        for _ in 0..4 {
-            app.update();
-        }
-        let world = app.world_mut();
-        let spans = world
-            .query::<(&TextSpan, Option<&Anchor>)>()
-            .iter(world)
-            .map(|(text, anchor)| (text.0.clone(), anchor.cloned()))
-            .collect::<Vec<_>>();
+        draw(&mut app, "Ask @Docs.Mira now.");
+        let spans = anchored(&mut app);
         assert_eq!(
             spans
                 .iter()
@@ -1019,16 +1040,8 @@ mod tests {
 
     #[test]
     fn a_skill_call_is_tinted_as_a_reference() {
-        let mut app = ui_app(1000, 1.0);
-        app.add_plugins(FynixPlugin::<HamletTheme>::default());
-        theme::show(app.world_mut(), HamletTheme::designed());
-        mount::<HamletTheme>(
-            app.world_mut(),
-            fixed("Call $purge-merged for $5.", Tone::Body),
-        );
-        for _ in 0..4 {
-            app.update();
-        }
+        let mut app = drawing();
+        draw(&mut app, "Call $purge-merged for $5.");
         let world = app.world_mut();
         let spans = world
             .query::<(&TextSpan, Option<&TextBackgroundColor>)>()
@@ -1053,32 +1066,10 @@ mod tests {
 
     #[test]
     fn a_mention_shows_a_name_and_a_bare_address_stays_words() {
-        let mut app = ui_app(1000, 1.0);
-        app.add_plugins(FynixPlugin::<HamletTheme>::default())
-            .insert_resource(AgentLinks {
-                is_address: |word| word == "agent#2",
-                name: |_, address| {
-                    (address == "agent#2").then(|| "Usability".into())
-                },
-                address: |_, address| {
-                    (address == "agent#2").then(|| address.into())
-                },
-                generation: 0,
-            });
-        theme::show(app.world_mut(), HamletTheme::designed());
-        mount::<HamletTheme>(
-            app.world_mut(),
-            fixed("Ask @agent#2, not agent#2.", Tone::Body),
-        );
-        for _ in 0..4 {
-            app.update();
-        }
-        let world = app.world_mut();
-        let spans = world
-            .query::<(&TextSpan, Option<&Anchor>)>()
-            .iter(world)
-            .map(|(text, anchor)| (text.0.clone(), anchor.cloned()))
-            .collect::<Vec<_>>();
+        let mut app = drawing();
+        app.insert_resource(usability());
+        draw(&mut app, "Ask @agent#2, not agent#2.");
+        let spans = anchored(&mut app);
         assert_eq!(
             spans
                 .iter()
@@ -1099,29 +1090,9 @@ mod tests {
 
     #[test]
     fn a_mention_is_coloured_in_the_mention_tone() {
-        let mut app = ui_app(1000, 1.0);
-        app.add_plugins(FynixPlugin::<HamletTheme>::default())
-            .insert_resource(AgentLinks {
-                is_address: |word| word == "agent#2",
-                name: |_, address| {
-                    (address == "agent#2").then(|| "Usability".into())
-                },
-                address: |_, address| {
-                    (address == "agent#2").then(|| address.into())
-                },
-                generation: 0,
-            });
-        theme::show(app.world_mut(), HamletTheme::designed());
-        mount::<HamletTheme>(
-            app.world_mut(),
-            fixed(
-                "Ask @agent#2, see https://example.com.",
-                Tone::Body,
-            ),
-        );
-        for _ in 0..4 {
-            app.update();
-        }
+        let mut app = drawing();
+        app.insert_resource(usability());
+        draw(&mut app, "Ask @agent#2, see https://example.com.");
         let theme = HamletTheme::designed();
         let world = app.world_mut();
         let spans = world
@@ -1145,9 +1116,7 @@ mod tests {
     /// of `text`, set in a room `room` wide, and the height of its
     /// words: grid cells of a row are all as high as the highest.
     fn two_rows(text: &str, room: f32) -> Vec<Vec<Vec2>> {
-        let mut app = ui_app(1000, 1.0);
-        app.add_plugins(FynixPlugin::<HamletTheme>::default());
-        theme::show(app.world_mut(), HamletTheme::designed());
+        let mut app = drawing();
         let table = mount::<HamletTheme>(
             app.world_mut(),
             fixed(text, Tone::Body),

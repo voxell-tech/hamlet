@@ -31,6 +31,42 @@ fn asks(chief: &Client) -> Vec<WebAsk> {
         .collect()
 }
 
+/// A session whose window draws Web panels, where an agent told
+/// `line` answers from `faux`, with its chat and what the server then
+/// asked the window.
+async fn asked(faux: Faux, line: &str) -> (Session, ChatRef, WebAsk) {
+    let mut s = Session::start(faux).await;
+    let ada = s.found("docs", "ada", "keep the docs").await;
+    let now = chat(ada);
+    s.chief.open(&now).await;
+    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
+    s.chief.tell(ada, line).await;
+    s.chief
+        .until("the server to ask the window", |c| {
+            !asks(c).is_empty()
+        })
+        .await;
+    let ask = asks(&s.chief).remove(0);
+    (s, now, ask)
+}
+
+/// Answers `ask` as the window with `text`, and sees the turn end.
+async fn answer(
+    s: &mut Session,
+    chat: &ChatRef,
+    ask: WebAsk,
+    text: &str,
+) {
+    s.chief
+        .send(ClientMessage::Web(WebAnswer {
+            to: ask.id,
+            text: text.into(),
+            failed: false,
+        }))
+        .await;
+    s.chief.shows(chat, "Done.").await;
+}
+
 #[tokio::test]
 async fn web_open_is_refused_with_no_window_that_draws_web_panels() {
     let faux = Faux::new().agent(
@@ -93,14 +129,8 @@ async fn web_open_asks_the_window_in_front_and_gives_its_answer() {
             address: "http://localhost:5173/app".into(),
         }
     );
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "Loaded http://localhost:5173/app.".into(),
-            failed: false,
-        }))
+    answer(&mut s, &now, ask, "Loaded http://localhost:5173/app.")
         .await;
-    s.chief.shows(&now, "Done.").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_open".to_owned(), None)]
@@ -137,27 +167,9 @@ async fn web_read_asks_for_the_page_and_gives_what_the_window_read() {
         2,
         [call("web_read", json!({"html": true})), words("Done.")],
     );
-    let mut s = Session::start(faux).await;
-    let ada = s.found("docs", "ada", "keep the docs").await;
-    let now = chat(ada);
-    s.chief.open(&now).await;
-    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
-    s.chief.tell(ada, "Read the page.").await;
-    s.chief
-        .until("the server to ask for a read", |c| {
-            !asks(c).is_empty()
-        })
-        .await;
-    let ask = asks(&s.chief).remove(0);
+    let (mut s, now, ask) = asked(faux, "Read the page.").await;
     assert_eq!(ask.act, WebAct::Read { html: true });
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "Title: Docs".into(),
-            failed: false,
-        }))
-        .await;
-    s.chief.shows(&now, "Done.").await;
+    answer(&mut s, &now, ask, "Title: Docs").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_read".to_owned(), None)]
@@ -168,27 +180,9 @@ async fn web_read_asks_for_the_page_and_gives_what_the_window_read() {
 async fn web_console_asks_for_the_page_console() {
     let faux = Faux::new()
         .agent(2, [call("web_console", json!({})), words("Done.")]);
-    let mut s = Session::start(faux).await;
-    let ada = s.found("docs", "ada", "keep the docs").await;
-    let now = chat(ada);
-    s.chief.open(&now).await;
-    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
-    s.chief.tell(ada, "Look at the console.").await;
-    s.chief
-        .until("the server to ask for the console", |c| {
-            !asks(c).is_empty()
-        })
-        .await;
-    let ask = asks(&s.chief).remove(0);
+    let (mut s, now, ask) = asked(faux, "Look at the console.").await;
     assert_eq!(ask.act, WebAct::Console {});
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "[error] boom (app.js:3)".into(),
-            failed: false,
-        }))
-        .await;
-    s.chief.shows(&now, "Done.").await;
+    answer(&mut s, &now, ask, "[error] boom (app.js:3)").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_console".to_owned(), None)]
@@ -204,18 +198,7 @@ async fn web_wait_asks_for_text_and_holds_to_thirty_seconds() {
             words("Done."),
         ],
     );
-    let mut s = Session::start(faux).await;
-    let ada = s.found("docs", "ada", "keep the docs").await;
-    let now = chat(ada);
-    s.chief.open(&now).await;
-    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
-    s.chief.tell(ada, "Wait for it.").await;
-    s.chief
-        .until("the server to ask for a wait", |c| {
-            !asks(c).is_empty()
-        })
-        .await;
-    let ask = asks(&s.chief).remove(0);
+    let (mut s, now, ask) = asked(faux, "Wait for it.").await;
     assert_eq!(
         ask.act,
         WebAct::Wait {
@@ -224,14 +207,7 @@ async fn web_wait_asks_for_text_and_holds_to_thirty_seconds() {
             seconds: WEB_WAIT_MOST,
         }
     );
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "The page shows \"Saved\".".into(),
-            failed: false,
-        }))
-        .await;
-    s.chief.shows(&now, "Done.").await;
+    answer(&mut s, &now, ask, "The page shows \"Saved\".").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_wait".to_owned(), None)]
@@ -244,27 +220,10 @@ async fn web_click_asks_for_the_element_by_its_number() {
         2,
         [call("web_click", json!({"target": 7})), words("Done.")],
     );
-    let mut s = Session::start(faux).await;
-    let ada = s.found("docs", "ada", "keep the docs").await;
-    let now = chat(ada);
-    s.chief.open(&now).await;
-    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
-    s.chief.tell(ada, "Click it.").await;
-    s.chief
-        .until("the server to ask for a click", |c| {
-            !asks(c).is_empty()
-        })
-        .await;
-    let ask = asks(&s.chief).remove(0);
+    let (mut s, now, ask) = asked(faux, "Click it.").await;
     assert_eq!(ask.act, WebAct::Click { target: "7".into() });
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "Clicked the link \"Second page\".".into(),
-            failed: false,
-        }))
+    answer(&mut s, &now, ask, "Clicked the link \"Second page\".")
         .await;
-    s.chief.shows(&now, "Done.").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_click".to_owned(), None)]
@@ -283,16 +242,7 @@ async fn web_type_asks_for_the_field_text_and_submit() {
             words("Done."),
         ],
     );
-    let mut s = Session::start(faux).await;
-    let ada = s.found("docs", "ada", "keep the docs").await;
-    let now = chat(ada);
-    s.chief.open(&now).await;
-    s.chief.send(ClientMessage::WebWindow(WebWindow {})).await;
-    s.chief.tell(ada, "Sign up.").await;
-    s.chief
-        .until("the server to ask to type", |c| !asks(c).is_empty())
-        .await;
-    let ask = asks(&s.chief).remove(0);
+    let (mut s, now, ask) = asked(faux, "Sign up.").await;
     assert_eq!(
         ask.act,
         WebAct::Type {
@@ -301,14 +251,7 @@ async fn web_type_asks_for_the_field_text_and_submit() {
             submit: true,
         }
     );
-    s.chief
-        .send(ClientMessage::Web(WebAnswer {
-            to: ask.id,
-            text: "Typed into the field email.".into(),
-            failed: false,
-        }))
-        .await;
-    s.chief.shows(&now, "Done.").await;
+    answer(&mut s, &now, ask, "Typed into the field email.").await;
     assert_eq!(
         tools(&s.chief, &now),
         [("web_type".to_owned(), None)]

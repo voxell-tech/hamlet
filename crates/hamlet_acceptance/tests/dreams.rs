@@ -1,6 +1,8 @@
 //! Dreams: an agent brings what it learned home to its profile's
 //! `main`, and a profile tidies it.
 
+use std::time::Duration;
+
 use hamlet_acceptance::*;
 use hamlet_protocol::client::*;
 use hamlet_testing::{call, words};
@@ -8,6 +10,22 @@ use serde_json::json;
 
 fn note(description: &str) -> String {
     format!("---\ndescription: {description}\n---\nA fact.\n")
+}
+
+/// What `profile` keeps on its main once a dream lands there.
+async fn dreamt(s: &mut Session, profile: ProfileId) -> Papers {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let papers =
+                s.chief.papers(Keeper::Profile(profile)).await;
+            if !papers.memory.is_empty() {
+                return papers;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the dream lands on the profile's main")
 }
 
 #[tokio::test]
@@ -69,21 +87,7 @@ async fn an_agent_dreams_what_it_learned_onto_its_profiles_main() {
         s.chief.command(hand, "/dream agent#2").await,
         "The dream began."
     );
-    tokio::time::timeout(std::time::Duration::from_secs(20), async {
-        while s
-            .chief
-            .papers(Keeper::Profile(profile))
-            .await
-            .memory
-            .is_empty()
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(50))
-                .await;
-        }
-    })
-    .await
-    .expect("the dream lands on the profile's main");
-    let papers = s.chief.papers(Keeper::Profile(profile)).await;
+    let papers = dreamt(&mut s, profile).await;
     assert_eq!(papers.memory.len(), 1);
     assert_eq!(papers.memory[0].path, "shared.md");
     assert_eq!(
@@ -141,21 +145,7 @@ async fn an_agent_ended_with_a_dream_reflects_first_and_brings_that_home()
 
     // What it learned is only in its conversation until it reflects.
     s.chief.command(ada, "/end agent#3 dream done").await;
-    tokio::time::timeout(std::time::Duration::from_secs(20), async {
-        while s
-            .chief
-            .papers(Keeper::Profile(profile))
-            .await
-            .memory
-            .is_empty()
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(50))
-                .await;
-        }
-    })
-    .await
-    .expect("the dream lands on the profile's main");
-    let papers = s.chief.papers(Keeper::Profile(profile)).await;
+    let papers = dreamt(&mut s, profile).await;
     assert_eq!(papers.memory[0].path, "build.md");
 }
 
@@ -192,20 +182,6 @@ async fn a_profiles_dream_tidies_its_main_from_its_checkout() {
             .await,
         "The dream began."
     );
-    tokio::time::timeout(std::time::Duration::from_secs(20), async {
-        while s
-            .chief
-            .papers(Keeper::Profile(profile))
-            .await
-            .memory
-            .is_empty()
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(50))
-                .await;
-        }
-    })
-    .await
-    .expect("the dream lands on the profile's main");
-    let papers = s.chief.papers(Keeper::Profile(profile)).await;
+    let papers = dreamt(&mut s, profile).await;
     assert_eq!(papers.memory[0].path, "tidy.md");
 }
