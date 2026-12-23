@@ -132,23 +132,47 @@ fn frame_interval(cap: FrameCap, pacing: Pacing) -> Duration {
     cap.interval().max(pace).max(sixty)
 }
 
+/// How far past its time a thread's sleep has lately woken: by
+/// milliseconds on some systems, by microseconds on others.
+struct Overslept(Duration);
+
+impl Overslept {
+    /// The most of a wait that is spun through rather than slept.
+    const MOST: Duration = Duration::from_millis(2);
+
+    /// Counts a sleep that woke `late`: a later one at once, an
+    /// earlier one little by little.
+    fn count(&mut self, late: Duration) {
+        const EASE: Duration = Duration::from_micros(20);
+        self.0 =
+            late.max(self.0.saturating_sub(EASE)).min(Self::MOST);
+    }
+}
+
+impl Default for Overslept {
+    fn default() -> Self {
+        Self(Self::MOST)
+    }
+}
+
 /// Delays the end of a frame until the active cap's interval has
 /// passed since the last one.
 fn limit_frames(
     cap: Res<FrameCap>,
     pacing: Res<State<Pacing>>,
     mut last: Local<Option<Instant>>,
+    mut overslept: Local<Overslept>,
 ) {
     let interval = frame_interval(*cap, *pacing.get());
     let now = Instant::now();
     // Behind, as after an idle wait, there are no frames to catch up.
     let start = frame_start(*last, now, interval);
     if start > now {
-        // The thread's sleep can overshoot by milliseconds, notably
-        // on Windows, so the last of the wait is a spin-wait.
-        const SPIN: Duration = Duration::from_millis(2);
-        if let Some(rest) = (start - now).checked_sub(SPIN) {
+        // The last of the wait, as much as a sleep may overshoot, is
+        // a spin-wait.
+        if let Some(rest) = (start - now).checked_sub(overslept.0) {
             std::thread::sleep(rest);
+            overslept.count(now.elapsed().saturating_sub(rest));
         }
         while Instant::now() < start {
             std::hint::spin_loop();
