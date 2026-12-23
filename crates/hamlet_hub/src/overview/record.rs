@@ -105,10 +105,8 @@ fn request(world: &mut World, hamlet: Entity, opening: bool) {
 }
 
 fn answered(response: On<Response>, mut annals: ResMut<Annals>) {
-    let text = match &response.message {
-        protocol::ServerMessage::Reply(reply) => &reply.text,
-        protocol::ServerMessage::Fault(fault) => &fault.text,
-        _ => return,
+    let Some(words) = response.message.words() else {
+        return;
     };
     let Some(record) = annals
         .records
@@ -117,7 +115,7 @@ fn answered(response: On<Response>, mut annals: ResMut<Annals>) {
     else {
         return;
     };
-    record.text.clone_from(text);
+    record.text = words.into();
     record.pending = None;
 }
 

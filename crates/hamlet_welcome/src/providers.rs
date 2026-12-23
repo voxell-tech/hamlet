@@ -387,20 +387,9 @@ pub(super) fn receive(
         return Received::Login;
     }
     if world.resource_mut::<Login>().replies.remove(&response.to) {
-        let failure = match &response.message {
-            protocol::ServerMessage::Fault(fault) => {
-                Some(fault.text.clone())
-            }
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text.clone())
-            }
-            _ => None,
-        };
-        if let Some(problem) = failure {
+        if let Some(problem) = response.message.rejection() {
             let mut welcome = world.resource_mut::<Welcome>();
-            welcome.problem = Some(problem);
+            welcome.problem = Some(problem.into());
             welcome.asking = false;
         }
         return Received::Login;
@@ -415,19 +404,12 @@ pub(super) fn receive(
                 Some(progress.login.clone());
             progress.step.clone()
         }
-        protocol::ServerMessage::Fault(fault) => {
-            protocol::LoginStep::Failed {
-                failed: fault.text.clone(),
-            }
-        }
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Error =>
-        {
-            protocol::LoginStep::Failed {
-                failed: reply.text.clone(),
-            }
-        }
-        _ => return Received::Login,
+        message => match message.rejection() {
+            Some(failed) => protocol::LoginStep::Failed {
+                failed: failed.into(),
+            },
+            None => return Received::Login,
+        },
     };
     match step {
         protocol::LoginStep::Url { url, instructions } => {

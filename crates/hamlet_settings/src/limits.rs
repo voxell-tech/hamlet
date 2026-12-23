@@ -172,17 +172,11 @@ fn answered(response: On<Response>, mut book: ResMut<Book>) {
     else {
         return;
     };
-    let problem = match &response.message {
-        protocol::ServerMessage::Reply(reply) => (reply.kind
-            == protocol::ReplyKind::Error)
-            .then(|| reply.text.clone()),
-        protocol::ServerMessage::Fault(fault) => {
-            Some(fault.text.clone())
-        }
-        _ => return,
-    };
+    if response.message.words().is_none() {
+        return;
+    }
     field.pending = None;
-    field.problem = problem;
+    field.problem = response.message.rejection().map(String::from);
 }
 
 fn control(

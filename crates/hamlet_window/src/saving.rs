@@ -83,23 +83,14 @@ fn answered(response: On<Response>, mut saves: ResMut<Saves>) {
     if !saves.pending.contains_key(&response.to) {
         return;
     }
-    match &response.message {
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Notice =>
-        {
+    match (response.message.rejection(), &response.message) {
+        (Some(words), _) => {
+            saves
+                .pending
+                .insert(response.to.clone(), Some(words.into()));
+        }
+        (None, protocol::ServerMessage::Reply(_)) => {
             saves.pending.remove(&response.to);
-        }
-        protocol::ServerMessage::Reply(reply) => {
-            saves.pending.insert(
-                response.to.clone(),
-                Some(reply.text.clone()),
-            );
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            saves.pending.insert(
-                response.to.clone(),
-                Some(fault.text.clone()),
-            );
         }
         _ => {}
     }

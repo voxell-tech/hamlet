@@ -151,6 +151,25 @@ impl ServerMessage {
             | Self::Web(_) => None,
         }
     }
+
+    /// The words of a reply or a fault.
+    pub fn words(&self) -> Option<&str> {
+        match self {
+            Self::Reply(reply) => Some(&reply.text),
+            Self::Fault(fault) => Some(&fault.text),
+            _ => None,
+        }
+    }
+
+    /// Why the server did not do what was asked, if it did not.
+    pub fn rejection(&self) -> Option<&str> {
+        match self {
+            Self::Reply(reply) if reply.kind != ReplyKind::Error => {
+                None
+            }
+            _ => self.words(),
+        }
+    }
 }
 
 /// The client protocol version this server speaks.

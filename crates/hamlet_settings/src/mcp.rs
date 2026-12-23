@@ -106,15 +106,7 @@ fn answered(response: On<Response>, mut commands: Commands) {
         if !page.asked.remove(&response.to) {
             return;
         }
-        page.problem = match response.message {
-            protocol::ServerMessage::Fault(fault) => Some(fault.text),
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text)
-            }
-            _ => None,
-        };
+        page.problem = response.message.rejection().map(String::from);
     });
 }
 

@@ -136,32 +136,17 @@ fn move_worktrees(world: &mut World) {
 fn answered(response: On<Response>, mut draft: ResMut<Draft>) {
     if draft.moving.as_ref() == Some(&response.to) {
         draft.moving = None;
-        match &response.message {
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                draft.rejection.clone_from(&reply.text);
-            }
-            protocol::ServerMessage::Fault(fault) => {
-                draft.rejection.clone_from(&fault.text);
-            }
-            _ => {}
+        if let Some(words) = response.message.rejection() {
+            draft.rejection = words.into();
         }
         return;
     }
     if draft.saving.as_ref() != Some(&response.to) {
         return;
     }
-    match &response.message {
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Error =>
-        {
-            draft.rejection.clone_from(&reply.text);
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            draft.rejection.clone_from(&fault.text);
-        }
-        protocol::ServerMessage::Reply(_) => {
+    match (response.message.rejection(), &response.message) {
+        (Some(words), _) => draft.rejection = words.into(),
+        (None, protocol::ServerMessage::Reply(_)) => {
             draft.token.clear();
             draft.saved = true;
         }

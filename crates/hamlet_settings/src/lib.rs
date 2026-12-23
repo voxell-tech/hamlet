@@ -621,22 +621,17 @@ fn charter_received(
             };
             requests.loaded = true;
         }
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Error =>
-        {
-            requests.error.clone_from(&reply.text);
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            requests.error.clone_from(&fault.text);
-        }
-        protocol::ServerMessage::Reply(_) if editing => {
-            requests.read = Some(outbox.send(|id| {
-                protocol::ClientMessage::Read(
-                    protocol::Read::Charter { id },
-                )
-            }));
-        }
-        _ => return,
+        message => match (message.rejection(), message) {
+            (Some(words), _) => requests.error = words.into(),
+            (None, protocol::ServerMessage::Reply(_)) if editing => {
+                requests.read = Some(outbox.send(|id| {
+                    protocol::ClientMessage::Read(
+                        protocol::Read::Charter { id },
+                    )
+                }));
+            }
+            _ => return,
+        },
     }
     if reading {
         requests.read = None;

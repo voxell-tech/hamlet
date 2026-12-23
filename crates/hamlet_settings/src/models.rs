@@ -266,20 +266,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
         else {
             return;
         };
-        let failure = match &response.message {
-            protocol::ServerMessage::Fault(fault) => {
-                Some(fault.text.clone())
-            }
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text.clone())
-            }
-            _ => None,
-        };
-        if let Some(problem) = failure {
+        if let Some(problem) = response.message.rejection() {
             let mut shelf = world.resource_mut::<Shelf>();
-            shelf.problem = Some(problem);
+            shelf.problem = Some(problem.into());
             if matches!(asked, Asked::Models) {
                 shelf.asking = false;
                 shelf.loaded = true;

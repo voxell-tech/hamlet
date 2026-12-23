@@ -412,20 +412,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
             .requests
             .remove(&response.to);
         let Some(asked) = asked else { return };
-        let failure = match &response.message {
-            protocol::ServerMessage::Fault(fault) => {
-                Some(fault.text.clone())
-            }
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text.clone())
-            }
-            _ => None,
-        };
-        if let Some(problem) = failure {
+        if let Some(problem) = response.message.rejection() {
             let mut welcome = world.resource_mut::<Welcome>();
-            welcome.problem = Some(problem);
+            welcome.problem = Some(problem.into());
             welcome.asking = false;
             welcome.trying = false;
             return;

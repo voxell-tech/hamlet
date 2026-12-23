@@ -369,23 +369,12 @@ pub(crate) fn receive(
                 files: reply.files.clone(),
             });
         }
-        let rejection = match message {
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text.clone())
-            }
-            protocol::ServerMessage::Fault(fault) => {
-                Some(fault.text.clone())
-            }
-            _ => None,
-        };
         let need = world.resource_mut::<Answers>().0.remove(to);
         if let Some(need) = need
             && let Ok(mut need) = world.get_entity_mut(need)
         {
-            match rejection {
-                Some(text) => need.insert(Rejected(text)),
+            match message.rejection() {
+                Some(text) => need.insert(Rejected(text.into())),
                 None => need.remove::<Rejected>(),
             };
         }

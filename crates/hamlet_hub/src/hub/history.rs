@@ -315,7 +315,7 @@ fn response(reply: On<Response>, mut histories: ResMut<Histories>) {
     let Some(asked) = histories.pending.remove(&reply.to) else {
         return;
     };
-    let failed = super::papers::failure(&reply.message);
+    let failed = reply.message.rejection().map(String::from);
     match (asked, &reply.message) {
         (
             Asked::History(profile),

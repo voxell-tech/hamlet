@@ -401,22 +401,6 @@ pub(super) fn edited(saved: On<Edited>, mut commands: Commands) {
     });
 }
 
-pub(super) fn failure(
-    message: &protocol::ServerMessage,
-) -> Option<String> {
-    match message {
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Error =>
-        {
-            Some(reply.text.clone())
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            Some(fault.text.clone())
-        }
-        _ => None,
-    }
-}
-
 /// Whether `message` says a change was made.
 fn is_done(message: &protocol::ServerMessage) -> bool {
     matches!(
@@ -436,7 +420,7 @@ pub(super) fn response(reply: On<Response>, mut commands: Commands) {
         else {
             return;
         };
-        let failed = failure(&reply.message);
+        let failed = reply.message.rejection().map(String::from);
         let asked =
             |world: &World,
              read: fn(&Asked) -> &Option<RequestId>| {
