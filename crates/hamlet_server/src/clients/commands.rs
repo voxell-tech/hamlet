@@ -14,15 +14,15 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{In, SystemId};
 use bevy_ecs::world::World;
 use hamlet_protocol::client as protocol;
-use hamlet_store::ids::{AgentId, HamletId};
+use hamlet_store::ids::{Actor, AgentId, HamletId};
 
 use crate::app::input::AddHandler;
 use crate::clients::handlers::FromClient;
 use crate::core::Core;
 use crate::realm::change::{Done, done};
 use crate::society::addresses::Reach;
-use crate::society::hamlet_agents;
 use crate::society::rejection::Rejection;
+use crate::society::{authority, hamlet_agents};
 
 type Run = fn(&mut Core<'_, '_>, &Line) -> Answer;
 
@@ -302,10 +302,16 @@ fn targets(
     Ok(Ok(match line.words().first() {
         None => vec![line.agent],
         Some(&"all") => core.reachable()?,
-        Some(text) => vec![done!(core.resolve(
-            text,
-            line.here.as_ref(),
-            Reach::Living,
-        ))],
+        Some(text) => {
+            let agent = done!(core.resolve(
+                text,
+                line.here.as_ref(),
+                Reach::Living,
+            ));
+            let chief = Actor::Chief(core.realm.chief());
+            let db = core.realm.store().connection();
+            done!(authority::reaches(db, chief, agent));
+            vec![agent]
+        }
     }))
 }
