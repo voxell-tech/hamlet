@@ -374,9 +374,14 @@ async fn connect(
     let mut pending = VecDeque::new();
     let mut reported = false;
     loop {
-        if let Ok((mut socket, _)) =
-            tokio_tungstenite::connect_async(&server.url).await
-        {
+        // A server that takes the connection and never answers the
+        // handshake is given up on as a silent one is.
+        let dialled = tokio::time::timeout(
+            heartbeat.timeout,
+            tokio_tungstenite::connect_async(&server.url),
+        )
+        .await;
+        if let Ok(Ok((mut socket, _))) = dialled {
             let hello =
                 protocol::ClientMessage::Hello(protocol::Hello {
                     v: protocol::VERSION,
@@ -517,7 +522,13 @@ async fn exchange(
             SocketEvent::Frame(Some(Ok(Message::Close(close)))) => {
                 return close
                     .filter(|close| {
+                        // The server's own codes: a wrong token,
+                        // another version and a revoked device.
                         close.code == coding::CloseCode::Policy
+                            || matches!(
+                                u16::from(close.code),
+                                4001 | 4002 | 4005
+                            )
                     })
                     .and(fault);
             }

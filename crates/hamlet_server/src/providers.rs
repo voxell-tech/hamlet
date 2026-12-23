@@ -490,6 +490,44 @@ impl Core<'_, '_> {
         for result in self.providers.expired() {
             self.provider_result(None, result)?;
         }
+        // Tells the runtime to stop working on what timed out.
+        self.send_providers()
+    }
+
+    /// Fails the sign-ins the runtime `from` was running when it
+    /// stopped: none has a time limit, and no result will come.
+    pub(crate) fn lose_sign_ins(
+        &mut self,
+        from: Entity,
+    ) -> Result<()> {
+        let lost = self
+            .providers
+            .pending
+            .iter()
+            .filter(|(scope, pending)| {
+                pending.login.is_some()
+                    && self.leases.is_open(from, scope)
+            })
+            .map(|(scope, _)| scope.clone())
+            .collect::<Vec<_>>();
+        for scope in lost {
+            self.provider_result(
+                None,
+                ProviderResult {
+                    v: runtime::VERSION,
+                    id: "lost".into(),
+                    re: scope,
+                    error: Some(
+                        "The sign-in stopped. Try again.".into(),
+                    ),
+                    credential: None,
+                    limits: None,
+                    models: None,
+                    providers: None,
+                    text: None,
+                },
+            )?;
+        }
         Ok(())
     }
 

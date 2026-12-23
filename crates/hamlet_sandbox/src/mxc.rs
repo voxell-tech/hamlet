@@ -192,10 +192,16 @@ fn watch_command(
     loop {
         match commands.recv_timeout(TICK) {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Ok(Control::Kill)
-            | Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Ok(Control::Kill) => {
                 end_group(id);
                 let _ = process.kill();
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                end_group(id);
+                let _ = process.kill();
+                // A closed channel returns at once, so the wait for
+                // the end is paced here.
+                std::thread::sleep(TICK);
             }
         }
         // The leader stays unreaped until `try_wait` below, so its

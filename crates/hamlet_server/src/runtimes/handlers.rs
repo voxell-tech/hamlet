@@ -15,16 +15,14 @@ use bevy_ecs::error::Result;
 use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
-use bevy_ecs::system::{Commands, Res, ResMut};
+use bevy_ecs::system::{Commands, ResMut};
 use bevy_log::warn;
 use hamlet_protocol::runtime::{ProtocolError, RuntimeMessage};
 
-use super::Runtimes;
 use super::process::Received;
 use crate::app::input::{AddHandler, InputOrigin};
 use crate::clients::check::reply;
 use crate::core::Core;
-use crate::realm::credentials::Credentials;
 use crate::society::rejection::Rejection;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -74,6 +72,9 @@ fn take_in_runtime_line(
                 core.answer(client, reply(&asked, lost))
                     .unwrap_or_else(|error| warn!("{error}"));
             }
+            // While its leases still say which were its.
+            core.lose_sign_ins(from)
+                .unwrap_or_else(|error| warn!("{error}"));
             core.runtimes.failed(from);
             core.leases.gone(from);
             continue;
@@ -158,16 +159,23 @@ fn awaited(message: &RuntimeMessage) -> Option<String> {
 /// A message of the server's the runtime could not handle.
 fn error(
     mut heard: ResMut<Messages<FromRuntime<ProtocolError>>>,
-    credentials: Res<Credentials>,
-    runtimes: Runtimes,
+    mut core: Core,
 ) -> Result {
     heard.drain().try_for_each(
         |FromRuntime {
              runtime: from,
              message: error,
          }| {
-            let words = credentials.scrub_text(&error.message);
-            warn!("{}: {words}", runtimes.id(from)?);
+            let words = core.credentials.scrub_text(&error.message);
+            warn!("{}: {words}", core.runtimes.id(from)?);
+            // A client waits for its withdrawal's answer.
+            if let Some(re) = &error.re
+                && let Some((client, asked)) =
+                    core.runtimes.refused_withdrawal(re)
+            {
+                let kept = Err(Rejection::BeingSent);
+                core.answer(client, reply(&asked, kept))?;
+            }
             Ok(())
         },
     )
