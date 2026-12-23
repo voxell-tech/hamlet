@@ -114,6 +114,7 @@ impl Plugin for GalleryPlugin {
                 hamlet_settings::plans::plugin,
                 hamlet_window::desk::still,
                 hamlet_welcome::key_plugin,
+                hamlet_core::overlays::plugin,
                 hamlet_ui::widgets::plugin,
                 hamlet_ui::markdown::plugin,
                 (
