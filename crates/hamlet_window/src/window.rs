@@ -32,7 +32,7 @@ use hamlet_core::display::{
     FrameCap, Interaction, Pacing, PacingEval, UiPace, Vsync,
     WindowFocus,
 };
-use hamlet_core::remember::{RememberAppExt, unparsed};
+use hamlet_core::remember::{RememberAppExt, replace, unparsed};
 use hamlet_core::ui::frames::FrameNeed;
 
 use crate::chrome;
@@ -219,7 +219,13 @@ pub(crate) fn remember_size(
     mut pending: Local<Option<(f32, (u32, u32))>>,
     frames: Res<FrameNeed>,
 ) {
-    if let Some(r) = resizes.read().last() {
+    // A minimized window on Windows says it is 0x0, which is not a
+    // size to open at.
+    if let Some(r) = resizes
+        .read()
+        .filter(|r| r.width > 0.0 && r.height > 0.0)
+        .last()
+    {
         *pending = Some((
             time.elapsed_secs(),
             (r.width as u32, r.height as u32),
@@ -229,10 +235,9 @@ pub(crate) fn remember_size(
         && time.elapsed_secs() - at > 0.8
     {
         if std::fs::create_dir_all(&view.0).is_ok() {
-            let _ = std::fs::write(
-                size_file(&view.0),
-                format!("{w}x{h}"),
-            );
+            // A size cut short would keep the window from opening.
+            let size = format!("{w}x{h}");
+            let _ = replace(&size_file(&view.0), &size);
         }
         *pending = None;
     }

@@ -63,6 +63,19 @@ pub(super) fn swap_drafts(
     }
 }
 
+/// The Hubs whose field holds the draft of the chat they show. Words
+/// added to any other field are lost when its draft is set in it.
+pub(super) fn holding_drafts(world: &mut World) -> Vec<Entity> {
+    let mut fields = world.query::<(&ChatField, &Holds)>();
+    fields
+        .iter(world)
+        .filter(|(field, holds)| {
+            holds.0 == crate::convo::chat_of(world, field.0)
+        })
+        .map(|(field, _)| field.0)
+        .collect()
+}
+
 /// Stores `pieces` as `hub`'s draft of the chat in its field.
 pub(super) fn keep_draft(
     world: &mut World,

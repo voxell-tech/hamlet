@@ -108,7 +108,7 @@ pub async fn run(
             take_images(&mut client, model, images).await
         }
         Command::Mcp(mcp) => {
-            crate::mcp::run(&mut client, &state, mcp).await
+            crate::mcp::run(&mut client, address, &state, mcp).await
         }
         Command::Edit {
             doc,
@@ -118,6 +118,7 @@ pub async fn run(
         } => {
             edit(
                 &mut client,
+                address,
                 &state,
                 &doc,
                 hamlet.as_deref(),
@@ -256,6 +257,7 @@ fn profile(state: &State, whom: &str) -> Result<ProfileId> {
 
 async fn edit(
     client: &mut Client,
+    address: &ServerAddress,
     state: &State,
     doc: &str,
     hamlet: Option<&str>,
@@ -368,6 +370,9 @@ async fn edit(
     };
     let text =
         in_editor(&format!("{doc}.{extension}"), &text).await?;
+    // The server closes a connection left unread while the editor was
+    // open, so what was written goes over a new one.
+    *client = client::connect(address).await?.0;
     let id = RequestId::new();
     let message = match (doc, profile) {
         ("charter", _) => Edit::Charter {
@@ -444,11 +449,28 @@ pub(crate) async fn in_editor(
     #[cfg(unix)]
     options.mode(0o600);
     options.open(&path)?.write_all(text.as_bytes())?;
-    let status = tokio::process::Command::new("sh")
+    let shell = tokio::process::Command::new("sh")
         .args(["-c", &format!("exec {editor} \"$1\""), "hamlet-edit"])
         .arg(&path)
         .status()
-        .await?;
+        .await;
+    // Windows has `sh` only where one was installed.
+    #[cfg(windows)]
+    let shell = match shell {
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound =>
+        {
+            use std::os::windows::process::CommandExt;
+            let mut command = std::process::Command::new("cmd");
+            command.raw_arg(format!(
+                "/S /C \"{editor} \"{}\"\"",
+                path.display()
+            ));
+            tokio::process::Command::from(command).status().await
+        }
+        shell => shell,
+    };
+    let status = shell?;
     anyhow::ensure!(
         status.success(),
         "The editor ended with {}. Nothing was saved.",

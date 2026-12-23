@@ -29,7 +29,9 @@ pub(super) fn merge(
     at: i64,
 ) -> Result<()> {
     let found = merges::get(db, id)?;
-    if found.merge_commit.is_some() {
+    // A split made while this job waited to run again leaves nothing
+    // to merge.
+    if found.merge_commit.is_some() || found.split_commit.is_some() {
         return Ok(());
     }
     commit(db, layout, found.absorbed, at)?;
@@ -83,6 +85,13 @@ pub(super) fn merge(
         let tip =
             repo.commit(&kept_branch, &changes, &message, author)?;
         (tip.to_string(), tip, clashes)
+    };
+    // With nothing brought in, the tip is the kept agent's own
+    // commit, which a split must not revert.
+    let mark = if tip == ours {
+        format!("{MOVED}{ours}..{ours}")
+    } else {
+        mark
     };
     merges::merged(db, id, &mark, &clashes)?;
     check_out(&repo, tip, &Folder::make(&kept.path)?)?;
