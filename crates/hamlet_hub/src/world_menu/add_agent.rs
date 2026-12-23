@@ -361,10 +361,7 @@ mod tests {
             .init_resource::<hamlet_society::pick::AskedGround>();
         let mut state = realm::state();
         state.actions = realm::actions(&["add-agent"]);
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         let ada = agents::named(app.world_mut(), "agent#2").unwrap();
         let (id, profile) = app
             .world_mut()
@@ -373,9 +370,7 @@ mod tests {
             .find(|s| s.0.left.is_none())
             .map(|s| (s.0.id, s.0.name.clone()))
             .expect("a living profile");
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), form(ada, Vec2::ZERO));
+        hamlet_core::testing::mount(&mut app, form(ada, Vec2::ZERO));
         app.update();
         press(&mut app, &profile);
         assert_eq!(
@@ -385,10 +380,7 @@ mod tests {
         app.world_mut().resource_mut::<AgentForm>().purpose =
             "Mend the fences".into();
         app.update();
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         press(&mut app, "Add Agent");
         let sent = app
             .world_mut()

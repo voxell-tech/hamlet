@@ -7,7 +7,7 @@ use hamlet_core::protocol::client as protocol;
 
 /// Receives `state` as the server's whole state.
 pub(crate) fn receive_state(app: &mut App, state: protocol::State) {
-    receive(app.world_mut(), protocol::ServerMessage::State(state));
+    hamlet_core::testing::receive_state(app, state);
 }
 
 /// Receives `update` as the next revision after the one seen.

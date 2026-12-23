@@ -105,8 +105,8 @@ mod tests {
     use bevy::text::TextSpan;
     use bevy::time::TimePlugin;
     use hamlet_core::client::chats::Item;
+    use hamlet_core::fynix::FynixPlugin;
     use hamlet_core::fynix::tokens::Tone;
-    use hamlet_core::fynix::{FynixPlugin, mount};
     use hamlet_core::ui::markdown::{
         Anchor, PathLinks, document, fixed,
     };
@@ -215,8 +215,8 @@ mod tests {
             &mut app,
             &["Read plan.md and gone.md, then plan.md"],
         );
-        mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             document(entry(chat, ids[1].clone()), Tone::Body),
         );
         app.update();
@@ -265,8 +265,8 @@ mod tests {
     #[test]
     fn received_folders_and_absolute_local_files_link_but_house_paths_stay_text()
      {
-        use hamlet_core::client::{ClientPlugin, receive};
-        use hamlet_core::protocol::client as protocol;
+        use hamlet_core::client::ClientPlugin;
+
         let scratch = hamlet_core::testing::Scratch::new(
             "client-markdown-links",
         );
@@ -288,10 +288,7 @@ mod tests {
         let mut state = hamlet_core::testing::realm::state();
         state.hamlets[0].folders =
             vec![first.to_string_lossy().into_owned()];
-        receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         app.add_plugins((
             hamlet_core::panels::plugin,
             hamlet_core::roll::plugin,
@@ -299,8 +296,8 @@ mod tests {
         ));
         app.update();
         crate::testing::seat_ada(&mut app);
-        mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             fixed(
                 &format!(
                     "Read {} and plan.md, MEMORY.md and skills/.",
@@ -323,10 +320,7 @@ mod tests {
         assert_eq!(found.len(), 2);
         state.hamlets[0].folders =
             vec![second.to_string_lossy().into_owned()];
-        receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         let found = anchors(&mut app);
         assert!(

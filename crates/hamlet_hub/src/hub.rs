@@ -816,7 +816,6 @@ fn add_to_chat(add: On<AddToChat>, mut commands: Commands) {
 mod tests {
     use hamlet_core::client::connection::Contact;
     use hamlet_core::client::realm::Providers;
-    use hamlet_core::fynix::mount;
     use hamlet_core::protocol::client as protocol;
     use hamlet_core::testing::{all_words, sent, settle};
     use hamlet_core::toasts::Toast;
@@ -879,7 +878,7 @@ mod tests {
         let mut app = realm_page();
         // Mounted before any plan reported its limits, as the page
         // opens.
-        mount::<HamletTheme>(app.world_mut(), part());
+        hamlet_core::testing::mount(&mut app, part());
         let asked = sent(&mut app)
             .into_iter()
             .filter(|m| m["type"] == "check")

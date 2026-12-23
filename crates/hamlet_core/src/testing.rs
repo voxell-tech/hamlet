@@ -16,6 +16,7 @@ use hamlet_protocol::client as protocol;
 pub use hamlet_testing::Scratch;
 /// The fixture state the tests of the window's parts start from.
 pub use hamlet_testing::realm;
+use hamlet_ui::View;
 use hamlet_ui::theme::{self, HamletTheme, ThemeChanged};
 
 use crate::browser::Browser;
@@ -71,6 +72,36 @@ pub fn connect(app: &mut App, unset: bool) {
     app.world_mut().resource_mut::<Connection>().state =
         Contact::Connected;
     settle(app);
+}
+
+/// Receives `state` from the server.
+pub fn receive_state(app: &mut App, state: protocol::State) {
+    receive(app.world_mut(), protocol::ServerMessage::State(state));
+}
+
+/// Mounts `view` under the designed theme.
+pub fn mount(app: &mut App, view: impl View) -> Entity {
+    bevy_fynix::mount::<HamletTheme>(app.world_mut(), view)
+}
+
+/// Whether what the window sent and nothing took yet has the line
+/// `text` to the agent `to`.
+pub fn has_said(app: &App, to: u64, text: &str) -> bool {
+    app.world().resource::<Outbox>().iter().any(|message| {
+        matches!(
+            message,
+            protocol::ClientMessage::Say(say)
+                if say.text == text && say.to == protocol::AgentId(to)
+        )
+    })
+}
+
+/// Forgets what the window sent.
+pub fn clear_sent(app: &mut App) {
+    app.world_mut()
+        .resource_mut::<Outbox>()
+        .drain()
+        .for_each(drop);
 }
 
 /// Runs the update a page follows what it received in.

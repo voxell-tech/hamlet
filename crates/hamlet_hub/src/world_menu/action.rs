@@ -475,15 +475,9 @@ mod tests {
         state.agents.push(hamlet_core::testing::realm::agent(
             5, "mill", false,
         ));
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         // The chief's seat opened the Hand's chat.
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         let carder =
             agents::named(app.world_mut(), "agent#5").unwrap();
         Action::End(carder).run(app.world_mut());

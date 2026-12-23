@@ -287,9 +287,7 @@ mod tests {
         let file = app.world().resource::<Opened>().0[0].clone();
         std::fs::write(&file, "Unconfirmed").unwrap();
         hamlet_core::desktop::editor::poll(app.world_mut());
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), super::screen());
+        hamlet_core::testing::mount(&mut app, super::screen());
 
         super::close_then(app.world_mut(), Some(step));
         app.update();
@@ -347,17 +345,12 @@ mod tests {
         let file = app.world().resource::<Opened>().0[0].clone();
         std::fs::write(&file, "Offline save").unwrap();
         hamlet_core::desktop::editor::poll(app.world_mut());
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         crate::window::quit(app.world_mut());
         assert_eq!(app.should_exit(), None);
         app.world_mut()
             .trigger(hamlet_core::client::messages::Reconnected);
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), super::screen());
+        hamlet_core::testing::mount(&mut app, super::screen());
         app.update();
         let shown = all_words(&mut app);
         assert!(shown.contains("Inspect the server document"));

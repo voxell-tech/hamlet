@@ -1132,10 +1132,7 @@ mod tests {
             of("w7", None, Some(7), "shell"),
             of("w8", None, Some(8), "shell"),
         ];
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.init_resource::<Listed>();
         list(app.world_mut());
         let group = |title: &str, rows: &[&str]| {

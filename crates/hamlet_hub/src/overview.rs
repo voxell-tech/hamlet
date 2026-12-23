@@ -715,18 +715,17 @@ mod tests {
             by: "chief".into(),
             reason: "Finished grinding".into(),
         }];
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         let hub = crate::testing::hub(&mut app);
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), overview(hub));
+        hamlet_core::testing::mount(&mut app, overview(hub));
         app.update();
         assert!(words(&mut app).iter().any(|s| s == "Closed down"));
         press(&mut app, "Restore");
-        assert!(app.world().resource::<Outbox>().iter().any(|m| matches!(m, protocol::ClientMessage::Say(s) if s.text == "/restore-hamlet mill" && s.to == protocol::AgentId(1))));
+        assert!(hamlet_core::testing::has_said(
+            &app,
+            1,
+            "/restore-hamlet mill"
+        ));
         press(&mut app, "Delete");
         assert!(!app.world().resource::<Outbox>().iter().any(|m| matches!(m, protocol::ClientMessage::Say(s) if s.text.starts_with("/erase-hamlet"))));
         app.update();
@@ -736,7 +735,11 @@ mod tests {
                 .any(|s| s == "Delete The Mill for good?")
         );
         press(&mut app, "Delete");
-        assert!(app.world().resource::<Outbox>().iter().any(|m| matches!(m, protocol::ClientMessage::Say(s) if s.text == "/erase-hamlet mill" && s.to == protocol::AgentId(1))));
+        assert!(hamlet_core::testing::has_said(
+            &app,
+            1,
+            "/erase-hamlet mill"
+        ));
         app.world_mut().resource_mut::<Actions>().0.clear();
         app.update();
         let shown = words(&mut app);
@@ -763,14 +766,9 @@ mod tests {
             by: "chief".into(),
             reason: "Done".into(),
         }];
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         let hub = crate::testing::hub(&mut app);
-        let root = hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), closed(hub));
+        let root = hamlet_core::testing::mount(&mut app, closed(hub));
         app.update();
         press(&mut app, "Delete");
         app.update();
@@ -784,9 +782,7 @@ mod tests {
         app.update();
         app.world_mut().despawn(root);
         app.update();
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), closed(hub));
+        hamlet_core::testing::mount(&mut app, closed(hub));
         app.update();
         assert!(
             !words(&mut app)
@@ -795,10 +791,7 @@ mod tests {
         press(&mut app, "Delete");
         app.update();
         state.closed[0].at = 200;
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         assert!(
             !words(&mut app)

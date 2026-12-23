@@ -101,8 +101,8 @@ mod tests {
             let _ = woke.send(());
         }));
         theme::show(app.world_mut(), HamletTheme::designed());
-        bevy_fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             label(roll::rolled(|world| {
                 first_lead(world)
                     .map(|agent| name_of(world, agent))

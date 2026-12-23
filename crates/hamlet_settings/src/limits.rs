@@ -709,10 +709,9 @@ mod tests {
             .unwrap()
             .0;
         *app.world_mut().resource_mut::<Part>() = part;
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(
-            app.world_mut(), panel(hamlet, |_| column(()).boxed())
+        hamlet_core::testing::mount(
+            &mut app,
+            panel(hamlet, |_| column(()).boxed()),
         );
         app.update();
         (app, hamlet)

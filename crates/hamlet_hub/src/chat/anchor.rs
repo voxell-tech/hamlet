@@ -140,7 +140,6 @@ mod tests {
     use bevy::ui::{Node, ScrollPosition, UiPlugin, px};
     use hamlet_core::client::chats::Chat;
     use hamlet_core::protocol::client as protocol;
-    use hamlet_core::ui::theme::HamletTheme;
     use hamlet_core::ui::widgets::platform::install_fonts;
     use protocol::TranscriptOperation as Op;
 
@@ -237,10 +236,8 @@ mod tests {
         let chat = crate::testing::convo(&app).chat;
         let reference =
             app.world().get::<Chat>(chat).unwrap().0.clone();
-        let chat_view = hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            transcript(hub),
-        );
+        let chat_view =
+            hamlet_core::testing::mount(&mut app, transcript(hub));
         // This test measures the list rows; the fade overlay runs in
         // its own pass and is covered by fynix's scroll tests.
         let scroll = app

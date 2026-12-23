@@ -611,9 +611,7 @@ mod tests {
             }]),
         );
         app.update();
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), strip(hub));
+        hamlet_core::testing::mount(&mut app, strip(hub));
         app.update();
         let world = app.world_mut();
         let mut cross = world
@@ -773,9 +771,7 @@ mod tests {
             },
         ));
         app.update();
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), strip(hub));
+        hamlet_core::testing::mount(&mut app, strip(hub));
         app.update();
         let world = app.world_mut();
         let mut button = world

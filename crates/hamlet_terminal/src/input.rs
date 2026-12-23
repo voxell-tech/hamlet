@@ -763,10 +763,7 @@ mod reporting {
         state.revision = 1;
         state.terminals =
             vec![view("t1", "shell"), view("t2", "commands")];
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.init_resource::<Panels>();
         let world = app.world_mut();
         let (shell, commands) = (

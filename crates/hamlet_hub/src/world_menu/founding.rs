@@ -370,10 +370,7 @@ mod tests {
         let mut state = realm::state();
         state.actions = realm::actions(&["create-hamlet"]);
         state.agents.push(realm::agent(3, "home", false));
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         let scout = hamlet_core::client::realm::named(
             app.world_mut(),
             "agent#3",
@@ -387,14 +384,9 @@ mod tests {
             purpose: "Grinds flour".into(),
             more: false,
         });
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), founding(Vec2::ZERO));
+        hamlet_core::testing::mount(&mut app, founding(Vec2::ZERO));
         app.update();
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         press(&mut app, "Create");
         let sent = app
             .world_mut()

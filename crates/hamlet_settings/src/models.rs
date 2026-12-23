@@ -304,11 +304,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use hamlet_core::client::realm::Settings;
-    use hamlet_core::fynix::mount;
     use hamlet_core::testing::{
         all_words, connect, incoming, press_and_update, sent,
     };
-    use hamlet_core::ui::theme::HamletTheme;
     use serde_json::json;
 
     use super::*;
@@ -358,7 +356,7 @@ mod tests {
     fn a_role_default_is_found_by_search_and_given_up_again() {
         let mut app = with_catalogue();
         app.init_resource::<Settings>();
-        mount::<HamletTheme>(app.world_mut(), defaults());
+        hamlet_core::testing::mount(&mut app, defaults());
         app.update();
         // Closed, each role shows its model or what none stands for.
         let words = all_words(&mut app);
@@ -388,7 +386,7 @@ mod tests {
                 methods: vec![protocol::LoginMethod::Subscription],
                 name: "ChatGPT".into(),
             }];
-        mount::<HamletTheme>(app.world_mut(), endpoints());
+        hamlet_core::testing::mount(&mut app, endpoints());
         app.update();
         press_and_update(&mut app, "Remove");
         assert!(
@@ -415,7 +413,7 @@ mod tests {
             .get::<hamlet_core::client::realm::LivesIn>(lead)
             .unwrap()
             .0;
-        mount::<HamletTheme>(app.world_mut(), of_hamlet(hamlet));
+        hamlet_core::testing::mount(&mut app, of_hamlet(hamlet));
         press_and_update(&mut app, "faux-1");
         press_and_update(&mut app, "small");
         let edit = sent(&mut app).remove(0);

@@ -2809,10 +2809,7 @@ mod tests {
         state.waits.push(hamlet_core::testing::realm::wait("ask"));
         state.waits.push(hamlet_core::testing::realm::wait("again"));
         state.revision += 1;
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         assert_eq!(names(&app, hub, |g| *g == Group::Needs), ["ada"]);
         // One row for who asks, counted as every wait, as the

@@ -48,6 +48,34 @@ async fn until(
     }
 }
 
+/// A server's socket, and the address a window opens it at.
+async fn listen() -> (TcpListener, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    (listener, url)
+}
+
+/// The connection a window opens next.
+async fn accept(
+    listener: &TcpListener,
+) -> WebSocketStream<TcpStream> {
+    let (stream, _) = listener.accept().await.unwrap();
+    tokio_tungstenite::accept_async(stream).await.unwrap()
+}
+
+/// Reads the window's hello.
+async fn hello(socket: &mut WebSocketStream<TcpStream>) {
+    assert!(matches!(
+        next(socket).await,
+        protocol::ClientMessage::Hello(_)
+    ));
+}
+
+async fn send_state(socket: &mut WebSocketStream<TcpStream>) {
+    let state = protocol::ServerMessage::State(realm::state());
+    send(socket, state).await;
+}
+
 async fn next(
     socket: &mut WebSocketStream<TcpStream>,
 ) -> protocol::ClientMessage {
@@ -107,24 +135,17 @@ fn say(app: &mut App, text: &str) -> protocol::RequestId {
 #[tokio::test]
 async fn hello_precedes_the_outbox_and_received_state_fills_the_world()
  {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let (sent, mut frames) = mpsc::unbounded_channel();
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         sent.send(next(&mut socket).await).unwrap();
         socket.send(Message::text("not JSON")).await.unwrap();
         socket
             .send(Message::text(r#"{"type":"unknown"}"#))
             .await
             .unwrap();
-        send(
-            &mut socket,
-            protocol::ServerMessage::State(realm::state()),
-        )
-        .await;
+        send_state(&mut socket).await;
         sent.send(next(&mut socket).await).unwrap();
         sent.send(next(&mut socket).await).unwrap();
         window_closed(&mut socket).await;
@@ -190,18 +211,12 @@ async fn a_reconnection_keeps_the_realm_and_sends_offline_requests_after_hello()
     use hamlet_client::realm::Seen;
     use tokio::sync::oneshot;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let (close, closed) = oneshot::channel();
     let (sent, mut frames) = mpsc::unbounded_channel();
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
         let mut state = realm::state();
         state.epoch = 19;
         state.revision = 5;
@@ -219,9 +234,7 @@ async fn a_reconnection_keeps_the_realm_and_sends_offline_requests_after_hello()
         closed.await.unwrap();
         socket.close(None).await.unwrap();
         drop(socket);
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         sent.send(next(&mut socket).await).unwrap();
         sent.send(next(&mut socket).await).unwrap();
         window_closed(&mut socket).await;
@@ -298,16 +311,10 @@ async fn a_reconnection_keeps_the_realm_and_sends_offline_requests_after_hello()
 async fn a_refused_token_keeps_the_faults_words_and_stops_retrying() {
     use hamlet_client::connection::Retry;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
         send(
             &mut socket,
             protocol::ServerMessage::Fault(protocol::Fault {
@@ -362,8 +369,7 @@ async fn a_refused_token_keeps_the_faults_words_and_stops_retrying() {
 
 #[tokio::test]
 async fn the_runtime_may_arrive_later() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let mut app = window(&url);
     app.world_mut().remove_resource::<Tokio>();
     say(&mut app, "Once the runtime arrives");
@@ -379,9 +385,7 @@ async fn the_runtime_may_arrive_later() {
     assert_eq!(app.world().resource::<Outbox>().iter().count(), 1);
     let (sent, mut frames) = mpsc::unbounded_channel();
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         sent.send(next(&mut socket).await).unwrap();
         sent.send(next(&mut socket).await).unwrap();
         window_closed(&mut socket).await;
@@ -406,21 +410,11 @@ async fn a_socket_error_after_state_and_fault_reconnects_instead_of_refusing()
     use hamlet_client::connection::Retry;
     use hamlet_client::messages::Reconnected;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
-        send(
-            &mut socket,
-            protocol::ServerMessage::State(realm::state()),
-        )
-        .await;
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
+        send_state(&mut socket).await;
         send(
             &mut socket,
             protocol::ServerMessage::Fault(protocol::Fault {
@@ -430,13 +424,8 @@ async fn a_socket_error_after_state_and_fault_reconnects_instead_of_refusing()
         )
         .await;
         drop(socket);
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
         window_closed(&mut socket).await;
     });
     let mut app = window(&url);
@@ -471,17 +460,11 @@ async fn a_socket_error_after_state_and_fault_reconnects_instead_of_refusing()
 async fn a_refusal_is_read_even_while_the_outbox_is_backpressured() {
     use tokio::sync::oneshot;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let (refuse, refused) = oneshot::channel();
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
         refused.await.unwrap();
         send(
             &mut socket,
@@ -543,14 +526,9 @@ async fn only_policy_after_an_unaddressed_fault_refuses() {
         (Some(coding::CloseCode::Away), Some(true)),
         (Some(coding::CloseCode::Policy), None),
     ] {
-        let listener =
-            TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (listener, url) = listen().await;
         let server = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut socket = tokio_tungstenite::accept_async(stream)
-                .await
-                .unwrap();
+            let mut socket = accept(&listener).await;
             next(&mut socket).await;
             if let Some(addressed) = addressed {
                 send(
@@ -570,14 +548,8 @@ async fn only_policy_after_an_unaddressed_fault_refuses() {
                 .await
                 .unwrap();
             drop(socket);
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut socket = tokio_tungstenite::accept_async(stream)
-                .await
-                .unwrap();
-            assert!(matches!(
-                next(&mut socket).await,
-                protocol::ClientMessage::Hello(_)
-            ));
+            let mut socket = accept(&listener).await;
+            hello(&mut socket).await;
             window_closed(&mut socket).await;
         });
         let mut app = window(&url);
@@ -610,28 +582,16 @@ async fn a_request_fault_after_skipped_state_and_close_retries() {
     use hamlet_client::messages::Reconnected;
     use hamlet_client::realm::Seen;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         next(&mut socket).await;
-        send(
-            &mut socket,
-            protocol::ServerMessage::State(realm::state()),
-        )
-        .await;
+        send_state(&mut socket).await;
         next(&mut socket).await;
         socket.close(None).await.unwrap();
         drop(socket);
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
-        assert!(matches!(
-            next(&mut socket).await,
-            protocol::ClientMessage::Hello(_)
-        ));
+        let mut socket = accept(&listener).await;
+        hello(&mut socket).await;
         let protocol::ClientMessage::Say(say) =
             next(&mut socket).await
         else {
@@ -653,9 +613,7 @@ async fn a_request_fault_after_skipped_state_and_close_retries() {
             .await
             .unwrap();
         drop(socket);
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         next(&mut socket).await;
         window_closed(&mut socket).await;
     });
@@ -707,14 +665,11 @@ fn the_server_address_debug_view_redacts_its_token() {
 #[tokio::test]
 async fn pongs_keep_a_socket_alive_and_silence_loses_it() {
     use hamlet_client::connection::{Heartbeat, Retry};
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (listener, url) = listen().await;
     let (sent, mut pings) = mpsc::unbounded_channel();
     let (arrived, mut requests) = mpsc::unbounded_channel();
     let server = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket =
-            tokio_tungstenite::accept_async(stream).await.unwrap();
+        let mut socket = accept(&listener).await;
         next(&mut socket).await;
         for _ in 0..4 {
             let frame = socket.next().await.unwrap().unwrap();

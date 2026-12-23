@@ -43,8 +43,8 @@ pub fn composer_app() -> (App, Entity) {
         .add_plugins(crate::chat::plugin);
     seat_ada(&mut app);
     let hub = hub(&mut app);
-    hamlet_core::fynix::mount::<HamletTheme>(
-        app.world_mut(),
+    hamlet_core::testing::mount(
+        &mut app,
         crate::chat::message_bar(
             hub,
             hamlet_core::fynix::views::frame(),

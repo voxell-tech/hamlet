@@ -1278,10 +1278,7 @@ mod tests {
             ServerMessage::State(state),
         );
         app.update();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            stack(),
-        );
+        hamlet_core::testing::mount(&mut app, stack());
         app.update();
         app
     }
@@ -1337,10 +1334,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Time<Virtual>>()
             .set_max_delta(step);
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            stack(),
-        );
+        hamlet_core::testing::mount(&mut app, stack());
         app.update();
         app
     }

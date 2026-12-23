@@ -472,7 +472,6 @@ pub fn panel(chief: Entity) -> AnyView {
 #[cfg(test)]
 mod tests {
     use bevy::app::App;
-    use hamlet_core::protocol::client as protocol;
 
     use super::*;
 
@@ -494,10 +493,7 @@ mod tests {
         assert!(named(app.world_mut(), "").is_none());
         let mut state = hamlet_core::testing::realm::state();
         state.chief = "wren".into();
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         let chief = named(app.world_mut(), "wren").unwrap();
         assert!(app.world().get::<Player>(chief).is_some());
