@@ -289,7 +289,8 @@ fn main() {
             began: Instant::now(),
         })
         .add_systems(PostStartup, draw_offscreen)
-        .add_systems(Update, run);
+        .add_systems(Update, run)
+        .add_systems(PostUpdate, smooth_nothing);
     app.run();
 }
 
@@ -301,6 +302,17 @@ fn draw_offscreen(
     commands
         .entity(*camera)
         .insert((target.drawn(), IsDefaultUiCamera));
+}
+
+/// Turns multisampling off in the scenes without it, once the world
+/// has set it for the frame.
+fn smooth_nothing(
+    run: Res<Run>,
+    mut samples: Single<&mut Msaa, With<WorldCamera>>,
+) {
+    if run.shots.get(run.at).is_some_and(|shot| shot.scene.msaa) {
+        samples.set_if_neq(Msaa::Off);
+    }
 }
 
 fn run(
@@ -316,7 +328,6 @@ fn run(
     grass: Option<ResMut<Grass>>,
     mut quality: ResMut<Quality>,
     mut suns: Query<&mut DirectionalLight>,
-    mut msaa: Query<&mut Msaa, With<WorldCamera>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !run.founded {
@@ -387,12 +398,6 @@ fn run(
     for mut sun in &mut suns {
         if sun.shadow_maps_enabled == scene.shadows {
             sun.shadow_maps_enabled = !scene.shadows;
-        }
-    }
-    for mut samples in &mut msaa {
-        let next = if scene.msaa { Msaa::Off } else { Msaa::Sample4 };
-        if *samples != next {
-            *samples = next;
         }
     }
     if let Some(mut edges) = edges {

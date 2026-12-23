@@ -7,6 +7,7 @@ use std::f32::consts::PI;
 
 use bevy::anti_alias::smaa::Smaa;
 use bevy::asset::RenderAssetUsages;
+use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
 use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::image::{
@@ -27,6 +28,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
 };
+use bevy::render::renderer::RenderAdapter;
 use bevy::render::view::{
     ColorGrading, ColorGradingGlobal, NoIndirectDrawing,
 };
@@ -77,6 +79,7 @@ pub fn plugin(app: &mut App) {
                         .run_if(resource_changed::<SkySettings>),
                     spend.run_if(resource_changed::<Quality>),
                     fit_shadows,
+                    fit_samples,
                     (raise_fog, fit_fog)
                         .chain()
                         .run_if(
@@ -902,15 +905,47 @@ pub(crate) fn occlude(
     let mut camera = commands.entity(*camera);
     if set.occlusion {
         camera.insert((
-            Msaa::Off,
             ScreenSpaceAmbientOcclusion::default(),
             Smaa::default(),
         ));
     } else {
-        camera
-            .remove::<(ScreenSpaceAmbientOcclusion, Smaa)>()
-            .insert(Msaa::Sample4);
+        camera.remove::<(ScreenSpaceAmbientOcclusion, Smaa)>();
     }
+}
+
+/// Smooths the edges of the world with four samples to a pixel, or
+/// two where the pixels are half as wide: still twice as many to the
+/// same width, for half the memory. The darkening of [`occlude`]
+/// takes no more than one.
+fn fit_samples(
+    set: Res<SkySettings>,
+    adapter: Option<Res<RenderAdapter>>,
+    camera: Single<(&Camera, &mut Msaa), With<WorldCamera>>,
+) {
+    let (camera, mut samples) = camera.into_inner();
+    let is_dense = camera
+        .target_scaling_factor()
+        .is_some_and(|scale| scale >= 2.0);
+    // Every GPU takes four, not every one two.
+    let takes_two = || {
+        adapter.is_some_and(|adapter| {
+            [TextureFormat::Rgba16Float, CORE_3D_DEPTH_FORMAT]
+                .into_iter()
+                .all(|format| {
+                    adapter
+                        .get_texture_format_features(format)
+                        .flags
+                        .sample_count_supported(2)
+                })
+        })
+    };
+    samples.set_if_neq(if set.occlusion {
+        Msaa::Off
+    } else if is_dense && takes_two() {
+        Msaa::Sample2
+    } else {
+        Msaa::Sample4
+    });
 }
 
 /// Inserts the engine's sky behind the world or removes it.
