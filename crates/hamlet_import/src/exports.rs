@@ -41,8 +41,12 @@ pub(crate) fn find(path: &Path) -> Result<Vec<Found>> {
                 session: session.to_owned(),
                 title: summary(title.unwrap_or(source.name())),
                 folder: None,
+                // A time past what the system holds is no time.
                 modified: SystemTime::UNIX_EPOCH
-                    + Duration::from_millis(modified.unwrap_or(0)),
+                    .checked_add(Duration::from_millis(
+                        modified.unwrap_or(0),
+                    ))
+                    .unwrap_or(SystemTime::UNIX_EPOCH),
                 path: path.to_owned(),
             })
         })

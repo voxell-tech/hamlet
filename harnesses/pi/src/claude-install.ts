@@ -200,6 +200,8 @@ export function download(
             started.last = message;
             for (const listener of started.listeners) listener(message);
         }).finally(() => downloads.delete(at));
+        // A caller stopped before it waits must not leave a failure unhandled.
+        started.done.catch(() => {});
         downloads.set(at, started);
         running = started;
     }

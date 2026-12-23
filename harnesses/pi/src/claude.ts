@@ -331,9 +331,14 @@ async function signIn(
     child.stderr.on("data", (chunk) => {
         said += String(chunk);
     });
-    const exited = new Promise<number | null>((resolve) =>
-        child.once("close", resolve),
-    );
+    const exited = new Promise<number | null>((resolve) => {
+        child.once("close", resolve);
+        // Unheard, the error of a program that cannot start ends the runtime.
+        child.once("error", (error) => {
+            said += String(error);
+            resolve(null);
+        });
+    });
     const { signal } = interaction;
     const stop = () => child.kill();
     signal.addEventListener("abort", stop, { once: true });
