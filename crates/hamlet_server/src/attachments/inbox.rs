@@ -46,13 +46,13 @@ pub(crate) struct Inbox {
 }
 
 impl Core<'_, '_> {
-    /// The folder `dir` of `agent`'s worktree, where files are to be
-    /// saved: under `inbox/`. Its remote copy is owed a push.
-    pub(crate) fn open_inbox(
+    /// The folder of `agent`'s worktree, to be written to, and
+    /// whether the agent works on a remote copy of it, which is owed
+    /// a push.
+    pub(super) fn written_worktree(
         &mut self,
         agent: AgentId,
-        dir: &str,
-    ) -> Result<Inbox> {
+    ) -> Result<(PathBuf, bool)> {
         let layout = self.realm.layout().clone();
         let worktree = crate::calls::place::of(
             self.realm.store().connection(),
@@ -65,6 +65,17 @@ impl Core<'_, '_> {
         if remote {
             self.remote.unpushed.write(UnpushedWorktree(agent));
         }
+        Ok((worktree, remote))
+    }
+
+    /// The folder `dir` of `agent`'s worktree, where files are to be
+    /// saved: under `inbox/`. Its remote copy is owed a push.
+    pub(crate) fn open_inbox(
+        &mut self,
+        agent: AgentId,
+        dir: &str,
+    ) -> Result<Inbox> {
+        let (worktree, remote) = self.written_worktree(agent)?;
         Ok(Inbox {
             worktree,
             remote,

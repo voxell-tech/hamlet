@@ -601,19 +601,12 @@ mod tests {
                 let id = oversight::raise(
                     cx,
                     oversight::Raise {
-                        kind,
                         danger,
-                        agent,
-                        profile: None,
                         conversation,
-                        task: None,
-                        about,
-                        change: None,
-                        answers,
                         questions,
-                        setup: None,
-                        server: None,
-                        overview: None,
+                        ..oversight::Raise::new(
+                            kind, agent, about, answers,
+                        )
                     },
                 )?;
                 Ok(Ok(id))

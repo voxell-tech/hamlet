@@ -302,6 +302,33 @@ pub(crate) struct Raise {
     pub overview: Option<Overview>,
 }
 
+impl Raise {
+    /// A wait of `kind` that `agent` raises about `about`, with only
+    /// the `answers` a chief may give.
+    pub fn new(
+        kind: WaitKind,
+        agent: AgentId,
+        about: String,
+        answers: Vec<Choice>,
+    ) -> Self {
+        Self {
+            kind,
+            danger: None,
+            agent,
+            profile: None,
+            conversation: None,
+            task: None,
+            about,
+            change: None,
+            answers,
+            questions: None,
+            setup: None,
+            server: None,
+            overview: None,
+        }
+    }
+}
+
 /// An MCP server an agent requests: its name and its entry.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Asked {

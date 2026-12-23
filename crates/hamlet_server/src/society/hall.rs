@@ -174,22 +174,13 @@ fn arrive(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
                 oversight::raise(
                     cx,
                     Raise {
-                        kind: WaitKind::Newcomer,
-                        danger: None,
-                        agent: maker,
                         profile: Some(id),
-                        conversation: None,
-                        task: None,
-                        about,
-                        change: None,
-                        answers: vec![
-                            Choice::Welcome,
-                            Choice::Dismiss,
-                        ],
-                        questions: None,
-                        setup: None,
-                        server: None,
-                        overview: None,
+                        ..Raise::new(
+                            WaitKind::Newcomer,
+                            maker,
+                            about,
+                            vec![Choice::Welcome, Choice::Dismiss],
+                        )
                     },
                 )?;
             }

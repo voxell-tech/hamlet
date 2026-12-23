@@ -11,13 +11,13 @@ use hamlet_store::ids::{
 };
 use hamlet_store::schema::{chat, hamlet_agent};
 
-use super::inputs::{self, InputKind, Keep, State, Status};
+use super::inputs::{self, Input, InputKind, Keep, State, Status};
 use super::marks::Mark;
 use super::tasks::{self, Origin};
 use super::{messages, models};
 use crate::attachments::captions::Line;
 use crate::conversations::{self, Begin, Kind};
-use crate::realm::change::{Change, Done, reject};
+use crate::realm::change::{Change, Done, done, reject};
 use crate::realm::settings::EffectiveSettings;
 use crate::runtimes;
 use crate::society::record::{self, Decision, DecisionKind};
@@ -550,6 +550,38 @@ fn digest(
     ))
 }
 
+/// The line `item` of `agent`'s queue that `chief` may send now or
+/// take back: its own, a message another agent sent (H30), or a
+/// compaction, which is no chief's own. With it come its conversation
+/// and its mark.
+fn queued_line(
+    db: &mut Db,
+    agent: AgentId,
+    chief: ChiefId,
+    item: &str,
+) -> Done<(ConversationId, Input, Mark)> {
+    let Some(conversation) = of(db, agent)? else {
+        reject!(Rejection::NotQueued);
+    };
+    let Some(request) = item.strip_prefix(super::QUEUED) else {
+        reject!(Rejection::NotQueued);
+    };
+    let name = chief_name(db, chief)?;
+    let Some(input) = inputs::find(db, conversation, request)? else {
+        reject!(Rejection::NotQueued);
+    };
+    let mark = input.mark()?;
+    match &mark {
+        Mark::Chief { chief: by, .. } if *by == name => {}
+        Mark::Compaction { .. }
+        | Mark::Notification(_)
+        | Mark::Request(_)
+        | Mark::Response(_) => {}
+        _ => reject!(Rejection::NotQueued),
+    }
+    Ok(Ok((conversation, input, mark)))
+}
+
 /// Sends `chief`'s queued line `item`, or a message another agent
 /// sent, into `agent`'s running turn
 /// now, as a steer (C25a). With no turn running it is the next
@@ -561,27 +593,11 @@ pub(crate) fn steer_now(
     chief: ChiefId,
     item: &str,
 ) -> Done<()> {
-    let Some(conversation) = of(cx.db, agent)? else {
-        reject!(Rejection::NotQueued);
-    };
-    let Some(request) = item.strip_prefix(super::QUEUED) else {
-        reject!(Rejection::NotQueued);
-    };
-    let name = chief_name(cx.db, chief)?;
-    let Some(input) = inputs::find(cx.db, conversation, request)?
-    else {
-        reject!(Rejection::NotQueued);
-    };
-    // A chief's own line, or a message another agent sent, which any
-    // chief may send now, as it may take it back (H30).
-    match input.mark()? {
-        Mark::Chief { chief: by, .. } if by == name => {}
-        Mark::Notification(_)
-        | Mark::Request(_)
-        | Mark::Response(_) => {}
-        _ => reject!(Rejection::NotQueued),
-    }
-    if input.state != State::Kept {
+    let (conversation, input, mark) =
+        done!(queued_line(cx.db, agent, chief, item));
+    if matches!(mark, Mark::Compaction { .. })
+        || input.state != State::Kept
+    {
         reject!(Rejection::NotQueued);
     }
     let kept = conversations::get(cx.db, conversation)?;
@@ -591,7 +607,7 @@ pub(crate) fn steer_now(
     if input.steer {
         reject!(Rejection::AlreadySteering);
     }
-    inputs::steer(cx, conversation, request)?;
+    inputs::steer(cx, conversation, &input.request)?;
     cx.touched.agents.insert(agent);
     Ok(Ok(()))
 }
@@ -622,28 +638,9 @@ pub(crate) fn withdraw(
     item: &str,
     sending: &[(ConversationId, String)],
 ) -> Done<Withdrawal> {
-    let Some(conversation) = of(cx.db, agent)? else {
-        reject!(Rejection::NotQueued);
-    };
-    let Some(request) = item.strip_prefix(super::QUEUED) else {
-        reject!(Rejection::NotQueued);
-    };
-    let name = chief_name(cx.db, chief)?;
-    let Some(input) = inputs::find(cx.db, conversation, request)?
-    else {
-        reject!(Rejection::NotQueued);
-    };
-    // A compaction is no chief's own line, so any chief may take it
-    // back, and so may a message another agent sent (H30).
-    let mark = input.mark()?;
-    match &mark {
-        Mark::Chief { chief: by, .. } if *by == name => {}
-        Mark::Compaction { .. }
-        | Mark::Notification(_)
-        | Mark::Request(_)
-        | Mark::Response(_) => {}
-        _ => reject!(Rejection::NotQueued),
-    }
+    let (conversation, input, mark) =
+        done!(queued_line(cx.db, agent, chief, item));
+    let request = input.request.as_str();
     if sending.contains(&(conversation, request.to_owned())) {
         reject!(Rejection::BeingSent);
     }

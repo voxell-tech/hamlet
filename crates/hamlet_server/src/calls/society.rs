@@ -641,19 +641,15 @@ impl Core<'_, '_> {
             oversight::raise(
                 cx,
                 Raise {
-                    kind: WaitKind::McpServer,
-                    danger: None,
-                    agent,
-                    profile: None,
                     conversation: Some(conversation),
                     task,
-                    about,
-                    change: None,
-                    answers: vec![Choice::Allow, Choice::Deny],
-                    questions: None,
-                    setup: None,
                     server: Some(asked),
-                    overview: None,
+                    ..Raise::new(
+                        WaitKind::McpServer,
+                        agent,
+                        about,
+                        vec![Choice::Allow, Choice::Deny],
+                    )
                 },
             )?;
             Ok(Ok(words))

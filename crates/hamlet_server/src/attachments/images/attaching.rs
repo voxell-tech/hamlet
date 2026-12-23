@@ -12,7 +12,7 @@ use crate::attachments::captions::{Attached, Caption, is_place};
 use crate::attachments::files::Files;
 use crate::attachments::inbox::INBOX;
 use crate::conversations::models;
-use crate::core::{Core, UnpushedWorktree};
+use crate::core::Core;
 use crate::realm::workspace::worktrees::WORKTREE;
 use crate::society::rejection::Rejection;
 
@@ -105,19 +105,8 @@ impl Core<'_, '_> {
                 most,
             }));
         }
-        let layout = self.realm.layout().clone();
-        let worktree = crate::calls::place::of(
-            self.realm.store().connection(),
-            &layout,
-            agent,
-        )?
-        .place
-        .worktree;
-        let remote = self.remote.workspace.is_some();
-        if remote {
-            self.remote.unpushed.write(UnpushedWorktree(agent));
-        }
-        let kept = Images::new(layout.images());
+        let (worktree, remote) = self.written_worktree(agent)?;
+        let kept = Images::new(self.realm.layout().images());
         let mut attached = Attached::default();
         for (index, image) in images.iter().enumerate() {
             let Some(stored) = kept.find(&image.id)? else {

@@ -3,7 +3,7 @@
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_protocol::client::Choice;
-use hamlet_store::ids::{Actor, TaskId, WaitId};
+use hamlet_store::ids::{Actor, AgentId, TaskId, WaitId};
 use hamlet_store::schema::{objection, wait};
 
 use super::society::args::{Called, Object};
@@ -11,6 +11,7 @@ use super::{Answer, Call, held, rejected, said};
 use crate::conversations::marks::Mark;
 use crate::conversations::{inputs, tasks};
 use crate::core::Core;
+use crate::realm::change::Change;
 use crate::society::oversight::{self, Raise, Ruling, WaitKind};
 use crate::tools::builtin::Outcome;
 use crate::tools::catalogue::Society;
@@ -182,38 +183,45 @@ impl Core<'_, '_> {
         let (runtime, key) =
             (call.call.runtime.clone(), call.call.key.clone());
         self.change(Actor::Agent(agent), |cx, _| {
-            let on = oversight::raise(
-                cx,
-                Raise {
-                    kind: WaitKind::Objection,
-                    danger: None,
+            let raise = Raise {
+                conversation: Some(conversation),
+                task: Some(task),
+                ..Raise::new(
+                    WaitKind::Objection,
                     agent,
-                    profile: None,
-                    conversation: Some(conversation),
-                    task: Some(task),
                     about,
-                    change: None,
-                    answers: vec![Choice::Go, Choice::Withdraw],
-                    questions: None,
-                    setup: None,
-                    server: None,
-                    overview: None,
-                },
-            )?;
-            diesel::insert_into(objection::table)
-                .values((
-                    objection::task.eq(task),
-                    objection::agent.eq(agent),
-                    objection::source.eq("agent"),
-                    objection::reason.eq(&reason),
-                    objection::wait.eq(on),
-                    objection::at.eq(cx.at),
-                ))
-                .execute(cx.db)?;
+                    vec![Choice::Go, Choice::Withdraw],
+                )
+            };
+            let on = keep(cx, raise, task, agent, "agent", &reason)?;
             held::hold(cx.db, &runtime, &key, on, None)
         })?;
         Ok(Err(Answer::Waiting(OBJECTING.into())))
     }
+}
+
+/// Raises `raise` for the objection of `by` to the instruction of
+/// `task`, and keeps the objection.
+pub(crate) fn keep(
+    cx: &mut Change<'_>,
+    raise: Raise,
+    task: TaskId,
+    by: AgentId,
+    source: &str,
+    reason: &str,
+) -> Result<WaitId> {
+    let on = oversight::raise(cx, raise)?;
+    diesel::insert_into(objection::table)
+        .values((
+            objection::task.eq(task),
+            objection::agent.eq(by),
+            objection::source.eq(source),
+            objection::reason.eq(reason),
+            objection::wait.eq(on),
+            objection::at.eq(cx.at),
+        ))
+        .execute(cx.db)?;
+    Ok(on)
 }
 
 /// Keeps a chief's ruling, `Go` or `Withdraw`, on the objection `on`

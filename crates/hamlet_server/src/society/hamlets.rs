@@ -424,14 +424,9 @@ pub(crate) fn remove(
     Ok(Ok(()))
 }
 
-/// Brings back the removed hamlet `id` with the agents its removal
-/// ended (H20).
-pub(crate) fn restore(
-    cx: &mut Change<'_>,
-    id: &HamletId,
-    reason: &str,
-) -> Done<()> {
-    let Some(found) = find(cx.db, id)? else {
+/// Rejects unless `id` is a removed hamlet that is not erased.
+fn removed(db: &mut Db, id: &HamletId) -> Done<()> {
+    let Some(found) = find(db, id)? else {
         reject!(Rejection::NoHamlet { id: id.to_string() });
     };
     if found.erased {
@@ -440,6 +435,17 @@ pub(crate) fn restore(
     if found.is_living() {
         reject!(Rejection::HamletLiving { id: id.to_string() });
     }
+    Ok(Ok(()))
+}
+
+/// Brings back the removed hamlet `id` with the agents its removal
+/// ended (H20).
+pub(crate) fn restore(
+    cx: &mut Change<'_>,
+    id: &HamletId,
+    reason: &str,
+) -> Done<()> {
+    done!(removed(cx.db, id));
     let ended = hamlet_agent::table
         .inner_join(agent::table)
         .filter(hamlet_agent::hamlet.eq(id))
@@ -475,15 +481,7 @@ pub(crate) fn restore(
 /// Erases the removed hamlet `id` for good, with its agents'
 /// worktrees and branches.
 pub(crate) fn erase(cx: &mut Change<'_>, id: &HamletId) -> Done<()> {
-    let Some(found) = find(cx.db, id)? else {
-        reject!(Rejection::NoHamlet { id: id.to_string() });
-    };
-    if found.erased {
-        reject!(Rejection::HamletErased { id: id.to_string() });
-    }
-    if found.is_living() {
-        reject!(Rejection::HamletLiving { id: id.to_string() });
-    }
+    done!(removed(cx.db, id));
     let kept = hamlet_agent::table
         .inner_join(agent::table)
         .filter(hamlet_agent::hamlet.eq(id))

@@ -638,9 +638,7 @@ fn model(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.steers(agent));
+    let agent = done!(core.steered(text, line));
     let model = (*model != "none").then_some(*model);
     let reason = line.tail(2);
     let done = core.attempt(by(core), |cx, env| {
@@ -662,9 +660,7 @@ fn effort(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.steers(agent));
+    let agent = done!(core.steered(text, line));
     let effort = match *value {
         "none" => None,
         level => match level.parse::<Effort>() {
@@ -694,9 +690,7 @@ fn fast(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.steers(agent));
+    let agent = done!(core.steered(text, line));
     let fast = match *value {
         "on" => true,
         "off" => false,
@@ -748,9 +742,7 @@ fn purpose(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     let Some(text) = line.words().first().copied() else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.directs(agent));
+    let agent = done!(core.directed(text, line));
     let purpose = line.tail(1);
     let done = core.attempt(by(core), |cx, _| {
         hamlet_agents::set_purpose(cx, agent, &purpose, "")
@@ -764,9 +756,7 @@ fn allowance(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.directs(agent));
+    let agent = done!(core.directed(text, line));
     let allowance = match *amount {
         "none" => None,
         amount => match amount.trim_start_matches('$').parse::<f64>()
@@ -836,9 +826,7 @@ fn permissions(core: &mut Core<'_, '_>, line: &Line) -> Answer {
     else {
         return usage(core, line);
     };
-    let agent =
-        done!(core.resolve(text, line.here.as_ref(), Reach::Living));
-    done!(core.steers(agent));
+    let agent = done!(core.steered(text, line));
     let Ok(access) = value.parse::<Access>() else {
         return Ok(Err(Rejection::NoAccess));
     };

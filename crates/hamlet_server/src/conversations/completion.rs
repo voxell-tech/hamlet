@@ -10,6 +10,7 @@ use super::errands::{self, Ended};
 use super::inputs::{self, Input, InputKind, Status};
 use super::messages::{self, Carried};
 use super::{failures, items, models, reflections, tasks};
+use crate::calls::objections;
 use crate::calls::reviews::REVIEW;
 use crate::calls::society::library::LIBRARIAN;
 use crate::calls::society::welcome::{self, WELCOME};
@@ -413,34 +414,17 @@ fn reviewed(
         "A chief told `{name}`: {}\n{parent_name} objects: {reason}",
         found.text.unwrap_or_default()
     );
-    let on = oversight::raise(
-        cx,
-        Raise {
-            kind: WaitKind::Objection,
-            danger: None,
-            agent: found.agent,
-            profile: None,
-            conversation: Some(conversation),
-            task: Some(task),
+    let raise = Raise {
+        conversation: Some(conversation),
+        task: Some(task),
+        ..Raise::new(
+            WaitKind::Objection,
+            found.agent,
             about,
-            change: None,
-            answers: vec![Choice::Go, Choice::Withdraw],
-            questions: None,
-            setup: None,
-            server: None,
-            overview: None,
-        },
-    )?;
-    diesel::insert_into(objection::table)
-        .values((
-            objection::task.eq(task),
-            objection::agent.eq(parent),
-            objection::source.eq("review"),
-            objection::reason.eq(&reason),
-            objection::wait.eq(on),
-            objection::at.eq(cx.at),
-        ))
-        .execute(cx.db)?;
+            vec![Choice::Go, Choice::Withdraw],
+        )
+    };
+    objections::keep(cx, raise, task, parent, "review", &reason)?;
     Ok(())
 }
 
@@ -492,19 +476,15 @@ fn fault(
     oversight::raise(
         cx,
         Raise {
-            kind: WaitKind::Fault,
-            danger: None,
-            agent: kept.agent,
-            profile: None,
             conversation: Some(kept.id),
             task: input.task,
-            about: failure.words,
-            change: None,
-            answers: vec![Choice::Reply, Choice::Dismiss],
-            questions: None,
             setup,
-            server: None,
-            overview: None,
+            ..Raise::new(
+                WaitKind::Fault,
+                kept.agent,
+                failure.words,
+                vec![Choice::Reply, Choice::Dismiss],
+            )
         },
     )?;
     Ok(())

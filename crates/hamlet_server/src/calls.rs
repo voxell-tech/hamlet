@@ -5,7 +5,7 @@ mod deciding;
 mod execution;
 mod held;
 pub(crate) mod looks;
-mod objections;
+pub(crate) mod objections;
 mod permissions;
 mod pinning;
 pub(crate) mod place;
@@ -322,27 +322,24 @@ impl Core<'_, '_> {
         let (runtime, key) =
             (call.call.runtime.clone(), call.call.key.clone());
         let conversation = call.conversation.id;
+        let about = questions::about(&questions);
         self.change(Actor::Realm, |cx, _| {
             gate.keep(cx.db, conversation)?;
             let wait = oversight::raise(
                 cx,
                 Raise {
-                    kind: WaitKind::Question,
-                    danger: None,
-                    agent,
-                    profile: None,
                     conversation: Some(conversation),
                     task,
-                    about: questions::about(&questions),
-                    change: None,
-                    answers: vec![
-                        hamlet_protocol::client::Choice::Reply,
-                        hamlet_protocol::client::Choice::Dismiss,
-                    ],
                     questions: Some(questions),
-                    setup: None,
-                    server: None,
-                    overview: None,
+                    ..Raise::new(
+                        WaitKind::Question,
+                        agent,
+                        about,
+                        vec![
+                            hamlet_protocol::client::Choice::Reply,
+                            hamlet_protocol::client::Choice::Dismiss,
+                        ],
+                    )
                 },
             )?;
             held::hold(cx.db, &runtime, &key, wait, None)

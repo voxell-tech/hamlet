@@ -107,19 +107,14 @@ pub(crate) fn rule(
             oversight::raise(
                 cx,
                 Raise {
-                    kind: WaitKind::Fault,
-                    danger: None,
-                    agent: conversation.agent,
-                    profile: None,
                     conversation: Some(conversation.id),
                     task: input.as_ref().and_then(|input| input.task),
-                    about: words.clone(),
-                    change: None,
-                    answers: vec![Choice::Reply, Choice::Dismiss],
-                    questions: None,
-                    setup: None,
-                    server: None,
-                    overview: None,
+                    ..Raise::new(
+                        WaitKind::Fault,
+                        conversation.agent,
+                        words.clone(),
+                        vec![Choice::Reply, Choice::Dismiss],
+                    )
                 },
             )?;
         }
