@@ -9,6 +9,7 @@ use bevy::ecs::schedule::common_conditions::on_message;
 use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use bevy::input_focus::tab_navigation::TabGroup;
+use bevy::render::view::Msaa;
 use bevy::ui::{AlignItems, IsDefaultUiCamera, UiRect, percent, px};
 use hamlet_core::fynix::dock::dock;
 use hamlet_core::fynix::views::{
@@ -124,7 +125,8 @@ fn toolbar(cx: &Cx) -> impl View {
     .gap(0.0)
 }
 
-/// The window's own camera.
+/// The window's own camera. It draws only the panels, which smooth
+/// their own edges, so it takes no more samples of them.
 fn open(mut commands: Commands) {
-    commands.spawn((Camera2d, IsDefaultUiCamera));
+    commands.spawn((Camera2d, IsDefaultUiCamera, Msaa::Off));
 }
