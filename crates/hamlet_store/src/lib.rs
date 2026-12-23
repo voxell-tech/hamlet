@@ -279,13 +279,6 @@ impl<'a> Tx<'a> {
         self.open = false;
         AnsiTransactionManager::commit_transaction(self.db)
     }
-
-    /// Ends the transaction leaving nothing of it, with the error a
-    /// drop cannot return.
-    pub fn rollback(mut self) -> QueryResult<()> {
-        self.open = false;
-        AnsiTransactionManager::rollback_transaction(self.db)
-    }
 }
 
 impl Deref for Tx<'_> {

@@ -271,15 +271,6 @@ impl Act {
         matches!(self, Self::Leave | Self::MergeInto)
     }
 
-    /// True when a robot settled in this motion can go undrawn. It
-    /// still breathes when frames come for another reason.
-    pub fn is_resting(self) -> bool {
-        matches!(
-            self,
-            Self::Idle | Self::Sleep | Self::Reflect | Self::Failed
-        )
-    }
-
     pub fn is_walking(self) -> bool {
         matches!(
             self,

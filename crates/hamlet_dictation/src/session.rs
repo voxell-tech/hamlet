@@ -30,7 +30,7 @@ const SILENT_MIC: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, Clone, Default)]
 pub struct Config {
-    /// The microphone's name ([`crate::mic::list_inputs`]); the
+    /// The microphone's name, as the system tells it; the
     /// system's default when `None` or not connected.
     pub input: Option<String>,
     /// Terms whisper should spell right, most recent first

@@ -360,15 +360,6 @@ impl Repository {
         Ok(())
     }
 
-    /// Deletes the version `name`, when it exists.
-    pub fn delete_tag(&self, name: &str) -> Result<()> {
-        if let Some(found) = self.0.try_find_reference(&tags(name))? {
-            found.delete()?;
-            wrote_refs();
-        }
-        Ok(())
-    }
-
     /// Every version, oldest first.
     pub fn versions(&self) -> Result<Vec<Version>> {
         let mut out = Vec::new();
