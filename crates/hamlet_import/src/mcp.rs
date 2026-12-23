@@ -375,8 +375,20 @@ fn resolve(program: &str) -> Option<PathBuf> {
     if path.components().count() > 1 {
         return path.is_absolute().then(|| path.to_owned());
     }
+    // Windows starts a program by its extension, and npm puts a shell
+    // script named `npx` beside `npx.cmd`.
+    let endings: &[&str] =
+        if cfg!(windows) && path.extension().is_none() {
+            &[".exe", ".cmd", ".bat"]
+        } else {
+            &[""]
+        };
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|folder| folder.join(program))
+        .flat_map(|folder| {
+            endings.iter().map(move |ending| {
+                folder.join(format!("{program}{ending}"))
+            })
+        })
         .find(|candidate| candidate.is_file())
 }
 
@@ -403,6 +415,13 @@ fn installed(path: &Path) -> Vec<String> {
             }
             _ => folder,
         };
+        // The home folder holds keys and more, so a program in
+        // `~/bin` gets that folder alone, and one in the home folder
+        // itself gets none.
+        let root = if root == home { folder } else { root };
+        if root == home {
+            continue;
+        }
         let root = text(root);
         if !read.contains(&root) {
             read.push(root);
