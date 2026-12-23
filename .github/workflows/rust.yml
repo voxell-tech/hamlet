@@ -142,8 +142,6 @@ jobs:
         with:
           packages: libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libssl-dev pkg-config bubblewrap slirp4netns iptables iproute2
       - run: cargo xtask test
-      - run: cargo xtask acceptance
-      - run: cargo xtask harness
       - run: cargo xtask node
 
   # The test job's steps on macOS, where MXC confines tools with Seatbelt.
@@ -166,8 +164,6 @@ jobs:
         with:
           node-version-file: harnesses/pi/.nvmrc
       - run: cargo xtask test
-      - run: cargo xtask acceptance
-      - run: cargo xtask harness
       - run: cargo xtask node
 
   # The window and the tray on Windows.

@@ -12,7 +12,7 @@ outside the client protocol fails the scenario that received it.
 The scenarios compile only with the `acceptance` feature, so plain
 `cargo test` neither builds nor runs them. They need the built `hamlet`
 and `hamlet_server`, Node from `harnesses/pi/.nvmrc`, and
-`npm ci --prefix harnesses/pi`. `cargo xtask acceptance` runs them. By
+`npm ci --prefix harnesses/pi`. `cargo xtask test` runs them. By
 hand, at the root:
 
 ```sh

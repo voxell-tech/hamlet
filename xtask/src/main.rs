@@ -21,18 +21,16 @@ Usage: cargo xtask <task> [args]
   dev              try this checkout on a scratch home (HAMLET_HOME \
                      picks it); --hot reloads saved shaders and \
                      tuning in the window
-  check            every check a commit needs: the nine steps below, \
-                     in order
+  check            every check a commit needs: the seven steps \
+                     below, in order
   format           check that Rust is formatted (fmt formats it)
   clippy           clippy with warnings as errors, on the workspace \
                      and on xtask
   cross            clippy with warnings as errors on hamlet_os and \
                      hamlet_testing for Windows, with no C compiler
   deny             cargo deny check: licences and advisories
-  test             build every target, then cargo test
-  acceptance       the acceptance suite, on the plain CLI and server
-  harness          the server's tests that start pi, built with \
-                     fault points
+  test             build every target, then run every test, with the \
+                     acceptance suite and those starting pi
   doc              the documentation, with warnings as errors
   node             pi's TypeScript, Biome and tests
   fmt              format Rust, with the latest nightly, and pi
@@ -62,6 +60,14 @@ const WINDOWS: &str = "x86_64-pc-windows-gnu";
 /// The command that installs the tool `deny` runs.
 const INSTALL: &str = "cargo install --locked cargo-deny";
 
+/// The features that compile the acceptance suite and the server's
+/// tests that start pi. One build of the whole workspace holds both:
+/// picking packages with `-p` changes the features of what they
+/// share, and compiles it all again. The fault points the server
+/// gains do nothing until a test names one.
+const SUITES: &str =
+    "hamlet_acceptance/acceptance,hamlet_server/harness";
+
 /// A step of `check`, also a task of its own under its name.
 enum Step {
     Format,
@@ -69,25 +75,18 @@ enum Step {
     Cross,
     Deny,
     Test,
-    Acceptance,
-    Harness,
     Doc,
     Node,
 }
 
 impl Step {
     /// The steps of `check`, in the order it runs them.
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 7] = [
         Self::Format,
         Self::Clippy,
         Self::Cross,
         Self::Deny,
         Self::Test,
-        Self::Acceptance,
-        // The harness tests rebuild the server with fault points,
-        // so they run after the acceptance suite, which needs the
-        // plain one.
-        Self::Harness,
         Self::Doc,
         Self::Node,
     ];
@@ -104,9 +103,7 @@ impl Step {
             Self::Clippy => clippy(),
             Self::Cross => cross(),
             Self::Deny => deny(),
-            Self::Test => test(),
-            Self::Acceptance => acceptance(root),
-            Self::Harness => harness(root),
+            Self::Test => test(root),
             Self::Doc => doc(),
             Self::Node => node(root),
         }
@@ -121,8 +118,6 @@ impl fmt::Display for Step {
             Self::Cross => "cross",
             Self::Deny => "deny",
             Self::Test => "test",
-            Self::Acceptance => "acceptance",
-            Self::Harness => "harness",
             Self::Doc => "doc",
             Self::Node => "node",
         })
@@ -278,6 +273,17 @@ fn clippy() -> Result<(), Failure> {
     status(&mut locked(
         "clippy",
         &["--all-targets", "--", "-D", "warnings"],
+    ))?;
+    status(&mut locked(
+        "clippy",
+        &[
+            "--all-targets",
+            "--features",
+            SUITES,
+            "--",
+            "-D",
+            "warnings",
+        ],
     ))
 }
 
@@ -311,55 +317,15 @@ fn deny() -> Result<(), Failure> {
     status(&mut locked("deny", &["check"]))
 }
 
-fn test() -> Result<(), Failure> {
-    status(&mut locked("build", &["--all-targets"]))?;
-    status(&mut locked("test", &[]))
-}
-
-fn acceptance(root: &Path) -> Result<(), Failure> {
+/// The build comes first: the acceptance suite runs the CLI and the
+/// server it leaves in `target/debug`.
+fn test(root: &Path) -> Result<(), Failure> {
     prepare(root)?;
     status(&mut locked(
         "build",
-        &["-p", "hamlet_cli", "-p", "hamlet_server"],
+        &["--all-targets", "--features", SUITES],
     ))?;
-    status(&mut locked(
-        "clippy",
-        &[
-            "-p",
-            "hamlet_acceptance",
-            "--all-targets",
-            "--features",
-            "acceptance",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    ))?;
-    status(&mut locked(
-        "test",
-        &["-p", "hamlet_acceptance", "--features", "acceptance"],
-    ))
-}
-
-fn harness(root: &Path) -> Result<(), Failure> {
-    prepare(root)?;
-    status(&mut locked(
-        "clippy",
-        &[
-            "-p",
-            "hamlet_server",
-            "--all-targets",
-            "--features",
-            "harness",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    ))?;
-    status(&mut locked(
-        "test",
-        &["-p", "hamlet_server", "--features", "harness"],
-    ))
+    status(&mut locked("test", &["--features", SUITES]))
 }
 
 fn doc() -> Result<(), Failure> {
