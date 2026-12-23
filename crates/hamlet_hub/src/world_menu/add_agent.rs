@@ -5,24 +5,23 @@
 use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use bevy::math::{Rect, Vec2};
+use bevy::math::Vec2;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use hamlet_core::client::realm::{self as agents, Actions, Profile};
 use hamlet_core::decree::decree;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, frame,
-    label, popup, row, text_field,
+    label, text_field,
 };
 use hamlet_core::fynix::{
     Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{
-    self, Looks, choice, description, lettered, note, pick,
-    scroll_area, section, text_input,
+    self, choice, description, note, pick, scroll_area, section,
+    text_input,
 };
-use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::{AnyView, View, built};
 use hamlet_society::words;
 
@@ -267,27 +266,18 @@ pub(super) fn form(parent: Entity, at: Vec2) -> impl View {
             return cx.build(frame());
         }
         let under = agents::shown_of(cx.world, parent);
-        let (gap, between, padding, heading) = {
-            let theme = cx.theme();
-            (
-                theme.space.gap,
-                theme.space.section,
-                theme.space.overlay_padding,
-                theme.text.heading,
-            )
-        };
-        let body = column((
-            label(format!("Add Agent Under {}", under))
-                .size(heading)
-                .bold(true),
+        let fields = vec![
             hamlet_core::ui::widgets::search::search(
                 "Search profiles",
                 String::new(),
                 |world, text| {
                     world.resource_mut::<AgentForm>().search = text;
                 },
-            ),
-            column((scroll_area((list(),)),)).max_height(px(LIST)),
+            )
+            .boxed(),
+            column((scroll_area((list(),)),))
+                .max_height(px(LIST))
+                .boxed(),
             optional::<AgentForm>(
                 |f| f.more,
                 |f| f.more = !f.more,
@@ -320,26 +310,17 @@ pub(super) fn form(parent: Entity, at: Vec2) -> impl View {
                     .gap(8.0)
                     .boxed()
                 },
-            ),
-            row((
-                lettered("Add Agent")
-                    .variant(Variant::Primary)
-                    .on_activate(move |world| submit(world, parent)),
-                lettered("Cancel")
-                    .rules(styles::button)
-                    .on_activate(close),
-                super::send_keys(),
-            ))
-            .gap(gap)
-            .align(AlignItems::Center),
+            )
+            .boxed(),
+        ];
+        cx.build(super::form(
+            at,
+            320.0,
+            format!("Add Agent Under {under}"),
+            fields,
+            "Add Agent",
+            move |world| submit(world, parent),
         ))
-        .gap(between)
-        .width(px(320.0));
-        cx.build(
-            popup(Rect::from_corners(at, at), (body,))
-                .on_dismiss(|world, _| close(world))
-                .padding(UiRect::all(px(padding))),
-        )
     })
 }
 

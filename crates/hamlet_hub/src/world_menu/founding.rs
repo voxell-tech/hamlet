@@ -8,31 +8,27 @@ use bevy::ecs::observer::On;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Commands;
 use bevy::ecs::world::{FromWorld, World};
-use bevy::math::{Rect, Vec2};
+use bevy::math::Vec2;
 use bevy::time::Time;
 use bevy::ui::{AlignItems, px};
 use hamlet_core::client::realm::{
     self, Actions, HamletId, Profile, profile_address,
 };
-use hamlet_core::desktop::folder::{ChooseFolder, FolderChosen};
+use hamlet_core::desktop::choose::{ChooseFolder, FolderChosen};
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, column, frame, label, popup, row,
+    FrameProps, column, frame, label, row,
 };
 use hamlet_core::fynix::{
-    Binding, ScopedExt, ViewExt, derived, every_frame, keyed,
-    resource,
+    Binding, ViewExt, derived, every_frame, keyed, resource,
 };
 use hamlet_core::protocol::client as protocol;
-use hamlet_core::ui::styles::{
-    Looks, action, button, description, lettered, pick, section,
-};
-use hamlet_core::ui::widgets::effects::Variant;
+use hamlet_core::ui::styles::{action, description, pick, section};
 use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{View, built};
 use hamlet_society::words;
 
-use super::{asks, asks_first, close, optional};
+use super::{asks, asks_first, close, form, optional};
 use crate::chat;
 use crate::hub::{Showing, bring_following, show};
 
@@ -289,33 +285,26 @@ pub(super) fn founding(at: Vec2) -> impl View {
         if !Actions::is_allowed(cx.world, "create-hamlet") {
             return cx.build(frame());
         }
-        let (gap, between, padding, heading) = {
-            let theme = cx.theme();
-            (
-                theme.space.gap,
-                theme.space.section,
-                theme.space.overlay_padding,
-                theme.text.heading,
-            )
-        };
-        let body = column((
-            label("Create a hamlet").size(heading).bold(true),
+        let fields = vec![
             description(
                 "It is built on the next free ground and gets its \
                  own lead.",
-            ),
+            )
+            .boxed(),
             asks_first::<Founding>(
                 "Its name",
                 |f| &f.name,
                 |f, text| f.name = text,
-            ),
+            )
+            .boxed(),
             description(resource::<Founding, _>(|f| {
                 match f.command() {
                     Some(_) => String::new(),
                     None => "Its name is needed.".to_string(),
                 }
-            })),
-            folder(),
+            }))
+            .boxed(),
+            folder().boxed(),
             optional::<Founding>(
                 |f| f.more,
                 |f| f.more = !f.more,
@@ -331,24 +320,11 @@ pub(super) fn founding(at: Vec2) -> impl View {
                     .gap(8.0)
                     .boxed()
                 },
-            ),
-            row((
-                lettered("Create")
-                    .variant(Variant::Primary)
-                    .on_activate(submit),
-                lettered("Cancel").rules(button).on_activate(close),
-                super::send_keys(),
-            ))
-            .gap(gap)
-            .align(AlignItems::Center),
-        ))
-        .gap(between)
-        .width(px(300.0));
-        cx.build(
-            popup(Rect::from_corners(at, at), (body,))
-                .on_dismiss(|world, _| close(world))
-                .padding(bevy::ui::UiRect::all(px(padding))),
-        )
+            )
+            .boxed(),
+        ];
+        let title = "Create a hamlet".to_string();
+        cx.build(form(at, 300.0, title, fields, "Create", submit))
     })
 }
 

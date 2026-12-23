@@ -45,6 +45,8 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::menus::{MenuAppExt, MenuItem};
 use hamlet_core::overlays::OverlayAppExt;
+use hamlet_core::ui::styles::{self, Looks, lettered};
+use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::widgets::keys::Keys;
 use hamlet_core::ui::{AnyView, Cx, View, with_cx};
@@ -127,6 +129,44 @@ pub(crate) fn send_keys() -> AnyView {
         .justify(JustifyContent::FlexEnd)
         .align(AlignItems::Center)
         .boxed()
+}
+
+/// A form in a popup at `at`, `width` wide: `title` over `fields`,
+/// then the button named `done`, which runs `submit`, and Cancel.
+fn form(
+    at: Vec2,
+    width: f32,
+    title: String,
+    fields: Vec<AnyView>,
+    done: &'static str,
+    submit: impl Fn(&mut World) + Send + Sync + 'static,
+) -> impl View {
+    with_cx(move |cx| {
+        let theme = cx.theme();
+        let space = &theme.space;
+        let title =
+            label(title).size(theme.text.heading).bold(true).boxed();
+        let buttons = row((
+            lettered(done)
+                .variant(Variant::Primary)
+                .on_activate(submit),
+            lettered("Cancel")
+                .rules(styles::button)
+                .on_activate(close),
+            send_keys(),
+        ))
+        .gap(space.gap)
+        .align(AlignItems::Center)
+        .boxed();
+        let parts = std::iter::once(title)
+            .chain(fields)
+            .chain([buttons])
+            .collect::<Vec<_>>();
+        let body = column(parts).gap(space.section).width(px(width));
+        popup(Rect::from_corners(at, at), (body,))
+            .on_dismiss(|world, _| close(world))
+            .padding(UiRect::all(px(space.overlay_padding)))
+    })
 }
 
 /// The popup open over the world, and its place in the window.
@@ -334,10 +374,7 @@ fn asks<R: Resource<Mutability = Mutable>>(
     read: fn(&R) -> &String,
     write: fn(&mut R, String),
 ) -> impl View {
-    hamlet_core::ui::styles::close((
-        hamlet_core::ui::styles::section(what),
-        field::<R>(read, write),
-    ))
+    styles::close((styles::section(what), field::<R>(read, write)))
 }
 
 /// [`asks`] whose field takes the focus when the form opens.
@@ -346,8 +383,8 @@ fn asks_first<R: Resource<Mutability = Mutable>>(
     read: fn(&R) -> &String,
     write: fn(&mut R, String),
 ) -> impl View {
-    hamlet_core::ui::styles::close((
-        hamlet_core::ui::styles::section(what),
+    styles::close((
+        styles::section(what),
         field::<R>(read, write).tagged(TakesFocus),
     ))
 }
@@ -363,7 +400,7 @@ fn field<R: Resource<Mutability = Mutable>>(
             write(&mut world.resource_mut::<R>(), text);
         },
     ))
-    .rules(hamlet_core::ui::styles::text_input)
+    .rules(styles::text_input)
 }
 
 /// Stops what `agent` is doing now, and returns the id of the

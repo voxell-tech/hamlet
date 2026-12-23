@@ -10,7 +10,7 @@ use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, UiRect, percent, px};
 use hamlet_core::client::realm::Works;
 use hamlet_core::decree::decree_for;
-use hamlet_core::desktop::folder::{ChooseFolder, FolderChosen};
+use hamlet_core::desktop::choose::{ChooseFolder, FolderChosen};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, column, frame, label, row,
 };
