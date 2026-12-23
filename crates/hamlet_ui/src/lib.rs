@@ -6,6 +6,7 @@ pub mod fields;
 pub mod frames;
 pub mod kinds;
 pub mod markdown;
+pub mod nodes;
 pub mod rules;
 pub mod still;
 pub mod styles;
