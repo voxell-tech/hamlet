@@ -48,7 +48,7 @@ use crate::bubble::Bubble;
 use crate::hand::Readout;
 use crate::needs::NeedTag;
 use crate::pick::{NameTag, Sign, Stance, WorldSurface};
-use crate::sky::{CameraSettings, SkySettings};
+use crate::sky::{self, CameraSettings, SkySettings};
 use crate::{Hour, North, RealmSystems, Sky, Stage, WorldCamera};
 
 type WorldCameras<'w, 's> = Query<
@@ -78,7 +78,11 @@ pub(crate) fn plugin(app: &mut App) {
         |north| north.0,
         |north, kept: f32| north.0 = kept.rem_euclid(360.0),
     )
-    .add_systems(Startup, start_north)
+    .add_systems(
+        Startup,
+        // With no panel yet, it would draw over the whole window.
+        (start_north, rest.after(sky::spawn)),
+    )
     .insert_resource(crate::pick::NoNameTag)
     .add_systems(
         Update,
@@ -283,6 +287,8 @@ pub(crate) fn attach(world: &mut World) {
         | TextureUsages::COPY_DST
         | TextureUsages::RENDER_ATTACHMENT;
     let handle = world.resource_mut::<Assets<Image>>().add(image);
+    let shown = *world.resource::<State<WorldShown>>().get()
+        == WorldShown::Shown;
     let mut entity = world.entity_mut(camera);
     entity.insert(RenderTarget::Image(ImageRenderTarget {
         handle,
@@ -291,6 +297,7 @@ pub(crate) fn attach(world: &mut World) {
     if let Some(mut cam) = entity.get_mut::<Camera>() {
         // Before the window's own camera, which draws the panels.
         cam.order = -1;
+        cam.is_active = shown;
     }
     world.insert_resource(WorldCam(camera));
 }
