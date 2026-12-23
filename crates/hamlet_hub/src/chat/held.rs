@@ -49,6 +49,7 @@ impl Withdrawing {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Withdrawing>()
+        .init_resource::<Steering>()
         .init_resource::<Opened>()
         .add_observer(
             |withdraw: On<Withdraw>,
@@ -59,7 +60,63 @@ pub(super) fn plugin(app: &mut App) {
                 );
             },
         )
+        .add_observer(steering)
+        .add_observer(steering_answered)
         .add_observer(answered);
+}
+
+/// The lines whose steer was asked for and no answer has come yet.
+#[derive(Resource, Default)]
+struct Steering(HashSet<(Entity, String)>);
+
+fn steering(steer: On<SteerNow>, mut steering: ResMut<Steering>) {
+    steering.0.insert((steer.chat, steer.item.clone()));
+}
+
+fn steering_answered(
+    response: On<Response>,
+    mut steering: ResMut<Steering>,
+    mut commands: Commands,
+) {
+    if !matches!(
+        &response.message,
+        ServerMessage::Reply(Reply {
+            kind: ReplyKind::Error,
+            ..
+        }) | ServerMessage::Fault(_)
+    ) {
+        return;
+    }
+    let pending = std::mem::take(&mut steering.0);
+    commands.queue(move |world: &mut World| {
+        let mut removed = Vec::new();
+        for (chat, item) in &pending {
+            if world
+                .get::<Transcript>(*chat)
+                .and_then(|transcript| transcript.item(item))
+                .is_some_and(|item| item.steering)
+            {
+                removed.push((*chat, item.clone()));
+            }
+        }
+        let mut steering = world.resource_mut::<Steering>();
+        for key in removed {
+            steering.0.remove(&key);
+        }
+    });
+}
+
+fn steering_or_confirmed(
+    world: &World,
+    chat: Entity,
+    id: &str,
+) -> bool {
+    world.get_resource::<Steering>().is_some_and(|steering| {
+        steering.0.contains(&(chat, id.to_owned()))
+    }) || world
+        .get::<Transcript>(chat)
+        .and_then(|transcript| transcript.item(id))
+        .is_some_and(|item| item.steering)
 }
 
 /// A cancel's answer: Ok, and the line is gone with the next update.
@@ -119,11 +176,7 @@ fn waiting_words(
     {
         return "Withdrawing";
     }
-    let steering = world
-        .get::<Transcript>(chat)
-        .and_then(|transcript| transcript.item(id))
-        .is_some_and(|item| item.steering);
-    match steering {
+    match steering_or_confirmed(world, chat, id) {
         true => "Steer",
         false => "Queued",
     }
@@ -147,6 +200,7 @@ fn can_send_now(world: &World, chat: Entity, id: &str) -> bool {
                     Entry::Chief { .. } | Entry::Agent { .. }
                 )
         });
+    let waits = waits && !steering_or_confirmed(world, chat, id);
     let status = world.get::<Status>(chat);
     waits
         && status
@@ -277,7 +331,7 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
                 }
             })
             .when(every_frame());
-        let now = action(Glyph::Send, "Send it now", move |world| {
+        let now = action(Glyph::Send, "Steer", move |world| {
             // A rejection is left unsaid: the line is no longer
             // queued, or is being sent already, and the button is not
             // offered while a stop holds it.
@@ -706,6 +760,71 @@ mod tests {
         }));
         let (world, chat) = setup(waits);
         assert!(!can_send_now(&world, chat, "other"));
+    }
+
+    #[test]
+    fn a_steer_button_makes_the_line_steer_immediately() {
+        use bevy::ecs::hierarchy::ChildOf;
+        use hamlet_core::client::outbox::Outbox;
+        use hamlet_core::protocol::client as protocol;
+
+        use crate::testing::{convo, hub, panel_app};
+
+        let mut app = panel_app();
+        app.add_plugins(plugin);
+        let hub = hub(&mut app);
+        let chat = convo(&app).chat;
+        app.world_mut().entity_mut(chat).insert((
+            Transcript::from_items(vec![Item {
+                id: "line".into(),
+                at: 0,
+                queued: true,
+                steering: false,
+                entry: Entry::Chief {
+                    name: "chief".into(),
+                    text: "go on".into(),
+                    images: Vec::new(),
+                    files: Vec::new(),
+                },
+            }]),
+            Status {
+                pending: 1,
+                ..Status::default()
+            },
+        ));
+        app.update();
+        hamlet_core::fynix::mount::<
+            hamlet_core::ui::theme::HamletTheme,
+        >(app.world_mut(), strip(hub));
+        app.update();
+        let world = app.world_mut();
+        let mut button = world
+            .query::<(Entity, &bevy::ui::widget::Text)>()
+            .iter(world)
+            .find(|(_, text)| text.0 == "Steer")
+            .expect("the strip has a Steer button")
+            .0;
+        while world.get::<bevy::ui_widgets::Button>(button).is_none()
+        {
+            button = world.get::<ChildOf>(button).unwrap().parent();
+        }
+        world.trigger(bevy::ui_widgets::Activate { entity: button });
+        app.update();
+        let steering = can_send_now(app.world(), chat, "line");
+        assert!(!steering);
+        assert_eq!(waiting_words(app.world(), chat, "line"), "Steer");
+        let item =
+            app.world().get::<Transcript>(chat).unwrap().items();
+        assert_eq!(item[0].id, "line");
+        let sent = app.world().resource::<Outbox>().iter().find_map(
+            |message| match message {
+                protocol::ClientMessage::SteerNow(steer) => {
+                    Some(steer.item.clone())
+                }
+                _ => None,
+            },
+        );
+        assert_eq!(sent.as_deref(), Some("line"));
     }
 
     #[test]
