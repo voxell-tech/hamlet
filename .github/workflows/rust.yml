@@ -10,10 +10,11 @@ permissions:
 
 # A push to a pull request ends the run of the push before it, whose
 # jobs would hold the few macOS runners there are. Every commit on main
-# is checked, so its runs share no group.
+# is checked, so its runs share no group. Running jobs again never ends
+# another run: it may be of an older commit.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 # No debug info and no incremental build: with them the runner has too
 # little room to link every test and example, and the linker is killed.

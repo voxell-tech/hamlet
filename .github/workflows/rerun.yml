@@ -47,7 +47,8 @@ jobs:
           fi
           # Running an older commit again would take runners from the
           # newest, and end its run in a pull request.
-          tip=$(gh api "repos/$HEAD_REPO/commits/heads/$BRANCH" --jq .sha 2>/dev/null) || tip=
+          ref=$(jq -rn --arg ref "heads/$BRANCH" '$ref | @uri')
+          tip=$(gh api "repos/$HEAD_REPO/commits/$ref" --jq .sha 2>/dev/null) || tip=
           if [ "$tip" != "$SHA" ]; then
             echo "$BRANCH is not at $SHA any more."
             exit 0
