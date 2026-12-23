@@ -209,6 +209,12 @@ struct Pile;
 struct Inside(u64);
 
 impl Toasts {
+    /// How many are on show.
+    #[cfg(all(test, feature = "dictation"))]
+    pub(crate) fn len(&self) -> usize {
+        self.shown.len()
+    }
+
     fn push(&mut self, what: What, now: f32) {
         self.made += 1;
         self.shown.push(Toast {
