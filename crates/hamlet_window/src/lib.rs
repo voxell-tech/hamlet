@@ -6,6 +6,7 @@ pub mod chrome;
 pub mod cursor;
 pub mod desk;
 pub mod dock;
+pub mod engine;
 pub mod menu;
 pub mod pages;
 pub mod root;

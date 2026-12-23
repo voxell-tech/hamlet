@@ -17,6 +17,7 @@ use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client::discovery::{self, Chosen};
 use hamlet_realm::RealmPlugin;
 use hamlet_realm::chief::Kept;
+use hamlet_window::engine;
 
 const USAGE: &str = "\
 usage: hamlet_app [-h]
@@ -88,7 +89,12 @@ fn main() -> Result<()> {
         .insert_resource(ViewFolder(view))
         .insert_resource(remembered)
         .insert_resource(kept)
-        .add_plugins(DefaultPlugins.set(window).set(log_plugin()));
+        .add_plugins(
+            DefaultPlugins
+                .set(window)
+                .set(engine::render_plugin())
+                .set(log_plugin()),
+        );
     client(&mut app, |key| std::env::var(key).ok());
     let exit = app
         .add_plugins((
