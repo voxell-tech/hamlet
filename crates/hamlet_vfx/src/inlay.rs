@@ -69,27 +69,6 @@ impl MaterialExtension for InlayExt {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum InlayState {
-    Unlit,
-    Current,
-    Fill,
-    Signal,
-    Fault,
-}
-
-impl InlayState {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Unlit => Self::Current,
-            Self::Current => Self::Fill,
-            Self::Fill => Self::Signal,
-            Self::Signal => Self::Fault,
-            Self::Fault => Self::Unlit,
-        }
-    }
-}
-
 pub fn current() -> Vec3 {
     hex("#3FD8E8")
 }

@@ -246,7 +246,7 @@ change an already-built world. An unreadable asset reports an error and
 keeps the last good values.
 
 The examples in `crates/hamlet_app/examples/` (`ui_gallery`, `far_lands`,
-`sea_bench`, `chief_sheet`, `cursor_sheet`, `sound_sheet`) write images,
-sheets or timings with `--out <dir>`; `style_test` and `town_gen` open
-windows. For live work use `HAMLET_HOME=/tmp/hamlet-try cargo xtask dev`;
+`sea_bench`, `chief_sheet`, `robot_sheet`, `cursor_sheet`,
+`sound_sheet`) write images, sheets or timings with `--out <dir>`;
+`robot_sheet` without it and `town_gen` open windows. For live work use `HAMLET_HOME=/tmp/hamlet-try cargo xtask dev`;
 it sets `HAMLET_VIEW=<realm folder>/window`.
