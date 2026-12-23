@@ -63,6 +63,26 @@ that runs every frame also keeps the app from resting.
 6. **Ask for a frame only for what is seen.** Something that moves on its
    own writes `RequestRedraw` while it is in view (`ViewVisibility`),
    not while it exists (`flag::keep_waving`).
+7. **Compare what Bevy marks.** `&mut *value` passed to a function
+   marks a component changed on every call. One node changed has all the
+   panels' points made again (`hamlet_ui/src/still.rs`).
+
+### How the window runs
+
+- **A frame's systems run one after another** (`InTurn` in
+  `hamlet_window/src/engine.rs`), the main world on the main thread and
+  the renderer beside it on its own. Most systems take microseconds, and
+  waking a thread for each took more time than all their work. Heavy work
+  goes to `AsyncComputeTaskPool`, never to `par_iter`.
+- **The panels are laid out and drawn up only when they change**
+  (`hamlet_ui/src/still.rs`, `fields.rs`). When Bevy moves, check that the
+  conditions there still name everything its systems read.
+- **A render pass costs the processor as much however little it draws**:
+  on Metal each is a command buffer handed to the kernel. The bloom is one
+  compute pass and one draw (`hamlet_vfx/src/bloom.rs`), and the world's
+  few lamps and meshes are sorted on the CPU, which takes no pass.
+- **The window's camera takes no multisampling**, as the panels smooth
+  their own edges.
 
 ## Order
 
