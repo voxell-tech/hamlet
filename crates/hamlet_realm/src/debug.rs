@@ -7,6 +7,9 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::dev_tools::fps_overlay::{
     FpsOverlayConfig, FpsOverlayPlugin, FrameTimeGraphConfig,
 };
+use bevy::diagnostic::{
+    DiagnosticsStore, FrameTimeDiagnosticsPlugin,
+};
 use bevy::pbr::wireframe::{WireframeConfig, WireframePlugin};
 use bevy::picking::pointer::PointerInteraction;
 use bevy::prelude::*;
@@ -174,6 +177,7 @@ fn apply(
     set: Res<DebugSettings>,
     mut store: ResMut<GizmoConfigStore>,
     mut frames: ResMut<FpsOverlayConfig>,
+    diagnostics: Option<ResMut<DiagnosticsStore>>,
     camera: Query<Entity, With<WorldCamera>>,
     mut readout: Query<&mut Node, With<Readout>>,
 ) {
@@ -194,6 +198,15 @@ fn apply(
         frames.frame_time_graph_config.enabled = frame_time;
         frames.text_config = TextFont::from_font_size(set.text_size);
         frames.text_color = set.text;
+    }
+    // The overlay writes the rate it measures whether it shows or
+    // not, and each time the panels are laid out again.
+    if let Some(mut diagnostics) = diagnostics
+        && let Some(rate) =
+            diagnostics.get_mut(&FrameTimeDiagnosticsPlugin::FPS)
+    {
+        rate.is_enabled = frame_time;
+        rate.clear_history();
     }
     for mut node in &mut readout {
         node.display = if set.shown {
