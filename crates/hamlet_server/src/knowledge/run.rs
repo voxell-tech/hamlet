@@ -247,11 +247,13 @@ fn make_worktree(
         bail!("its profile's repository is not made yet");
     }
     let repo = Repository::open(&layout.repository(found.profile))?;
+    let folder = Folder::make(&found.path)?;
     let branch = branch(agent);
-    let tip = match repo.tip(&branch)? {
-        Some(tip) => tip,
+    let start = target(&repo, found.pin.as_deref());
+    let (tip, is_unchanged) = match repo.tip(&branch)? {
+        Some(tip) => (tip, start.is_ok_and(|start| start == tip)),
         None => {
-            let start = target(&repo, found.pin.as_deref())?;
+            let start = start?;
             repo.branch(&branch, start)?;
             if hamlet_agents::find(db, agent)?.is_some() {
                 hamlet_agents::took_in(
@@ -260,11 +262,21 @@ fn make_worktree(
                     &start.to_string(),
                 )?;
             }
-            start
+            (start, true)
         }
     };
-    let folder = Folder::make(&found.path)?;
-    check_out(&repo, tip, &folder)
+    // A chief can write to an agent's memory before this first runs,
+    // or before it runs again after a crash. While the branch has no
+    // commit of its own, what the folder holds is newer.
+    let written = if is_unchanged {
+        folder.list(&outside_git)?
+    } else {
+        Vec::new()
+    };
+    write_tree(&repo, tip, &folder, &|path| {
+        outside_git(path)
+            || written.iter().any(|entry| entry.path == path)
+    })
 }
 
 /// The commit a branch takes in: its pin's, or `main`'s.

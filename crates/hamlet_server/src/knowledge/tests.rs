@@ -9,6 +9,21 @@ use crate::society::hamlet_agents::{self, LastDream};
 use crate::testing::Realm;
 
 #[test]
+fn the_first_checkout_keeps_what_was_written_before_it() {
+    let mut realm = Realm::new();
+    let lead = realm.found("docs", "ada");
+    let worktree = realm.layout().worktree(&lead.hamlet, lead.agent);
+    std::fs::create_dir_all(worktree.join("memory")).unwrap();
+    std::fs::write(worktree.join("memory/tea.md"), "early").unwrap();
+    realm.work();
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("memory/tea.md"))
+            .unwrap(),
+        "early"
+    );
+}
+
+#[test]
 fn an_agent_learns_in_its_worktree_and_takes_in_its_profile() {
     let mut realm = Realm::new();
     let layout = realm.layout();
