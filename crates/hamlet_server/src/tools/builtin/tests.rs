@@ -258,26 +258,34 @@ const TICKING: &str = "(while true; do echo x >> tick.txt; sleep \
 async fn a_timeout_stops_the_command_and_all_it_started() {
     let scratch = Scratch::new("tools-timeout");
     let place = worktree(&scratch);
-    let started = Instant::now();
-
-    // Long enough for a loaded Windows machine's bash to start the
-    // loop before the timeout.
-    let stopped = call(
-        &place,
-        Network::Closed,
-        "bash",
-        json!({"command": TICKING, "timeout": 3}),
-    )
-    .await;
-
-    assert!(started.elapsed() < Duration::from_secs(10));
-    assert_eq!(stopped.text, "started\n\n[timed out after 3s]");
-    assert!(stopped.error);
-    assert_eq!(stopped.details.unwrap()["exitCode"], json!(-1));
     let tick = place.worktree.join("tick.txt");
-    let before = size(&tick);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(size(&tick), before);
+
+    // A loaded Windows machine can take longer than a short timeout
+    // to start bash, which leaves nothing to stop, so a longer one
+    // follows.
+    for timeout in [3, 15, 25] {
+        let began = Instant::now();
+        let stopped = call(
+            &place,
+            Network::Closed,
+            "bash",
+            json!({"command": TICKING, "timeout": timeout}),
+        )
+        .await;
+
+        assert!(began.elapsed() < Duration::from_secs(timeout + 7));
+        assert!(stopped.error);
+        assert_eq!(stopped.details.unwrap()["exitCode"], json!(-1));
+        let before = size(&tick);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(size(&tick), before);
+        let ending = format!("\n[timed out after {timeout}s]");
+        if before > 0 && stopped.text != ending {
+            assert_eq!(stopped.text, format!("started\n{ending}"));
+            return;
+        }
+    }
+    panic!("bash did not start the loop within 25 seconds");
 }
 
 #[tokio::test]

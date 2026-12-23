@@ -1,0 +1,22 @@
+name: Install apt packages
+description: Installs Ubuntu packages, trying again when a mirror fails
+inputs:
+  packages:
+    description: The packages, separated by spaces
+    required: true
+runs:
+  using: composite
+  steps:
+    # The runner's image lists Microsoft's repositories too, which
+    # nothing here installs from. When they are down `apt-get update`
+    # fails, so they are taken out.
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        { grep -rl packages.microsoft.com /etc/apt/sources.list.d || true; } |
+          xargs -r sudo rm -f
+        read -ra packages <<< "$PACKAGES"
+        sudo apt-get -o Acquire::Retries=5 update
+        sudo apt-get -o Acquire::Retries=5 install -y \
+          --no-install-recommends "${packages[@]}"

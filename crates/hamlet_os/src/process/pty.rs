@@ -370,42 +370,43 @@ mod windows_tests {
 
     #[tokio::test]
     async fn dropping_a_session_ends_what_it_started() {
+        let scratch = hamlet_testing::Scratch::new("pty-dropped");
+        let file = scratch.join("ping.txt");
+        // cmd opens the file its command prints to so that no other
+        // process can write it, and ping holds it open as it runs.
+        let is_held = || {
+            file.exists()
+                && std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&file)
+                    .is_err()
+        };
         let (session, mut input, mut output) =
             cmd(Size { rows: 24, cols: 80 });
+        let shown = file.display().to_string();
+        // cmd takes no verbatim path. The variable keeps the echoed
+        // command from matching.
+        let path = shown.trim_start_matches(r"\\?\");
         input
             .write_all(
-                b"powershell -NoProfile -Command \"$p = Start-Process \
-                  ping -ArgumentList '-n','300','127.0.0.1' \
-                  -WindowStyle Hidden -PassThru; \
-                  Write-Output ('pid=' + $p.Id + '.')\"\r",
+                format!(
+                    "set X=on\rstart /b ping -n 300 127.0.0.1 > \
+                     \"{path}\"\recho go-%X%\r"
+                )
+                .as_bytes(),
             )
             .await
             .unwrap();
-        let mut seen = Vec::new();
-        let mut buffer = [0; 4096];
-        let pid_of = |seen: &[u8]| {
-            plain(seen).split("pid=").find_map(|rest| {
-                rest.split('.').next()?.parse::<u32>().ok()
-            })
-        };
-        let read = async {
-            while pid_of(&seen).is_none() {
-                let n = output.read(&mut buffer).await.unwrap();
-                assert_ne!(n, 0);
-                seen.extend_from_slice(&buffer[..n]);
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(30), read)
-            .await
-            .unwrap_or_else(|_| panic!("{}", plain(&seen)));
-        let pid = pid_of(&seen).expect("a pid");
+        // The shell has started ping and let go of the file itself.
+        until(&mut output, "go-on").await;
+        assert!(is_held(), "ping does not run");
         drop((session, input, output));
         for _ in 0..250 {
-            if !hamlet_testing::signals::is_alive(pid) {
+            if !is_held() {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("{pid} still runs");
+        panic!("ping still runs");
     }
 }
