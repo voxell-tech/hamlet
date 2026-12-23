@@ -2,16 +2,11 @@
 //! of its new conversations, and how it ended.
 
 use anyhow::{Context, Result};
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::ItemEvent;
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId};
 use hamlet_store::schema::{agent, hand, permission_grant, worker};
-use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
 use super::hamlet_agents;
 use crate::realm::change::{Change, Done, done};
@@ -20,99 +15,48 @@ use crate::realm::change::{Change, Done, done};
 /// another.
 pub(crate) const HARNESS: &str = "pi";
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum AgentKind {
-    Hand,
-    Hamlet,
-    Worker,
+hamlet_store::named_text! {
+    pub(crate) enum AgentKind {
+        Hand,
+        Hamlet,
+        Worker,
+    }
 }
-hamlet_store::named_text!(AgentKind);
 
-/// How an agent ended.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum EndHow {
-    /// A parent or a chief ended the agent.
-    Ended,
-    /// The agent was merged into another.
-    Merged,
-    /// Its profile left the Hall.
-    Profile,
-    /// Its hamlet was removed.
-    Hamlet,
-    /// The worker answered its task.
-    Answered,
-    /// The worker's task failed.
-    Failed,
-    /// The worker was stopped.
-    Stopped,
+hamlet_store::named_text! {
+    /// How an agent ended.
+    pub(crate) enum EndHow {
+        /// A parent or a chief ended the agent.
+        Ended,
+        /// The agent was merged into another.
+        Merged,
+        /// Its profile left the Hall.
+        Profile,
+        /// Its hamlet was removed.
+        Hamlet,
+        /// The worker answered its task.
+        Answered,
+        /// The worker's task failed.
+        Failed,
+        /// The worker was stopped.
+        Stopped,
+    }
 }
-hamlet_store::named_text!(EndHow);
 
-/// How hard an agent's model thinks (H29a), weakest first.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Effort {
-    Off,
-    Minimal,
-    Low,
-    Medium,
-    High,
-    #[serde(rename = "xhigh")]
-    #[strum(serialize = "xhigh")]
-    XHigh,
-    Max,
+hamlet_store::named_text! {
+    /// How hard an agent's model thinks (H29a), weakest first.
+    pub(crate) enum Effort {
+        Off,
+        Minimal,
+        Low,
+        Medium,
+        High,
+        #[serde(rename = "xhigh")]
+        #[strum(serialize = "xhigh")]
+        XHigh,
+        Max,
+    }
 }
-hamlet_store::named_text!(Effort);
 
 impl Effort {
     /// Every effort, weakest first.

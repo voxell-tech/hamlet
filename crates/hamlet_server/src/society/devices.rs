@@ -3,50 +3,27 @@
 //! only the public half is kept (S33).
 
 use anyhow::Result;
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::{self as protocol, DeviceLevel};
 use hamlet_store::Db;
 use hamlet_store::ids::{ChiefId, DeviceId};
 use hamlet_store::schema::device;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
-use strum::{Display, EnumString, IntoStaticStr};
 
 use super::names;
 use super::record::{self, Decision, DecisionKind};
 use super::rejection::Rejection;
 use crate::realm::change::{Change, Done, reject};
 
-/// How far a device may go, from least to most.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Level {
-    View,
-    Chat,
-    Full,
+hamlet_store::named_text! {
+    /// How far a device may go, from least to most.
+    #[derive(PartialOrd, Ord)]
+    pub(crate) enum Level {
+        View,
+        Chat,
+        Full,
+    }
 }
-hamlet_store::named_text!(Level);
 
 impl Level {
     pub fn wire(self) -> DeviceLevel {

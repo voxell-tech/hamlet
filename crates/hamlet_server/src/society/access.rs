@@ -1,48 +1,26 @@
 //! How far an agent's edits and commands go without a chief's answer
 //! (C21).
 
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::Access as Wire;
-use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
-/// An agent's permissions: its own, kept with it, and in force for
-/// the workers it starts.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Access {
-    /// Each edit of a folder and each command waits for a chief.
-    #[default]
-    Supervised,
-    /// Edits of a folder run; each command waits for a chief.
-    AcceptEdits,
-    /// Edits and commands run, in the sandbox. The network, acts the
-    /// chief reserved and new folders still wait.
-    Auto,
-    /// Edits and commands run with no sandbox and the network open.
-    /// Acts the chief reserved and new folders still wait.
-    Full,
+hamlet_store::named_text! {
+    /// An agent's permissions: its own, kept with it, and in force for
+    /// the workers it starts.
+    #[derive(Default)]
+    pub(crate) enum Access {
+        /// Each edit of a folder and each command waits for a chief.
+        #[default]
+        Supervised,
+        /// Edits of a folder run; each command waits for a chief.
+        AcceptEdits,
+        /// Edits and commands run, in the sandbox. The network, acts the
+        /// chief reserved and new folders still wait.
+        Auto,
+        /// Edits and commands run with no sandbox and the network open.
+        /// Acts the chief reserved and new folders still wait.
+        Full,
+    }
 }
-hamlet_store::named_text!(Access);
 
 impl Access {
     /// An edit of a folder waits for a chief.

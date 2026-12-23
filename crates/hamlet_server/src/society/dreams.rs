@@ -1,70 +1,31 @@
 //! Dreams as rows.
 
 use anyhow::{Context, Result};
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_store::Db;
 use hamlet_store::ids::{
     AgentId, ConversationId, DreamId, ProfileId, TaskId,
 };
 use hamlet_store::schema::{asked_dream, dream};
-use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::realm::change::Change;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum DreamKind {
-    Agent,
-    Profile,
+hamlet_store::named_text! {
+    pub(crate) enum DreamKind {
+        Agent,
+        Profile,
+    }
 }
-hamlet_store::named_text!(DreamKind);
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Outcome {
-    Done,
-    /// It changed nothing.
-    Nothing,
-    Failed,
-    Stopped,
+hamlet_store::named_text! {
+    pub(crate) enum Outcome {
+        Done,
+        /// It changed nothing.
+        Nothing,
+        Failed,
+        Stopped,
+    }
 }
-hamlet_store::named_text!(Outcome);
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = dream)]

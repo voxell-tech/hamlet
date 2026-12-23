@@ -56,12 +56,32 @@ const ADDED: [(&str, &str, &str); 4] = [
     ),
 ];
 
-/// Stores a type as the text it converts into, read back by parsing
-/// it, as strum's `IntoStaticStr` and `EnumString` derive. The type
-/// derives `AsExpression` and `FromSqlRow` as `Text`.
+/// An enum kept in the database, and written in JSON, as its
+/// variant's name in kebab-case.
 #[macro_export]
 macro_rules! named_text {
-    ($type:ty) => {
+    ($(#[$meta:meta])* $vis:vis enum $type:ident { $($body:tt)* }) => {
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            PartialEq,
+            Eq,
+            Hash,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+            ::diesel::expression::AsExpression,
+            ::diesel::deserialize::FromSqlRow,
+            ::strum::IntoStaticStr,
+            ::strum::EnumString,
+            ::strum::Display,
+        )]
+        #[serde(rename_all = "kebab-case")]
+        #[strum(serialize_all = "kebab-case")]
+        #[diesel(sql_type = ::diesel::sql_types::Text)]
+        $(#[$meta])*
+        $vis enum $type { $($body)* }
+
         impl
             ::diesel::serialize::ToSql<
                 ::diesel::sql_types::Text,

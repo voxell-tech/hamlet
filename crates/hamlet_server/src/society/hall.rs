@@ -1,19 +1,14 @@
 //! The Hall: every profile of the realm (H45).
 
 use anyhow::{Context, Result};
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::{Choice, Newcomers};
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId, ChiefId, ProfileId};
 use hamlet_store::schema::{
     agent, hamlet, hamlet_agent, profile, wait,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::json;
-use strum::{Display, EnumString, IntoStaticStr};
 
 use super::addresses::profile_address;
 use super::agents::EndHow;
@@ -29,61 +24,27 @@ use crate::realm::jobs::{self, Fork, Job};
 /// The most characters a character may have (C11, C13).
 pub(crate) const CHARACTER_MOST: usize = 4000;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum ProfileKind {
-    Profile,
-    /// The Hand's own knowledge, never given an agent or listed.
-    Hand,
+hamlet_store::named_text! {
+    pub(crate) enum ProfileKind {
+        Profile,
+        /// The Hand's own knowledge, never given an agent or listed.
+        Hand,
+    }
 }
-hamlet_store::named_text!(ProfileKind);
 
-/// Where a profile stands with the Hall.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Arrival {
-    /// It lives in the Hall.
-    Housed,
-    /// It waits at the harbor to be let in.
-    Waiting,
-    /// It was turned away, and waits at the harbor for a chief.
-    Turned,
-    /// It is a blank agent's alone, and never of the Hall.
-    Apart,
+hamlet_store::named_text! {
+    /// Where a profile stands with the Hall.
+    pub(crate) enum Arrival {
+        /// It lives in the Hall.
+        Housed,
+        /// It waits at the harbor to be let in.
+        Waiting,
+        /// It was turned away, and waits at the harbor for a chief.
+        Turned,
+        /// It is a blank agent's alone, and never of the Hall.
+        Apart,
+    }
 }
-hamlet_store::named_text!(Arrival);
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = profile)]
