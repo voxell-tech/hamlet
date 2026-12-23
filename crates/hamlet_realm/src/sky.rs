@@ -23,7 +23,6 @@ use bevy::pbr::{
     AtmosphereSettings, ScreenSpaceAmbientOcclusion,
     ScreenSpaceTransmission,
 };
-use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
@@ -33,6 +32,7 @@ use bevy::render::view::{
 };
 use hamlet_core::assets::tint;
 use hamlet_core::remember::RememberAppExt;
+use hamlet_vfx::bloom::Bloom;
 use hamlet_vfx::inlay::{self, EMBER, InlayPlugin};
 use hamlet_vfx::wind::WindChoice;
 
@@ -758,7 +758,7 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         }),
         Msaa::Sample4,
         Tonemapping::TonyMcMapface,
-        Bloom::NATURAL,
+        Bloom,
         ShadowFilteringMethod::Gaussian,
         DistanceFog::default(),
         ColorGrading::default(),
@@ -888,7 +888,7 @@ pub(crate) fn spend(
     if *quality == Quality::Low {
         camera.remove::<Bloom>();
     } else {
-        camera.insert(Bloom::NATURAL);
+        camera.insert(Bloom);
     }
 }
 

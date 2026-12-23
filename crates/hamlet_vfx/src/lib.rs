@@ -1,6 +1,7 @@
 //! The world's visual effects: what each one is and how it plays.
 //! When and where one is set off is the world's business.
 
+pub mod bloom;
 pub mod boats;
 pub mod flag;
 pub mod grass;
@@ -51,6 +52,7 @@ impl Plugin for VfxPlugin {
             grass::plugin,
             pads::plugin,
             boats::plugin,
+            bloom::plugin,
         ))
         .init_resource::<Now>()
         .init_resource::<NowOffset>();
