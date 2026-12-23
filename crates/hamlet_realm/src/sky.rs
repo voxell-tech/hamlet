@@ -13,6 +13,7 @@ use bevy::image::{
     ImageAddressMode, ImageSampler, ImageSamplerDescriptor,
 };
 use bevy::light::atmosphere::ScatteringMedium;
+use bevy::light::cluster::GlobalClusterSettings;
 use bevy::light::{
     Atmosphere, CascadeShadowConfig, DirectionalLightShadowMap,
     FogVolume, PointLightShadowMap, ShadowFilteringMethod,
@@ -55,7 +56,7 @@ pub fn plugin(app: &mut App) {
         .init_state::<DayPart>()
         .add_computed_state::<Dark>()
         .add_computed_state::<LowSun>()
-        .add_systems(Startup, spawn)
+        .add_systems(Startup, (spawn, cluster_lights))
         .add_systems(
             Update,
             (
@@ -779,6 +780,14 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         },
         Transform::default(),
     ));
+}
+
+/// Has the engine sort the lamps in view on the CPU: there are few,
+/// and on the GPU they take seven passes a frame.
+fn cluster_lights(settings: Option<ResMut<GlobalClusterSettings>>) {
+    if let Some(mut settings) = settings {
+        settings.gpu_clustering = None;
+    }
 }
 
 /// Sets the lights, the sky and the grading for the hour.
