@@ -170,7 +170,7 @@ impl Store {
         check(&mut db)
             .and_then(|()| add_columns(&mut db))
             .and_then(|()| grants_by_actor(&mut db))
-            .and_then(|()| drop_tool_switches(&mut db))
+            .and_then(|()| drop_unread_tables(&mut db))
             .and_then(|()| drop_channels(&mut db))
             .and_then(|()| add_watches(&mut db))
             .and_then(|()| add_devices(&mut db))
@@ -346,10 +346,16 @@ fn missing(
     Ok(missing)
 }
 
-/// Drops the table of tools a parent turned off, which an older realm
-/// has: no agent's tools are turned off now.
-fn drop_tool_switches(db: &mut Db) -> Result<()> {
-    db.batch_execute("DROP TABLE IF EXISTS agent_tool_off;")?;
+/// Drops the tables an older realm has that nothing reads now: the
+/// tools a parent turned off, and the reflections and reviews, which
+/// their inputs and errands tell. A server from before this cannot
+/// read the database afterwards.
+fn drop_unread_tables(db: &mut Db) -> Result<()> {
+    db.batch_execute(
+        "DROP TABLE IF EXISTS agent_tool_off;
+         DROP TABLE IF EXISTS reflection;
+         DROP TABLE IF EXISTS review;",
+    )?;
     Ok(())
 }
 

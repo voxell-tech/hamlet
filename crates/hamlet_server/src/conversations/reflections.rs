@@ -4,10 +4,10 @@ use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, ConversationId};
-use hamlet_store::schema::{chat, conversation, import, reflection};
+use hamlet_store::schema::{chat, conversation, import, input};
 
 use super::chats;
-use super::inputs::{self, InputKind, Keep};
+use super::inputs::{self, InputKind, Keep, State};
 use super::marks::Mark;
 use super::tasks::{self, Origin};
 use crate::conversations::{self, Kind};
@@ -129,10 +129,14 @@ pub(crate) fn is_reflecting(
     }
 }
 
-/// Whether the conversation `id` has a reflection to run.
+/// Whether the conversation `id` has a reflection to run, or one
+/// whose end is not followed yet.
 fn is_pending(db: &mut Db, id: ConversationId) -> Result<bool> {
-    Ok(reflection::table
-        .filter(reflection::conversation.eq(id))
+    Ok(input::table
+        .filter(input::conversation.eq(id))
+        .filter(input::kind.eq(InputKind::Reflection))
+        .filter(input::state.ne(State::Dropped))
+        .filter(input::followed.eq(false))
         .count()
         .get_result::<i64>(db)?
         > 0)
@@ -183,18 +187,6 @@ fn request(
     if !kept_input {
         return Ok(None);
     }
-    let ordinal = inputs::find(cx.db, id, &request)?
-        .map_or(0, |input| input.ordinal);
-    diesel::insert_into(reflection::table)
-        .values((
-            reflection::conversation.eq(id),
-            reflection::request.eq(&request),
-            reflection::ordinal.eq(ordinal),
-            reflection::count.eq(kept.unreflected),
-            reflection::task.eq(task),
-            reflection::at.eq(cx.at),
-        ))
-        .execute(cx.db)?;
     diesel::update(conversation::table.find(id))
         .set(conversation::unreflected.eq(0))
         .execute(cx.db)?;
@@ -205,13 +197,53 @@ fn request(
     Ok(Some(request))
 }
 
-/// Stores that the reflection `request` of `id` ended.
-pub(crate) fn ended(
-    cx: &mut Change<'_>,
-    id: ConversationId,
-    request: &str,
-) -> Result<()> {
-    diesel::delete(reflection::table.find((id, request)))
-        .execute(cx.db)?;
-    Ok(())
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conversations::completion;
+    use crate::conversations::inputs::Status;
+    use crate::realm::settings::{
+        EffectiveSettings, Overrides, Settings,
+    };
+    use crate::testing::Realm;
+
+    #[test]
+    fn a_reflection_dropped_or_taken_back_does_not_block_the_next() {
+        let env = EffectiveSettings {
+            settings: Settings::default(),
+            overrides: Overrides {
+                faux: true,
+                ..Overrides::default()
+            },
+        };
+        let mut realm = Realm::new();
+        let lead = realm.found("docs", "ada").agent;
+        let id = realm
+            .chief(|cx| Ok(Ok(chats::current(cx, &env, lead)?)))
+            .unwrap();
+        let ask = |realm: &mut Realm| {
+            realm.chief(|cx| Ok(Ok(reflect(cx, id)?))).unwrap()
+        };
+        assert!(ask(&mut realm).is_some());
+        assert_eq!(ask(&mut realm), None);
+        realm
+            .chief(|cx| Ok(Ok(inputs::drop_kept(cx, id)?)))
+            .unwrap();
+        let second = ask(&mut realm).unwrap();
+        realm
+            .chief(|cx| {
+                inputs::settled(
+                    cx.db,
+                    id,
+                    &second,
+                    Status::Unanswered,
+                    Some("withdrawn"),
+                    None,
+                )?;
+                completion::follow(cx, &env, id, &second)?;
+                Ok(Ok(()))
+            })
+            .unwrap();
+        assert!(ask(&mut realm).is_some());
+    }
 }

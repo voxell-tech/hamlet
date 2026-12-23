@@ -395,27 +395,6 @@ diesel::table! {
 }
 
 diesel::table! {
-    reflection (conversation, request) {
-        conversation -> BigInt,
-        request -> Text,
-        ordinal -> BigInt,
-        count -> BigInt,
-        task -> BigInt,
-        at -> BigInt,
-    }
-}
-
-diesel::table! {
-    review (task) {
-        task -> BigInt,
-        parent -> BigInt,
-        conversation -> Nullable<BigInt>,
-        outcome -> Nullable<Text>,
-        at -> BigInt,
-    }
-}
-
-diesel::table! {
     runtime (id) {
         id -> Text,
         harness -> Text,
@@ -625,11 +604,6 @@ diesel::joinable!(objection -> wait (wait));
 diesel::joinable!(permission_grant -> agent (agent));
 diesel::joinable!(permission_grant -> chief (chief));
 diesel::joinable!(profile -> chief (chief));
-diesel::joinable!(reflection -> conversation (conversation));
-diesel::joinable!(reflection -> task (task));
-diesel::joinable!(review -> agent (parent));
-diesel::joinable!(review -> conversation (conversation));
-diesel::joinable!(review -> task (task));
 diesel::joinable!(session_grant -> conversation (conversation));
 diesel::joinable!(session_tool_grant -> conversation (conversation));
 diesel::joinable!(skill_offer -> agent (agent));
@@ -680,8 +654,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     permission_grant,
     profile,
     realm,
-    reflection,
-    review,
     runtime,
     session_grant,
     session_tool_grant,
