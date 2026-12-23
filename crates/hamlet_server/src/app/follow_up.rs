@@ -356,8 +356,8 @@ fn commit_follow_ups(mut realm: ResMut<Realm>) -> Result {
     Ok(())
 }
 
-/// Runs the jobs the kept changes left, and wakes the runner for what
-/// they leave in turn.
+/// Runs the jobs the kept changes left, and wakes the runner for
+/// those still waiting.
 fn run_kept_jobs(
     mut realm: ResMut<Realm>,
     writing: Res<RepositoryWriteLock>,
@@ -380,7 +380,9 @@ fn run_kept_jobs(
             error!("running jobs: {error:#}");
         }
     }
-    runner.wake();
+    if hamlet_store::job::any(db).unwrap_or(true) {
+        runner.wake();
+    }
 }
 
 /// Stops the tool runs of every conversation being stopped.
