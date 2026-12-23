@@ -497,13 +497,10 @@ mod tests {
             question("unrelated", 1, &other),
             question("oldest", 10, &chat),
         ];
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             crate::wait::in_chat(hub),
         );
         app.update();

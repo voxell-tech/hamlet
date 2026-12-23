@@ -1,8 +1,7 @@
 //! The client protocol: messages exchanged by the window or CLI and
 //! the server. `docs/protocol.md` describes it.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::Version;
 
@@ -152,126 +151,94 @@ impl ServerMessage {
             | Self::Web(_) => None,
         }
     }
+
+    /// The words of a reply or a fault.
+    pub fn words(&self) -> Option<&str> {
+        match self {
+            Self::Reply(reply) => Some(&reply.text),
+            Self::Fault(fault) => Some(&fault.text),
+            _ => None,
+        }
+    }
+
+    /// Why the server did not do what was asked, if it did not.
+    pub fn rejection(&self) -> Option<&str> {
+        match self {
+            Self::Reply(reply) if reply.kind != ReplyKind::Error => {
+                None
+            }
+            _ => self.words(),
+        }
+    }
 }
 
 /// The client protocol version this server speaks.
 pub const VERSION: Version = Version::new(0, 1, 0);
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "type", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "type")]
 pub enum ClientMessage {
-    #[serde(rename = "hello")]
     Hello(Hello),
     /// The answer to a `challenge`, as the next message after the
     /// `hello` that brought it.
-    #[serde(rename = "prove")]
     Prove(Prove),
-    #[serde(rename = "say")]
     Say(Say),
-    #[serde(rename = "put-image")]
     PutImage(PutImage),
-    #[serde(rename = "put-image-part")]
     PutImagePart(PutImagePart),
-    #[serde(rename = "put-file")]
     PutFile(PutFile),
-    #[serde(rename = "put-file-part")]
     PutFilePart(PutFilePart),
-    #[serde(rename = "answer")]
     Answer(Answer),
-    #[serde(rename = "stop")]
     Stop(Stop),
-    #[serde(rename = "resume")]
     Resume(Resume),
-    #[serde(rename = "rewind")]
     Rewind(Rewind),
-    #[serde(rename = "compact")]
     Compact(Compact),
-    #[serde(rename = "withdraw")]
     Withdraw(Withdraw),
-    #[serde(rename = "steer-now")]
     SteerNow(SteerNow),
-    #[serde(rename = "import-project")]
     ImportProject(ImportProject),
-    #[serde(rename = "retry")]
     Retry(Retry),
-    #[serde(rename = "edit")]
     Edit(Edit),
-    #[serde(rename = "open")]
     Open(Open),
-    #[serde(rename = "close")]
     Close(Close),
-    #[serde(rename = "login")]
     Login(Login),
-    #[serde(rename = "check")]
     Check(Check),
-    #[serde(rename = "read")]
     Read(Read),
-    #[serde(rename = "move-worktrees")]
     MoveWorktrees(MoveWorktrees),
-    #[serde(rename = "terminal")]
     Terminal(Terminal),
-    #[serde(rename = "mcp")]
     Mcp(Mcp),
-    #[serde(rename = "web-ide")]
     WebIde(WebIde),
-    #[serde(rename = "web-window")]
     WebWindow(WebWindow),
-    #[serde(rename = "web")]
     Web(WebAnswer),
     /// The first message in place of `hello` for a device not paired
     /// yet.
-    #[serde(rename = "pair")]
     Pair(Pair),
-    #[serde(rename = "device")]
     Device(DeviceRequest),
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "type", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "type")]
 #[expect(
     clippy::large_enum_variant,
     reason = "a wire type; a box would show in every pattern"
 )]
 pub enum ServerMessage {
-    #[serde(rename = "state")]
     State(State),
-    #[serde(rename = "change")]
     Change(Changes),
-    #[serde(rename = "turn")]
     Turn(Turn),
-    #[serde(rename = "transcript")]
     Transcript(Transcript),
-    #[serde(rename = "reply")]
     Reply(Reply),
-    #[serde(rename = "login")]
     Login(LoginProgress),
-    #[serde(rename = "read")]
     Read(ReadResult),
-    #[serde(rename = "fault")]
     Fault(Fault),
-    #[serde(rename = "terminal")]
     Terminal(TerminalOutput),
-    #[serde(rename = "web")]
     Web(WebAsk),
-    #[serde(rename = "welcome")]
     Welcome(Welcome),
     /// What a device that said `hello` with its `device` must sign.
-    #[serde(rename = "challenge")]
     Challenge(Challenge),
-    #[serde(rename = "paired")]
     Paired(Paired),
-    #[serde(rename = "invitation")]
     Invitation(Invitation),
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Hello {
     /// The connection token, which is the local device's. Exactly
     /// one of `token` and `device` is given.
@@ -284,24 +251,15 @@ pub struct Hello {
     pub v: Version,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Reply {
     /// The id a file is kept under once its last part arrived, or
     /// as it was begun when it has no bytes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "present")]
-    #[schemars(with = "FileId")]
     pub file: Option<FileId>,
     /// The files of the line a rewind took back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<AttachedFile>,
     /// The id an image is kept under once its last part arrived.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "present")]
-    #[schemars(with = "ImageId")]
     pub image: Option<ImageId>,
     /// The images of the line a rewind took back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -309,45 +267,40 @@ pub struct Reply {
     pub kind: ReplyKind,
     pub text: String,
     pub to: RequestId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "present")]
-    #[schemars(with = "String")]
     pub upload: Option<String>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+impl Reply {
+    /// A reply of words alone.
+    pub fn new(
+        to: RequestId,
+        kind: ReplyKind,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            file: None,
+            files: Vec::new(),
+            image: None,
+            images: Vec::new(),
+            kind,
+            text: text.into(),
+            to,
+            upload: None,
+        }
+    }
+}
+
+#[wire]
 pub enum ReplyKind {
-    #[serde(rename = "notice")]
     Notice,
-    #[serde(rename = "error")]
     Error,
-    #[serde(rename = "rewound")]
     Rewound,
     /// The address a web IDE can be reached at, as its text.
-    #[serde(rename = "address")]
     Address,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Fault {
     pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "present")]
-    #[schemars(with = "RequestId")]
     pub to: Option<RequestId>,
-}
-
-pub(crate) fn present<'de, D, T>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }

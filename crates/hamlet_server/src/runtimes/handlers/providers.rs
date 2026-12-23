@@ -4,7 +4,7 @@
 //! provider's limits.
 
 use bevy_app::{App, PostUpdate};
-use bevy_ecs::error::Result;
+use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::system::{Res, ResMut};
@@ -28,13 +28,19 @@ pub(crate) fn plugin(app: &mut App) {
     .add_handler::<FromRuntime<runtime::CredentialRequest>, _>(
         credential_request,
     )
-    .add_handler::<FromRuntime<runtime::ProviderResult>, _>(
-        provider_result,
+    .add_core_handler(
+        |core, from, result: runtime::ProviderResult| {
+            core.provider_result(Some(from), result)
+        },
     )
-    .add_handler::<FromRuntime<runtime::ProviderEvent>, _>(
-        provider_event,
-    )
-    .add_handler::<FromRuntime<runtime::LimitsSeen>, _>(limits_seen);
+    .add_core_handler(|core, from, event: runtime::ProviderEvent| {
+        core.provider_event(from, event)
+    })
+    .add_core_handler(
+        |core, _: Entity, seen: runtime::LimitsSeen| {
+            core.limits_seen(seen)
+        },
+    );
 }
 
 /// Run condition for an input from a runtime.
@@ -55,41 +61,7 @@ fn credential_request(
     >,
     mut leases: ResMut<Authority>,
 ) {
-    for FromRuntime { runtime, message } in heard.drain() {
-        leases.request(runtime, message);
+    for FromRuntime { from, message } in heard.drain() {
+        leases.request(from, message);
     }
-}
-
-fn provider_result(
-    mut heard: ResMut<Messages<FromRuntime<runtime::ProviderResult>>>,
-    mut core: Core,
-) -> Result {
-    heard
-        .drain()
-        .try_for_each(|FromRuntime { runtime, message }| {
-            core.provider_result(Some(runtime), message)?;
-            Ok(())
-        })
-}
-
-fn provider_event(
-    mut heard: ResMut<Messages<FromRuntime<runtime::ProviderEvent>>>,
-    mut core: Core,
-) -> Result {
-    heard
-        .drain()
-        .try_for_each(|FromRuntime { runtime, message }| {
-            core.provider_event(runtime, message)?;
-            Ok(())
-        })
-}
-
-fn limits_seen(
-    mut heard: ResMut<Messages<FromRuntime<runtime::LimitsSeen>>>,
-    mut core: Core,
-) -> Result {
-    heard.drain().try_for_each(|FromRuntime { message, .. }| {
-        core.limits_seen(message)?;
-        Ok(())
-    })
 }

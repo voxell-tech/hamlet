@@ -1,21 +1,16 @@
 //! The Hall: every profile of the realm (H45).
 
 use anyhow::{Context, Result};
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::{Choice, Newcomers};
 use hamlet_store::Db;
 use hamlet_store::ids::{Actor, AgentId, ChiefId, ProfileId};
 use hamlet_store::schema::{
     agent, hamlet, hamlet_agent, profile, wait,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::json;
-use strum::{Display, EnumString, IntoStaticStr};
 
-use super::addresses::profile_address;
+use super::addresses::{self, Reach, profile_address};
 use super::agents::EndHow;
 use super::hamlet_agents::{self, LastDream};
 use super::hand;
@@ -29,61 +24,27 @@ use crate::realm::jobs::{self, Fork, Job};
 /// The most characters a character may have (C11, C13).
 pub(crate) const CHARACTER_MOST: usize = 4000;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum ProfileKind {
-    Profile,
-    /// The Hand's own knowledge, never given an agent or listed.
-    Hand,
+hamlet_store::named_text! {
+    pub(crate) enum ProfileKind {
+        Profile,
+        /// The Hand's own knowledge, never given an agent or listed.
+        Hand,
+    }
 }
-hamlet_store::named_text!(ProfileKind);
 
-/// Where a profile stands with the Hall.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Arrival {
-    /// It lives in the Hall.
-    Housed,
-    /// It waits at the harbor to be let in.
-    Waiting,
-    /// It was turned away, and waits at the harbor for a chief.
-    Turned,
-    /// It is a blank agent's alone, and never of the Hall.
-    Apart,
+hamlet_store::named_text! {
+    /// Where a profile stands with the Hall.
+    pub(crate) enum Arrival {
+        /// It lives in the Hall.
+        Housed,
+        /// It waits at the harbor to be let in.
+        Waiting,
+        /// It was turned away, and waits at the harbor for a chief.
+        Turned,
+        /// It is a blank agent's alone, and never of the Hall.
+        Apart,
+    }
 }
-hamlet_store::named_text!(Arrival);
 
 #[derive(Clone, Debug, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = profile)]
@@ -170,7 +131,7 @@ pub(crate) fn make_of_agent(
     } else {
         let Some(commit) = commit else {
             reject!(Rejection::NoBranch {
-                name: super::addresses::name_of(cx.db, agent)?,
+                name: addresses::name_of(cx.db, agent)?,
             });
         };
         let fork = Fork {
@@ -213,22 +174,13 @@ fn arrive(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
                 oversight::raise(
                     cx,
                     Raise {
-                        kind: WaitKind::Newcomer,
-                        danger: None,
-                        agent: maker,
                         profile: Some(id),
-                        conversation: None,
-                        task: None,
-                        about,
-                        change: None,
-                        answers: vec![
-                            Choice::Welcome,
-                            Choice::Dismiss,
-                        ],
-                        questions: None,
-                        setup: None,
-                        server: None,
-                        overview: None,
+                        ..Raise::new(
+                            WaitKind::Newcomer,
+                            maker,
+                            about,
+                            vec![Choice::Welcome, Choice::Dismiss],
+                        )
                     },
                 )?;
             }
@@ -335,6 +287,56 @@ fn let_in(cx: &mut Change<'_>, id: ProfileId) -> Result<()> {
         .execute(cx.db)?;
     cx.touched.profiles.insert(id);
     Ok(())
+}
+
+/// Where a chief or the Hand has a profile stand with the Hall.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Housing {
+    Remove,
+    Restore,
+    Erase,
+    Welcome,
+    TurnAway,
+}
+
+impl Housing {
+    /// The profiles it may be made of: an archived one comes back or
+    /// is erased.
+    pub(crate) fn reach(self) -> Reach {
+        match self {
+            Self::Restore | Self::Erase => Reach::Kept,
+            Self::Remove | Self::Welcome | Self::TurnAway => {
+                Reach::Living
+            }
+        }
+    }
+
+    /// Makes the change to `id`, and says what was done.
+    pub(crate) fn make(
+        self,
+        cx: &mut Change<'_>,
+        id: ProfileId,
+        reason: &str,
+    ) -> Done<String> {
+        let name = addresses::profile_name_of(cx.db, id)?;
+        let (made, words) = match self {
+            Self::Remove => (
+                archive(cx, id, reason)?,
+                "left the Hall, with its agents",
+            ),
+            Self::Restore => {
+                (restore(cx, id, reason)?, "is back in the Hall")
+            }
+            Self::Erase => (erase(cx, id)?, "was erased for good"),
+            Self::Welcome => {
+                (welcome(cx, id, reason)?, "moved into the Hall")
+            }
+            Self::TurnAway => {
+                (turn_away(cx, id, reason)?, "waits at the harbor")
+            }
+        };
+        Ok(made.map(|()| format!("{name} {words}.")))
+    }
 }
 
 /// Lets the newcomer `id` into the Hall.
@@ -586,7 +588,7 @@ pub(crate) fn restore(
 }
 
 /// Erases the archived profile `id` for good, with every agent of it.
-pub(crate) fn erase(cx: &mut Change<'_>, id: ProfileId) -> Done<()> {
+fn erase(cx: &mut Change<'_>, id: ProfileId) -> Done<()> {
     let profile = get(cx.db, id)?;
     if profile.erased {
         reject!(Rejection::ProfileErased {

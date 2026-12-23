@@ -1,8 +1,7 @@
 //! A project of another program brought in as a hamlet, each of its
 //! conversations an agent (C35).
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::{FileId, RequestId};
 
@@ -11,19 +10,14 @@ use crate::client::{FileId, RequestId};
 /// with an agent for each conversation sent as a file, an
 /// [`Imported`] as JSON. A conversation brought in before is left
 /// out.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ImportProject {
     /// At most [`ImportProject::MOST_BYTES`] together.
     #[schemars(length(min = 1, max = 50))]
     pub files: Vec<FileId>,
     /// The folder on the server's machine it works in, if it had
     /// one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String", length(min = 1, max = 4096))]
+    #[schemars(length(min = 1, max = 4096))]
     pub folder: Option<String>,
     pub id: RequestId,
     #[schemars(length(min = 1, max = 40))]
@@ -37,10 +31,8 @@ impl ImportProject {
 }
 
 /// A conversation from another program, as the client read it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[serde(rename_all = "snake_case")]
 pub struct Imported {
     /// When it began, in milliseconds since the epoch.
     pub began: u64,
@@ -52,9 +44,7 @@ pub struct Imported {
     /// out.
     pub left_out: u64,
     /// The model that answered, as the source names it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String", length(min = 1, max = 200))]
+    #[schemars(length(min = 1, max = 200))]
     pub model: Option<String>,
     /// The source's own id of the conversation.
     #[schemars(length(min = 1, max = 200))]
@@ -74,18 +64,8 @@ impl Imported {
 }
 
 /// The program a conversation is brought in from.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(rename_all = "kebab-case")]
+#[wire]
+#[derive(Copy, Eq, Hash)]
 pub enum ImportSource {
     ClaudeCode,
     Codex,
@@ -120,10 +100,8 @@ impl ImportSource {
 
 /// One entry of an [`Imported`] conversation. Times are milliseconds
 /// since the epoch.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "type")]
 pub enum ImportedEntry {
     /// The person's message.
     User { at: u64, text: String },

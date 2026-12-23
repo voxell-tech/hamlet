@@ -75,15 +75,13 @@ fn a_stop_holds_the_queue_until_a_chiefs_line_runs_first_or_a_resume()
         .chief(|cx| Ok(Ok(stop(cx, lead, &[conversation])?)))
         .unwrap();
     assert_eq!(again, 0);
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("stopped"),
-        None,
-    )
-    .unwrap();
+    );
     assert!(next(&mut realm, conversation).is_empty());
     let after = say_to(&mut realm, lead, "r3");
     assert_eq!(next(&mut realm, conversation), [after.request]);
@@ -109,13 +107,104 @@ fn run(realm: &mut Realm, said: &Said) {
     )
     .unwrap();
 }
+/// The runtime's word on the input `request` it admitted as `status`.
+fn admit(
+    realm: &mut Realm,
+    conversation: ConversationId,
+    request: &str,
+    submission: &str,
+    status: Status,
+) {
+    inputs::admitted(
+        realm.db(),
+        conversation,
+        request,
+        submission,
+        status,
+        None,
+        None,
+    )
+    .unwrap();
+}
 
-#[test]
-fn a_line_said_during_a_turn_steers_it_in_its_task() {
+/// The runtime's word that the input `request` ended. Returns whether
+/// it had not ended before.
+fn settle(
+    realm: &mut Realm,
+    conversation: ConversationId,
+    request: &str,
+    status: Status,
+    reason: Option<&str>,
+) -> bool {
+    let db = realm.db();
+    inputs::settled(db, conversation, request, status, reason, None)
+        .unwrap()
+}
+
+/// Whether the input `request` shows as waiting.
+fn is_queued(
+    realm: &mut Realm,
+    conversation: ConversationId,
+    request: &str,
+) -> bool {
+    inputs::queued(realm.db(), conversation)
+        .unwrap()
+        .iter()
+        .any(|input| input.request == request)
+}
+
+/// A realm whose lead runs a turn on its chief's line `r1`.
+fn running_turn() -> (Realm, AgentId, Said) {
     let mut realm = Realm::new();
     let lead = realm.found("docs", "ada").agent;
     let running = say_to(&mut realm, lead, "r1");
     run(&mut realm, &running);
+    (realm, lead, running)
+}
+
+/// A realm of one hamlet, its lead and an agent under it.
+fn two_agents() -> (Realm, AgentId, AgentId) {
+    let mut realm = Realm::new();
+    let founded = realm.found("docs", "ada");
+    let bo = realm.add_agent(&founded, "bo").agent;
+    (realm, founded.agent, bo)
+}
+
+/// Queues the response `response:1` of `from` to `agent`.
+fn keep_response(realm: &mut Realm, agent: AgentId, from: AgentId) {
+    let conversation = realm
+        .chief(|cx| Ok(Ok(current(cx, &env(), agent)?)))
+        .unwrap();
+    realm
+        .chief(|cx| {
+            let mark = Mark::Response(From {
+                from,
+                author: "bo".into(),
+                text: "Done.".into(),
+                at: cx.at,
+                images: Vec::new(),
+            });
+            inputs::keep(
+                cx,
+                Keep {
+                    conversation,
+                    request: "response:1".into(),
+                    kind: InputKind::Response,
+                    task: None,
+                    content: mark.heading().unwrap_or_default(),
+                    mark,
+                    steer: false,
+                    boundary: false,
+                },
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_line_said_during_a_turn_steers_it_in_its_task() {
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
     assert_eq!(steer.task, running.task);
@@ -125,23 +214,15 @@ fn a_line_said_during_a_turn_steers_it_in_its_task() {
     );
     // Once the runtime queues it, it is not sent again, and it shows
     // as waiting until the runtime places it.
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
-    assert!(next(&mut realm, conversation).is_empty());
-    assert!(
-        inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == steer.request)
     );
+    assert!(next(&mut realm, conversation).is_empty());
+    assert!(is_queued(&mut realm, conversation, &steer.request));
     assert!(
         inputs::placed(realm.db(), conversation, &steer.request)
             .unwrap()
@@ -150,12 +231,7 @@ fn a_line_said_during_a_turn_steers_it_in_its_task() {
         !inputs::placed(realm.db(), conversation, &steer.request)
             .unwrap()
     );
-    assert!(
-        !inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == steer.request)
-    );
+    assert!(!is_queued(&mut realm, conversation, &steer.request));
     // Its task is answered only when both ended.
     assert!(inputs::task_is_open(realm.db(), running.task).unwrap());
 }
@@ -178,10 +254,7 @@ fn a_line_said_with_no_turn_running_starts_one() {
 
 #[test]
 fn a_line_said_to_a_stopped_turn_is_the_next_turns() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     let steer = say_to(&mut realm, lead, "r2");
     assert_ne!(steer.task, running.task);
@@ -239,10 +312,7 @@ fn steer_now_of(
 
 #[test]
 fn a_queued_line_waits_and_send_now_makes_it_a_steer() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let queued = queue_to(&mut realm, lead, "r2");
     // It has a task of its own and waits for the turn to end.
@@ -264,21 +334,16 @@ fn a_queued_line_waits_and_send_now_makes_it_a_steer() {
 
 #[test]
 fn send_now_after_the_turn_ended_leaves_the_line_the_next_turn() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let queued = queue_to(&mut realm, lead, "r2");
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Done,
         None,
-        None,
-    )
-    .unwrap();
+    );
     steer_now_of(&mut realm, lead, &queued).unwrap();
     assert_eq!(
         next(&mut realm, conversation),
@@ -288,10 +353,7 @@ fn send_now_after_the_turn_ended_leaves_the_line_the_next_turn() {
 
 #[test]
 fn send_now_is_refused_for_a_line_a_stop_holds() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, _running) = running_turn();
     let queued = queue_to(&mut realm, lead, "r2");
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     assert!(steer_now_of(&mut realm, lead, &queued).is_err());
@@ -339,10 +401,7 @@ fn compaction(
 #[test]
 fn a_compaction_asked_during_a_turn_waits_for_its_end_and_runs_before_the_next_line()
  {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     assert!(compact_of(&mut realm, lead));
     // Waiting, it is shown first among the queued items, and no
@@ -373,29 +432,18 @@ fn a_compaction_asked_during_a_turn_waits_for_its_end_and_runs_before_the_next_l
     assert_eq!(shown[1].request, later.request);
     // Once the turn ends the compaction is given alone, then the
     // line.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Done,
         None,
-        None,
-    )
-    .unwrap();
+    );
     assert_eq!(
         owes(&mut realm, conversation),
         [(InputKind::Compaction, request.clone())]
     );
-    inputs::admitted(
-        realm.db(),
-        conversation,
-        &request,
-        "s2",
-        Status::Done,
-        None,
-        None,
-    )
-    .unwrap();
+    admit(&mut realm, conversation, &request, "s2", Status::Done);
     assert_eq!(
         owes(&mut realm, conversation),
         [(InputKind::Chief, later.request)]
@@ -427,25 +475,20 @@ fn a_compaction_asked_with_no_turn_running_is_given_at_once() {
 
 #[test]
 fn a_compaction_runs_after_a_stop_once_the_turn_ended() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     assert!(compact_of(&mut realm, lead));
     let request = compaction(&mut realm, conversation);
     // The turn is still ending: it waits.
     assert!(owes(&mut realm, conversation).is_empty());
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("stopped"),
-        None,
-    )
-    .unwrap();
+    );
     // The hold keeps queued lines back, not a compaction.
     assert_eq!(
         owes(&mut realm, conversation),
@@ -455,10 +498,7 @@ fn a_compaction_runs_after_a_stop_once_the_turn_ended() {
 
 #[test]
 fn a_queued_compaction_can_be_taken_back() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     compact_of(&mut realm, lead);
     let request = compaction(&mut realm, conversation);
@@ -470,15 +510,13 @@ fn a_queued_compaction_can_be_taken_back() {
     assert!(
         inputs::queued(realm.db(), conversation).unwrap().is_empty()
     );
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Done,
         None,
-        None,
-    )
-    .unwrap();
+    );
     assert!(owes(&mut realm, conversation).is_empty());
     // It is not a line a chief can send into the turn.
     assert!(steer_now_of_item(&mut realm, lead, &item).is_err());
@@ -507,22 +545,14 @@ fn withdraw_of(
 
 #[test]
 fn a_queued_line_is_taken_back_without_its_runtime() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let queued = queue_to(&mut realm, lead, "r2");
     assert_eq!(
         withdraw_of(&mut realm, lead, &queued, &[]),
         Ok(Withdrawal::Dropped { wake: Vec::new() })
     );
-    assert!(
-        !inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == queued.request)
-    );
+    assert!(!is_queued(&mut realm, conversation, &queued.request));
     // Its task, which was its own, is answered.
     assert!(
         tasks::get(realm.db(), queued.task)
@@ -544,10 +574,7 @@ fn a_queued_line_is_taken_back_without_its_runtime() {
 
 #[test]
 fn a_steer_its_runtime_holds_is_asked_back_from_there() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
     // Sent, and its admission not heard.
@@ -556,16 +583,13 @@ fn a_steer_its_runtime_holds_is_asked_back_from_there() {
         withdraw_of(&mut realm, lead, &steer, &sending),
         Err(Rejection::BeingSent)
     );
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     assert_eq!(
         withdraw_of(&mut realm, lead, &steer, &[]),
         Ok(Withdrawal::Ask {
@@ -575,32 +599,21 @@ fn a_steer_its_runtime_holds_is_asked_back_from_there() {
         })
     );
     // Nothing changed until the runtime answers.
-    assert!(
-        inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == steer.request)
-    );
+    assert!(is_queued(&mut realm, conversation, &steer.request));
 }
 
 #[test]
 fn a_steer_placed_before_the_withdrawal_stays_and_is_refused() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     assert!(
         inputs::placed(realm.db(), conversation, &steer.request)
             .unwrap()
@@ -618,34 +631,24 @@ fn a_steer_placed_before_the_withdrawal_stays_and_is_refused() {
 
 #[test]
 fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
-    // What the runtime's answer does.
-    assert!(
-        inputs::settled(
-            realm.db(),
-            conversation,
-            &steer.request,
-            Status::Unanswered,
-            Some("withdrawn"),
-            None,
-        )
-        .unwrap()
     );
+    // What the runtime's answer does.
+    assert!(settle(
+        &mut realm,
+        conversation,
+        &steer.request,
+        Status::Unanswered,
+        Some("withdrawn")
+    ));
     let env = env();
     realm
         .chief(|cx| {
@@ -658,12 +661,7 @@ fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
             Ok(Ok(()))
         })
         .unwrap();
-    assert!(
-        !inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == steer.request)
-    );
+    assert!(!is_queued(&mut realm, conversation, &steer.request));
     // The turn runs on: its task stays open and it did not fail.
     assert!(inputs::task_is_open(realm.db(), running.task).unwrap());
     assert!(
@@ -682,36 +680,28 @@ fn a_steer_taken_back_leaves_its_turn_and_task_as_they_were() {
 
 #[test]
 fn a_turn_that_fails_leaves_a_line_its_runtime_holds_no_busy_turn() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
     assert_eq!(steer.task, running.task);
     // The runtime holds the steer in its inbox while the turn runs.
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
     // The turn fails with a model error, and its runtime leaves the
     // steer in its inbox: no boundary places it.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("model_error"),
-        None,
-    )
-    .unwrap();
+    );
     // Neither a turn running nor a line kept: the agent is not
     // working.
     assert!(!inputs::is_running(realm.db(), conversation).unwrap());
@@ -719,12 +709,7 @@ fn a_turn_that_fails_leaves_a_line_its_runtime_holds_no_busy_turn() {
     assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
     // It is still shown as waiting, and the next line sent starts a
     // turn of its own: the runtime places the waiting one first.
-    assert!(
-        inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == steer.request)
-    );
+    assert!(is_queued(&mut realm, conversation, &steer.request));
     let after = say_to(&mut realm, lead, "r3");
     assert_ne!(after.task, running.task);
     let kept = inputs::find(realm.db(), conversation, &after.request)
@@ -739,32 +724,24 @@ fn a_turn_that_fails_leaves_a_line_its_runtime_holds_no_busy_turn() {
 
 #[test]
 fn a_queued_line_its_runtime_holds_is_asked_back_from_there() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let queued = queue_to(&mut realm, lead, "r2");
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &queued.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     // The turn fails, leaving the line in the runtime's inbox.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("model_error"),
-        None,
-    )
-    .unwrap();
+    );
     // The chief may still take the line back: the runtime is asked.
     assert_eq!(
         withdraw_of(&mut realm, lead, &queued, &[]),
@@ -778,66 +755,47 @@ fn a_queued_line_its_runtime_holds_is_asked_back_from_there() {
 
 #[test]
 fn a_queued_line_placed_behind_a_turn_is_the_turn_running() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let queued = queue_to(&mut realm, lead, "r2");
     // The runtime holds it behind the turn while the turn runs.
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &queued.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     // The turn answers; the runtime places the queued line and starts
     // its turn.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Done,
         None,
-        None,
-    )
-    .unwrap();
+    );
     assert!(
         inputs::placed(realm.db(), conversation, &queued.request)
             .unwrap()
     );
     assert!(inputs::is_running(realm.db(), conversation).unwrap());
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
-    assert!(
-        !inputs::queued(realm.db(), conversation)
-            .unwrap()
-            .iter()
-            .any(|input| input.request == queued.request)
-    );
+    assert!(!is_queued(&mut realm, conversation, &queued.request));
 }
 
 #[test]
 fn a_runtime_that_begins_again_is_told_every_line_without_an_end() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     let again = inputs::owed(
         realm.db(),
         conversation,
@@ -858,32 +816,24 @@ fn a_runtime_that_begins_again_is_told_every_line_without_an_end() {
 
 #[test]
 fn a_stop_takes_back_a_line_its_runtime_still_holds() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let steer = say_to(&mut realm, lead, "r2");
-    inputs::admitted(
-        realm.db(),
+    admit(
+        &mut realm,
         conversation,
         &steer.request,
         "s2",
         Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    );
     // The turn fails, and its runtime holds the steer queued.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("model_error"),
-        None,
-    )
-    .unwrap();
+    );
     // The agent is not working, yet a stop asks the runtime to take
     // the line back and holds the queue.
     assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
@@ -895,15 +845,13 @@ fn a_stop_takes_back_a_line_its_runtime_still_holds() {
     assert!(kept.stopped);
     assert!(kept.held);
     // The runtime withdraws it, aborted, and the stop ends.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &steer.request,
         Status::Unanswered,
         Some("aborted"),
-        None,
-    )
-    .unwrap();
+    );
     let env = env();
     realm
         .chief(|cx| {
@@ -929,10 +877,7 @@ fn a_stop_takes_back_a_line_its_runtime_still_holds() {
 
 #[test]
 fn a_stop_lasts_until_every_line_its_runtime_held_has_ended() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let first = queue_to(&mut realm, lead, "r2");
     let second = queue_to(&mut realm, lead, "r3");
@@ -948,30 +893,26 @@ fn a_stop_lasts_until_every_line_its_runtime_held_has_ended() {
         )
         .unwrap();
     }
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("model_error"),
-        None,
-    )
-    .unwrap();
+    );
     assert_eq!(
         realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap(),
         1
     );
     let env = env();
     let follow = |realm: &mut Realm, request: &str| {
-        inputs::settled(
-            realm.db(),
+        settle(
+            realm,
             conversation,
             request,
             Status::Unanswered,
             Some("aborted"),
-            None,
-        )
-        .unwrap();
+        );
         realm
             .chief(|cx| {
                 completion::follow(cx, &env, conversation, request)?;
@@ -1085,16 +1026,7 @@ fn a_notification_to_a_workers_running_turn_steers_it() {
         .clone();
     conversations::bound(realm.db(), conversation, "w1", "pi", "1")
         .unwrap();
-    inputs::admitted(
-        realm.db(),
-        conversation,
-        &brief,
-        "s1",
-        Status::Placed,
-        None,
-        None,
-    )
-    .unwrap();
+    admit(&mut realm, conversation, &brief, "s1", Status::Placed);
     let steered = notify_worker(&mut realm, lead, worker, "k2", true);
     let request = steered.input.unwrap();
     let kept = inputs::find(realm.db(), conversation, &request)
@@ -1111,10 +1043,7 @@ fn a_notification_to_a_workers_running_turn_steers_it() {
 
 #[test]
 fn a_failed_request_comes_back_without_a_turn() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let env = env();
     let task = realm
         .by(Actor::Agent(lead), |cx| {
@@ -1156,15 +1085,13 @@ fn a_failed_request_comes_back_without_a_turn() {
     let request = inputs::queued(realm.db(), theirs).unwrap()[0]
         .request
         .clone();
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         theirs,
         &request,
         Status::Unanswered,
         Some("no_model"),
-        None,
-    )
-    .unwrap();
+    );
     realm
         .chief(|cx| {
             completion::follow(cx, &env, theirs, &request)?;
@@ -1191,15 +1118,13 @@ fn a_chief_line_after_a_fault_answers_it_and_runs() {
     let first = say_to(&mut realm, lead, "r1");
     run(&mut realm, &first);
     let conversation = first.conversation;
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &first.request,
         Status::Unanswered,
         Some("error"),
-        None,
-    )
-    .unwrap();
+    );
     let env = env();
     realm
         .chief(|cx| {
@@ -1295,10 +1220,7 @@ fn owed_turns(realm: &mut Realm, agent: AgentId) -> Vec<Input> {
 
 #[test]
 fn a_chief_takes_back_a_queued_notification() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let sent = message_to(
         &mut realm,
         lead,
@@ -1332,10 +1254,7 @@ fn a_chief_takes_back_a_queued_notification() {
 
 #[test]
 fn the_sender_of_a_request_taken_back_is_answered_with_an_error() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let sent =
         message_to(&mut realm, lead, bo, MessageKind::Request, "k1");
     let request = sent.input.clone().unwrap();
@@ -1368,39 +1287,8 @@ fn the_sender_of_a_request_taken_back_is_answered_with_an_error() {
 
 #[test]
 fn a_queued_response_is_taken_back() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
-    let conversation = realm
-        .chief(|cx| Ok(Ok(current(cx, &env(), lead)?)))
-        .unwrap();
-    realm
-        .chief(|cx| {
-            let from = From {
-                from: bo,
-                author: "bo".into(),
-                text: "Done.".into(),
-                at: cx.at,
-                images: Vec::new(),
-            };
-            let mark = Mark::Response(from);
-            inputs::keep(
-                cx,
-                Keep {
-                    conversation,
-                    request: "response:1".into(),
-                    kind: InputKind::Response,
-                    task: None,
-                    content: mark.heading().unwrap_or_default(),
-                    mark,
-                    steer: false,
-                    boundary: false,
-                },
-            )?;
-            Ok(Ok(()))
-        })
-        .unwrap();
+    let (mut realm, lead, bo) = two_agents();
+    keep_response(&mut realm, lead, bo);
     assert!(matches!(
         withdraw_input(&mut realm, lead, "response:1"),
         Ok(Withdrawal::Dropped { .. })
@@ -1414,10 +1302,7 @@ fn a_queued_response_is_taken_back() {
 
 #[test]
 fn a_message_its_runtime_holds_is_asked_back_and_ends_withdrawn() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let env = env();
     let sent =
         message_to(&mut realm, lead, bo, MessageKind::Request, "k1");
@@ -1425,30 +1310,19 @@ fn a_message_its_runtime_holds_is_asked_back_and_ends_withdrawn() {
     let theirs = of(realm.db(), bo).unwrap().unwrap();
     conversations::bound(realm.db(), theirs, "c1", "pi", "1")
         .unwrap();
-    inputs::admitted(
-        realm.db(),
-        theirs,
-        &request,
-        "s1",
-        Status::Queued,
-        None,
-        None,
-    )
-    .unwrap();
+    admit(&mut realm, theirs, &request, "s1", Status::Queued);
     assert!(matches!(
         withdraw_input(&mut realm, bo, &request),
         Ok(Withdrawal::Ask { .. })
     ));
     // The runtime took it back from its inbox.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         theirs,
         &request,
         Status::Unanswered,
         Some("withdrawn"),
-        None,
-    )
-    .unwrap();
+    );
     realm
         .chief(|cx| {
             completion::follow(cx, &env, theirs, &request)?;
@@ -1462,10 +1336,7 @@ fn a_message_its_runtime_holds_is_asked_back_and_ends_withdrawn() {
 
 #[test]
 fn a_message_already_placed_is_not_taken_back() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let sent = message_to(
         &mut realm,
         lead,
@@ -1477,16 +1348,7 @@ fn a_message_already_placed_is_not_taken_back() {
     let theirs = of(realm.db(), bo).unwrap().unwrap();
     conversations::bound(realm.db(), theirs, "c1", "pi", "1")
         .unwrap();
-    inputs::admitted(
-        realm.db(),
-        theirs,
-        &request,
-        "s1",
-        Status::Placed,
-        None,
-        None,
-    )
-    .unwrap();
+    admit(&mut realm, theirs, &request, "s1", Status::Placed);
     assert_eq!(
         withdraw_input(&mut realm, bo, &request),
         Err(Rejection::AlreadyRead)
@@ -1523,10 +1385,7 @@ fn a_chief_sends_a_queued_notification_or_request_now() {
         (MessageKind::Notification, "k1"),
         (MessageKind::Request, "k2"),
     ] {
-        let mut realm = Realm::new();
-        let founded = realm.found("docs", "ada");
-        let (lead, bo) =
-            (founded.agent, realm.add_agent(&founded, "bo").agent);
+        let (mut realm, lead, bo) = two_agents();
         let sent = message_to(&mut realm, lead, bo, kind, key);
         let request = sent.input.clone().unwrap();
         assert!(!is_steer(&mut realm, bo, &request));
@@ -1541,48 +1400,15 @@ fn a_chief_sends_a_queued_notification_or_request_now() {
 
 #[test]
 fn a_chief_sends_a_queued_response_now() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
-    let conversation = realm
-        .chief(|cx| Ok(Ok(current(cx, &env(), lead)?)))
-        .unwrap();
-    realm
-        .chief(|cx| {
-            let mark = Mark::Response(From {
-                from: bo,
-                author: "bo".into(),
-                text: "Done.".into(),
-                at: cx.at,
-                images: Vec::new(),
-            });
-            inputs::keep(
-                cx,
-                Keep {
-                    conversation,
-                    request: "response:1".into(),
-                    kind: InputKind::Response,
-                    task: None,
-                    content: mark.heading().unwrap_or_default(),
-                    mark,
-                    steer: false,
-                    boundary: false,
-                },
-            )?;
-            Ok(Ok(()))
-        })
-        .unwrap();
+    let (mut realm, lead, bo) = two_agents();
+    keep_response(&mut realm, lead, bo);
     send_now_input(&mut realm, lead, "response:1").unwrap();
     assert!(is_steer(&mut realm, lead, "response:1"));
 }
 
 #[test]
 fn send_now_is_refused_for_a_message_a_stop_holds() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let sent = message_to(
         &mut realm,
         lead,
@@ -1601,10 +1427,7 @@ fn send_now_is_refused_for_a_message_a_stop_holds() {
 
 #[test]
 fn a_notification_stored_as_the_realm_keeps_it_is_taken_back() {
-    let mut realm = Realm::new();
-    let founded = realm.found("docs", "ada");
-    let (lead, bo) =
-        (founded.agent, realm.add_agent(&founded, "bo").agent);
+    let (mut realm, lead, bo) = two_agents();
     let sent = message_to(
         &mut realm,
         lead,
@@ -1639,24 +1462,19 @@ fn a_notification_stored_as_the_realm_keeps_it_is_taken_back() {
 
 #[test]
 fn lines_a_stop_holds_do_not_make_the_agent_busy() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, running) = running_turn();
     let conversation = running.conversation;
     let _queued = queue_to(&mut realm, lead, "r2");
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     // The running turn ends on its stop; the queued line is held.
-    inputs::settled(
-        realm.db(),
+    settle(
+        &mut realm,
         conversation,
         &running.request,
         Status::Unanswered,
         Some("aborted"),
-        None,
-    )
-    .unwrap();
+    );
     assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
     // It waits for a chief, and runs again once resumed.
     realm.chief(|cx| Ok(Ok(resume(cx, lead)?))).unwrap();
@@ -1665,10 +1483,7 @@ fn lines_a_stop_holds_do_not_make_the_agent_busy() {
 
 #[test]
 fn a_turn_a_stop_has_not_ended_still_makes_the_agent_busy() {
-    let mut realm = Realm::new();
-    let lead = realm.found("docs", "ada").agent;
-    let running = say_to(&mut realm, lead, "r1");
-    run(&mut realm, &running);
+    let (mut realm, lead, _running) = running_turn();
     realm.chief(|cx| Ok(Ok(stop(cx, lead, &[])?))).unwrap();
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
 }

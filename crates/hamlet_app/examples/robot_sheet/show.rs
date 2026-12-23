@@ -4,37 +4,28 @@ use bevy::prelude::*;
 use hamlet_realm::keeper::{
     Act, Keeper, Kit, Motion, Trip, spawn_agent,
 };
-use hamlet_realm::{Clock, WorldCamera};
+use hamlet_realm::sky::SkySettings;
+use hamlet_realm::{Clock, Hour, Stage, WorldCamera};
 
 use crate::sets;
-use crate::style::scene::Terrain;
 
 #[derive(Resource)]
 pub struct Sets(pub Vec<sets::Set>);
 
-/// The set on show, if any.
+/// The set on show.
 #[derive(Resource)]
 pub struct Show {
-    pub set: Option<usize>,
+    pub set: usize,
     /// Its cast has yet to be spawned.
     pub fresh: bool,
-    /// True when the cast's lanterns light the ground.
-    pub lights: bool,
 }
 
-/// One of a set's cast.
-#[derive(Component)]
-pub struct Extra;
-
-/// The motions an extra has yet to play, each with its clock time.
+/// The motions a robot has yet to play, each with its clock time.
 #[derive(Component)]
 pub struct Script {
     lines: Vec<(f32, Act)>,
     next: usize,
 }
-
-/// The middle of every set: open grass in front of the stall.
-const SET_AT: Vec3 = Vec3::new(1.3, 0.0, 4.6);
 
 /// Swaps the cast when the set changes.
 pub fn cast(
@@ -43,29 +34,28 @@ pub fn cast(
     sets: Res<Sets>,
     mut kit: ResMut<Kit>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    terrain: Res<Terrain>,
     motion: Res<Motion>,
-    extras: Query<Entity, With<Extra>>,
+    sky: Res<SkySettings>,
+    mut hour: ResMut<Hour>,
+    mut stage: ResMut<Stage>,
+    robots: Query<Entity, With<Script>>,
 ) {
     if !show.fresh {
         return;
     }
     show.fresh = false;
-    for e in &extras {
-        commands.entity(e).despawn();
+    for robot in &robots {
+        commands.entity(robot).despawn();
     }
-    let Some(set) = show.set.map(|i| &sets.0[i]) else {
-        return;
-    };
-    kit.lamps_cast_light = show.lights;
-    let ground = |p: Vec2| {
-        let (x, z) = (SET_AT.x + p.x, SET_AT.z + p.y);
-        Vec3::new(x, terrain.ground_y(x, z), z)
-    };
+    let set = &sets.0[show.set];
+    hour.0 = Some(sky.held(set.night));
+    stage.night = set.night;
+    kit.lamps_cast_light = true;
+    let ground = |at: Vec2| Vec3::new(at.x, 0.0, at.y);
     for actor in &set.cast {
         let at = Transform::from_translation(ground(actor.at))
             .with_rotation(Quat::from_rotation_y(actor.yaw));
-        let e = spawn_agent(
+        let robot = spawn_agent(
             &mut commands,
             &kit,
             &mut materials,
@@ -73,13 +63,10 @@ pub fn cast(
             at,
             actor.born,
         );
-        commands.entity(e).insert((
-            Extra,
-            Script {
-                lines: actor.script.clone(),
-                next: 0,
-            },
-        ));
+        commands.entity(robot).insert(Script {
+            lines: actor.script.clone(),
+            next: 0,
+        });
         if let Some((way, depart)) = &actor.trip {
             let way = std::iter::once(actor.at)
                 .chain(way.iter().copied())
@@ -89,38 +76,22 @@ pub fn cast(
             if let Some(haste) = actor.haste {
                 trip.speed = haste;
             }
-            commands.entity(e).insert(trip);
+            commands.entity(robot).insert(trip);
         }
     }
 }
 
-/// Plays each extra's script up to the present, and keeps the
-/// scene's own robots out of a set.
+/// Plays each robot's script up to the present.
 pub fn direct(
     clock: Res<Clock>,
-    show: Res<Show>,
-    mut extras: Query<(&mut Keeper, &mut Script)>,
-    mut others: Query<
-        &mut Visibility,
-        (With<Keeper>, Without<Extra>),
-    >,
+    mut robots: Query<(&mut Keeper, &mut Script)>,
 ) {
-    for (mut keeper, mut script) in &mut extras {
+    for (mut keeper, mut script) in &mut robots {
         while let Some(&(at, act)) = script.lines.get(script.next)
             && at <= clock.t
         {
             keeper.play(act, at);
             script.next += 1;
-        }
-    }
-    let want = if show.set.is_some() {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
-    for mut v in &mut others {
-        if *v != want {
-            *v = want;
         }
     }
 }
@@ -129,18 +100,23 @@ pub fn direct(
 pub fn aim(
     show: Res<Show>,
     sets: Res<Sets>,
-    mut camera: Single<&mut Transform, With<WorldCamera>>,
+    camera: Single<
+        (&mut Transform, &mut DistanceFog),
+        With<WorldCamera>,
+    >,
 ) {
-    let Some(set) = show.set.map(|i| &sets.0[i]) else {
-        return;
-    };
-    let focus = SET_AT + set.focus;
+    let set = &sets.0[show.set];
     let pitch = set.pitch.to_radians();
     let back = Vec3::new(
         set.orbit.sin() * pitch.cos(),
         pitch.sin(),
         set.orbit.cos() * pitch.cos(),
     );
-    **camera = Transform::from_translation(focus + set.dist * back)
-        .looking_at(focus, Vec3::Y);
+    let (mut at, mut fog) = camera.into_inner();
+    *at = Transform::from_translation(set.focus + set.dist * back)
+        .looking_at(set.focus, Vec3::Y);
+    fog.falloff = FogFalloff::Linear {
+        start: set.dist * 1.15,
+        end: set.dist * 1.15 + 62.0,
+    };
 }

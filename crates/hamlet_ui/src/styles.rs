@@ -401,23 +401,6 @@ pub fn side_scroll(
         .min_height(px(0.0))
 }
 
-/// A row of a rail of providers: `face` and `name` on one line, small
-/// and bold, lit under the pointer or the focus, and as `state` says.
-pub fn rail_item(
-    face: impl View,
-    name: impl Into<Prop<String>>,
-    state: RailRow,
-) -> impl View {
-    menu_item(
-        row((face, one_line(label(name))))
-            .gap(8.0)
-            .align(AlignItems::Center)
-            .width(percent(100.0)),
-    )
-    .padding(UiRect::horizontal(px(8.0)))
-    .rules(rail_rules(state))
-}
-
 /// The shared look and interaction of a provider rail's row.
 pub fn rail_rules(
     state: RailRow,
@@ -948,9 +931,6 @@ pub fn status_pill(
     })
 }
 
-/// The side of the circle of a [`status_summary`].
-const SUMMARY_CIRCLE: f32 = 30.0;
-
 /// `which` in a solid circle `size` wide, in the hue of `kind`, with
 /// a soft halo of the same hue around it, a fifth of `size` wide.
 /// What is in progress is lighter: its open ring in the mark of its
@@ -995,31 +975,6 @@ pub fn status_mark(
             .justify(JustifyContent::Center)
             .align(AlignItems::Center)
             .boxed()
-    })
-}
-
-/// The head of an outcome: [`status_mark`] of `which` and `kind`,
-/// beside a bold `title` and a dim `line` under it.
-pub fn status_summary(
-    which: Glyph,
-    kind: StatusKind,
-    title: impl Into<Prop<String>>,
-    line: impl Into<Prop<String>>,
-) -> impl View {
-    let (title, line) = (title.into(), line.into());
-    with_cx(move |cx| {
-        let theme = cx.theme();
-        let halo = status_mark(which, kind, SUMMARY_CIRCLE);
-        let words = column((
-            label(title).bold(true),
-            label(line).tone(Tone::Dim).size(theme.text.small),
-        ))
-        .gap(2.0)
-        .grow(1.0)
-        .min_width(px(0.0));
-        row((halo, words))
-            .gap(theme.space.gap)
-            .align(AlignItems::Center)
     })
 }
 
@@ -1480,18 +1435,6 @@ pub fn link_row(cx: &mut Cx) {
         })
         .transition(HamletTheme::interact)
         .apply(cx);
-}
-
-/// A card that leads into a part of something: its name under
-/// `mark`, what it holds and a mark that it opens. `act` takes it.
-pub fn nav_card(
-    mark: impl View + 'static,
-    title: &'static str,
-    holds: impl Into<Prop<String>>,
-    act: impl Fn(&mut World) + Send + Sync + 'static,
-) -> AnyView {
-    nav_item(mark, title, Some(holds.into()), None, button, act)
-        .boxed()
 }
 
 /// The same as a row of a list, with no border about it, and what it

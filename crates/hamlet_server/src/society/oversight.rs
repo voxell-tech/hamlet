@@ -4,10 +4,7 @@ pub(crate) mod gate;
 pub(crate) mod overview;
 
 use anyhow::{Context, Result};
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_protocol::client::{
     self as protocol, Choice, Lasting, Questions, WaitDanger,
     WaitDetail,
@@ -19,7 +16,6 @@ use hamlet_store::ids::{
 };
 use hamlet_store::schema::wait;
 use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::conversations::{self, Kind};
 use crate::realm::change::Change;
@@ -27,80 +23,46 @@ use crate::society::addresses::{self, wire_agent, wire_profile};
 use crate::society::oversight::overview::Overview;
 use crate::society::{hamlet_agents, workers};
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum WaitKind {
-    /// A call the gate holds for a chief to let run.
-    Approval,
-    /// A turn that failed, which a chief can only dismiss.
-    Fault,
-    /// `request_chief`'s questions.
-    Question,
-    /// An objection to a chief's instruction.
-    Objection,
-    /// A profile an agent made, waiting at the harbor to be let
-    /// into the Hall.
-    Newcomer,
-    /// An MCP server an agent asks a chief to add (C36).
-    McpServer,
+hamlet_store::named_text! {
+    pub(crate) enum WaitKind {
+        /// A call the gate holds for a chief to let run.
+        Approval,
+        /// A turn that failed, which a chief can only dismiss.
+        Fault,
+        /// `request_chief`'s questions.
+        Question,
+        /// An objection to a chief's instruction.
+        Objection,
+        /// A profile an agent made, waiting at the harbor to be let
+        /// into the Hall.
+        Newcomer,
+        /// An MCP server an agent asks a chief to add (C36).
+        McpServer,
+    }
 }
-hamlet_store::named_text!(WaitKind);
 
-/// What an approval would let through.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Danger {
-    Network,
-    Unconfined,
-    /// An act a chief keeps for itself (H22), or one of a burst of
-    /// ends and merges.
-    Reserved,
-    /// An edit in a hamlet's folder that the agent's permissions
-    /// hold.
-    Edit,
-    /// A command that the agent's permissions hold.
-    Command,
-    /// Files sent to another agent, over the cap of one send.
-    Send,
-    /// A call of an MCP tool that may change something outside the
-    /// realm (C36).
-    Act,
-    /// A folder an agent proposes for its hamlet to work on.
-    Folder,
+hamlet_store::named_text! {
+    /// What an approval would let through.
+    pub(crate) enum Danger {
+        Network,
+        Unconfined,
+        /// An act a chief keeps for itself (H22), or one of a burst of
+        /// ends and merges.
+        Reserved,
+        /// An edit in a hamlet's folder that the agent's permissions
+        /// hold.
+        Edit,
+        /// A command that the agent's permissions hold.
+        Command,
+        /// Files sent to another agent, over the cap of one send.
+        Send,
+        /// A call of an MCP tool that may change something outside the
+        /// realm (C36).
+        Act,
+        /// A folder an agent proposes for its hamlet to work on.
+        Folder,
+    }
 }
-hamlet_store::named_text!(Danger);
 
 impl Danger {
     /// The words after the agent's name.
@@ -154,44 +116,27 @@ impl Danger {
     }
 }
 
-/// How a wait ended: a chief's answer, or the agent that raised it
-/// gone.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Ruling {
-    Allow,
-    Always,
-    Deny,
-    Go,
-    Withdraw,
-    Reply,
-    Dismiss,
-    /// A newcomer was let into the Hall.
-    Welcome,
-    /// The turn that raised it was stopped.
-    Stopped,
-    /// The agent that raised it ended.
-    Ended,
-    /// A rewind took the turn that raised it back.
-    Rewound,
+hamlet_store::named_text! {
+    /// How a wait ended: a chief's answer, or the agent that raised it
+    /// gone.
+    pub(crate) enum Ruling {
+        Allow,
+        Always,
+        Deny,
+        Go,
+        Withdraw,
+        Reply,
+        Dismiss,
+        /// A newcomer was let into the Hall.
+        Welcome,
+        /// The turn that raised it was stopped.
+        Stopped,
+        /// The agent that raised it ended.
+        Ended,
+        /// A rewind took the turn that raised it back.
+        Rewound,
+    }
 }
-hamlet_store::named_text!(Ruling);
 
 impl Ruling {
     pub fn of(choice: &Choice) -> Self {
@@ -355,6 +300,33 @@ pub(crate) struct Raise {
     pub server: Option<Asked>,
     /// The plain words of an approval.
     pub overview: Option<Overview>,
+}
+
+impl Raise {
+    /// A wait of `kind` that `agent` raises about `about`, with only
+    /// the `answers` a chief may give.
+    pub fn new(
+        kind: WaitKind,
+        agent: AgentId,
+        about: String,
+        answers: Vec<Choice>,
+    ) -> Self {
+        Self {
+            kind,
+            danger: None,
+            agent,
+            profile: None,
+            conversation: None,
+            task: None,
+            about,
+            change: None,
+            answers,
+            questions: None,
+            setup: None,
+            server: None,
+            overview: None,
+        }
+    }
 }
 
 /// An MCP server an agent requests: its name and its entry.

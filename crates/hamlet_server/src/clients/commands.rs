@@ -212,9 +212,9 @@ fn said(world: &mut World) -> bevy_ecs::error::Result {
         .collect::<Vec<_>>();
     taken.into_iter().try_for_each(
         |FromClient {
-             client,
-             request: ChiefCommand(say),
-         }| run(world, client, say),
+             from,
+             message: ChiefCommand(say),
+         }| run(world, from, say),
     )
 }
 
@@ -286,7 +286,7 @@ fn answered(
     // A command may write what no change publishes, such as a
     // revoked grant.
     core.publish();
-    core.answer(client, crate::clients::check::reply(&id, answer))
+    core.reply(client, &id, answer)
 }
 
 /// `/hand`, `/hamlet` and `/agent`, which the client handles.

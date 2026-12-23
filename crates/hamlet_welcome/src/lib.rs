@@ -412,20 +412,9 @@ fn answered(response: On<Response>, mut commands: Commands) {
             .requests
             .remove(&response.to);
         let Some(asked) = asked else { return };
-        let failure = match &response.message {
-            protocol::ServerMessage::Fault(fault) => {
-                Some(fault.text.clone())
-            }
-            protocol::ServerMessage::Reply(reply)
-                if reply.kind == protocol::ReplyKind::Error =>
-            {
-                Some(reply.text.clone())
-            }
-            _ => None,
-        };
-        if let Some(problem) = failure {
+        if let Some(problem) = response.message.rejection() {
             let mut welcome = world.resource_mut::<Welcome>();
-            welcome.problem = Some(problem);
+            welcome.problem = Some(problem.into());
             welcome.asking = false;
             welcome.trying = false;
             return;
@@ -578,12 +567,10 @@ mod server_tests {
     use bevy::ecs::hierarchy::Children;
     use bevy::ecs::query::With;
     use bevy::text::EditableText;
-    use hamlet_core::fynix::mount;
     use hamlet_core::protocol::client as protocol;
     use hamlet_core::testing::{
         all_words, connect, incoming, press, press_and_update, sent,
     };
-    use hamlet_core::ui::theme::HamletTheme;
 
     use super::*;
 
@@ -601,16 +588,13 @@ mod server_tests {
     fn a_later_state_does_not_reopen_the_welcome_page() {
         let mut app = welcome_app();
         connect(&mut app, true);
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "I'll Set This Up Later");
         let mut state = hamlet_core::testing::realm::state();
         state.settings.unset = true;
         // Differs from the held settings, so they read as changed.
         state.settings.link.words = Some("Changed".into());
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         assert!(!all_words(&mut app).contains("Welcome to Hamlet"));
     }
@@ -674,7 +658,7 @@ mod server_tests {
         let mut app = welcome_app();
         connect(&mut app, true);
         providers(&mut app);
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "Anthropic");
         press_and_update(&mut app, "Continue with Anthropic");
         // Nothing is sent before Continue.
@@ -734,7 +718,7 @@ mod server_tests {
         );
         connect(&mut app, true);
         providers(&mut app);
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "Continue with ChatGPT");
         let start = sent(&mut app).remove(0);
         for url in [
@@ -777,7 +761,7 @@ mod server_tests {
         app.world_mut().resource_mut::<Welcome>().step = Step::Models;
         app.world_mut().resource_mut::<Welcome>().models =
             vec!["local::small".into()];
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "small");
         press_and_update(&mut app, "Continue");
         let edit = sent(&mut app).remove(0);
@@ -803,7 +787,7 @@ mod server_tests {
         app.world_mut().resource_mut::<Welcome>().step = Step::Models;
         app.world_mut().resource_mut::<Welcome>().models =
             vec!["local::small".into()];
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "small");
         press_and_update(&mut app, "Continue");
         let edit = sent(&mut app).remove(0);
@@ -835,7 +819,7 @@ mod server_tests {
         let mut app = welcome_app();
         connect(&mut app, true);
         providers(&mut app);
-        mount::<HamletTheme>(app.world_mut(), view());
+        hamlet_core::testing::mount(&mut app, view());
         press_and_update(&mut app, "Continue with ChatGPT");
         let start = sent(&mut app).remove(0);
         press_and_update(&mut app, "Cancel Sign-In");

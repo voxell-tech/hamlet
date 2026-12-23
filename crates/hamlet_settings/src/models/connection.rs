@@ -42,16 +42,10 @@ fn checked(response: On<Response>, mut test: ResMut<ConnectionTest>) {
     if test.request.as_ref() != Some(&response.to) {
         return;
     }
-    match &response.message {
-        protocol::ServerMessage::Reply(reply) => {
-            test.words.clone_from(&reply.text);
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            test.words.clone_from(&fault.text);
-        }
-        _ => return,
+    if let Some(words) = response.message.words() {
+        test.words = words.into();
+        test.request = None;
     }
-    test.request = None;
 }
 
 /// The default model's connection check and its received answer.

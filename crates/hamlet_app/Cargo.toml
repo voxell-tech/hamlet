@@ -61,7 +61,7 @@ hot-reload = ["hamlet_assets/hot-reload"]
 dictation = ["hamlet_hub/dictation"]
 
 [[example]]
-name = "style_test"
+name = "robot_sheet"
 
 [[example]]
 name = "town_gen"

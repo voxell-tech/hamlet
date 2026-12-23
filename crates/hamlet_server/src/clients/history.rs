@@ -29,7 +29,7 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let profile = ProfileId(i64::try_from(profile.0)?);
         if let Err(rejection) = self.may_read(profile)? {
-            return self.answer(client, reply(&id, Err(rejection)));
+            return self.reply(client, &id, Err(rejection));
         }
         let path = self.realm.layout().repository(profile);
         let db = self.realm.store().connection();
@@ -72,7 +72,7 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let profile = ProfileId(i64::try_from(profile.0)?);
         if let Err(rejection) = self.may_read(profile)? {
-            return self.answer(client, reply(&id, Err(rejection)));
+            return self.reply(client, &id, Err(rejection));
         }
         let db = self.realm.store().connection();
         let (of, missing) = match of {

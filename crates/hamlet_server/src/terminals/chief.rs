@@ -1,38 +1,21 @@
 //! The chief's terminal requests.
 
-use bevy_ecs::error::Result;
-use bevy_ecs::message::Messages;
-use bevy_ecs::system::ResMut;
+use anyhow::Result;
 use hamlet_os::process::pty::Size;
-use hamlet_protocol::client::{
-    Reply, ReplyKind, RequestId, ServerMessage,
-    Terminal as TerminalRequest,
-};
+use hamlet_protocol::client::Terminal as TerminalRequest;
 
 use super::screen::lock;
 use super::shell::{Key, open};
 use crate::calls::tool_runs::Cancelled;
-use crate::clients::handlers::FromClient;
+use crate::clients::check::reply;
 use crate::core::Core;
 
-/// Answers the chief's terminal requests from the clients.
-pub(super) fn answer_requests(
-    mut received: ResMut<Messages<FromClient<TerminalRequest>>>,
-    mut core: Core,
-) -> Result {
-    received
-        .drain()
-        .try_for_each(|FromClient { client, request }| {
-            answer_request(&mut core, client, request)
-        })
-}
-
 /// Answers the chief's terminal request from `client`.
-fn answer_request(
-    core: &mut Core<'_, '_>,
+pub(super) fn answer_request(
+    core: &mut Core,
     client: u64,
     request: TerminalRequest,
-) -> Result {
+) -> Result<()> {
     let answers = match request {
         TerminalRequest::Open { cols, id, rows } => {
             let terminal = open(core, Size { rows, cols });
@@ -65,7 +48,7 @@ fn answer_request(
         TerminalRequest::Watch { id, terminal } => {
             match core.terminals.watch(client, &terminal, Some(&id)) {
                 Some(output) => vec![output],
-                None => vec![said(&id, Err(gone(&terminal)))],
+                None => vec![reply(&id, Err(gone(&terminal)))],
             }
         }
         TerminalRequest::Unwatch { terminal } => {
@@ -82,12 +65,12 @@ fn answer_request(
                 Err(gone(&terminal))
             };
             core.publish();
-            vec![said(&id, result)]
+            vec![reply(&id, result)]
         }
         TerminalRequest::Cancel { call, id, terminal } => {
             let result = cancel_call(core, &terminal, &call);
             core.publish();
-            vec![said(&id, result)]
+            vec![reply(&id, result)]
         }
         TerminalRequest::Rename { id, name, terminal } => {
             let name = name.trim();
@@ -99,7 +82,7 @@ fn answer_request(
                 Err(gone(&terminal))
             };
             core.publish();
-            vec![said(&id, result)]
+            vec![reply(&id, result)]
         }
     };
     for answer in answers {
@@ -145,27 +128,6 @@ fn cancel_call(
         }
         Err(error) => Err(format!("{error:#}")),
     }
-}
-
-/// The reply to request `id`: a notice, or an error in words.
-fn said(
-    id: &RequestId,
-    result: Result<String, String>,
-) -> ServerMessage {
-    let (kind, text) = match result {
-        Ok(text) => (ReplyKind::Notice, text),
-        Err(text) => (ReplyKind::Error, text),
-    };
-    ServerMessage::Reply(Reply {
-        file: None,
-        files: Vec::new(),
-        image: None,
-        images: Vec::new(),
-        to: id.clone(),
-        kind,
-        text,
-        upload: None,
-    })
 }
 
 fn gone(terminal: &str) -> String {

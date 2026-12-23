@@ -2,95 +2,73 @@
 //! its reason (H17).
 
 use anyhow::Result;
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_store::Db;
 use hamlet_store::ids::{
     Actor, AgentId, HamletId, ProfileId, TaskId,
 };
 use hamlet_store::schema::decision;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::realm::change::Change;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum DecisionKind {
-    Founded,
-    NamedHamlet,
-    PlacedHamlet,
-    RemovedHamlet,
-    RestoredHamlet,
-    ErasedHamlet,
-    Tier,
-    Folder,
-    Access,
-    Limits,
-    ProfileMade,
-    /// A newcomer let into the Hall.
-    Welcomed,
-    /// A newcomer, or a profile sent back, kept at the harbor.
-    TurnedAway,
-    ProfileArchived,
-    ProfileRestored,
-    ProfileErased,
-    ProfileEdited,
-    ProfileNamed,
-    Tagged,
-    Reverted,
-    Forked,
-    /// A profile of the Hall made of what an agent has become.
-    MadeProfile,
-    Purged,
-    Added,
-    Ended,
-    Merged,
-    Split,
-    Restored,
-    Erased,
-    Seated,
-    Reparented,
-    Model,
-    Tools,
-    Allowance,
-    Pinned,
-    AgentNamed,
-    Adopted,
-    Purpose,
-    /// A chief took back a message another agent sent.
-    Withdrew,
-    /// A device was paired with the server (S32).
-    Paired,
-    /// A device was revoked (S33).
-    Revoked,
-    // Channels are gone; their decisions are kept and read as they
-    // were.
-    Channel,
-    Unchannel,
-    ChannelAgreed,
-    ChannelRefused,
+hamlet_store::named_text! {
+    pub(crate) enum DecisionKind {
+        Founded,
+        NamedHamlet,
+        PlacedHamlet,
+        RemovedHamlet,
+        RestoredHamlet,
+        ErasedHamlet,
+        Tier,
+        Folder,
+        Access,
+        Limits,
+        ProfileMade,
+        /// A newcomer let into the Hall.
+        Welcomed,
+        /// A newcomer, or a profile sent back, kept at the harbor.
+        TurnedAway,
+        ProfileArchived,
+        ProfileRestored,
+        ProfileErased,
+        ProfileEdited,
+        ProfileNamed,
+        Tagged,
+        Reverted,
+        Forked,
+        /// A profile of the Hall made of what an agent has become.
+        MadeProfile,
+        Purged,
+        Added,
+        Ended,
+        Merged,
+        Split,
+        Restored,
+        Erased,
+        Seated,
+        Reparented,
+        Model,
+        Tools,
+        Allowance,
+        Pinned,
+        AgentNamed,
+        Adopted,
+        Purpose,
+        /// A chief took back a message another agent sent.
+        Withdrew,
+        /// A device was paired with the server (S32).
+        Paired,
+        /// A device was revoked (S33).
+        Revoked,
+        // Channels are gone; their decisions are kept and read as they
+        // were.
+        Channel,
+        Unchannel,
+        ChannelAgreed,
+        ChannelRefused,
+    }
 }
-hamlet_store::named_text!(DecisionKind);
 
 /// A decision to keep.
 #[derive(Clone, Debug, Default)]

@@ -16,6 +16,7 @@ pub mod platform;
 pub mod providers;
 pub mod rainbow;
 pub mod range;
+pub mod renaming;
 pub mod search;
 pub mod secret;
 pub mod shimmer;

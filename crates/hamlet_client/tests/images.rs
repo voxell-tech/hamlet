@@ -11,16 +11,7 @@ fn reply(
     to: &protocol::RequestId,
     kind: protocol::ReplyKind,
 ) -> protocol::Reply {
-    protocol::Reply {
-        to: to.clone(),
-        kind,
-        text: String::new(),
-        upload: None,
-        file: None,
-        files: Vec::new(),
-        image: None,
-        images: Vec::new(),
-    }
+    protocol::Reply::new(to.clone(), kind, "")
 }
 
 #[test]

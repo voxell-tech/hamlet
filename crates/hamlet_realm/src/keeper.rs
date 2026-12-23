@@ -29,6 +29,7 @@ pub use self::who::{Emblem, Hat, Paint, Who};
 /// The robots' walk, and their poses each frame.
 pub fn plugin(app: &mut App) {
     app.init_resource::<Motion>()
+        .init_resource::<crate::generator::DetailSettings>()
         .add_systems(Update, animate.in_set(crate::Step::Robots));
 }
 
@@ -82,12 +83,6 @@ impl KeeperState {
             Self::Fault => Self::Failed,
             Self::Failed => Self::Rest,
         }
-    }
-
-    /// True when this state moves by itself, so frames must keep
-    /// coming.
-    pub fn is_animated(self) -> bool {
-        matches!(self, Self::Working | Self::Waiting | Self::Fault)
     }
 }
 

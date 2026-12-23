@@ -30,7 +30,7 @@ impl Core<'_, '_> {
     ) -> Result<()> {
         let id = edit_id(&edit).clone();
         let answer = self.edited(edit)?;
-        self.answer(client, reply(&id, answer))
+        self.reply(client, &id, answer)
     }
 
     /// Makes the chief's edit of one document.
@@ -263,8 +263,7 @@ impl Core<'_, '_> {
                     Actor::Chief(chief),
                     agent,
                 )? {
-                    return self
-                        .answer(client, reply(&id, Err(rejection)));
+                    return self.reply(client, &id, Err(rejection));
                 }
                 let conversation = self
                     .change(Actor::Chief(chief), |cx, env| {

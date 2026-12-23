@@ -19,7 +19,7 @@ use crate::knowledge::versions::versions;
 use crate::realm::change::{Done, done, reject};
 use crate::realm::jobs;
 use crate::society::addresses::{self, Reach};
-use crate::society::hall::{self, CHARACTER_MOST};
+use crate::society::hall::{self, CHARACTER_MOST, Housing};
 use crate::society::rejection::Rejection;
 use crate::society::{authority, hamlet_agents, names};
 
@@ -157,39 +157,31 @@ impl Core<'_, '_> {
                         addresses::profile_name_of(cx.db, profile)?;
                     Ok(Ok(format!("The profile is {named} now.")))
                 }),
-            Called::Welcome(Welcome { reason, .. }) => {
+            called => {
+                let (housing, reason) = match called {
+                    Called::Welcome(Welcome { reason, .. }) => {
+                        (Housing::Welcome, reason)
+                    }
+                    Called::TurnAway(TurnAway { reason, .. }) => {
+                        (Housing::TurnAway, reason)
+                    }
+                    Called::RemoveProfile(RemoveProfile {
+                        reason,
+                        ..
+                    }) => (Housing::Remove, reason),
+                    Called::RestoreProfile(RestoreProfile {
+                        reason,
+                        ..
+                    }) => (Housing::Restore, reason),
+                    Called::EraseProfile(_) => {
+                        (Housing::Erase, String::new())
+                    }
+                    _ => reject!(unsupported(call)),
+                };
                 self.carry(call, |cx, _| {
-                    Ok(hall::welcome(cx, profile, &reason)?.map(
-                        |()| format!("{shown} moved into the Hall."),
-                    ))
+                    housing.make(cx, profile, &reason)
                 })
             }
-            Called::TurnAway(TurnAway { reason, .. }) => {
-                self.carry(call, |cx, _| {
-                    Ok(hall::turn_away(cx, profile, &reason)?.map(
-                        |()| format!("{shown} waits at the harbor."),
-                    ))
-                })
-            }
-            Called::RemoveProfile(RemoveProfile {
-                reason, ..
-            }) => self.carry(call, |cx, _| {
-                Ok(hall::archive(cx, profile, &reason)?.map(|()| {
-                    format!("{shown} left the Hall, with its agents.")
-                }))
-            }),
-            Called::RestoreProfile(RestoreProfile {
-                reason, ..
-            }) => self.carry(call, |cx, _| {
-                Ok(hall::restore(cx, profile, &reason)?.map(|()| {
-                    format!("{shown} is back in the Hall.")
-                }))
-            }),
-            _ => self.carry(call, |cx, _| {
-                Ok(hall::erase(cx, profile)?.map(|()| {
-                    format!("{shown} was erased for good.")
-                }))
-            }),
         }
     }
 

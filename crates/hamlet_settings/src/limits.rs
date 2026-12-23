@@ -172,17 +172,11 @@ fn answered(response: On<Response>, mut book: ResMut<Book>) {
     else {
         return;
     };
-    let problem = match &response.message {
-        protocol::ServerMessage::Reply(reply) => (reply.kind
-            == protocol::ReplyKind::Error)
-            .then(|| reply.text.clone()),
-        protocol::ServerMessage::Fault(fault) => {
-            Some(fault.text.clone())
-        }
-        _ => return,
-    };
+    if response.message.words().is_none() {
+        return;
+    }
     field.pending = None;
-    field.problem = problem;
+    field.problem = response.message.rejection().map(String::from);
 }
 
 fn control(
@@ -715,10 +709,9 @@ mod tests {
             .unwrap()
             .0;
         *app.world_mut().resource_mut::<Part>() = part;
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(
-            app.world_mut(), panel(hamlet, |_| column(()).boxed())
+        hamlet_core::testing::mount(
+            &mut app,
+            panel(hamlet, |_| column(()).boxed()),
         );
         app.update();
         (app, hamlet)
@@ -783,16 +776,11 @@ mod tests {
             edits(&app)[0]["id"].as_str().unwrap().parse().unwrap();
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
+            protocol::ServerMessage::Reply(protocol::Reply::new(
                 to,
-                kind: protocol::ReplyKind::Error,
-                text: "The daily cost was rejected.".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+                protocol::ReplyKind::Error,
+                "The daily cost was rejected.",
+            )),
         );
         app.update();
         assert!(

@@ -884,7 +884,6 @@ mod tests {
     use bevy::ui::widget::ImageNode;
     use hamlet_core::testing::press_and_update;
     use hamlet_core::ui::styles::more_toggle;
-    use hamlet_core::ui::theme::HamletTheme;
     use hamlet_core::ui::widgets::icons::fold_mark;
 
     use super::*;
@@ -916,8 +915,8 @@ mod tests {
     fn a_fold_mark_turns_in_place_and_more_toggle_runs_its_act() {
         let mut app = panel_app();
         app.init_resource::<Open>().init_resource::<Pressed>();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             row((
                 fold_mark(10.0, resource::<Open, _>(|open| open.0)),
                 more_toggle("More", false, |world| {

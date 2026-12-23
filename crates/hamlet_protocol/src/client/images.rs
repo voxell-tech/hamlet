@@ -1,8 +1,7 @@
 //! Images a chief attaches to a line: sent in parts, kept by an id of
 //! their bytes, and fetched by it.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::RequestId;
 use crate::client::hash_id::hash_id;
@@ -16,17 +15,13 @@ hash_id! {
 
 /// An image a line carries, sent before it, and where in the line's
 /// text it sits.
-#[derive(
-    Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[derive(Eq)]
 pub struct AttachedImage {
     /// The byte offset into the line's text, on a character
     /// boundary and at most the text's length, where the image sits.
     /// Without one it goes after the text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "u64", range(max = 9_007_199_254_740_991_u64))]
+    #[schemars(range(max = 9_007_199_254_740_991_u64))]
     pub at: Option<u64>,
     pub id: ImageId,
 }
@@ -40,10 +35,7 @@ impl AttachedImage {
 
 /// Begins sending one image of `size` bytes; the reply names the
 /// upload its parts are sent under.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct PutImage {
     pub id: RequestId,
     #[schemars(range(max = 9_007_199_254_740_991_u64))]
@@ -52,10 +44,7 @@ pub struct PutImage {
 
 /// Sends base64 bytes of an image at a byte offset. The part that
 /// completes the image is answered with the image's id.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct PutImagePart {
     pub data: String,
     pub id: RequestId,
@@ -65,16 +54,9 @@ pub struct PutImagePart {
 
 /// What a model takes of images, as its listing says. A field left
 /// out is not limited.
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[derive(Default)]
+#[serde(rename_all = "snake_case")]
 pub struct ImageInput {
     /// The most bytes of one image; larger ones are made smaller.
     #[serde(
@@ -82,7 +64,7 @@ pub struct ImageInput {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[serde(deserialize_with = "crate::client::present")]
+    #[serde(deserialize_with = "crate::present")]
     #[schemars(with = "u64")]
     pub max_bytes: Option<u64>,
     /// The most pixels of an image's height; larger ones are made
@@ -92,7 +74,7 @@ pub struct ImageInput {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[serde(deserialize_with = "crate::client::present")]
+    #[serde(deserialize_with = "crate::present")]
     #[schemars(with = "u32")]
     pub max_height: Option<u32>,
     /// The most pixels of an image's width; larger ones are made
@@ -102,7 +84,7 @@ pub struct ImageInput {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[serde(deserialize_with = "crate::client::present")]
+    #[serde(deserialize_with = "crate::present")]
     #[schemars(with = "u32")]
     pub max_width: Option<u32>,
     /// The most images one line may carry.
@@ -111,7 +93,7 @@ pub struct ImageInput {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[serde(deserialize_with = "crate::client::present")]
+    #[serde(deserialize_with = "crate::present")]
     #[schemars(with = "u32")]
     pub per_line: Option<u32>,
 }
@@ -142,32 +124,18 @@ impl ImageInput {
 }
 
 /// How much of an image a read returns.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Default, Eq)]
 pub enum ImageSize {
     /// The image as it was sent.
     #[default]
-    #[serde(rename = "original")]
     Original,
     /// A small copy, enough to show the image among words.
-    #[serde(rename = "thumbnail")]
     Thumbnail,
 }
 
 /// An image's bytes, in base64.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ImageBytes {
     pub data: String,
     /// Its media type, such as `image/png`.

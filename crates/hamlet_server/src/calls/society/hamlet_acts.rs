@@ -9,9 +9,10 @@ use super::args::{
 use super::{Call, unsupported};
 use crate::core::Core;
 use crate::realm::change::{Done, checked, reject};
+use crate::society::hamlets::{self, HamletAct};
 use crate::society::limits::{self, Limit};
 use crate::society::rejection::Rejection;
-use crate::society::{authority, hamlets, spend};
+use crate::society::{authority, spend};
 
 impl Core<'_, '_> {
     pub(super) fn hamlet_tool(
@@ -52,28 +53,6 @@ impl Core<'_, '_> {
             reject!(Rejection::NotChief { hamlet: named });
         }
         match called {
-            Called::NameHamlet(NameHamlet { name, .. }) => self
-                .carry(call, |cx, _| {
-                    Ok(hamlets::rename(cx, &id, &name)?.map(|()| {
-                        format!("`{id}` is named {name} now.")
-                    }))
-                }),
-            Called::MoveHamlet(MoveHamlet { x, z, .. }) => self
-                .carry(call, |cx, _| {
-                    Ok(hamlets::place(cx, &id, x, z)?.map(|()| {
-                        format!("`{id}` is set down at {x}, {z}.")
-                    }))
-                }),
-            Called::SetTier(SetTier { tier, .. }) => {
-                self.carry(call, |cx, _| {
-                    Ok(hamlets::set_tier(cx, &id, i64::from(tier))?
-                        .map(|()| {
-                            format!(
-                                "`{id}` holds at most {tier} agents."
-                            )
-                        }))
-                })
-            }
             Called::SetFolder(SetFolder { folder, .. }) => {
                 let folder = (!folder.is_empty()).then_some(folder);
                 if let Some(folder) = &folder
@@ -101,25 +80,30 @@ impl Core<'_, '_> {
             Called::ResetBudget(_) => {
                 self.reset_budget(call, Some(id))
             }
-            Called::RemoveHamlet(RemoveHamlet { reason, .. }) => self
-                .carry(call, |cx, _| {
-                    Ok(hamlets::remove(cx, &id, &reason)?.map(|()| {
-                        format!(
-                            "`{id}` was removed and its agents \
-                             ended."
-                        )
-                    }))
-                }),
-            Called::RestoreHamlet(RestoreHamlet {
-                reason, ..
-            }) => self.carry(call, |cx, _| {
-                Ok(hamlets::restore(cx, &id, &reason)?
-                    .map(|()| format!("`{id}` is restored.")))
-            }),
-            _ => self.carry(call, |cx, _| {
-                Ok(hamlets::erase(cx, &id)?
-                    .map(|()| format!("`{id}` was erased for good.")))
-            }),
+            called => {
+                let act = match called {
+                    Called::NameHamlet(NameHamlet {
+                        name, ..
+                    }) => HamletAct::Rename(name),
+                    Called::MoveHamlet(MoveHamlet {
+                        x, z, ..
+                    }) => HamletAct::Place { x, z },
+                    Called::SetTier(SetTier { tier, .. }) => {
+                        HamletAct::Tier(i64::from(tier))
+                    }
+                    Called::RemoveHamlet(RemoveHamlet {
+                        reason,
+                        ..
+                    }) => HamletAct::Remove { reason },
+                    Called::RestoreHamlet(RestoreHamlet {
+                        reason,
+                        ..
+                    }) => HamletAct::Restore { reason },
+                    Called::EraseHamlet(_) => HamletAct::Erase,
+                    _ => reject!(unsupported(call)),
+                };
+                self.carry(call, |cx, _| act.make(cx, &id))
+            }
         }
     }
 

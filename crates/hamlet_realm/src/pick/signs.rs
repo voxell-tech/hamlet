@@ -7,7 +7,7 @@ use hamlet_core::client::realm::{AgentName, Lodging, Shown};
 use hamlet_society::pick::{Hovered, Names, Thing};
 
 use super::{Footprint, PickSettings};
-use crate::label::{self, Lens};
+use crate::label::{self, Lens, Plate};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, spawn).add_systems(
@@ -91,25 +91,7 @@ fn signs(
     for (thing, what) in &new {
         commands.spawn((
             Sign(thing),
-            Node {
-                position_type: PositionType::Absolute,
-                padding: UiRect::axes(px(7), px(2)),
-                border: UiRect::all(px(1)),
-                ..default()
-            },
-            BackgroundColor(PLATE),
-            BorderColor::all(EDGE),
-            UiTransform::default(),
-            ZIndex(-1),
-            Pickable::IGNORE,
-            Visibility::Hidden,
-            children![(
-                SignText,
-                Text::new(what.sign(&names)),
-                TextFont::from_font_size(12.0),
-                TextColor(INK),
-                Pickable::IGNORE,
-            )],
+            PLATE.label(SignText, what.sign(&names)),
         ));
     }
     let (camera, view) = lens.camera();
@@ -149,13 +131,16 @@ fn signs(
             continue;
         };
         let depth = label::depth(far, pick.signs_far);
-        transform.scale = Vec2::splat(depth.scale);
-        order.set_if_neq(depth.order);
-        plate.0 = PLATE.with_alpha(PLATE.alpha() * depth.shown);
-        *edge = BorderColor::all(EDGE.with_alpha(depth.shown));
+        PLATE.recede(
+            depth,
+            &mut transform,
+            &mut order,
+            &mut plate,
+            &mut edge,
+        );
         for child in children {
             if let Ok(mut ink) = texts.get_mut(*child) {
-                ink.0 = INK.with_alpha(depth.shown);
+                ink.0 = PLATE.ink.with_alpha(depth.shown);
             }
         }
         label::put(&mut node, label::above(computed, point, 4.0));
@@ -163,10 +148,10 @@ fn signs(
     }
 }
 
-/// A sign's plate, edge and words, at their nearest.
-const PLATE: Color = Color::srgba(0.004, 0.039, 0.075, 0.85);
-const EDGE: Color = Color::srgb(0.47, 0.353, 0.157);
-const INK: Color = Color::srgb(0.941, 0.902, 0.824);
+const PLATE: Plate = Plate {
+    edge: Color::srgb(0.47, 0.353, 0.157),
+    ink: Color::srgb(0.941, 0.902, 0.824),
+};
 
 /// Writes on each sign the name it shows, in the frame a name
 /// changes.

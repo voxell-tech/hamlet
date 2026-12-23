@@ -402,19 +402,17 @@ impl Core<'_, '_> {
                     let wait = oversight::raise(
                         cx,
                         Raise {
-                            kind: WaitKind::Approval,
                             danger: Some(danger),
-                            agent,
-                            profile: None,
                             conversation: Some(conversation),
                             task,
-                            about,
                             change: change.map(String::from),
-                            answers: danger.answers(),
-                            questions: None,
-                            setup: None,
-                            server: None,
                             overview,
+                            ..Raise::new(
+                                WaitKind::Approval,
+                                agent,
+                                about,
+                                danger.answers(),
+                            )
                         },
                     )?;
                     held::hold(cx.db, &runtime, &key, wait, change)?;

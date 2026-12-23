@@ -56,12 +56,32 @@ const ADDED: [(&str, &str, &str); 4] = [
     ),
 ];
 
-/// Stores a type as the text it converts into, read back by parsing
-/// it, as strum's `IntoStaticStr` and `EnumString` derive. The type
-/// derives `AsExpression` and `FromSqlRow` as `Text`.
+/// An enum kept in the database, and written in JSON, as its
+/// variant's name in kebab-case.
 #[macro_export]
 macro_rules! named_text {
-    ($type:ty) => {
+    ($(#[$meta:meta])* $vis:vis enum $type:ident { $($body:tt)* }) => {
+        #[derive(
+            Clone,
+            Copy,
+            Debug,
+            PartialEq,
+            Eq,
+            Hash,
+            ::serde::Serialize,
+            ::serde::Deserialize,
+            ::diesel::expression::AsExpression,
+            ::diesel::deserialize::FromSqlRow,
+            ::strum::IntoStaticStr,
+            ::strum::EnumString,
+            ::strum::Display,
+        )]
+        #[serde(rename_all = "kebab-case")]
+        #[strum(serialize_all = "kebab-case")]
+        #[diesel(sql_type = ::diesel::sql_types::Text)]
+        $(#[$meta])*
+        $vis enum $type { $($body)* }
+
         impl
             ::diesel::serialize::ToSql<
                 ::diesel::sql_types::Text,
@@ -150,7 +170,7 @@ impl Store {
         check(&mut db)
             .and_then(|()| add_columns(&mut db))
             .and_then(|()| grants_by_actor(&mut db))
-            .and_then(|()| drop_tool_switches(&mut db))
+            .and_then(|()| drop_unread_tables(&mut db))
             .and_then(|()| drop_channels(&mut db))
             .and_then(|()| add_watches(&mut db))
             .and_then(|()| add_devices(&mut db))
@@ -259,13 +279,6 @@ impl<'a> Tx<'a> {
         self.open = false;
         AnsiTransactionManager::commit_transaction(self.db)
     }
-
-    /// Ends the transaction leaving nothing of it, with the error a
-    /// drop cannot return.
-    pub fn rollback(mut self) -> QueryResult<()> {
-        self.open = false;
-        AnsiTransactionManager::rollback_transaction(self.db)
-    }
 }
 
 impl Deref for Tx<'_> {
@@ -333,10 +346,16 @@ fn missing(
     Ok(missing)
 }
 
-/// Drops the table of tools a parent turned off, which an older realm
-/// has: no agent's tools are turned off now.
-fn drop_tool_switches(db: &mut Db) -> Result<()> {
-    db.batch_execute("DROP TABLE IF EXISTS agent_tool_off;")?;
+/// Drops the tables an older realm has that nothing reads now: the
+/// tools a parent turned off, and the reflections and reviews, which
+/// their inputs and errands tell. A server from before this cannot
+/// read the database afterwards.
+fn drop_unread_tables(db: &mut Db) -> Result<()> {
+    db.batch_execute(
+        "DROP TABLE IF EXISTS agent_tool_off;
+         DROP TABLE IF EXISTS reflection;
+         DROP TABLE IF EXISTS review;",
+    )?;
     Ok(())
 }
 

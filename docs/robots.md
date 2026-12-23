@@ -4,8 +4,8 @@ The robots' motions, how one eases into the next and how robots differ. The
 code is `hamlet_realm/src/keeper/`. Everything is procedural: no models,
 textures or animation files.
 
-See it with `cargo run --example style_test`, then press N to step through the
-sets.
+See it with `cargo run --example robot_sheet`, then press N to step through the
+sets, or save stills of them with `-- --out <dir>`.
 
 ## How it works
 

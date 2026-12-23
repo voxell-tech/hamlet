@@ -408,17 +408,6 @@ CREATE TABLE item (
     UNIQUE (conversation, ordinal)
 ) STRICT;
 
--- A reflection asked of a chat (C5), with the task it runs under.
-CREATE TABLE reflection (
-    conversation INTEGER NOT NULL REFERENCES conversation(id),
-    request TEXT NOT NULL,
-    ordinal INTEGER NOT NULL,
-    count INTEGER NOT NULL CHECK (count >= 0),
-    task INTEGER NOT NULL REFERENCES task(id),
-    at INTEGER NOT NULL,
-    PRIMARY KEY (conversation, request)
-) STRICT, WITHOUT ROWID;
-
 -- A final answer that failed its check, and whether the chief was
 -- told.
 CREATE TABLE answer_fault (
@@ -497,16 +486,6 @@ CREATE TABLE objection (
     at INTEGER NOT NULL,
     ruling TEXT CHECK (ruling IS NULL OR ruling IN ('go', 'withdraw')),
     ruled_at INTEGER
-) STRICT;
-
--- A parent's review of a chief's instruction to an agent under it.
-CREATE TABLE review (
-    task INTEGER PRIMARY KEY REFERENCES task(id),
-    parent INTEGER NOT NULL REFERENCES agent(id),
-    conversation INTEGER REFERENCES conversation(id),
-    outcome TEXT CHECK (outcome IS NULL OR outcome IN
-        ('pass', 'object', 'skipped', 'failed')),
-    at INTEGER NOT NULL
 ) STRICT;
 
 -- A skill offered to the library. `tree` is the offered folder, kept

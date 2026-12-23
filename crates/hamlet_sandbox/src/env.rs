@@ -522,19 +522,6 @@ impl Env {
         Ok((file.into_file(), at.resolved))
     }
 
-    /// The text of a file, refused unless it is UTF-8, so that an
-    /// edit cannot write replacement characters back over it. A
-    /// byte-order mark is kept.
-    pub fn read_text(&self, path: &str) -> Result<String, FileError> {
-        let bytes = self.read_file(path)?;
-        String::from_utf8(bytes).map_err(|_| {
-            FileError::new(
-                Code::Invalid,
-                format!("{path} is not UTF-8 text"),
-            )
-        })
-    }
-
     /// Writes `content` over the file, making its folders.
     pub fn write_file(
         &self,
@@ -1054,8 +1041,8 @@ mod tests {
         symlink(&inside, &link).unwrap();
         env.write_file("link/nested/new.txt", "allowed\n").unwrap();
         assert_eq!(
-            env.read_text("link/nested/new.txt").unwrap(),
-            "allowed\n"
+            env.read_file("link/nested/new.txt").unwrap(),
+            b"allowed\n"
         );
         assert_eq!(
             fs::read_to_string(inside.join("nested/new.txt"))
@@ -1074,8 +1061,9 @@ mod tests {
                 {
                     written += 1;
                 }
-                if let Ok(text) = env.read_text("link/secret.txt") {
-                    leaked |= text == "hidden\n";
+                if let Ok(read_now) = env.read_file("link/secret.txt")
+                {
+                    leaked |= read_now == b"hidden\n";
                     read += 1;
                 }
             }

@@ -3,6 +3,7 @@
 //! turn.
 
 use anyhow::{Context, Result};
+use bevy_ecs::entity::Entity;
 use diesel::prelude::*;
 use hamlet_protocol::runtime::{Attempt, Selection, Usage};
 use hamlet_store::Db;
@@ -11,6 +12,7 @@ use hamlet_store::schema::{attempt, usage};
 
 use super::{inputs, models, tasks};
 use crate::conversations::{self, Conversation};
+use crate::core::Core;
 use crate::providers::Providers;
 use crate::realm::settings::EffectiveSettings;
 
@@ -23,6 +25,19 @@ pub(crate) fn conversation(
     conversations::by_handle(db, runtime, handle)?.with_context(
         || format!("{runtime} has no conversation {handle}"),
     )
+}
+
+impl Core<'_, '_> {
+    /// The conversation the runtime `from` knows as `handle`.
+    pub(crate) fn conversation_of(
+        &mut self,
+        from: Entity,
+        handle: &str,
+    ) -> Result<Conversation> {
+        let runtime = self.runtimes.id(from)?;
+        let db = self.realm.store().connection();
+        conversation(db, &runtime, handle)
+    }
 }
 
 /// Whether a model call may be made.

@@ -1,21 +1,16 @@
 //! Watched conversations: what the chief says and the transcripts and
 //! turns the server sends back.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::{
     AgentId, AttachedFile, AttachedImage, RequestId, UsageView,
 };
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Say {
     /// Whether the line's turn keeps the whole conversation, though
     /// it is past its compaction point (C28).
-    #[serde(rename = "deferCompaction")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub defer_compaction: bool,
     /// The files the line carries, each sent before it. They are
@@ -36,36 +31,21 @@ pub struct Say {
     pub to: AgentId,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Stop {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "AgentId")]
     pub agent: Option<AgentId>,
     pub id: RequestId,
 }
 
 /// Ends a stop's hold on `agent`, or on every agent the chief
 /// reaches.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Resume {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "AgentId")]
     pub agent: Option<AgentId>,
     pub id: RequestId,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Rewind {
     pub chat: ChatRef,
     pub id: RequestId,
@@ -73,10 +53,7 @@ pub struct Rewind {
 }
 
 /// Asks the agent's conversation to summarize its earlier part now.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Compact {
     pub id: RequestId,
     pub to: AgentId,
@@ -84,10 +61,7 @@ pub struct Compact {
 
 /// Takes back a queued line: the chief's own, a compaction, or a
 /// message another agent sent.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Withdraw {
     pub chat: ChatRef,
     pub id: RequestId,
@@ -98,10 +72,7 @@ pub struct Withdraw {
 /// Sends a chief's queued line into the agent's running turn now, as
 /// a steer. With no turn running it starts the next one. A line
 /// already sent, or one a stop holds, is refused.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct SteerNow {
     pub chat: ChatRef,
     pub id: RequestId,
@@ -109,59 +80,38 @@ pub struct SteerNow {
     pub item: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Retry {
     pub id: RequestId,
     pub to: AgentId,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Open {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub before: Option<String>,
     pub chat: ChatRef,
     pub id: RequestId,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Close {
     pub chat: ChatRef,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ChatRef {
     /// The agent whose conversation it is.
     pub with: AgentId,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Turn {
     pub chat: ChatRef,
     #[serde(rename = "ops")]
     pub operations: Vec<TranscriptOperation>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Transcript {
     pub chat: ChatRef,
     /// Whether the earlier part of the conversation is being
@@ -170,9 +120,6 @@ pub struct Transcript {
     pub compacting: bool,
     /// The tokens the model's context holds now, as last measured;
     /// none while unknown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "u64")]
     pub context: Option<u64>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub earlier: Option<String>,
@@ -182,42 +129,28 @@ pub struct Transcript {
     #[serde(deserialize_with = "Option::deserialize")]
     pub last: Option<LastActivity>,
     pub pending: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "RequestId")]
     pub to: Option<RequestId>,
     pub usage: UsageView,
     pub working: bool,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "op", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "op")]
 #[expect(
     clippy::large_enum_variant,
     reason = "a wire type; a box would show in every pattern"
 )]
 pub enum TranscriptOperation {
-    #[serde(rename = "add")]
     Add {
         item: Item,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "String")]
         replaces: Option<String>,
     },
-    #[serde(rename = "append")]
-    Append { item: String, text: String },
-    #[serde(rename = "close")]
+    Append {
+        item: String,
+        text: String,
+    },
     Close {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "AgentId")]
         agent: Option<AgentId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "Option<Change>")]
         change: Option<Option<Change>>,
         exit: i64,
         #[serde(deserialize_with = "Option::deserialize")]
@@ -226,7 +159,6 @@ pub enum TranscriptOperation {
         #[serde(deserialize_with = "Option::deserialize")]
         ms: Option<u64>,
     },
-    #[serde(rename = "status")]
     Status {
         /// Whether the earlier part of the conversation is being
         /// summarized.
@@ -234,9 +166,6 @@ pub enum TranscriptOperation {
         compacting: bool,
         /// The tokens the model's context holds now, as last
         /// measured; none while unknown.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "u64")]
         context: Option<u64>,
         /// Whether a chief's stop holds the queued turns.
         held: bool,
@@ -245,41 +174,27 @@ pub enum TranscriptOperation {
         pending: u64,
         working: bool,
     },
-    #[serde(rename = "usage")]
-    Usage { usage: UsageView },
+    Usage {
+        usage: UsageView,
+    },
     /// Removes an item, such as a queued line taken back.
-    #[serde(rename = "remove")]
-    Remove { item: String },
-    #[serde(rename = "reset")]
+    Remove {
+        item: String,
+    },
     Reset {},
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Item {
     pub at: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub author: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub chief: Option<String>,
     /// What changed, for an `event` item.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "ItemEvent")]
     pub event: Option<ItemEvent>,
     /// The files a chief's line carried.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<AttachedFile>,
     /// The agent a message is from, or the agent a merge brought in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "AgentId")]
     pub from: Option<AgentId>,
     pub id: String,
     /// The images a chief's line carried.
@@ -287,17 +202,11 @@ pub struct Item {
     pub images: Vec<AttachedImage>,
     pub kind: ItemKind,
     /// What a message from another agent is, beside its `author`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "ItemMessage")]
     pub message: Option<ItemMessage>,
     /// A line no turn has taken up yet. Queued items come last, in
     /// run order.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub queued: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "bool")]
     pub rewindable: Option<bool>,
     /// A queued line that steers: it was sent, or is sent next, into
     /// the running turn, and waits only for the runtime to place it.
@@ -306,102 +215,63 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steering: bool,
     pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "ItemTool")]
     pub tool: Option<ItemTool>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum ItemKind {
-    #[serde(rename = "user")]
     User,
-    #[serde(rename = "assistant")]
     Assistant,
-    #[serde(rename = "reasoning")]
     Reasoning,
-    #[serde(rename = "tool")]
     Tool,
-    #[serde(rename = "notice")]
     Notice,
-    #[serde(rename = "error")]
     Error,
-    #[serde(rename = "answered")]
     Answered,
     /// The summary of the conversation's earlier part.
-    #[serde(rename = "summary")]
     Summary,
     /// Another agent's conversation, brought in by a merge.
-    #[serde(rename = "merged")]
     Merged,
     /// A change to the agent, for people alone.
-    #[serde(rename = "event")]
     Event,
 }
 
 /// What a message from another agent is.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum ItemMessage {
-    #[serde(rename = "notification")]
     Notification,
-    #[serde(rename = "request")]
     Request,
-    #[serde(rename = "response")]
     Response,
     /// Why a request or a worker has no answer.
-    #[serde(rename = "error-response")]
     ErrorResponse,
 }
 
 /// A change to an agent shown between turns, never to the model.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "kind", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "kind")]
 pub enum ItemEvent {
     /// The model it runs, or how hard it thinks, changed by `by`.
-    #[serde(rename = "model")]
     Model {
         by: String,
         from: ItemModel,
         to: ItemModel,
     },
     /// Stopped by `by`, with `waiting` inputs held in its queue.
-    #[serde(rename = "stopped")]
     Stopped { by: String, waiting: u64 },
     /// The hold of a stop ended by `by`.
-    #[serde(rename = "resumed")]
     Resumed { by: String },
     /// A dream ended; `summary` is the first line of its answer.
-    #[serde(rename = "dreamed")]
     Dreamed { summary: String },
     /// A profile of the Hall, `profile`, was made of what it became.
-    #[serde(rename = "profile")]
     Profile { profile: String },
     /// The name it is shown by now.
-    #[serde(rename = "renamed")]
     Renamed { name: String },
     /// The provider's fast tier turned on or off.
-    #[serde(rename = "fast")]
     Fast { on: bool },
 }
 
 /// A model and its effort, as an event names them.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ItemModel {
     /// The catalogue's name of the model, `provider::id`.
     pub model: String,
@@ -410,15 +280,9 @@ pub struct ItemModel {
     pub effort: Option<crate::Effort>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ItemTool {
     /// The agent a society call sent to or started, once it ended.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "AgentId")]
     pub agent: Option<AgentId>,
     pub call: ToolCall,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -435,36 +299,25 @@ pub struct ItemTool {
 }
 
 /// What a tool call's row shows, read from its tool and arguments.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "kind", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "kind")]
 pub enum ToolCall {
     /// A notification to another agent, by the address it was sent
     /// to.
-    #[serde(rename = "notification")]
     Notification { to: String, text: String },
     /// A request to another agent, by the address it was sent to.
-    #[serde(rename = "request")]
     Request { to: String, text: String },
     /// A worker started on `task`.
-    #[serde(rename = "worker")]
     Worker { task: String },
     /// A shell command.
-    #[serde(rename = "command")]
     Command { command: String },
     /// A call on one file or folder.
-    #[serde(rename = "path")]
     Path { path: String },
     /// Any other call, shown by its `summary`.
-    #[serde(rename = "other")]
     Other,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Change {
     pub added: u64,
     pub count: String,
@@ -476,19 +329,14 @@ pub struct Change {
     pub total: u64,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ChangeLines {
     pub mark: ChangeLinesMark,
     #[schemars(length(max = 240))]
     pub text: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum ChangeLinesMark {
     #[serde(rename = " ")]
     Space,
@@ -498,10 +346,7 @@ pub enum ChangeLinesMark {
     Minus,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct LastActivity {
     pub at: u64,
     pub what: String,

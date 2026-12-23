@@ -8,14 +8,13 @@ use bevy::render::render_resource::{
 };
 use bevy::ui::UiSystems;
 use hamlet_core::assets::tint;
-use hamlet_core::client::realm::Lead;
 use hamlet_core::client::waits::{
     Choice, ChoiceExt, RaisedBy, Waiting,
 };
-use hamlet_society::pick::{TagAnswered, TagOpened, Thing};
+use hamlet_society::pick::{TagAnswered, TagOpened};
 
-use super::label::{self, Lens};
-use super::pick::{Footprint, Named, Pressable};
+use super::label::{self, Houses, Lens};
+use super::pick::Pressable;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<TagSettings>()
@@ -341,11 +340,7 @@ fn hang(
 fn place(
     settings: Res<TagSettings>,
     lens: Lens,
-    houses: Query<
-        (Entity, &Thing, &Footprint, &GlobalTransform),
-        With<Named>,
-    >,
-    leads: Query<(), With<Lead>>,
+    houses: Houses,
     mut tags: Query<(
         &NeedTag,
         &mut Node,
@@ -355,22 +350,9 @@ fn place(
 ) {
     let (camera, view) = lens.camera();
     for (tag, mut node, mut visibility, computed) in &mut tags {
-        // Only the first hamlet's lead lives in the cottage.
-        let own = Thing::House(tag.agent);
-        let hall = leads.contains(tag.agent);
         let point = houses
-            .iter()
-            .find(|(_, thing, ..)| **thing == own)
-            .or_else(|| {
-                houses.iter().find(|(_, thing, ..)| {
-                    hall && **thing == Thing::Cottage
-                })
-            })
-            .and_then(|(house, _, room, was)| {
-                let top = lens.stands(house, was).translation()
-                    + Vec3::Y * (room.height - room.lift);
-                camera.world_to_panel(&view, top)
-            });
+            .top(&lens, tag.agent)
+            .and_then(|top| camera.world_to_panel(&view, top));
         let Some(point) = point else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;

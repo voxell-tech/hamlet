@@ -4,7 +4,6 @@ use bevy::app::App;
 use hamlet_core::desktop::awake::KeepAwake;
 use hamlet_core::fynix::dock::DockTree;
 use hamlet_core::testing::settle;
-use hamlet_core::ui::theme::HamletTheme;
 use hamlet_settings::pages::SettingsPane;
 
 /// The panels over an empty dock.
@@ -24,10 +23,7 @@ pub(crate) fn settings_page(pane: Option<&'static str>) -> App {
     ))
     .init_resource::<KeepAwake>()
     .insert_resource(SettingsPane(pane));
-    hamlet_core::fynix::mount::<HamletTheme>(
-        app.world_mut(),
-        hamlet_settings::screen(),
-    );
+    hamlet_core::testing::mount(&mut app, hamlet_settings::screen());
     settle(&mut app);
     app
 }

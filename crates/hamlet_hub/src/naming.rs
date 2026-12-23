@@ -7,20 +7,17 @@ use bevy::app::{App, Update};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::event::EntityEvent;
-use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::observer::On;
-use bevy::ecs::query::{Added, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::schedule::common_conditions::resource_exists;
-use bevy::ecs::system::{Commands, Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Query, ResMut};
 use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
-use bevy::input_focus::{FocusCause, InputFocus};
+use bevy::input_focus::InputFocus;
 use bevy::picking::events::PointerClick;
 use bevy::picking::pointer::PointerButton;
-use bevy::text::EditableText;
 use bevy::ui::px;
 use hamlet_core::client::realm::{
     self as agents, Actions, HamletId, Kind, Left, Profile,
@@ -35,6 +32,9 @@ use hamlet_core::fynix::{
 };
 use hamlet_core::protocol::client as protocol;
 use hamlet_core::ui::styles::{bare, crumb_here, note, text_input};
+use hamlet_core::ui::widgets::renaming::{
+    NameKeys, focus_new, is_entered,
+};
 use hamlet_core::ui::{AnyView, built};
 
 use crate::chat;
@@ -60,7 +60,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(twice_clicked)
         .add_systems(
             Update,
-            (focus_field, end)
+            (focus_new::<NameField>, end)
                 .chain()
                 // Only with a keyboard and its focus, which a
                 // headless window has neither of.
@@ -174,7 +174,7 @@ pub(crate) fn name_crumb(
                     text_field(Binding::new(
                         shown,
                         move |world, name: String| {
-                            if !in_field(world) {
+                            if !is_entered::<NameField>(world) {
                                 return;
                             }
                             world.resource_mut::<Naming>().0 = None;
@@ -215,55 +215,10 @@ fn twice_clicked(
     });
 }
 
-/// Puts the keyboard in a new name field.
-fn focus_field(
-    fields: Query<&Children, Added<NameField>>,
-    texts: Query<(), With<EditableText>>,
-    mut focus: ResMut<InputFocus>,
-) {
-    for children in &fields {
-        if let Some(&text) =
-            children.iter().find(|&&kid| texts.contains(kid))
-        {
-            focus.set(text, FocusCause::Navigated);
-        }
-    }
-}
-
-/// Whether the keyboard is in a name field, as it is when Enter
-/// commits one: a press elsewhere takes it out first.
-fn in_field(world: &World) -> bool {
-    world
-        .get_resource::<InputFocus>()
-        .and_then(InputFocus::get)
-        .and_then(|input| world.get::<ChildOf>(input))
-        .is_some_and(|parent| {
-            world.get::<NameField>(parent.parent()).is_some()
-        })
-}
-
 /// Leaves the name being typed on Escape, or once the keyboard is
 /// elsewhere.
-fn end(
-    keys: Res<ButtonInput<KeyCode>>,
-    focus: Res<InputFocus>,
-    fields: Query<Entity, With<NameField>>,
-    parents: Query<&ChildOf>,
-    mut naming: ResMut<Naming>,
-) {
-    if naming.0.is_none() {
-        return;
-    }
-    let Ok(field) = fields.single() else {
-        return;
-    };
-    let inside = focus.get().is_some_and(|input| {
-        input == field
-            || parents
-                .iter_ancestors(input)
-                .any(|above| above == field)
-    });
-    if keys.just_pressed(KeyCode::Escape) || !inside {
+fn end(keys: NameKeys<NameField>, mut naming: ResMut<Naming>) {
+    if naming.0.is_some() && keys.is_dropped() {
         naming.0 = None;
     }
 }

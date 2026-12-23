@@ -573,7 +573,14 @@ fn command_to(world: &mut World, agent: Entity, text: String) {
             request: message.request.clone(),
             head: None,
         });
+        let request = message.request.clone();
         world.trigger(message);
+        // Toasted, its rejection does not show under the field too.
+        if let Some(mut requests) =
+            world.get_resource_mut::<Requests>()
+        {
+            requests.0.remove(&request);
+        }
     }
 }
 
@@ -934,8 +941,8 @@ mod tests {
             .insert_resource(crate::reference::links())
             .add_plugins(plugin);
         let hub = hub(&app);
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             message_bar(hub, hamlet_core::fynix::views::frame()),
         );
         app.update();
@@ -1057,8 +1064,8 @@ mod tests {
             }]),
         );
         app.update();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             column((
                 transcript(hub),
                 message_bar(hub, hamlet_core::fynix::views::frame()),
@@ -1220,8 +1227,8 @@ mod tests {
         focus(app.world_mut(), hub);
         app.update();
         assert!(app.world().get::<Draft>(hub).unwrap().focus);
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             message_bar(hub, hamlet_core::fynix::views::frame()),
         );
         app.update();
@@ -1353,10 +1360,7 @@ mod tests {
             protocol::ServerMessage::Transcript(pages[0].clone()),
         );
         let shown = transcript(hub(&app));
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            shown,
-        );
+        hamlet_core::testing::mount(&mut app, shown);
         app.update();
         let world = app.world_mut();
         let scroll = world
@@ -1485,10 +1489,7 @@ mod tests {
         app.update();
         // Kept from chat to chat, as the hub keeps it.
         let shown = transcript(hub(&app));
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            shown,
-        );
+        hamlet_core::testing::mount(&mut app, shown);
         // Nothing is laid out here; the list is sized as it is built.
         let settle = |app: &mut App| {
             for _ in 0..6 {
@@ -1663,10 +1664,7 @@ mod tests {
             ],
         );
         let shown = transcript(hub(&app));
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            shown,
-        );
+        hamlet_core::testing::mount(&mut app, shown);
         app.update();
         let mut queued =
             item("queued:1", protocol::ItemKind::User, "More");

@@ -449,7 +449,9 @@ access rejection. See `clients/connection.rs` and `clients/requests.rs`.
 ## Changing the protocol
 
 1. Edit the types in `crates/hamlet_protocol/src/client/`, the authority
-   for both directions. A rule a type can hold goes in the type, as
+   for both directions. Each is a `#[wire]` type, whose names' case,
+   refusal of unknown fields and `Option` fields left out when `None`
+   come from `hamlet_protocol_macros`. A rule a type can hold goes in the type, as
    `RequestId` holds its UUID form. A limit serde cannot check, such as a
    list's length, goes in a `#[schemars(...)]` attribute: the server
    checks every client message against the schema derived from them.

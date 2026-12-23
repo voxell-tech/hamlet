@@ -1,7 +1,6 @@
 //! Edits and reads of the chief's documents.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::client::{
     AgentId, Diff, DiffOf, Endpoint, History, ImageBytes, ImageId,
@@ -9,19 +8,15 @@ use crate::client::{
     Skill,
 };
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "doc", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "doc")]
 pub enum Edit {
-    #[serde(rename = "charter")]
     Charter {
         id: RequestId,
         #[serde(deserialize_with = "Option::deserialize")]
         text: Option<String>,
     },
     /// A profile's character, as a commit on its `main`.
-    #[serde(rename = "character")]
     Character {
         id: RequestId,
         profile: ProfileId,
@@ -29,18 +24,17 @@ pub enum Edit {
     },
     /// A memory file of a profile's `main` or an agent's worktree, by
     /// its path under `memory/`; empty text removes it.
-    #[serde(rename = "memory")]
     Memory {
         id: RequestId,
         of: Keeper,
         path: String,
         text: String,
     },
-    #[serde(rename = "limits")]
     Limits(EditLimits),
-    #[serde(rename = "settings")]
-    Settings { id: RequestId, set: EditSettingsSet },
-    #[serde(rename = "catalogue")]
+    Settings {
+        id: RequestId,
+        set: EditSettingsSet,
+    },
     Catalogue {
         id: RequestId,
         model: String,
@@ -48,189 +42,105 @@ pub enum Edit {
     },
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(untagged, deny_unknown_fields)]
+#[wire]
+#[serde(untagged)]
 pub enum EditLimits {
     Set {
         /// The hamlet whose limits these are, or the realm's when
         /// absent.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "String")]
         hamlet: Option<String>,
         id: RequestId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "String")]
         reason: Option<String>,
         set: LimitsEdit,
     },
     Whole {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "String")]
         hamlet: Option<String>,
         id: RequestId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "String")]
         reason: Option<String>,
         whole: std::collections::BTreeMap<String, serde_json::Value>,
     },
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct LimitsEdit {
     pub key: String,
     pub section: String,
     pub value: serde_json::Value,
 }
 
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
+#[derive(Default)]
 pub struct EditSettingsSet {
     /// The model a new agent under a parent runs; empty for `model`.
-    #[serde(rename = "agentModel")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub agent_model: Option<String>,
-    #[serde(rename = "allowNet")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "bool")]
     pub allow_net: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String", length(max = 4000))]
+    #[schemars(length(max = 4000))]
     pub character: Option<String>,
-    #[serde(rename = "contextCap")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "i64", range(min = 0))]
+    #[schemars(range(min = 0))]
     pub context_cap: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Option<crate::Effort>")]
     pub effort: Option<Option<crate::Effort>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Vec<Endpoint>")]
     pub endpoints: Option<Vec<Endpoint>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "crate::client::Newcomers")]
     pub newcomers: Option<crate::client::Newcomers>,
     /// The model a worker runs unless it is given one; empty for its
     /// starter's.
-    #[serde(rename = "workerModel")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub worker_model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Option<EditSettingsSetWorkspace>")]
     pub workspace: Option<Option<EditSettingsSetWorkspace>>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct EditSettingsSetWorkspace {
     pub token: String,
     pub url: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct EditCatalogueSet {
     /// What the model takes of images, as the chief says; none for
     /// what its listing says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Option<ImageInput>")]
     pub images: Option<Option<ImageInput>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "String")]
     pub note: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "Option<Price>")]
     pub price: Option<Option<Price>>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "what", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "what")]
 pub enum Read {
-    #[serde(rename = "prompt")]
-    Prompt { agent: AgentId, id: RequestId },
-    #[serde(rename = "models")]
+    Prompt {
+        agent: AgentId,
+        id: RequestId,
+    },
     Models {
         id: RequestId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "bool")]
         refresh: Option<bool>,
     },
-    #[serde(rename = "papers")]
     Papers {
         of: Keeper,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "bool")]
         full: Option<bool>,
         id: RequestId,
     },
-    #[serde(rename = "charter")]
-    Charter { id: RequestId },
-    #[serde(rename = "history")]
-    History { profile: ProfileId, id: RequestId },
-    #[serde(rename = "diff")]
+    Charter {
+        id: RequestId,
+    },
+    History {
+        profile: ProfileId,
+        id: RequestId,
+    },
     Diff {
         profile: ProfileId,
         of: DiffOf,
         id: RequestId,
     },
-    #[serde(rename = "image")]
     Image {
         id: RequestId,
         image: ImageId,
         /// The original when absent.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(deserialize_with = "crate::client::present")]
-        #[schemars(with = "ImageSize")]
         size: Option<ImageSize>,
     },
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(untagged, deny_unknown_fields)]
+#[wire]
+#[serde(untagged)]
 pub enum ReadResult {
     Prompt {
         prompt: Vec<PromptSection>,
@@ -263,10 +173,7 @@ pub enum ReadResult {
 }
 
 /// A part of a composed prompt, in the order the model reads it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct PromptSection {
     /// Where it comes from, such as `charter`, `character`, `memory`
     /// or `skills`.
@@ -274,10 +181,7 @@ pub struct PromptSection {
     pub text: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Charter {
     pub own: bool,
     pub text: String,
@@ -285,17 +189,8 @@ pub struct Charter {
 
 /// Whose knowledge an edit or a read is of: a profile's `main`, or an
 /// agent's worktree laid over its profile.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(rename_all = "lowercase")]
+#[wire]
+#[derive(Copy, Eq)]
 pub enum Keeper {
     Profile(ProfileId),
     Agent(AgentId),
@@ -303,10 +198,7 @@ pub enum Keeper {
 
 /// A profile's knowledge, or what an agent sees of it in its
 /// worktree.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Papers {
     pub character: String,
     /// The paths of the files the agent's worktree changed, added or
@@ -317,10 +209,7 @@ pub struct Papers {
 }
 
 /// A file under `memory/`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct MemoryFile {
     /// Its front matter's `description:` line.
     pub description: String,

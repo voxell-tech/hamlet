@@ -118,7 +118,7 @@ mod tests {
     use bevy::app::App;
     use bevy::text::{InlineBox, TextSpan};
     use bevy::time::TimePlugin;
-    use hamlet_core::fynix::{FynixPlugin, mount};
+    use hamlet_core::fynix::FynixPlugin;
     use hamlet_core::ui::markdown::Anchor;
     use hamlet_core::ui::styles::bare;
     use hamlet_core::ui::theme::{self, HamletTheme};
@@ -139,8 +139,8 @@ mod tests {
         };
         let words =
             format!("See http://a.b/c{ATOM} now\n> quoted{ATOM}");
-        mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             drawn(
                 &words,
                 "",

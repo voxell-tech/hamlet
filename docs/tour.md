@@ -62,6 +62,7 @@ every crate. `xtask/` is a workspace of its own, run as `cargo xtask`
 | `hamlet_tray` | `hamlet_tray`, the icon in the tray while the server runs, with a menu that opens a window and stops the server |
 | `harnesses/pi/` | Node pi-durable/pi-ai runtime: conversations, provider calls, compaction and forks |
 | `hamlet_protocol` | Both protocols' types, `client` and `runtime`; `State::apply`; recorded frames, the schema pi reads and the client schema's fingerprint |
+| `hamlet_protocol_macros` | `#[wire]`, the serde and schema conventions of the protocols' types |
 | `hamlet_acceptance` | Real-process protocol, CLI and OAuth scenarios on scratch realms |
 | `hamlet_client` | Connection, outbox, realm, waits and chats as Bevy entities, and the `Index` that finds them by protocol id |
 | `hamlet_desktop` | File and link openers, editor files, dialogs, clipboard, wake locks and window icon |
@@ -245,7 +246,7 @@ change an already-built world. An unreadable asset reports an error and
 keeps the last good values.
 
 The examples in `crates/hamlet_app/examples/` (`ui_gallery`, `far_lands`,
-`sea_bench`, `chief_sheet`, `cursor_sheet`, `sound_sheet`) write images,
-sheets or timings with `--out <dir>`; `style_test` and `town_gen` open
-windows. For live work use `HAMLET_HOME=/tmp/hamlet-try cargo xtask dev`;
+`sea_bench`, `chief_sheet`, `robot_sheet`, `cursor_sheet`,
+`sound_sheet`) write images, sheets or timings with `--out <dir>`;
+`robot_sheet` without it and `town_gen` open windows. For live work use `HAMLET_HOME=/tmp/hamlet-try cargo xtask dev`;
 it sets `HAMLET_VIEW=<realm folder>/window`.

@@ -14,8 +14,3 @@ pub struct Tell {
 /// the ground.
 #[derive(Event, Clone, Copy, Debug, PartialEq)]
 pub struct Carry(pub Entity);
-
-/// Takes the library in hand, to be set down with a click on the
-/// ground.
-#[derive(Event, Clone, Copy, Debug, PartialEq)]
-pub struct CarryLibrary;

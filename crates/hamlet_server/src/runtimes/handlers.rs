@@ -9,9 +9,9 @@ mod lifecycle;
 mod providers;
 mod turns;
 
+use anyhow::Result;
 use bevy_app::{App, PreUpdate};
 use bevy_ecs::entity::Entity;
-use bevy_ecs::error::Result;
 use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
@@ -20,8 +20,7 @@ use bevy_log::warn;
 use hamlet_protocol::runtime::{ProtocolError, RuntimeMessage};
 
 use super::process::Received;
-use crate::app::input::{AddHandler, InputOrigin};
-use crate::clients::check::reply;
+use crate::app::input::{AddHandler, InputOrigin, Sent};
 use crate::core::Core;
 use crate::society::rejection::Rejection;
 
@@ -32,7 +31,7 @@ pub(crate) fn plugin(app: &mut App) {
             take_in_runtime_line
                 .run_if(on_message::<RuntimeLineReceived>),
         )
-        .add_handler::<FromRuntime<ProtocolError>, _>(error)
+        .add_core_handler(error)
         .add_plugins((
             lifecycle::plugin,
             turns::plugin,
@@ -44,12 +43,8 @@ pub(crate) fn plugin(app: &mut App) {
 #[derive(Message)]
 pub(crate) struct RuntimeLineReceived(pub Received);
 
-/// A message of the kind `M` from the runtime `runtime`.
-#[derive(Message)]
-pub(crate) struct FromRuntime<M: Send + Sync + 'static> {
-    pub runtime: Entity,
-    pub message: M,
-}
+/// A message of the kind `M` from the runtime `from`.
+pub(crate) type FromRuntime<M> = Sent<Entity, M>;
 
 /// Receives a runtime's line: the end of its output fails the
 /// runtime, and a message is written as one of its kind.
@@ -69,7 +64,7 @@ fn take_in_runtime_line(
             // have happened.
             for (client, asked) in core.runtimes.withdrawing(from) {
                 let lost = Err(Rejection::BeingSent);
-                core.answer(client, reply(&asked, lost))
+                core.reply(client, &asked, lost)
                     .unwrap_or_else(|error| warn!("{error}"));
             }
             // While its leases still say which were its.
@@ -112,7 +107,10 @@ pub(crate) fn write(
         runtime: Entity,
         message: M,
     ) {
-        commands.write_message(FromRuntime { runtime, message });
+        commands.write_message(FromRuntime {
+            from: runtime,
+            message,
+        });
     }
     match message {
         RuntimeMessage::Allow(m) => to(commands, from, m),
@@ -158,25 +156,18 @@ fn awaited(message: &RuntimeMessage) -> Option<String> {
 
 /// A message of the server's the runtime could not handle.
 fn error(
-    mut heard: ResMut<Messages<FromRuntime<ProtocolError>>>,
-    mut core: Core,
-) -> Result {
-    heard.drain().try_for_each(
-        |FromRuntime {
-             runtime: from,
-             message: error,
-         }| {
-            let words = core.credentials.scrub_text(&error.message);
-            warn!("{}: {words}", core.runtimes.id(from)?);
-            // A client waits for its withdrawal's answer.
-            if let Some(re) = &error.re
-                && let Some((client, asked)) =
-                    core.runtimes.refused_withdrawal(re)
-            {
-                let kept = Err(Rejection::BeingSent);
-                core.answer(client, reply(&asked, kept))?;
-            }
-            Ok(())
-        },
-    )
+    core: &mut Core,
+    from: Entity,
+    error: ProtocolError,
+) -> Result<()> {
+    let words = core.credentials.scrub_text(&error.message);
+    warn!("{}: {words}", core.runtimes.id(from)?);
+    // A client waits for its withdrawal's answer.
+    if let Some(re) = &error.re
+        && let Some((client, asked)) =
+            core.runtimes.refused_withdrawal(re)
+    {
+        core.reply(client, &asked, Err(Rejection::BeingSent))?;
+    }
+    Ok(())
 }

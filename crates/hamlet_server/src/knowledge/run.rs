@@ -28,6 +28,12 @@ pub(crate) fn due(
     let mut done = Vec::new();
     for kept in jobs {
         let _held = writing.hold();
+        // The loop and the runner's thread may both have read it as
+        // due. Making a worktree again would erase what was written
+        // there since.
+        if !hamlet_store::job::is_due(db, kept.id, now)? {
+            continue;
+        }
         let ran = serde_json::from_str::<Job>(&kept.payload)
             .with_context(|| format!("reading job {}", kept.id))
             .and_then(|job| {

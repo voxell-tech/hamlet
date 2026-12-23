@@ -186,7 +186,7 @@ pub(crate) fn rename(
 }
 
 /// Sets where the hamlet `id` stands on the island (H32).
-pub(crate) fn place(
+fn place(
     cx: &mut Change<'_>,
     id: &HamletId,
     x: f64,
@@ -209,7 +209,7 @@ pub(crate) fn place(
 }
 
 /// Sets the tier of agents `id` may hold.
-pub(crate) fn set_tier(
+fn set_tier(
     cx: &mut Change<'_>,
     id: &HamletId,
     tier: i64,
@@ -424,14 +424,57 @@ pub(crate) fn remove(
     Ok(Ok(()))
 }
 
-/// Brings back the removed hamlet `id` with the agents its removal
-/// ended (H20).
-pub(crate) fn restore(
-    cx: &mut Change<'_>,
-    id: &HamletId,
-    reason: &str,
-) -> Done<()> {
-    let Some(found) = find(cx.db, id)? else {
+/// A change to a hamlet that a chief or the Hand makes.
+#[derive(Clone, Debug)]
+pub(crate) enum HamletAct {
+    Rename(String),
+    Place { x: f64, z: f64 },
+    Tier(i64),
+    Remove { reason: String },
+    Restore { reason: String },
+    Erase,
+}
+
+impl HamletAct {
+    /// Makes the change to `id`, and says what was done.
+    pub(crate) fn make(
+        &self,
+        cx: &mut Change<'_>,
+        id: &HamletId,
+    ) -> Done<String> {
+        let (made, words) = match self {
+            Self::Rename(name) => (
+                rename(cx, id, name)?,
+                format!("`{id}` is named {} now.", name.trim()),
+            ),
+            Self::Place { x, z } => (
+                place(cx, id, *x, *z)?,
+                format!("`{id}` is set down at {x}, {z}."),
+            ),
+            Self::Tier(tier) => (
+                set_tier(cx, id, *tier)?,
+                format!("`{id}` holds at most {tier} agents."),
+            ),
+            Self::Remove { reason } => (
+                remove(cx, id, reason)?,
+                format!("`{id}` was removed and its agents ended."),
+            ),
+            Self::Restore { reason } => (
+                restore(cx, id, reason)?,
+                format!("`{id}` is restored."),
+            ),
+            Self::Erase => (
+                erase(cx, id)?,
+                format!("`{id}` was erased for good."),
+            ),
+        };
+        Ok(made.map(|()| words))
+    }
+}
+
+/// Rejects unless `id` is a removed hamlet that is not erased.
+fn removed(db: &mut Db, id: &HamletId) -> Done<()> {
+    let Some(found) = find(db, id)? else {
         reject!(Rejection::NoHamlet { id: id.to_string() });
     };
     if found.erased {
@@ -440,6 +483,17 @@ pub(crate) fn restore(
     if found.is_living() {
         reject!(Rejection::HamletLiving { id: id.to_string() });
     }
+    Ok(Ok(()))
+}
+
+/// Brings back the removed hamlet `id` with the agents its removal
+/// ended (H20).
+pub(crate) fn restore(
+    cx: &mut Change<'_>,
+    id: &HamletId,
+    reason: &str,
+) -> Done<()> {
+    done!(removed(cx.db, id));
     let ended = hamlet_agent::table
         .inner_join(agent::table)
         .filter(hamlet_agent::hamlet.eq(id))
@@ -475,15 +529,7 @@ pub(crate) fn restore(
 /// Erases the removed hamlet `id` for good, with its agents'
 /// worktrees and branches.
 pub(crate) fn erase(cx: &mut Change<'_>, id: &HamletId) -> Done<()> {
-    let Some(found) = find(cx.db, id)? else {
-        reject!(Rejection::NoHamlet { id: id.to_string() });
-    };
-    if found.erased {
-        reject!(Rejection::HamletErased { id: id.to_string() });
-    }
-    if found.is_living() {
-        reject!(Rejection::HamletLiving { id: id.to_string() });
-    }
+    done!(removed(cx.db, id));
     let kept = hamlet_agent::table
         .inner_join(agent::table)
         .filter(hamlet_agent::hamlet.eq(id))

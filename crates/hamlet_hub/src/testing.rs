@@ -6,8 +6,6 @@ use bevy::app::App;
 use bevy::ecs::entity::Entity;
 use bevy::math::UVec2;
 use hamlet_core::fynix::dock::{DockAreaStyle, DockLeaf, DockTree};
-#[cfg(feature = "dictation")]
-use hamlet_core::ui::theme::HamletTheme;
 use image::{ImageFormat, RgbaImage};
 
 /// A window's panels on the fixture state, with no first-run setup.
@@ -43,8 +41,8 @@ pub fn composer_app() -> (App, Entity) {
         .add_plugins(crate::chat::plugin);
     seat_ada(&mut app);
     let hub = hub(&mut app);
-    hamlet_core::fynix::mount::<HamletTheme>(
-        app.world_mut(),
+    hamlet_core::testing::mount(
+        &mut app,
         crate::chat::message_bar(
             hub,
             hamlet_core::fynix::views::frame(),

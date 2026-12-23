@@ -83,23 +83,14 @@ fn answered(response: On<Response>, mut saves: ResMut<Saves>) {
     if !saves.pending.contains_key(&response.to) {
         return;
     }
-    match &response.message {
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind == protocol::ReplyKind::Notice =>
-        {
+    match (response.message.rejection(), &response.message) {
+        (Some(words), _) => {
+            saves
+                .pending
+                .insert(response.to.clone(), Some(words.into()));
+        }
+        (None, protocol::ServerMessage::Reply(_)) => {
             saves.pending.remove(&response.to);
-        }
-        protocol::ServerMessage::Reply(reply) => {
-            saves.pending.insert(
-                response.to.clone(),
-                Some(reply.text.clone()),
-            );
-        }
-        protocol::ServerMessage::Fault(fault) => {
-            saves.pending.insert(
-                response.to.clone(),
-                Some(fault.text.clone()),
-            );
         }
         _ => {}
     }
@@ -192,7 +183,7 @@ pub(crate) fn screen() -> impl View {
 
 #[cfg(test)]
 mod tests {
-    use bevy::app::AppExit;
+    use bevy::app::{App, AppExit};
     use bevy::ecs::prelude::*;
     use bevy::ecs::system::In;
     use hamlet_core::client::outbox::Outbox;
@@ -203,9 +194,8 @@ mod tests {
     #[derive(Resource, Default)]
     struct Opened(Vec<std::path::PathBuf>);
 
-    #[test]
-    fn closing_after_a_last_editor_save_waits_for_the_servers_receipt()
-     {
+    /// A window with the charter open in the editor, and its file.
+    fn editing() -> (App, std::path::PathBuf) {
         let mut app = crate::testing::panel_app();
         app.add_plugins((
             hamlet_core::desktop::DesktopPlugin { window: false },
@@ -227,6 +217,13 @@ mod tests {
         });
         app.update();
         let file = app.world().resource::<Opened>().0[0].clone();
+        (app, file)
+    }
+
+    #[test]
+    fn closing_after_a_last_editor_save_waits_for_the_servers_receipt()
+     {
+        let (mut app, file) = editing();
         std::fs::write(&file, "The last save").unwrap();
         crate::window::quit(app.world_mut());
         assert_eq!(app.should_exit(), None);
@@ -246,16 +243,11 @@ mod tests {
             .expect("the final poll queues the edit before closing");
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: id,
-                kind: protocol::ReplyKind::Notice,
-                text: "Saved.".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                id,
+                protocol::ReplyKind::Notice,
+                "Saved.",
+            )),
         );
         app.update();
         assert_eq!(app.should_exit(), Some(AppExit::Success));
@@ -278,32 +270,11 @@ mod tests {
     fn a_step_on_closing_waits_for_the_saves_and_keep_open_drops_it()
     {
         use hamlet_core::testing::press;
-        let mut app = crate::testing::panel_app();
-        app.add_plugins((
-            hamlet_core::desktop::DesktopPlugin { window: false },
-            super::plugin,
-            hamlet_settings::plugin,
-        ));
-        app.init_resource::<Opened>().init_resource::<Steps>();
-        let opener = app.world_mut().register_system(
-            |In(path): In<std::path::PathBuf>,
-             mut opened: ResMut<Opened>| {
-                opened.0.push(path);
-                Launch::Started
-            },
-        );
-        app.insert_resource(Opener(opener));
-        app.world_mut().trigger(Edit {
-            key: "charter".into(),
-            text: "old".into(),
-        });
-        app.update();
-        let file = app.world().resource::<Opened>().0[0].clone();
+        let (mut app, file) = editing();
+        app.init_resource::<Steps>();
         std::fs::write(&file, "Unconfirmed").unwrap();
         hamlet_core::desktop::editor::poll(app.world_mut());
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), super::screen());
+        hamlet_core::testing::mount(&mut app, super::screen());
 
         super::close_then(app.world_mut(), Some(step));
         app.update();
@@ -338,40 +309,15 @@ mod tests {
     fn an_in_flight_save_keeps_the_window_open_and_offers_visible_recovery_copies()
      {
         use hamlet_core::testing::{all_words, press};
-        let mut app = crate::testing::panel_app();
-        app.add_plugins((
-            hamlet_core::desktop::DesktopPlugin { window: false },
-            super::plugin,
-            hamlet_settings::plugin,
-        ));
-        app.init_resource::<Opened>();
-        let opener = app.world_mut().register_system(
-            |In(path): In<std::path::PathBuf>,
-             mut opened: ResMut<Opened>| {
-                opened.0.push(path);
-                Launch::Started
-            },
-        );
-        app.insert_resource(Opener(opener));
-        app.world_mut().trigger(Edit {
-            key: "charter".into(),
-            text: "old".into(),
-        });
-        app.update();
-        let file = app.world().resource::<Opened>().0[0].clone();
+        let (mut app, file) = editing();
         std::fs::write(&file, "Offline save").unwrap();
         hamlet_core::desktop::editor::poll(app.world_mut());
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         crate::window::quit(app.world_mut());
         assert_eq!(app.should_exit(), None);
         app.world_mut()
             .trigger(hamlet_core::client::messages::Reconnected);
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), super::screen());
+        hamlet_core::testing::mount(&mut app, super::screen());
         app.update();
         let shown = all_words(&mut app);
         assert!(shown.contains("Inspect the server document"));

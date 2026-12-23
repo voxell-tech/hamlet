@@ -4,12 +4,14 @@
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_store::ids::{Actor, AgentId, TaskId};
-use hamlet_store::schema::{objection, review, wait};
+use hamlet_store::schema::{objection, wait};
 
 use super::objections::OBJECTING;
 use crate::conversations::errands::{self, Errand};
 use crate::conversations::marks::Mark;
-use crate::conversations::{Conversation, Kind, inputs, models};
+use crate::conversations::{
+    self, Conversation, Kind, inputs, models,
+};
 use crate::core::Core;
 use crate::providers::{FAUX, is_local};
 use crate::society::limits::{self, Review};
@@ -17,6 +19,16 @@ use crate::society::{addresses, hamlet_agents};
 
 /// The errand a parent's review is.
 pub(crate) const REVIEW: &str = "review";
+
+/// The owner of the review of the instruction of `task`.
+fn owner(task: TaskId) -> String {
+    format!("review:{task}")
+}
+
+/// The task whose instruction the review of `owner` is of.
+pub(crate) fn task_of(owner: &str) -> Option<TaskId> {
+    owner.strip_prefix("review:")?.parse().ok().map(TaskId)
+}
 
 /// The key a turn's model call waits under while its instruction is
 /// held.
@@ -70,9 +82,9 @@ impl Core<'_, '_> {
         let Some(parent) = agent.parent else {
             return Ok(None);
         };
+        let owner = owner(task);
         let begun =
-            review::table.find(task).count().get_result::<i64>(db)?
-                > 0;
+            conversations::errand(db, REVIEW, &owner)?.is_some();
         if begun || !self.is_reviewing(parent, &agent.hamlet)? {
             return Ok(None);
         }
@@ -100,10 +112,8 @@ impl Core<'_, '_> {
             under.join("\n")
         );
         let question = format!("{chief} told `{name}`: {text}");
-        let owner = format!("review:{task}");
-        let at = crate::app::clock::now();
         self.change(Actor::Agent(parent), |cx, env| {
-            let id = errands::run(
+            errands::run(
                 cx,
                 env,
                 Errand {
@@ -114,16 +124,7 @@ impl Core<'_, '_> {
                     content: &question,
                     task: Some(task),
                 },
-            )?;
-            diesel::insert_into(review::table)
-                .values((
-                    review::task.eq(task),
-                    review::parent.eq(parent),
-                    review::conversation.eq(id),
-                    review::at.eq(at),
-                ))
-                .execute(cx.db)?;
-            Ok(())
+            )
         })?;
         Ok(None)
     }

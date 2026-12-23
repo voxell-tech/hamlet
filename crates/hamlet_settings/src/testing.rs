@@ -3,7 +3,6 @@
 use bevy::app::App;
 use hamlet_core::desktop::awake::KeepAwake;
 use hamlet_core::testing::settle;
-use hamlet_core::ui::theme::HamletTheme;
 
 use crate::pages::SettingsPane;
 
@@ -16,10 +15,7 @@ pub(crate) fn settings_page(pane: Option<&'static str>) -> App {
     ))
     .init_resource::<KeepAwake>()
     .insert_resource(SettingsPane(pane));
-    hamlet_core::fynix::mount::<HamletTheme>(
-        app.world_mut(),
-        crate::screen(),
-    );
+    hamlet_core::testing::mount(&mut app, crate::screen());
     settle(&mut app);
     app
 }

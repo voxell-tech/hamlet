@@ -41,11 +41,19 @@ pub(super) trait Reach {
         &mut self,
         path: &str,
     ) -> Result<Vec<u8>, FileError>;
-    /// The text of a file, rejected unless it is UTF-8.
+    /// The text of a file, rejected unless it is UTF-8, so that an
+    /// edit cannot write replacement characters back over it. A
+    /// byte-order mark is kept.
     async fn read_text(
         &mut self,
         path: &str,
-    ) -> Result<String, FileError>;
+    ) -> Result<String, FileError> {
+        let bytes = self.read_file(path).await?;
+        String::from_utf8(bytes).map_err(|_| FileError {
+            code: Code::Invalid,
+            message: format!("{path} is not UTF-8 text"),
+        })
+    }
     async fn readable(&mut self, path: &str)
     -> Result<(), FileError>;
     async fn file_info(
@@ -206,14 +214,6 @@ impl Reach for Local {
     ) -> Result<Vec<u8>, FileError> {
         let path = path.to_owned();
         self.on(move |env| env.read_file(&path)).await
-    }
-
-    async fn read_text(
-        &mut self,
-        path: &str,
-    ) -> Result<String, FileError> {
-        let path = path.to_owned();
-        self.on(move |env| env.read_text(&path)).await
     }
 
     async fn readable(
@@ -422,14 +422,6 @@ impl Reach for Remote {
         path: &str,
     ) -> Result<Vec<u8>, FileError> {
         self.contents(path).await
-    }
-
-    async fn read_text(
-        &mut self,
-        path: &str,
-    ) -> Result<String, FileError> {
-        let bytes = self.contents(path).await?;
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     async fn readable(

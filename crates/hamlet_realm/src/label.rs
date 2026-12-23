@@ -2,8 +2,11 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use hamlet_core::client::realm::Lead;
+use hamlet_society::pick::Thing;
 
 use crate::WorldCamera;
+use crate::pick::{Footprint, Named};
 
 /// The world as its transforms have it now. A label over the world
 /// is placed from it before the layout, which is ahead of the
@@ -107,6 +110,104 @@ pub(crate) fn depth(far: f32, farthest: f32) -> Depth {
         // Ahead of nothing but farther labels, all under what else
         // hangs over the world.
         order: ZIndex(-1 - (far * 10.0) as i32),
+    }
+}
+
+/// The dark plate a label's words are written on, by the colours of
+/// its edge and its words at their nearest.
+pub(crate) struct Plate {
+    pub edge: Color,
+    pub ink: Color,
+}
+
+impl Plate {
+    const FILL: Color = Color::srgba(0.004, 0.039, 0.075, 0.85);
+
+    /// A hidden label that says `words`, in a child marked `text`.
+    pub(crate) fn label(
+        &self,
+        text: impl Component,
+        words: String,
+    ) -> impl Bundle {
+        (
+            Node {
+                position_type: PositionType::Absolute,
+                padding: UiRect::axes(px(7), px(2)),
+                border: UiRect::all(px(1)),
+                ..default()
+            },
+            BackgroundColor(Self::FILL),
+            BorderColor::all(self.edge),
+            UiTransform::default(),
+            ZIndex(-1),
+            Pickable::IGNORE,
+            Visibility::Hidden,
+            children![(
+                text,
+                Text::new(words),
+                TextFont::from_font_size(12.0),
+                TextColor(self.ink),
+                Pickable::IGNORE,
+            )],
+        )
+    }
+
+    /// Shows a label's plate as far away as `depth` is.
+    pub(crate) fn recede(
+        &self,
+        depth: Depth,
+        transform: &mut UiTransform,
+        order: &mut Mut<ZIndex>,
+        fill: &mut BackgroundColor,
+        edge: &mut BorderColor,
+    ) {
+        transform.scale = Vec2::splat(depth.scale);
+        order.set_if_neq(depth.order);
+        let alpha = Self::FILL.alpha() * depth.shown;
+        fill.0 = Self::FILL.with_alpha(alpha);
+        *edge = BorderColor::all(self.edge.with_alpha(depth.shown));
+    }
+}
+
+/// The houses of the agents, as a label hangs over one.
+#[derive(SystemParam)]
+pub(crate) struct Houses<'w, 's> {
+    houses: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Thing,
+            &'static Footprint,
+            &'static GlobalTransform,
+        ),
+        With<Named>,
+    >,
+    leads: Query<'w, 's, (), With<Lead>>,
+}
+
+impl Houses<'_, '_> {
+    /// The top of the house of `agent`. Only the first hamlet's lead
+    /// lives in the cottage.
+    pub(crate) fn top(
+        &self,
+        lens: &Lens,
+        agent: Entity,
+    ) -> Option<Vec3> {
+        let find = |what: Thing| {
+            self.houses.iter().find(|(_, thing, ..)| **thing == what)
+        };
+        let (house, _, room, was) = find(Thing::House(agent))
+            .or_else(|| {
+                self.leads
+                    .contains(agent)
+                    .then(|| find(Thing::Cottage))
+                    .flatten()
+            })?;
+        Some(
+            lens.stands(house, was).translation()
+                + Vec3::Y * (room.height - room.lift),
+        )
     }
 }
 

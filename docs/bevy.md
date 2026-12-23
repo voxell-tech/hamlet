@@ -130,8 +130,9 @@ What differs from the window:
   queued (`SendSystems`). A set orders systems only in the schedule it is
   configured in. `create_app` in `lib.rs` is the way in.
 - **A handler is a system for one kind of input (`add_handler`), and
-  never awaits.** What awaits runs on a task (`app/tasks.rs`), whose
-  result is an input.
+  never awaits.** One for a client's or a runtime's message that works
+  on the `Core` is a plain function (`add_core_handler`). What awaits
+  runs on a task (`app/tasks.rs`), whose result is an input.
 - **An input is one transaction.** `First` begins it; `Core::change` and
   `attempt` make their changes in it; the first step of `PostUpdate`
   keeps it. What an input sets off goes out only after: queue a runtime's

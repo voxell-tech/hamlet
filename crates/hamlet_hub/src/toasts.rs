@@ -209,6 +209,12 @@ struct Pile;
 struct Inside(u64);
 
 impl Toasts {
+    /// How many are on show.
+    #[cfg(all(test, feature = "dictation"))]
+    pub(crate) fn len(&self) -> usize {
+        self.shown.len()
+    }
+
     fn push(&mut self, what: What, now: f32) {
         self.made += 1;
         self.shown.push(Toast {
@@ -1278,10 +1284,7 @@ mod tests {
             ServerMessage::State(state),
         );
         app.update();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            stack(),
-        );
+        hamlet_core::testing::mount(&mut app, stack());
         app.update();
         app
     }
@@ -1337,10 +1340,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Time<Virtual>>()
             .set_max_delta(step);
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            stack(),
-        );
+        hamlet_core::testing::mount(&mut app, stack());
         app.update();
         app
     }

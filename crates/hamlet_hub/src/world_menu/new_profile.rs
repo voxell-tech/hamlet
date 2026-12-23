@@ -3,18 +3,14 @@
 
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use bevy::math::{Rect, Vec2};
-use bevy::ui::{AlignItems, px};
+use bevy::math::Vec2;
 use hamlet_core::client::realm::Actions;
-use hamlet_core::fynix::views::{
-    BehaviorExt, FrameProps, column, frame, label, popup, row,
-};
-use hamlet_core::fynix::{ScopedExt, ViewExt};
-use hamlet_core::ui::styles::{Looks, button, description, lettered};
-use hamlet_core::ui::widgets::effects::Variant;
+use hamlet_core::fynix::ViewExt;
+use hamlet_core::fynix::views::{FrameProps, column, frame};
+use hamlet_core::ui::styles::description;
 use hamlet_core::ui::{AnyView, View, built};
 
-use super::{asks, asks_first, close, optional};
+use super::{asks, asks_first, close, form, optional};
 use crate::chat;
 
 /// The name of a profile being made, and the character it starts
@@ -60,23 +56,14 @@ pub(super) fn new_profile(at: Vec2) -> impl View {
         if !Actions::is_allowed(cx.world, "profile") {
             return cx.build(frame());
         }
-        let (gap, between, padding, heading) = {
-            let theme = cx.theme();
-            (
-                theme.space.gap,
-                theme.space.section,
-                theme.space.overlay_padding,
-                theme.text.heading,
-            )
-        };
-        let body = column((
-            label("New profile").size(heading).bold(true),
-            description("It moves into the Hall at once."),
+        let fields = vec![
+            description("It moves into the Hall at once.").boxed(),
             asks_first::<Making>(
                 "Its name",
                 |m| &m.name,
                 |m, text| m.name = text,
-            ),
+            )
+            .boxed(),
             optional::<Making>(
                 |m| m.more,
                 |m| m.more = !m.more,
@@ -95,23 +82,10 @@ pub(super) fn new_profile(at: Vec2) -> impl View {
                     .gap(8.0)
                     .boxed()
                 },
-            ),
-            row((
-                lettered("Make")
-                    .variant(Variant::Primary)
-                    .on_activate(submit),
-                lettered("Cancel").rules(button).on_activate(close),
-                super::send_keys(),
-            ))
-            .gap(gap)
-            .align(AlignItems::Center),
-        ))
-        .gap(between)
-        .width(px(300.0));
-        cx.build(
-            popup(Rect::from_corners(at, at), (body,))
-                .on_dismiss(|world, _| close(world))
-                .padding(bevy::ui::UiRect::all(px(padding))),
-        )
+            )
+            .boxed(),
+        ];
+        let title = "New profile".to_string();
+        cx.build(form(at, 300.0, title, fields, "Make", submit))
     })
 }

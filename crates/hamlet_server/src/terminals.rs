@@ -20,8 +20,8 @@ use bevy_ecs::system::{Res, ResMut};
 use bevy_state::state::OnEnter;
 use hamlet_os::process::pty::Size;
 use hamlet_protocol::client::{
-    self as protocol, AgentId, RequestId, ServerMessage,
-    TerminalKind, TerminalOutput, TerminalView,
+    AgentId, RequestId, ServerMessage, TerminalKind, TerminalOutput,
+    TerminalView,
 };
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
@@ -34,7 +34,6 @@ use crate::app::shutdown::Serving;
 use crate::app::timers::AddTimer;
 use crate::calls::place::Workplace;
 use crate::clients::Connections;
-use crate::clients::handlers::FromClient;
 use crate::core::Core;
 
 /// Messages a connection's queue keeps free before a terminal's
@@ -48,9 +47,7 @@ const CATCH_UP: Duration = Duration::from_millis(100);
 pub(crate) fn plugin(app: &mut App) {
     app.add_message::<TerminalsPrinted>()
         .add_handler::<TerminalsPrinted, _>(take_in_printed)
-        .add_handler::<FromClient<protocol::Terminal>, _>(
-            chief::answer_requests,
-        )
+        .add_core_handler(chief::answer_request)
         .add_timer(catch_up_due, catch_up)
         .add_systems(OnEnter(Serving::Stopping), keep_all);
 }

@@ -588,9 +588,6 @@ impl Core<'_, '_> {
         authority::owner_for(db, by, here, chief)
     }
 
-    /// Makes the change of `call` and stores its answer in the same
-    /// transaction, so a call replayed after a crash never changes
-    /// anything twice.
     /// Raises the wait for the MCP server `args` requests.
     fn request_mcp_server(
         &mut self,
@@ -641,25 +638,24 @@ impl Core<'_, '_> {
             oversight::raise(
                 cx,
                 Raise {
-                    kind: WaitKind::McpServer,
-                    danger: None,
-                    agent,
-                    profile: None,
                     conversation: Some(conversation),
                     task,
-                    about,
-                    change: None,
-                    answers: vec![Choice::Allow, Choice::Deny],
-                    questions: None,
-                    setup: None,
                     server: Some(asked),
-                    overview: None,
+                    ..Raise::new(
+                        WaitKind::McpServer,
+                        agent,
+                        about,
+                        vec![Choice::Allow, Choice::Deny],
+                    )
                 },
             )?;
             Ok(Ok(words))
         })
     }
 
+    /// Makes the change of `call` and stores its answer in the same
+    /// transaction, so a call replayed after a crash never changes
+    /// anything twice.
     fn carry(
         &mut self,
         call: &Call<'_>,

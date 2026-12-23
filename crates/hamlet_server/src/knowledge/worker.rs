@@ -134,8 +134,8 @@ pub(crate) fn run_due(
 
 impl Runner {
     /// Starts the runner for the realm at `layout`, which runs again
-    /// the jobs that failed when their time comes. It sends `inputs`
-    /// [`JobsDone`] after each pass that ran a job.
+    /// the jobs that failed when their time comes, or when woken. It
+    /// sends `inputs` [`JobsDone`] after each pass that ran a job.
     pub fn start(
         layout: &Layout,
         inputs: InputSender,
@@ -148,6 +148,21 @@ impl Runner {
             .name("hamlet-jobs".into())
             .spawn(move || {
                 loop {
+                    let wait =
+                        hamlet_store::job::next(store.connection())
+                            .ok()
+                            .flatten()
+                            .map_or(IDLE, |at| {
+                                Duration::from_millis(
+                                    u64::try_from(at - clock::now())
+                                        .unwrap_or(0),
+                                )
+                                .min(IDLE)
+                            });
+                    match woken.recv_timeout(wait) {
+                        Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
                     // A pass that panics or leaves the store unsure
                     // ends; the runner goes on with the store opened
                     // again, so no job stops the others for good
@@ -184,21 +199,6 @@ impl Runner {
                                 ),
                             }
                         }
-                    }
-                    let wait =
-                        hamlet_store::job::next(store.connection())
-                            .ok()
-                            .flatten()
-                            .map_or(IDLE, |at| {
-                                Duration::from_millis(
-                                    u64::try_from(at - clock::now())
-                                        .unwrap_or(0),
-                                )
-                                .min(IDLE)
-                            });
-                    match woken.recv_timeout(wait) {
-                        Ok(()) | Err(RecvTimeoutError::Timeout) => {}
-                        Err(RecvTimeoutError::Disconnected) => return,
                     }
                 }
             })?;

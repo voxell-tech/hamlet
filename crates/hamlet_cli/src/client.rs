@@ -392,11 +392,10 @@ pub async fn put_file(
 /// The words of a rejection or a fault, or of an answer that is
 /// neither.
 fn rejection(message: &ServerMessage) -> String {
-    match message {
-        ServerMessage::Reply(reply) => reply.text.clone(),
-        ServerMessage::Fault(fault) => fault.text.clone(),
-        _ => "The server answered with something else.".into(),
-    }
+    message
+        .words()
+        .unwrap_or("The server answered with something else.")
+        .into()
 }
 
 #[cfg(test)]

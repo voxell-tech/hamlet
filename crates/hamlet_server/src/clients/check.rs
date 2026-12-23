@@ -12,27 +12,16 @@ use jsonschema::error::{TypeKind, ValidationErrorKind};
 use schemars::generate::SchemaSettings;
 use serde_json::Value;
 
-use crate::society::rejection::Rejection;
-
-/// The answer to request `id`.
+/// The answer to request `id`: a notice, or an error in words.
 pub(crate) fn reply(
     id: &RequestId,
-    result: Result<String, Rejection>,
+    result: Result<String, impl std::fmt::Display>,
 ) -> ServerMessage {
     let (kind, text) = match result {
         Ok(text) => (ReplyKind::Notice, text),
-        Err(rejection) => (ReplyKind::Error, rejection.to_string()),
+        Err(error) => (ReplyKind::Error, error.to_string()),
     };
-    ServerMessage::Reply(Reply {
-        file: None,
-        files: Vec::new(),
-        image: None,
-        images: Vec::new(),
-        to: id.clone(),
-        kind,
-        text,
-        upload: None,
-    })
+    ServerMessage::Reply(Reply::new(id.clone(), kind, text))
 }
 
 /// A fault answering request `to`, or no request.

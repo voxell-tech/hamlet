@@ -554,13 +554,11 @@ fn answered(response: On<Response>, mut commands: Commands) {
                     page::navigate(world, &id(), reply.text);
                 }
             }
-            ServerMessage::Reply(reply) => {
-                asked.refusal = Some(reply.text);
+            message => {
+                if let Some(words) = message.words() {
+                    asked.refusal = Some(words.into());
+                }
             }
-            ServerMessage::Fault(fault) => {
-                asked.refusal = Some(fault.text);
-            }
-            _ => {}
         }
     });
 }

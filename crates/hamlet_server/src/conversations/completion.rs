@@ -3,14 +3,15 @@
 use anyhow::Result;
 use diesel::prelude::*;
 use hamlet_protocol::client::{Choice, Setup};
-use hamlet_store::ids::{ConversationId, OfferId, TaskId};
-use hamlet_store::schema::{answer_fault, objection, review};
+use hamlet_store::ids::{AgentId, ConversationId, OfferId};
+use hamlet_store::schema::{answer_fault, objection};
 
 use super::errands::{self, Ended};
 use super::inputs::{self, Input, InputKind, Status};
 use super::messages::{self, Carried};
 use super::{failures, items, models, reflections, tasks};
-use crate::calls::reviews::REVIEW;
+use crate::calls::objections;
+use crate::calls::reviews::{self, REVIEW};
 use crate::calls::society::library::LIBRARIAN;
 use crate::calls::society::welcome::{self, WELCOME};
 use crate::conversations::{self, Conversation, Kind, Last};
@@ -188,7 +189,6 @@ pub(crate) fn follow(
         return Ok(followed);
     }
     if input.kind == InputKind::Reflection {
-        reflections::ended(cx, conversation, request)?;
         followed.dream = !agents::get(cx.db, agent)?.is_living();
     } else if kept.kind == Kind::Chat
         && last == Last::Done
@@ -227,7 +227,7 @@ fn errand_ended(
         return Ok(None);
     };
     if kind == REVIEW {
-        reviewed(cx, owner, ended)?;
+        reviewed(cx, kept.agent, owner, ended)?;
         return Ok(None);
     }
     if kind == WELCOME {
@@ -352,18 +352,15 @@ fn errand_ended(
     )
 }
 
-/// Stores how a parent's review of the instruction `owner` names
-/// ended, raising its objection for the chief to rule on.
+/// Raises the objection `parent` answered its review of the
+/// instruction `owner` names with, for the chief to rule on.
 fn reviewed(
     cx: &mut Change<'_>,
+    parent: AgentId,
     owner: &str,
     ended: Ended,
 ) -> Result<()> {
-    let Some(task) = owner
-        .strip_prefix("review:")
-        .and_then(|task| task.parse::<i64>().ok())
-        .map(TaskId)
-    else {
+    let Some(task) = reviews::task_of(owner) else {
         return Ok(());
     };
     let reason = match &ended {
@@ -378,14 +375,6 @@ fn reviewed(
             .filter(|reason| !reason.is_empty()),
         Ended::Failed(_) => None,
     };
-    let outcome = match (&ended, &reason) {
-        (Ended::Failed(_), _) => "failed",
-        (_, Some(_)) => "object",
-        (_, None) => "pass",
-    };
-    diesel::update(review::table.find(task))
-        .set(review::outcome.eq(outcome))
-        .execute(cx.db)?;
     let Some(reason) = reason else {
         return Ok(());
     };
@@ -401,10 +390,6 @@ fn reviewed(
     if objected || found.done_at.is_some() {
         return Ok(());
     }
-    let parent = review::table
-        .find(task)
-        .select(review::parent)
-        .first::<hamlet_store::ids::AgentId>(cx.db)?;
     let parent_name =
         crate::society::addresses::name_of(cx.db, parent)?;
     let name =
@@ -413,34 +398,17 @@ fn reviewed(
         "A chief told `{name}`: {}\n{parent_name} objects: {reason}",
         found.text.unwrap_or_default()
     );
-    let on = oversight::raise(
-        cx,
-        Raise {
-            kind: WaitKind::Objection,
-            danger: None,
-            agent: found.agent,
-            profile: None,
-            conversation: Some(conversation),
-            task: Some(task),
+    let raise = Raise {
+        conversation: Some(conversation),
+        task: Some(task),
+        ..Raise::new(
+            WaitKind::Objection,
+            found.agent,
             about,
-            change: None,
-            answers: vec![Choice::Go, Choice::Withdraw],
-            questions: None,
-            setup: None,
-            server: None,
-            overview: None,
-        },
-    )?;
-    diesel::insert_into(objection::table)
-        .values((
-            objection::task.eq(task),
-            objection::agent.eq(parent),
-            objection::source.eq("review"),
-            objection::reason.eq(&reason),
-            objection::wait.eq(on),
-            objection::at.eq(cx.at),
-        ))
-        .execute(cx.db)?;
+            vec![Choice::Go, Choice::Withdraw],
+        )
+    };
+    objections::keep(cx, raise, task, parent, "review", &reason)?;
     Ok(())
 }
 
@@ -492,19 +460,15 @@ fn fault(
     oversight::raise(
         cx,
         Raise {
-            kind: WaitKind::Fault,
-            danger: None,
-            agent: kept.agent,
-            profile: None,
             conversation: Some(kept.id),
             task: input.task,
-            about: failure.words,
-            change: None,
-            answers: vec![Choice::Reply, Choice::Dismiss],
-            questions: None,
             setup,
-            server: None,
-            overview: None,
+            ..Raise::new(
+                WaitKind::Fault,
+                kept.agent,
+                failure.words,
+                vec![Choice::Reply, Choice::Dismiss],
+            )
         },
     )?;
     Ok(())

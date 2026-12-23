@@ -1,5 +1,5 @@
-//! The system's dialog the files or the folders to attach to a line
-//! are chosen in (C33).
+//! The system's dialog, in which the files or folders to attach to a
+//! line are chosen (C33), or the folder a hamlet works on.
 
 use std::path::PathBuf;
 
@@ -11,6 +11,7 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Commands, NonSendMarker, Res, ResMut};
 use hamlet_client::Tokio;
 use hamlet_protocol::client::ImageInput;
+use rfd::AsyncFileDialog;
 use tokio::sync::mpsc::{
     UnboundedReceiver, UnboundedSender, unbounded_channel,
 };
@@ -18,6 +19,7 @@ use tokio::sync::mpsc::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Picker>()
         .add_observer(ask)
+        .add_observer(ask_folder)
         .add_systems(Update, (open, take));
 }
 
@@ -46,14 +48,37 @@ pub struct Chosen {
     pub paths: Vec<PathBuf>,
 }
 
-/// The asker the paths were chosen for, and the paths. None when the
-/// dialog was closed with nothing chosen.
-type Picked = (Entity, Option<Vec<PathBuf>>);
+/// Asks the chief to choose a folder for `asker` in the system's
+/// dialog, which says `title`. A dialog already open asks nothing.
+#[derive(Event, Clone, Debug)]
+pub struct ChooseFolder {
+    pub asker: Entity,
+    pub title: String,
+}
 
-/// The dialog paths are chosen in.
+/// The folder the chief chose for `asker`.
+#[derive(Event, Clone, Debug)]
+pub struct FolderChosen {
+    pub asker: Entity,
+    pub folder: PathBuf,
+}
+
+enum Asked {
+    Paths(Choose),
+    Folder(ChooseFolder),
+}
+
+enum Picked {
+    Paths(Chosen),
+    Folder(FolderChosen),
+    /// The dialog was closed with nothing chosen.
+    Nothing,
+}
+
+/// The dialog, and who asked for it.
 #[derive(Resource)]
 struct Picker {
-    asked: Option<Choose>,
+    asked: Option<Asked>,
     /// A dialog is open.
     open: bool,
     tx: UnboundedSender<Picked>,
@@ -73,7 +98,11 @@ impl Default for Picker {
 }
 
 fn ask(choose: On<Choose>, mut picker: ResMut<Picker>) {
-    picker.asked = Some(choose.event().clone());
+    picker.asked = Some(Asked::Paths(choose.event().clone()));
+}
+
+fn ask_folder(choose: On<ChooseFolder>, mut picker: ResMut<Picker>) {
+    picker.asked = Some(Asked::Folder(choose.event().clone()));
 }
 
 /// Opens the dialog for whoever asked. The marker keeps this on the
@@ -92,39 +121,61 @@ fn open(
         return;
     };
     picker.open = true;
-    let dialog = rfd::AsyncFileDialog::new();
     let tx = picker.tx.clone();
-    let asker = asked.asker;
-    let what = asked.what;
-    let chosen = async move {
-        let handles = match what {
-            What::Folders => dialog.pick_folders().await,
-            What::Files => dialog.pick_files().await,
-            What::Images => {
-                dialog
-                    .add_filter("Images", &ImageInput::ENDINGS)
-                    .pick_files()
-                    .await
-            }
-        };
-        handles.map(|handles| {
-            handles
-                .iter()
-                .map(|handle| handle.path().to_path_buf())
-                .collect::<Vec<_>>()
-        })
-    };
-    tokio.0.spawn(async move {
-        let _ = tx.send((asker, chosen.await));
-    });
+    let dialog = AsyncFileDialog::new();
+    match asked {
+        Asked::Folder(ChooseFolder { asker, title }) => {
+            let folder = dialog.set_title(title).pick_folder();
+            tokio.0.spawn(async move {
+                let _ = tx.send(match folder.await {
+                    Some(folder) => Picked::Folder(FolderChosen {
+                        asker,
+                        folder: folder.path().to_path_buf(),
+                    }),
+                    None => Picked::Nothing,
+                });
+            });
+        }
+        Asked::Paths(Choose { asker, what }) => {
+            let chosen = async move {
+                match what {
+                    What::Folders => dialog.pick_folders().await,
+                    What::Files => dialog.pick_files().await,
+                    What::Images => {
+                        dialog
+                            .add_filter(
+                                "Images",
+                                &ImageInput::ENDINGS,
+                            )
+                            .pick_files()
+                            .await
+                    }
+                }
+            };
+            tokio.0.spawn(async move {
+                let _ = tx.send(match chosen.await {
+                    Some(handles) => Picked::Paths(Chosen {
+                        asker,
+                        paths: handles
+                            .iter()
+                            .map(|h| h.path().to_path_buf())
+                            .collect(),
+                    }),
+                    None => Picked::Nothing,
+                });
+            });
+        }
+    }
 }
 
-/// Tells of the paths a dialog gave.
+/// Tells of what a dialog gave.
 fn take(mut picker: ResMut<Picker>, mut commands: Commands) {
-    while let Ok((asker, paths)) = picker.rx.try_recv() {
+    while let Ok(picked) = picker.rx.try_recv() {
         picker.open = false;
-        if let Some(paths) = paths {
-            commands.trigger(Chosen { asker, paths });
+        match picked {
+            Picked::Paths(chosen) => commands.trigger(chosen),
+            Picked::Folder(chosen) => commands.trigger(chosen),
+            Picked::Nothing => {}
         }
     }
 }

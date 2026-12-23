@@ -16,6 +16,7 @@ use hamlet_store::ids::Actor;
 use serde_json::json;
 
 use super::clock;
+use super::follow_up::InputEffects;
 use super::input::InputSender;
 use super::options::Options;
 use crate::SendSystems;
@@ -65,6 +66,7 @@ pub(crate) fn plugin(app: &mut App) {
             super::follow_up::narrow_tools_to_roles,
             start_providers,
             follow_unfollowed,
+            run_left_jobs,
         )
             .chain(),
     )
@@ -151,7 +153,8 @@ fn open_providers(
     Ok(())
 }
 
-/// Starts the jobs runner on a thread of its own.
+/// Starts the jobs runner on a thread of its own, asleep until the
+/// first update has run the jobs due.
 fn start_jobs_runner(
     realm: Res<Realm>,
     inputs: Res<InputSender>,
@@ -267,6 +270,17 @@ fn listen(
         )?;
     }
     commands.insert_resource(listening);
+    Ok(())
+}
+
+/// Has the first update run the jobs an earlier server or a new realm
+/// left, so no client finds a repository or a worktree not made yet.
+fn run_left_jobs(
+    mut realm: ResMut<Realm>,
+    mut effects: ResMut<InputEffects>,
+) -> Result {
+    effects.jobs_kept =
+        hamlet_store::job::any(realm.store().connection())?;
     Ok(())
 }
 

@@ -7,8 +7,6 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy_app::App;
-use bevy_ecs::message::Messages;
-use bevy_ecs::system::ResMut;
 use hamlet_protocol::client::{
     self as protocol, RequestId, ServerMessage, WebAct, WebAnswer,
     WebAsk, is_on_this_machine, web_address,
@@ -21,7 +19,6 @@ use tokio::sync::oneshot;
 
 use crate::app::input::AddHandler;
 use crate::calls::specs::spec;
-use crate::clients::handlers::FromClient;
 use crate::core::Core;
 use crate::society::oversight::overview::{REASON, reason_schema};
 use crate::tools::builtin::Outcome;
@@ -30,28 +27,14 @@ use crate::tools::builtin::truncate::{
 };
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_handler::<FromClient<protocol::WebWindow>, _>(window)
-        .add_handler::<FromClient<WebAnswer>, _>(answer);
-}
-
-/// A window that draws Web panels came to the front.
-fn window(
-    mut received: ResMut<Messages<FromClient<protocol::WebWindow>>>,
-    mut core: Core,
-) {
-    for FromClient { client, .. } in received.drain() {
+    app.add_core_handler(|core, client, _: protocol::WebWindow| {
         core.clients.web.fronted(client);
-    }
-}
-
-/// A window answered a web ask.
-fn answer(
-    mut received: ResMut<Messages<FromClient<WebAnswer>>>,
-    mut core: Core,
-) {
-    for FromClient { client, request } in received.drain() {
-        core.clients.web.answered(client, request);
-    }
+        Ok(())
+    })
+    .add_core_handler(|core, client, answer: WebAnswer| {
+        core.clients.web.answered(client, answer);
+        Ok(())
+    });
 }
 
 /// How long a window may take to answer, past the act's own wait.

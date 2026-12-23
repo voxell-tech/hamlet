@@ -1518,10 +1518,7 @@ mod tests {
             bevy::ui::UiGlobalTransform::default(),
         ));
         open(app.world_mut(), ada);
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
-            super::super::view(),
-        );
+        hamlet_core::testing::mount(&mut app, super::super::view());
         app.update();
         (app, ada)
     }
@@ -1569,10 +1566,7 @@ mod tests {
         search(app.world_mut(), "wren");
         app.update();
         assert_eq!(listed(app.world())[0], "lantern::wren-mini");
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         pick_at::<0>(app.world_mut(), Invoke::default());
         let said = app
             .world_mut()

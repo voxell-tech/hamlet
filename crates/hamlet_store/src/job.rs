@@ -56,6 +56,21 @@ pub fn due(db: &mut Db, now: i64) -> Result<Vec<Job>> {
         .load(db)?)
 }
 
+/// Whether the job `id` still waits and its time has come at `now`.
+pub fn is_due(db: &mut Db, id: JobId, now: i64) -> Result<bool> {
+    Ok(job::table
+        .find(id)
+        .filter(job::after.is_null().or(job::after.le(now)))
+        .count()
+        .get_result::<i64>(db)?
+        > 0)
+}
+
+/// Whether any job waits, due or not.
+pub fn any(db: &mut Db) -> Result<bool> {
+    Ok(job::table.count().get_result::<i64>(db)? > 0)
+}
+
 /// The earliest time a job waits for, if any waits.
 pub fn next(db: &mut Db) -> Result<Option<i64>> {
     Ok(job::table

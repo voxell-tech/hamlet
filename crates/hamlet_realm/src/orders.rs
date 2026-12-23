@@ -34,7 +34,7 @@ fn carry(world: &mut World, hamlet: Entity) {
 /// Records the place a chief set a town down. The world moves it
 /// when the record says so.
 fn set_down(world: &mut World, set: SetDown) {
-    // Nothing else is carried, so nothing else is set down.
+    // Only a town is picked up.
     let Ground::Town(town) = set.place else {
         return;
     };

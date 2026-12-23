@@ -579,16 +579,11 @@ fn a_rejected_page_can_be_requested_again() {
                 text: "No page".into(),
             })
         } else {
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: open.id.clone(),
-                kind: protocol::ReplyKind::Error,
-                text: "No page".into(),
-                upload: None,
-                file: None,
-                files: Vec::new(),
-                image: None,
-                images: Vec::new(),
-            })
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                open.id.clone(),
+                protocol::ReplyKind::Error,
+                "No page",
+            ))
         };
         receive(app.world_mut(), response);
     }

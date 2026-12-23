@@ -2,6 +2,7 @@
 
 use hamlet_store::ids::{Actor, AgentId, ChiefId, HamletId};
 
+use super::Line;
 use crate::core::Core;
 use crate::knowledge::versions;
 use crate::realm::change::{Done, done, reject};
@@ -89,6 +90,30 @@ impl Core<'_, '_> {
             return Ok(Err(Rejection::NotYours { name }));
         }
         Ok(Ok(()))
+    }
+
+    /// The living agent `text` addresses in `line`, which this
+    /// server's chief may direct.
+    pub(super) fn directed(
+        &mut self,
+        text: &str,
+        line: &Line,
+    ) -> Done<AgentId> {
+        let here = line.here.as_ref();
+        let agent = done!(self.resolve(text, here, Reach::Living));
+        Ok(self.directs(agent)?.map(|()| agent))
+    }
+
+    /// The living agent `text` addresses in `line`, whose model this
+    /// server's chief may choose.
+    pub(super) fn steered(
+        &mut self,
+        text: &str,
+        line: &Line,
+    ) -> Done<AgentId> {
+        let here = line.here.as_ref();
+        let agent = done!(self.resolve(text, here, Reach::Living));
+        Ok(self.steers(agent)?.map(|()| agent))
     }
 
     pub(super) fn no_hamlet(&self) -> Rejection {

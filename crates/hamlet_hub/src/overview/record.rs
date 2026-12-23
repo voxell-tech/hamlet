@@ -105,10 +105,8 @@ fn request(world: &mut World, hamlet: Entity, opening: bool) {
 }
 
 fn answered(response: On<Response>, mut annals: ResMut<Annals>) {
-    let text = match &response.message {
-        protocol::ServerMessage::Reply(reply) => &reply.text,
-        protocol::ServerMessage::Fault(fault) => &fault.text,
-        _ => return,
+    let Some(words) = response.message.words() else {
+        return;
     };
     let Some(record) = annals
         .records
@@ -117,7 +115,7 @@ fn answered(response: On<Response>, mut annals: ResMut<Annals>) {
     else {
         return;
     };
-    record.text.clone_from(text);
+    record.text = words.into();
     record.pending = None;
 }
 
@@ -229,17 +227,12 @@ mod tests {
         state.agents.push(hamlet_core::testing::realm::agent(
             3, "home", false,
         ));
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         let hamlet =
             hamlet_core::client::realm::first_lead(app.world())
                 .unwrap();
         let hamlet = app.world().get::<LivesIn>(hamlet).unwrap().0;
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), record_of(hamlet));
+        hamlet_core::testing::mount(&mut app, record_of(hamlet));
         app.update();
         let record = app
             .world()
@@ -312,17 +305,12 @@ mod tests {
         let mut state = hamlet_core::testing::realm::state();
         state.actions =
             hamlet_core::testing::realm::actions(&["history"]);
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         let agent =
             hamlet_core::client::realm::first_lead(app.world())
                 .unwrap();
         let hamlet = app.world().get::<LivesIn>(agent).unwrap().0;
-        hamlet_core::fynix::mount::<
-            hamlet_core::ui::theme::HamletTheme,
-        >(app.world_mut(), record_of(hamlet));
+        hamlet_core::testing::mount(&mut app, record_of(hamlet));
         app.update();
         let first = app
             .world_mut()
@@ -339,10 +327,7 @@ mod tests {
             .last()
             .unwrap();
         app.world_mut().trigger(Reconnected);
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         app.update();
         let retry = app
             .world_mut()
@@ -360,37 +345,23 @@ mod tests {
         assert_ne!(first, retry);
         hamlet_core::client::receive(
             app.world_mut(),
-            protocol::ServerMessage::Reply(protocol::Reply {
-                to: retry,
-                kind: protocol::ReplyKind::Notice,
-                text: "The record recovered".into(),
-                upload: None,
-                image: None,
-                images: Vec::new(),
-                file: None,
-                files: Vec::new(),
-            }),
+            protocol::ServerMessage::Reply(protocol::Reply::new(
+                retry,
+                protocol::ReplyKind::Notice,
+                "The record recovered",
+            )),
         );
         app.update();
         assert!(
             words(&mut app).contains(&"The record recovered".into())
         );
         state.actions = hamlet_core::testing::realm::actions(&[]);
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state.clone()),
-        );
+        hamlet_core::testing::receive_state(&mut app, state.clone());
         app.update();
-        app.world_mut()
-            .resource_mut::<Outbox>()
-            .drain()
-            .for_each(drop);
+        hamlet_core::testing::clear_sent(&mut app);
         state.actions =
             hamlet_core::testing::realm::actions(&["history"]);
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(&mut app, state);
         app.update();
         assert!(app.world().resource::<Outbox>().iter().any(|m| matches!(m,protocol::ClientMessage::Say(s) if s.text == "/history")));
     }

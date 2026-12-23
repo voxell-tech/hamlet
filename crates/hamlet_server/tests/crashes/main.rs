@@ -40,7 +40,12 @@ impl Realm {
 
     /// A new realm whose servers stop at `point` once.
     fn faulting(point: &str) -> Self {
-        let realm = Self::new().with("HAMLET_FAULT", point);
+        Self::new().stopping_at(point)
+    }
+
+    /// The same, whose servers from now on stop at `point` once.
+    fn stopping_at(self, point: &str) -> Self {
+        let realm = self.with("HAMLET_FAULT", point);
         let side = realm.side.display().to_string();
         realm.with("HAMLET_FAULT_DIR", &side)
     }
@@ -123,21 +128,15 @@ async fn a_request_whose_handler_panics_is_faulted_and_the_next_answered()
 
 #[tokio::test]
 async fn a_job_cut_off_by_a_crash_runs_at_the_next_start() {
-    let mut realm = Realm::faulting("jobs");
+    // The first start plants the Hand's own profile.
+    let mut realm = Realm::new();
+    drop(realm.serve(Faux::new()).await);
+    let mut realm = realm.stopping_at("jobs");
     let (mut server, mut chief) = realm.serve(Faux::new()).await;
     let hand = chief.hand();
     let profiles = realm.path("profiles");
     let planted =
         || std::fs::read_dir(&profiles).map_or(0, Iterator::count);
-    // The jobs runner's first pass plants the Hand's own profile; it
-    // is over before the next job is kept, so only the stopped loop
-    // could run that one.
-    for _ in 0..100 {
-        if planted() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
     chief
         .tell(hand, "/profile new sam: A careful reader.")
         .await;

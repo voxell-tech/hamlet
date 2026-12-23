@@ -1282,8 +1282,8 @@ mod tests {
             .entity_mut(hub)
             .insert((Showing::Thread, Sheet::Details));
         app.update();
-        hamlet_core::fynix::mount::<HamletTheme>(
-            app.world_mut(),
+        hamlet_core::testing::mount(
+            &mut app,
             super::super::screen(hub),
         );
         app.update();
@@ -1423,10 +1423,7 @@ mod tests {
         state.agents.push(hamlet_core::testing::realm::agent(
             3, "home", false,
         ));
-        hamlet_core::client::receive(
-            app.world_mut(),
-            protocol::ServerMessage::State(state),
-        );
+        hamlet_core::testing::receive_state(app, state);
         let agent = hamlet_core::client::realm::named(
             app.world_mut(),
             "agent#3",

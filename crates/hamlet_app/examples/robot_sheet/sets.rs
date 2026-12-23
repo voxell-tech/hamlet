@@ -352,21 +352,10 @@ pub fn all() -> Vec<Set> {
         night: true,
         ..set("crowd-night", crowd(48), &[2.0])
     });
-    // Towns of several sizes, for timing.
-    for (name, n) in
-        [("town-1", 1), ("town-48", 48), ("town-192", 192)]
-    {
-        sets.push(Set {
-            dist: 34.0,
-            pitch: 34.0,
-            focus: CROWD_AT.extend(0.0).xzy(),
-            ..set(name, crowd(n), &[])
-        });
-    }
     sets
 }
 
-/// The middle of the crowd, clear of the canal.
+/// The middle of the crowd.
 const CROWD_AT: Vec2 = Vec2::new(3.4, 1.2);
 
 /// A town's worth of robots, each busy with something of its own.

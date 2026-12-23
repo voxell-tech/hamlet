@@ -131,16 +131,11 @@ fn structured_questions_reconcile_and_send_picks_without_forging_chief_text()
     };
     receive(
         world,
-        protocol::ServerMessage::Reply(protocol::Reply {
-            upload: None,
-            image: None,
-            images: Vec::new(),
-            file: None,
-            files: Vec::new(),
-            to: answer.id.clone(),
-            kind: protocol::ReplyKind::Error,
-            text: "question 1 takes no words".into(),
-        }),
+        protocol::ServerMessage::Reply(protocol::Reply::new(
+            answer.id.clone(),
+            protocol::ReplyKind::Error,
+            "question 1 takes no words",
+        )),
     );
     assert_eq!(
         world.get::<Rejected>(entity),
@@ -167,16 +162,11 @@ fn structured_questions_reconcile_and_send_picks_without_forging_chief_text()
     );
     receive(
         world,
-        protocol::ServerMessage::Reply(protocol::Reply {
-            upload: None,
-            image: None,
-            images: Vec::new(),
-            file: None,
-            files: Vec::new(),
-            to: answer.id.clone(),
-            kind: protocol::ReplyKind::Notice,
-            text: "answered".into(),
-        }),
+        protocol::ServerMessage::Reply(protocol::Reply::new(
+            answer.id.clone(),
+            protocol::ReplyKind::Notice,
+            "answered",
+        )),
     );
     assert!(world.get::<Rejected>(entity).is_none());
     initial.waits.clear();
@@ -208,16 +198,11 @@ fn addressed_answers_reach_observers_and_a_rewind_returns_its_removed_words()
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Read(protocol::Read::Charter { id })
     });
-    let reply = protocol::ServerMessage::Reply(protocol::Reply {
-        upload: None,
-        image: None,
-        images: Vec::new(),
-        file: None,
-        files: Vec::new(),
-        to: id.clone(),
-        kind: protocol::ReplyKind::Notice,
-        text: "read".into(),
-    });
+    let reply = protocol::ServerMessage::Reply(protocol::Reply::new(
+        id.clone(),
+        protocol::ReplyKind::Notice,
+        "read",
+    ));
     receive(world, reply.clone());
     assert_eq!(world.resource::<Observed>().responses[0].to, id);
     assert_eq!(
@@ -246,16 +231,11 @@ fn addressed_answers_reach_observers_and_a_rewind_returns_its_removed_words()
     };
     receive(
         world,
-        protocol::ServerMessage::Reply(protocol::Reply {
-            upload: None,
-            image: None,
-            images: Vec::new(),
-            file: None,
-            files: Vec::new(),
-            to: rewind.id.clone(),
-            kind: protocol::ReplyKind::Rewound,
-            text: "removed words".into(),
-        }),
+        protocol::ServerMessage::Reply(protocol::Reply::new(
+            rewind.id.clone(),
+            protocol::ReplyKind::Rewound,
+            "removed words",
+        )),
     );
     let seen = world.resource::<Observed>();
     assert_eq!(seen.rewound.len(), 1);

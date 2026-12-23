@@ -107,7 +107,7 @@ fn live(
     said: &str,
 ) -> FromRuntime<runtime::Live> {
     FromRuntime {
-        runtime,
+        from: runtime,
         message: runtime::Live {
             compacting: false,
             context: None,
@@ -208,7 +208,7 @@ async fn a_kept_call_shows_what_its_agent_does() {
     }))
     .unwrap();
     served.run(FromRuntime {
-        runtime,
+        from: runtime,
         message: runtime::Kept {
             conversation: "c-0".into(),
             id: "kept-1".into(),

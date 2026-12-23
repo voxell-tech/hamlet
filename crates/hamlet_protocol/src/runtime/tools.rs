@@ -3,17 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 use serde_json::Value;
 
 use crate::Version;
 
 /// Replaces the runtime's tool definitions before its next request.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Tools {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -22,10 +18,7 @@ pub struct Tools {
 }
 
 /// A tool the server runs, as the model is offered it.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct ToolSpec {
     pub description: String,
     #[schemars(length(min = 1))]
@@ -37,38 +30,25 @@ pub struct ToolSpec {
     pub replay: ToolSpecReplay,
     /// Which end of a result past the runtime's output limits it
     /// keeps; without it, the head.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "ToolSpecRetain")]
     pub retain: Option<ToolSpecRetain>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum ToolSpecReplay {
-    #[serde(rename = "safe")]
     Safe,
-    #[serde(rename = "unsafe")]
     Unsafe,
 }
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
+#[derive(Copy)]
 pub enum ToolSpecRetain {
-    #[serde(rename = "head")]
     Head,
-    #[serde(rename = "tail")]
     Tail,
 }
 
 /// Asks early whether a tool call may run, so a wait shows before the
 /// call is kept as begun.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Allow {
     pub arguments: BTreeMap<String, Value>,
     #[schemars(length(min = 1))]
@@ -77,9 +57,6 @@ pub struct Allow {
     pub id: String,
     /// The runtime's submission id of the input whose turn makes the
     /// call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub input: Option<String>,
     #[schemars(length(min = 1))]
     pub key: String,
@@ -89,10 +66,7 @@ pub struct Allow {
 }
 
 /// The call may run.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Allowed {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -103,10 +77,7 @@ pub struct Allowed {
 
 /// The call waits for a chief; nothing is kept of it as a result.
 /// Asked again once `key` is answered.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Waiting {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -119,10 +90,7 @@ pub struct Waiting {
 }
 
 /// The call may not run, in words for the agent.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Rejection {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -134,10 +102,7 @@ pub struct Rejection {
 
 /// A wait for the operation `key` was answered, so asking again may
 /// get further.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Answered {
     #[schemars(length(min = 1))]
     pub id: String,
@@ -148,10 +113,7 @@ pub struct Answered {
 
 /// Carries out a tool call under its operation key; the server
 /// decides as it runs.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Operation {
     pub arguments: BTreeMap<String, Value>,
     #[schemars(length(min = 1))]
@@ -160,9 +122,6 @@ pub struct Operation {
     pub id: String,
     /// The runtime's submission id of the input whose turn makes the
     /// call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "String")]
     pub input: Option<String>,
     #[schemars(length(min = 1))]
     pub key: String,
@@ -172,18 +131,9 @@ pub struct Operation {
 }
 
 /// The marked result of an operation, for the agent.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Result {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "BTreeMap<String, Value>")]
     pub details: Option<BTreeMap<String, Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::runtime::present")]
-    #[schemars(with = "Vec<Diagnostic>")]
     pub diagnostics: Option<Vec<Diagnostic>>,
     pub error: bool,
     #[schemars(length(min = 1))]
@@ -199,24 +149,16 @@ pub struct Result {
 
 /// The server's note on a tool's run, shown to the model after its
 /// output.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Diagnostic {
     pub code: String,
     pub message: String,
     pub severity: DiagnosticSeverity,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
+#[wire]
 pub enum DiagnosticSeverity {
-    #[serde(rename = "error")]
     Error,
-    #[serde(rename = "warn")]
     Warn,
-    #[serde(rename = "info")]
     Info,
 }

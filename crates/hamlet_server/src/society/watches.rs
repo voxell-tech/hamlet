@@ -9,15 +9,11 @@
 //! watch wakes its agent exactly once.
 
 use anyhow::Result;
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, WatchId};
 use hamlet_store::schema::watch;
 use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::conversations::chats;
 use crate::conversations::inputs::{self, InputKind, Keep};
@@ -41,34 +37,17 @@ pub(crate) const MOST_POLLS: i64 = 4;
 /// The most characters of output a watch keeps.
 pub(crate) const OUTPUT_CHARS: usize = 2000;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum State {
-    Active,
-    /// The condition held.
-    Fired,
-    /// The adapter could not check the condition.
-    Failed,
-    TimedOut,
-    Cancelled,
+hamlet_store::named_text! {
+    pub(crate) enum State {
+        Active,
+        /// The condition held.
+        Fired,
+        /// The adapter could not check the condition.
+        Failed,
+        TimedOut,
+        Cancelled,
+    }
 }
-hamlet_store::named_text!(State);
 
 /// When a polled command's condition holds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

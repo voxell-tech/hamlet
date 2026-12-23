@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use bevy_app::{App, First, Update};
 use bevy_ecs::entity::Entity;
-use bevy_ecs::message::Message;
+use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::schedule::common_conditions::on_message;
@@ -15,6 +15,7 @@ use hamlet_protocol::client::RequestId;
 use tokio::sync::mpsc;
 
 use super::failure;
+use crate::core::Core;
 use crate::realm::Realm;
 
 /// The one channel inputs arrive on, the error handler, where each
@@ -109,6 +110,17 @@ fn begin_input(
     Ok(())
 }
 
+/// A message of the kind `M` and who sent it, a client or a runtime.
+#[derive(Message)]
+pub(crate) struct Sent<S, M>
+where
+    S: Send + Sync + 'static,
+    M: Send + Sync + 'static,
+{
+    pub from: S,
+    pub message: M,
+}
+
 /// Adds the systems that take in inputs.
 pub(crate) trait AddHandler {
     /// Adds `handler` to `Update` for the input message `T`, run only
@@ -117,6 +129,19 @@ pub(crate) trait AddHandler {
         &mut self,
         handler: impl IntoScheduleConfigs<ScheduleSystem, M>,
     ) -> &mut Self;
+
+    /// Adds a handler that runs `handle` on the [`Core`] for each
+    /// [`Sent`] message of its kind.
+    fn add_core_handler<S, M>(
+        &mut self,
+        handle: impl Fn(&mut Core, S, M) -> anyhow::Result<()>
+        + Send
+        + Sync
+        + 'static,
+    ) -> &mut Self
+    where
+        S: Send + Sync + 'static,
+        M: Send + Sync + 'static;
 }
 
 impl AddHandler for App {
@@ -126,5 +151,28 @@ impl AddHandler for App {
     ) -> &mut Self {
         self.add_message::<T>()
             .add_systems(Update, handler.run_if(on_message::<T>))
+    }
+
+    fn add_core_handler<S, M>(
+        &mut self,
+        handle: impl Fn(&mut Core, S, M) -> anyhow::Result<()>
+        + Send
+        + Sync
+        + 'static,
+    ) -> &mut Self
+    where
+        S: Send + Sync + 'static,
+        M: Send + Sync + 'static,
+    {
+        self.add_handler::<Sent<S, M>, _>(
+            move |mut sent: ResMut<Messages<Sent<S, M>>>,
+                  mut core: Core|
+                  -> bevy_ecs::error::Result {
+                for Sent { from, message } in sent.drain() {
+                    handle(&mut core, from, message)?;
+                }
+                Ok(())
+            },
+        )
     }
 }

@@ -15,52 +15,6 @@ fn device_name(device: &cpal::Device) -> Option<String> {
         .filter(|n| !n.trim().is_empty())
 }
 
-/// Whether a device that is also an output is named as a microphone:
-/// a name indicating neither is taken to be both.
-fn is_named_as_input(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    let says_in = ["microphone", " mic", "input"]
-        .iter()
-        .any(|w| lower.contains(w));
-    let says_out = ["speaker", "output", "headphone"]
-        .iter()
-        .any(|w| lower.contains(w));
-    says_in || !says_out
-}
-
-/// The names of the microphones connected now.
-pub fn list_inputs() -> Vec<String> {
-    let Ok(devices) = cpal::default_host().input_devices() else {
-        return vec![];
-    };
-    let mut names = devices
-        .filter_map(|device| {
-            Some((device.clone(), device_name(&device)?))
-        })
-        // Not the aggregate devices macOS makes for its defaults.
-        .filter(|(_, name)| {
-            !name.starts_with("CADefaultDeviceAggregate")
-                && !name.starts_with("VPAUAggregateAudioDevice")
-        })
-        // A device that is also an output (a virtual one) is listed
-        // as its name indicates: "... Speakers" is not a microphone.
-        .filter(|(device, name)| {
-            let is_output = device
-                .supported_output_configs()
-                .is_ok_and(|mut c| c.next().is_some());
-            !is_output || is_named_as_input(name)
-        })
-        .map(|(_, name)| name)
-        .collect::<Vec<_>>();
-    names.dedup();
-    names
-}
-
-/// The name of the system's default microphone.
-pub fn default_input() -> Option<String> {
-    device_name(&cpal::default_host().default_input_device()?)
-}
-
 /// The microphone called `name`, else the system's default.
 fn find_input(name: Option<&str>) -> Option<cpal::Device> {
     let host = cpal::default_host();
@@ -175,12 +129,5 @@ mod tests {
         assert_eq!(mix_to_mono(&[1.0, 0.0, 0.5, 0.5], 2), [0.5, 0.5]);
         assert_eq!(mix_to_mono(&[0.25, 0.5], 1), [0.25, 0.5]);
         assert!(mix_to_mono(&[], 2).is_empty());
-    }
-
-    #[test]
-    fn a_duplex_device_is_classified_by_its_name() {
-        assert!(is_named_as_input("Steam Streaming Microphone"));
-        assert!(!is_named_as_input("Steam Streaming Speakers"));
-        assert!(is_named_as_input("Jabra Evolve 65"));
     }
 }

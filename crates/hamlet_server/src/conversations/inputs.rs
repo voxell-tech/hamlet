@@ -2,59 +2,37 @@
 //! taken in once, in order (S23).
 
 use anyhow::Result;
-use diesel::deserialize::FromSqlRow;
-use diesel::expression::AsExpression;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
 use hamlet_store::Db;
 use hamlet_store::ids::{AgentId, ConversationId, TaskId};
 use hamlet_store::schema::{conversation, input};
-use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString, IntoStaticStr};
 
 use super::Kind;
 use super::marks::Mark;
 use crate::realm::change::Change;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum InputKind {
-    Chief,
-    Retry,
-    Reflection,
-    Notice,
-    Notification,
-    Request,
-    Response,
-    /// Why a request or a worker has no answer.
-    ErrorResponse,
-    Errand,
-    Worker,
-    Dream,
-    /// A summary of the conversation's earlier part, asked now.
-    Compaction,
-    /// What an agent merged into this one said and did.
-    Merged,
-    /// A watch the agent registered ended: its wake.
-    Watch,
+hamlet_store::named_text! {
+    pub(crate) enum InputKind {
+        Chief,
+        Retry,
+        Reflection,
+        Notice,
+        Notification,
+        Request,
+        Response,
+        /// Why a request or a worker has no answer.
+        ErrorResponse,
+        Errand,
+        Worker,
+        Dream,
+        /// A summary of the conversation's earlier part, asked now.
+        Compaction,
+        /// What an agent merged into this one said and did.
+        Merged,
+        /// A watch the agent registered ended: its wake.
+        Watch,
+    }
 }
-hamlet_store::named_text!(InputKind);
 
 /// The kinds of input no turn answers.
 const NOT_TURNS: [InputKind; 4] = [
@@ -71,59 +49,25 @@ impl InputKind {
     }
 }
 
-/// Where an input is on its way to its runtime.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum State {
-    Kept,
-    Admitted,
-    /// Never to be sent: its conversation was stopped first.
-    Dropped,
+hamlet_store::named_text! {
+    /// Where an input is on its way to its runtime.
+    pub(crate) enum State {
+        Kept,
+        Admitted,
+        /// Never to be sent: its conversation was stopped first.
+        Dropped,
+    }
 }
-hamlet_store::named_text!(State);
 
-/// What its runtime last said of an admitted input.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    IntoStaticStr,
-    EnumString,
-    Display,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-#[diesel(sql_type = Text)]
-pub(crate) enum Status {
-    Queued,
-    Placed,
-    Done,
-    Unanswered,
+hamlet_store::named_text! {
+    /// What its runtime last said of an admitted input.
+    pub(crate) enum Status {
+        Queued,
+        Placed,
+        Done,
+        Unanswered,
+    }
 }
-hamlet_store::named_text!(Status);
 
 impl Status {
     pub fn is_ended(self) -> bool {

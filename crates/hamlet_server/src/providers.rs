@@ -584,9 +584,10 @@ impl Core<'_, '_> {
             let words = "Every agent runs the faux model here.";
             self.model_link(LinkState::Connected, None, Some(words))?;
             self.publish();
-            return self.answer(
+            return self.reply(
                 client,
-                reply(id, Ok::<_, Rejection>(words.into())),
+                id,
+                Ok::<_, Rejection>(words.into()),
             );
         }
         let name =
@@ -594,8 +595,7 @@ impl Core<'_, '_> {
         let (provider, model) = match self.named_model(&name)? {
             Ok(found) => found,
             Err(rejection) => {
-                return self
-                    .answer(client, reply(id, Err(rejection)));
+                return self.reply(client, id, Err(rejection));
             }
         };
         self.model_link(LinkState::Testing, None, None)?;
@@ -630,12 +630,10 @@ impl Core<'_, '_> {
             .map(|p| p.id)
             .collect::<Vec<_>>();
         if asked.is_empty() {
-            return self.answer(
+            return self.reply(
                 client,
-                reply(
-                    id,
-                    Ok::<_, Rejection>("Limits checked.".into()),
-                ),
+                id,
+                Ok::<_, Rejection>("Limits checked.".into()),
             );
         }
         for provider in &asked {
@@ -741,11 +739,11 @@ impl Core<'_, '_> {
             }
             Login::Reply { id, reply: answer } => {
                 let words = self.login_reply(client, answer);
-                self.answer(client, reply(id, words))?;
+                self.reply(client, id, words)?;
             }
             Login::Cancel { id, cancel } => {
                 let words = self.login_cancel(client, cancel)?;
-                self.answer(client, reply(id, words))?;
+                self.reply(client, id, words)?;
             }
             Login::Forget { id, forget } => {
                 self.login_forget(client, id, forget)?;
@@ -899,14 +897,12 @@ impl Core<'_, '_> {
             .find(|p| p.id == provider)
             .map_or_else(|| provider.to_owned(), |p| p.name);
         if !self.credentials.is_configured(provider) {
-            return self.answer(
+            return self.reply(
                 client,
-                reply(
-                    id,
-                    Ok::<_, Rejection>(format!(
-                        "Nothing is kept for {name}."
-                    )),
-                ),
+                id,
+                Ok::<_, Rejection>(format!(
+                    "Nothing is kept for {name}."
+                )),
             );
         }
         // A sign-in under way would keep its credential once it ends.
@@ -953,12 +949,10 @@ impl Core<'_, '_> {
             )?;
             return Ok(());
         }
-        self.answer(
+        self.reply(
             client,
-            reply(
-                id,
-                Ok::<_, Rejection>(format!("{name} is removed.")),
-            ),
+            id,
+            Ok::<_, Rejection>(format!("{name} is removed.")),
         )
     }
 

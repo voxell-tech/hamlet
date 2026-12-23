@@ -795,21 +795,6 @@ impl LandData {
         out + set.island * 1.3 + set.coast.1 + set.ragged
     }
 
-    /// The water's edge on the straight way from `from` along `way`:
-    /// out to the first water, then back in to the last dry ground.
-    pub fn coast_from(&self, from: Vec2, way: Vec2) -> Vec2 {
-        const STEP: f32 = 0.5;
-        let reach = self.extent() * 2.0;
-        let mut out = 0.0;
-        while out < reach && !self.is_water(from + way * out) {
-            out += STEP;
-        }
-        while out > 0.0 && self.is_water(from + way * out) {
-            out -= STEP;
-        }
-        from + way * out
-    }
-
     /// Where the terrace stands: out from the middle toward the sea
     /// on the first bearing, of twelve from the seed's, whose ground
     /// no river runs near.

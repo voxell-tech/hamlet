@@ -1,55 +1,29 @@
 //! The devices a chief pairs with the server: each keeps a key of its
 //! own and proves it holds it, at a level, and can be revoked (S31).
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use hamlet_protocol_macros::wire;
 
 use crate::Version;
 use crate::client::RequestId;
 
 /// A device of the realm's chief.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq, Hash, PartialOrd, Ord)]
 #[serde(transparent)]
 pub struct DeviceId(pub u64);
 
 /// How far a device may go, from least to most: what a higher level
 /// may do includes what the lower ones may.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
+#[wire]
+#[derive(Copy, Eq, Hash, PartialOrd, Ord)]
 pub enum DeviceLevel {
     /// Reads: opens conversations and documents, sees the state.
-    #[serde(rename = "view")]
     View,
     /// Also talks: says, withdraws, steers, stops, resumes, rewinds,
     /// compacts and retries.
-    #[serde(rename = "chat")]
     Chat,
     /// Everything: answers waits, edits, commands, pairs and
     /// revokes.
-    #[serde(rename = "full")]
     Full,
 }
 
@@ -68,10 +42,7 @@ impl DeviceLevel {
 
 /// A paired device, as the state shows it. A revoked one is not
 /// shown.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Device {
     pub id: DeviceId,
     pub level: DeviceLevel,
@@ -83,14 +54,9 @@ pub struct Device {
     /// Whether a connection of it is open now.
     pub online: bool,
     /// When it was paired, in unix milliseconds.
-    #[serde(rename = "pairedAt")]
     pub paired_at: i64,
     /// When it last connected or spoke, in unix milliseconds, at
     /// most a minute late; left out until it did.
-    #[serde(rename = "lastSeen")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
-    #[schemars(with = "u64")]
     pub last_seen: Option<u64>,
 }
 
@@ -100,10 +66,7 @@ pub struct Device {
 /// that is wrong, used or expired is a `fault` and close 4003, and a
 /// `name` another device has is a `fault` that suggests another, with
 /// the connection kept for another try.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Pair {
     #[schemars(length(min = 1, max = 32))]
     pub code: String,
@@ -123,10 +86,7 @@ pub struct Pair {
 /// The answer to a `hello` with a `device`: 32 random bytes, as
 /// unpadded URL-safe base64, for the device to sign. It is good once,
 /// for this connection's hello window.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Challenge {
     #[schemars(
         length(min = 43, max = 43),
@@ -138,10 +98,7 @@ pub struct Challenge {
 /// A device's proof that it holds its key: the signature, as
 /// unpadded URL-safe base64 of its 64 bytes, of the challenge with
 /// the device's id and, on a TLS link, the server's pin.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Prove {
     #[schemars(
         length(min = 86, max = 86),
@@ -151,14 +108,11 @@ pub struct Prove {
 }
 
 /// A request about the devices. Every kind needs the `full` level.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(tag = "kind", deny_unknown_fields)]
+#[wire]
+#[serde(tag = "kind")]
 pub enum DeviceRequest {
     /// Asks for an invitation to pair one more device at `level`.
     /// The answer is an `invitation`.
-    #[serde(rename = "invite")]
     Invite {
         id: RequestId,
         level: DeviceLevel,
@@ -169,10 +123,8 @@ pub enum DeviceRequest {
     },
     /// Revokes a device: its key stops working and its open
     /// connections close with 4005. The local device cannot be.
-    #[serde(rename = "revoke")]
     Revoke { device: DeviceId, id: RequestId },
     /// Gives a device another name, unique among the living ones.
-    #[serde(rename = "rename")]
     Rename {
         device: DeviceId,
         id: RequestId,
@@ -183,10 +135,7 @@ pub enum DeviceRequest {
 
 /// Which device this connection is, sent after a successful `hello`
 /// or `paired` and before the state.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Welcome {
     pub device: DeviceId,
     pub level: DeviceLevel,
@@ -196,10 +145,7 @@ pub struct Welcome {
 /// The answer to a `pair` that worked. The device logs in from now on
 /// with `hello` and its `device`, proving it holds the key it sent;
 /// the server keeps only the public one.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Paired {
     pub device: DeviceId,
     pub level: DeviceLevel,
@@ -210,10 +156,7 @@ pub struct Paired {
 /// `hamlet://pair?a=<address>&a=<address>&k=<pin>&c=<code>`, each
 /// value percent-encoded, with an `a` for each of `addresses` in
 /// order, `k` only when there is a `pin` and one `c`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
+#[wire]
 pub struct Invitation {
     /// Where to reach the server, best first, each a URL whose
     /// scheme says how: `ws://` or `wss://`. A device tries them in
@@ -227,10 +170,7 @@ pub struct Invitation {
     /// unpadded URL-safe base64, that a `wss://` address must
     /// present; left out while the addresses are plain loopback
     /// ones.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(deserialize_with = "crate::client::present")]
     #[schemars(
-        with = "String",
         length(min = 43, max = 43),
         regex(pattern = "^[A-Za-z0-9_-]{43}$")
     )]

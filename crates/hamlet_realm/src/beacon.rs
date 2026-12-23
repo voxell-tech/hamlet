@@ -10,13 +10,13 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use hamlet_core::assets::tint;
 use hamlet_core::client::realm::{
-    Busy, Faulted, Kind, Lead, Left, LivesIn,
+    Busy, Faulted, Kind, Left, LivesIn,
 };
 use hamlet_core::client::waits::{RaisedBy, Waiting};
 use hamlet_core::protocol::client::AgentKind;
 use hamlet_society::pick::Thing;
 
-use super::label::{self, Lens};
+use super::label::{self, Houses, Lens};
 use super::pick::{Footprint, Named};
 
 pub(super) fn plugin(app: &mut App) {
@@ -357,11 +357,7 @@ fn keep(
 fn place_beacons(
     set: Res<BeaconSettings>,
     lens: Lens,
-    houses: Query<
-        (Entity, &Thing, &Footprint, &GlobalTransform),
-        With<Named>,
-    >,
-    leads: Query<(), With<Lead>>,
+    houses: Houses,
     mut beacons: Query<(
         &Beacon,
         &mut Node,
@@ -386,23 +382,10 @@ fn place_beacons(
         mut order,
     ) in &mut beacons
     {
-        let own = Thing::House(beacon.agent);
-        let hall = leads.contains(beacon.agent);
-        let found = houses
-            .iter()
-            .find(|(_, thing, ..)| **thing == own)
-            .or_else(|| {
-                houses.iter().find(|(_, thing, ..)| {
-                    hall && **thing == Thing::Cottage
-                })
-            })
-            .and_then(|(house, _, room, was)| {
-                let top = lens.stands(house, was).translation()
-                    + Vec3::Y * (room.height - room.lift);
-                let far = eye.distance(top);
-                let point = camera.world_to_panel(&view, top)?;
-                Some((point, far))
-            });
+        let found = houses.top(&lens, beacon.agent).and_then(|top| {
+            let point = camera.world_to_panel(&view, top)?;
+            Some((point, eye.distance(top)))
+        });
         let shown = found
             .map_or(0.0, |(_, far)| shown(far, set.from, set.to));
         let Some((point, far)) = found.filter(|_| shown > 0.01)

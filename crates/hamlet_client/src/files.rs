@@ -655,21 +655,6 @@ fn kept(
     pump(world, key);
 }
 
-/// The words of a rejection or fault, none for what is no rejection.
-fn rejection(message: &protocol::ServerMessage) -> Option<String> {
-    match message {
-        protocol::ServerMessage::Fault(fault) => {
-            Some(fault.text.clone())
-        }
-        protocol::ServerMessage::Reply(reply)
-            if reply.kind != protocol::ReplyKind::Notice =>
-        {
-            Some(reply.text.clone())
-        }
-        _ => None,
-    }
-}
-
 fn answered(world: &mut World, response: Response) {
     let Some(step) =
         world.resource_mut::<Steps>().0.remove(&response.to)
@@ -677,7 +662,7 @@ fn answered(world: &mut World, response: Response) {
         return;
     };
     let key = step.key();
-    if let Some(text) = rejection(&response.message) {
+    if let Some(text) = response.message.rejection() {
         reject(world, key, text);
         return;
     }

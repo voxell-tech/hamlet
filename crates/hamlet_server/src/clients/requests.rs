@@ -184,6 +184,16 @@ impl Core<'_, '_> {
         Ok(())
     }
 
+    /// Answers the request `id` of `client` with `result`.
+    pub(crate) fn reply(
+        &mut self,
+        client: u64,
+        id: &RequestId,
+        result: std::result::Result<String, Rejection>,
+    ) -> Result<()> {
+        self.answer(client, reply(id, result))
+    }
+
     /// Keeps a chief's line to an agent.
     pub(crate) fn say(
         &mut self,
@@ -198,9 +208,10 @@ impl Core<'_, '_> {
         // A line no model can answer is rejected, so the agent is not
         // left working on it for good.
         if !self.has_model(agent)? {
-            return self.answer(
+            return self.reply(
                 client,
-                reply(&say.id, Err(Rejection::NoModelSetUp)),
+                &say.id,
+                Err(Rejection::NoModelSetUp),
             );
         }
         let attached = match self.attach(
@@ -211,8 +222,7 @@ impl Core<'_, '_> {
         )? {
             Ok(attached) => attached,
             Err(rejection) => {
-                return self
-                    .answer(client, reply(&say.id, Err(rejection)));
+                return self.reply(client, &say.id, Err(rejection));
             }
         };
         let request = say.id.as_str().to_owned();
@@ -488,7 +498,7 @@ impl Core<'_, '_> {
         match authority::reaches(db, chief, agent)? {
             Ok(()) => Ok(Some(agent)),
             Err(rejection) => {
-                self.answer(client, reply(id, Err(rejection)))?;
+                self.reply(client, id, Err(rejection))?;
                 Ok(None)
             }
         }
