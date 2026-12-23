@@ -10,23 +10,33 @@ use std::ops::Range;
 
 use bevy::app::{App, Plugin, PostUpdate};
 use bevy::asset::AssetId;
+use bevy::camera::Camera2d;
+use bevy::core_pipeline::core_2d::{
+    AlphaMask2d, Opaque2d, Transparent2d,
+    prepare_core_2d_depth_textures,
+};
 use bevy::ecs::change_detection::DetectChanges;
 use bevy::ecs::entity::{Entity, EntityHashMap};
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::lifecycle::RemovedComponents;
 use bevy::ecs::query::{Added, Changed, Or, With};
+use bevy::ecs::schedule::common_conditions::not;
 use bevy::ecs::schedule::{
     IntoScheduleConfigs, IntoSystemSet, ScheduleCleanupPolicy,
     ScheduleLabel,
 };
-use bevy::ecs::system::{Local, Query, Res, ResMut, SystemState};
+use bevy::ecs::system::{
+    Commands, Local, Query, Res, ResMut, SystemState,
+};
 use bevy::ecs::world::World;
 use bevy::image::Image;
 use bevy::log::warn;
 use bevy::math::Vec2;
-use bevy::render::render_phase::ViewSortedRenderPhases;
+use bevy::render::render_phase::{
+    ViewBinnedRenderPhases, ViewSortedRenderPhases,
+};
 use bevy::render::render_resource::{Buffer, BufferId};
-use bevy::render::view::ViewUniforms;
+use bevy::render::view::{ViewDepthStencilTexture, ViewUniforms};
 use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::sprite_render::SpriteAssetEvents;
 use bevy::text::{EmSize, RemSize};
@@ -84,6 +94,50 @@ impl Plugin for StillPlugin {
                     .in_set(RenderSystems::PrepareBindGroups),
             );
         }
+        if take(
+            render.world_mut(),
+            Render,
+            prepare_core_2d_depth_textures,
+        ) {
+            render.add_systems(
+                Render,
+                (
+                    prepare_core_2d_depth_textures
+                        .run_if(needs_depth),
+                    drop_depth.run_if(not(needs_depth)),
+                )
+                    .in_set(RenderSystems::PrepareResources),
+            );
+        }
+    }
+}
+
+/// Whether the flat cameras draw sprites, or not even a panel: only
+/// the pass for sprites clears a picture that no panel is drawn in.
+fn needs_depth(
+    opaque: Res<ViewBinnedRenderPhases<Opaque2d>>,
+    masked: Res<ViewBinnedRenderPhases<AlphaMask2d>>,
+    transparent: Res<ViewSortedRenderPhases<Transparent2d>>,
+    panels: Res<ViewSortedRenderPhases<TransparentUi>>,
+) -> bool {
+    opaque.values().any(|phase| !phase.is_empty())
+        || masked.values().any(|phase| !phase.is_empty())
+        || transparent.values().any(|phase| !phase.items.is_empty())
+        || panels.values().all(|phase| phase.items.is_empty())
+}
+
+/// Leaves the flat cameras without a depth texture, which is as large
+/// as the window and which panels do not read. Bevy then skips its
+/// passes for sprites, and the panels' own pass clears the picture.
+fn drop_depth(
+    mut commands: Commands,
+    cameras: Query<
+        Entity,
+        (With<Camera2d>, With<ViewDepthStencilTexture>),
+    >,
+) {
+    for camera in &cameras {
+        commands.entity(camera).remove::<ViewDepthStencilTexture>();
     }
 }
 
