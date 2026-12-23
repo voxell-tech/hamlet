@@ -13,7 +13,7 @@ use bevy::ui::{
 };
 use hamlet_core::client::chats::{Entry, Status, Transcript};
 use hamlet_core::client::messages::{
-    Response, Resume, SteerNow, Withdraw,
+    Reconnected, Response, Resume, SteerNow, Withdraw,
 };
 use hamlet_core::client::names;
 use hamlet_core::client::outbox::RequestId;
@@ -62,48 +62,34 @@ pub(super) fn plugin(app: &mut App) {
         )
         .add_observer(steering)
         .add_observer(steering_answered)
+        .add_observer(steering_lost)
         .add_observer(answered);
 }
 
-/// The lines whose steer was asked for and no answer has come yet.
+/// The lines whose steer was asked for, by request: the chat and the
+/// line each is for.
 #[derive(Resource, Default)]
-struct Steering(HashSet<(Entity, String)>);
+struct Steering(HashMap<RequestId, (Entity, String)>);
 
 fn steering(steer: On<SteerNow>, mut steering: ResMut<Steering>) {
-    steering.0.insert((steer.chat, steer.item.clone()));
+    steering.0.insert(
+        steer.request.clone(),
+        (steer.chat, steer.item.clone()),
+    );
 }
 
 fn steering_answered(
     response: On<Response>,
     mut steering: ResMut<Steering>,
-    mut commands: Commands,
 ) {
-    if !matches!(
-        &response.message,
-        ServerMessage::Reply(Reply {
-            kind: ReplyKind::Error,
-            ..
-        }) | ServerMessage::Fault(_)
-    ) {
-        return;
-    }
-    let pending = std::mem::take(&mut steering.0);
-    commands.queue(move |world: &mut World| {
-        let mut removed = Vec::new();
-        for (chat, item) in &pending {
-            if world
-                .get::<Transcript>(*chat)
-                .and_then(|transcript| transcript.item(item))
-                .is_some_and(|item| item.steering)
-            {
-                removed.push((*chat, item.clone()));
-            }
-        }
-        let mut steering = world.resource_mut::<Steering>();
-        for key in removed {
-            steering.0.remove(&key);
-        }
-    });
+    steering.0.remove(&response.to);
+}
+
+/// A flushed steer whose answer was lost with the connection never
+/// gets another answer, so its pending marker is dropped on
+/// reconnect.
+fn steering_lost(_: On<Reconnected>, mut steering: ResMut<Steering>) {
+    steering.0.clear();
 }
 
 fn steering_or_confirmed(
@@ -112,7 +98,7 @@ fn steering_or_confirmed(
     id: &str,
 ) -> bool {
     world.get_resource::<Steering>().is_some_and(|steering| {
-        steering.0.contains(&(chat, id.to_owned()))
+        steering.0.values().any(|(c, i)| *c == chat && i == id)
     }) || world
         .get::<Transcript>(chat)
         .and_then(|transcript| transcript.item(id))
@@ -825,6 +811,95 @@ mod tests {
             },
         );
         assert_eq!(sent.as_deref(), Some("line"));
+    }
+
+    fn steer_app() -> (App, Entity) {
+        use crate::testing::panel_app;
+
+        let mut app = panel_app();
+        app.add_plugins(plugin);
+        let chat = app
+            .world_mut()
+            .spawn((
+                Transcript::from_items(vec![Item {
+                    id: "line".into(),
+                    at: 0,
+                    queued: true,
+                    steering: false,
+                    entry: Entry::Chief {
+                        name: "chief".into(),
+                        text: "go on".into(),
+                        images: Vec::new(),
+                        files: Vec::new(),
+                    },
+                }]),
+                Status {
+                    pending: 1,
+                    ..Status::default()
+                },
+            ))
+            .id();
+        app.update();
+        (app, chat)
+    }
+
+    #[test]
+    fn an_unrelated_error_keeps_a_pending_steer() {
+        let (mut app, chat) = steer_app();
+        let steer = RequestId::new();
+        app.world_mut().trigger(SteerNow {
+            chat,
+            request: steer.clone(),
+            item: "line".into(),
+        });
+        app.update();
+        app.world_mut().trigger(Response {
+            to: RequestId::new(),
+            message: ServerMessage::Fault(Fault {
+                text: "another request failed".into(),
+                to: None,
+            }),
+        });
+        app.update();
+        assert_eq!(waiting_words(app.world(), chat, "line"), "Steer");
+        assert!(!can_send_now(app.world(), chat, "line"));
+        app.world_mut().trigger(Response {
+            to: steer,
+            message: ServerMessage::Reply(Reply {
+                kind: ReplyKind::Error,
+                text: "steer refused".into(),
+                to: RequestId::new(),
+                file: None,
+                files: Vec::new(),
+                image: None,
+                images: Vec::new(),
+                upload: None,
+            }),
+        });
+        app.update();
+        assert_eq!(
+            waiting_words(app.world(), chat, "line"),
+            "Queued"
+        );
+        assert!(can_send_now(app.world(), chat, "line"));
+    }
+
+    #[test]
+    fn a_lost_connection_drops_pending_steer() {
+        let (mut app, chat) = steer_app();
+        app.world_mut().trigger(SteerNow {
+            chat,
+            request: RequestId::new(),
+            item: "line".into(),
+        });
+        app.update();
+        app.world_mut().trigger(Reconnected);
+        app.update();
+        assert_eq!(
+            waiting_words(app.world(), chat, "line"),
+            "Queued"
+        );
+        assert!(can_send_now(app.world(), chat, "line"));
     }
 
     #[test]
