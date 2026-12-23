@@ -15,7 +15,8 @@ use bevy::image::{
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::{
     Atmosphere, CascadeShadowConfig, DirectionalLightShadowMap,
-    FogVolume, ShadowFilteringMethod, VolumetricFog, VolumetricLight,
+    FogVolume, PointLightShadowMap, ShadowFilteringMethod,
+    VolumetricFog, VolumetricLight,
 };
 use bevy::pbr::{
     AtmosphereSettings, ScreenSpaceAmbientOcclusion,
@@ -72,6 +73,7 @@ pub fn plugin(app: &mut App) {
                     (occlude, sky_dome)
                         .run_if(resource_changed::<SkySettings>),
                     spend.run_if(resource_changed::<Quality>),
+                    fit_shadows,
                     (raise_fog, fit_fog)
                         .chain()
                         .run_if(
@@ -98,6 +100,9 @@ pub fn plugin(app: &mut App) {
     world.insert_resource(sky);
     let size = world.resource::<CameraSettings>().shadow_map;
     world.insert_resource(DirectionalLightShadowMap { size });
+    // The engine always keeps a cube of this size, and no lamp here
+    // casts shadows.
+    world.insert_resource(PointLightShadowMap { size: 1 });
 }
 
 /// One time of day: lights, sky and how strongly the fittings burn.
@@ -829,19 +834,42 @@ pub(crate) fn light_windows(
     }
 }
 
-/// Fits the camera's bloom and the size of the shadows to the
-/// quality the world is set to.
-pub(crate) fn spend(
-    mut commands: Commands,
+/// Fits the size of the sun's shadows to the quality the world is set
+/// to and to the picture they are seen in: none are kept while the
+/// world is out of sight.
+pub(crate) fn fit_shadows(
     quality: Res<Quality>,
     set: Res<CameraSettings>,
-    camera: Single<Entity, With<WorldCamera>>,
+    camera: Single<&Camera, With<WorldCamera>>,
     mut shadows: ResMut<DirectionalLightShadowMap>,
 ) {
-    let side = (set.shadow_map as f32 * quality.shadows()) as usize;
+    let most = (set.shadow_map as f32 * quality.shadows()) as usize;
+    let side = if camera.is_active {
+        // With no size yet, as before the first layout, the most.
+        camera.physical_target_size().map_or(most, |picture| {
+            most.min(shadow_side(picture.max_element()))
+        })
+    } else {
+        1
+    };
     if shadows.size != side {
         shadows.size = side;
     }
+}
+
+/// The side of the shadow map for a picture `longest` pixels along
+/// its longer side: at least a texel and a half to a pixel, past
+/// which the shadows look no finer.
+fn shadow_side(longest: u32) -> usize {
+    (longest as usize * 3 / 2).next_power_of_two()
+}
+
+/// Fits the camera's bloom to the quality the world is set to.
+pub(crate) fn spend(
+    mut commands: Commands,
+    quality: Res<Quality>,
+    camera: Single<Entity, With<WorldCamera>>,
+) {
     let mut camera = commands.entity(*camera);
     if *quality == Quality::Low {
         camera.remove::<Bloom>();
