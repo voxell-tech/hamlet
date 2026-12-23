@@ -93,6 +93,25 @@ pub async fn greet(address: &ServerAddress) -> Result<Greeting> {
     Ok(greeting)
 }
 
+/// Connects, and waits for the server to refuse a first message that
+/// is no hello. Its serve loop answers that as it answers a hello,
+/// but without the state, which costs it far more.
+pub async fn knock(address: &ServerAddress) -> Result<()> {
+    let (mut socket, _) = connect_async(&address.url)
+        .await
+        .context("Cannot connect to the server")?;
+    socket.send(Message::Text("{}".into())).await?;
+    let mut client = Client(socket);
+    match client.next().await? {
+        ServerMessage::Fault(_) => {
+            // The server closes it too, and may be first.
+            let _ = client.close().await;
+            Ok(())
+        }
+        _ => bail!("The server took a client that said no hello."),
+    }
+}
+
 impl Client {
     /// Sends one request without retrying it.
     pub async fn send(

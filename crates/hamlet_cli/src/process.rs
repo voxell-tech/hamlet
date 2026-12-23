@@ -104,8 +104,11 @@ fn running(home: &Path) -> Result<Option<Running>> {
     Ok(Running::read(home)?)
 }
 
+/// The longest a server that runs well takes to answer.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(2);
+
 async fn greeting(address: &ServerAddress) -> Option<Greeting> {
-    timeout(Duration::from_secs(2), client::greet(address))
+    timeout(ANSWERS_WITHIN, client::greet(address))
         .await
         .ok()?
         .ok()
