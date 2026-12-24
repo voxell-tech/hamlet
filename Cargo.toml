@@ -210,11 +210,11 @@ ref_as_ptr = "warn"
 [profile.dev]
 opt-level = 1
 
-# What ships is optimized as one program and holds no symbols, which
-# halves its size and doubles the time of its build.
+# What ships is optimized across crates, for speed. Thin LTO and the
+# default codegen units build far faster than one unit for the whole
+# program, which only made it smaller or a little faster.
 [profile.release]
-lto = "fat"
-codegen-units = 1
+lto = "thin"
 strip = "symbols"
 
 # Dependencies are optimized, and carry no debug info: with it, the
