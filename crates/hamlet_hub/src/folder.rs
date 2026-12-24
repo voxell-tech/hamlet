@@ -176,7 +176,6 @@ fn earlier_row(hamlet: Entity, folder: String) -> AnyView {
     )
     .padding(UiRect::axes(px(4.0), px(4.0)))
     .rules(link_row)
-    .tagged(Variant::Text)
     .on_activate(move |world| {
         work_on(world, hamlet, Path::new(&folder));
     })

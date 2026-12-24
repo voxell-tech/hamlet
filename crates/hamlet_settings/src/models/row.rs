@@ -3,7 +3,7 @@
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, JustifyContent, UiRect, percent, px};
 use hamlet_core::client::realm::Providers;
-use hamlet_core::fynix::tokens::{MotionTokens, Tone};
+use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, icon, label, menu_item,
     row,
@@ -241,7 +241,7 @@ fn row_look(cx: &mut Cx) {
         .hovered(|s| s.icon(|i, _| i.opacity(1.0)))
         .when::<Focused>(|s| {
             s.icon(|i, _| i.opacity(1.0))
-                .fill(|t| t.palette.button_hover)
+                .fill(SurfaceTokens::menu_hover)
         })
         .transition(HamletTheme::interact)
         .apply(cx);

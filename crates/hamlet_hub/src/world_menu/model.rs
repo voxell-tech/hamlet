@@ -30,7 +30,7 @@ use hamlet_core::fynix::shortcut::{
     CommandId, CommandSpec, Invoke, Layer, Scope, ScopeId, ScopeSpec,
     ShortcutAppExt,
 };
-use hamlet_core::fynix::tokens::Tone;
+use hamlet_core::fynix::tokens::{SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, frame,
     label, menu_item, overlay, popup, row,
@@ -1134,7 +1134,7 @@ fn reasoning(agent: Entity) -> impl View {
 /// An effort's style, highlighted under the pointer or the focus.
 fn level_look(cx: &mut Cx) {
     style::<HamletTheme>()
-        .when::<Focused>(|s| s.fill(|t| t.palette.button_hover))
+        .when::<Focused>(|s| s.fill(SurfaceTokens::menu_hover))
         .apply(cx);
 }
 

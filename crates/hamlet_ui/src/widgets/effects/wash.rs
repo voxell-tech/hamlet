@@ -1,7 +1,6 @@
-//! The light over what is picked or under the pointer: the glow,
-//! strongest at one edge and fading to nothing across, as lamplight
-//! falls. One look for a picked row, a shown tab and the pointer on
-//! either, in both modes.
+//! The light over what is picked: the glow, strongest at one edge
+//! and fading to nothing across, as lamplight falls. The pointer on
+//! what is not picked lays the flat fill every row is hovered with.
 
 use bevy::color::Alpha;
 use bevy::ecs::component::Component;
@@ -13,6 +12,7 @@ use bevy::time::Time;
 use bevy::ui::{
     BackgroundGradient, ColorStop, Gradient, LinearGradient, percent,
 };
+use bevy_fynix::tokens::SurfaceTokens;
 
 use super::{Tuned, ease, lit_panels};
 use crate::frames::FrameNeed;
@@ -26,8 +26,6 @@ const TAB_PEAK: [f32; 2] = [0.12, 0.38];
 /// The stops of a tab's light, which falls away quickly from its
 /// underline and then slowly, with no line where it ends.
 const TAB_STOPS: u8 = 6;
-/// How much of that the pointer brings, over dark panels and light.
-const HOVER: [f32; 2] = [0.7, 0.85];
 
 /// The edge a wash falls from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,14 +36,16 @@ pub enum Edge {
     Bottom,
 }
 
-/// A node washed with light while it is `held` and, less, under the
-/// pointer.
+/// A node washed with light while it is `held`, and filled under the
+/// pointer while it is not.
 #[derive(Component, Clone, Copy, Debug)]
 #[require(Hovered)]
 pub struct Wash {
     pub held: bool,
     pub from: Edge,
     level: f32,
+    /// Whether the gradient last set is the pointer's flat fill.
+    flat: bool,
 }
 
 impl Wash {
@@ -54,6 +54,7 @@ impl Wash {
             held,
             from,
             level: 0.0,
+            flat: false,
         }
     }
 }
@@ -88,6 +89,15 @@ pub fn wash(theme: &HamletTheme, from: Edge, level: f32) -> Gradient {
     }
 }
 
+/// The flat hover fill at `level`.
+fn fill(theme: &HamletTheme, level: f32) -> Gradient {
+    let hover = theme.menu_hover().with_alpha(level);
+    Gradient::from(LinearGradient::to_right(vec![
+        ColorStop::new(hover, percent(0.0)),
+        ColorStop::new(hover, percent(100.0)),
+    ]))
+}
+
 /// Eases each wash toward its hold or the pointer, and paints it.
 pub(super) fn update_washes(
     mut commands: Commands,
@@ -104,29 +114,35 @@ pub(super) fn update_washes(
 ) {
     let set = tuned.get();
     let dt = time.delta_secs();
-    let hover = HOVER[usize::from(lit_panels(&theme))];
     for (node, mut wash_of, hovered, shown) in &mut washes {
-        let want = if wash_of.held {
-            1.0
-        } else if hovered.0 {
-            hover
+        let want = f32::from(wash_of.held || hovered.0);
+        // Fading out keeps the look it had.
+        let flat = if want > 0.0 {
+            !wash_of.held
         } else {
-            0.0
+            wash_of.flat
         };
         let level = ease(wash_of.level, want, set.glow_rate, dt);
-        if level == wash_of.level && (shown || level == 0.0) {
+        let same = level == wash_of.level && flat == wash_of.flat;
+        if same && (shown || level == 0.0) {
             continue;
         }
         if level != wash_of.level && level != want {
             frames.need();
         }
         wash_of.level = level;
+        wash_of.flat = flat;
         if level <= 0.001 {
             commands.entity(node).try_remove::<BackgroundGradient>();
             continue;
         }
-        commands.entity(node).try_insert(BackgroundGradient(vec![
-            wash(&theme, wash_of.from, level),
-        ]));
+        let light = if flat {
+            fill(&theme, level)
+        } else {
+            wash(&theme, wash_of.from, level)
+        };
+        commands
+            .entity(node)
+            .try_insert(BackgroundGradient(vec![light]));
     }
 }

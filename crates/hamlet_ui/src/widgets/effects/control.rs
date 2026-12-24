@@ -211,6 +211,7 @@ pub(super) fn answer(
     match variant.copied().unwrap_or_default() {
         Variant::Input => {}
         Variant::Subtle
+        | Variant::Row
         | Variant::Default
         | Variant::Text
         | Variant::Tinted(_) => {
@@ -296,9 +297,11 @@ pub(super) fn animate(
         // Its glow at rest and under the pointer or the caret, and
         // the glow its work adds.
         let (rest, near, done) = match variant {
-            Variant::Subtle => (0.0, 0.0, 0.0),
+            Variant::Subtle | Variant::Row => (0.0, 0.0, 0.0),
             Variant::Input => (0.0, set.glow_input, 0.0),
-            Variant::Default | Variant::Text | Variant::Tinted(_) => {
+            // Words alone answer the pointer with their tone.
+            Variant::Text => (0.0, 0.0, set.done_boost * pulse),
+            Variant::Default | Variant::Tinted(_) => {
                 (0.0, set.glow_default, set.done_boost * pulse)
             }
             Variant::Primary => {

@@ -13,7 +13,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Commands, Query, Res};
 use bevy::ecs::world::World;
 use bevy::ui::{AlignItems, ComputedNode, Display, Node, UiRect, px};
-use bevy_fynix::tokens::{MotionTokens, Tone};
+use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use bevy_fynix::views::{
     BehaviorExt, FrameProps, TooltipExt, button, column, label,
     menu_button, row,
@@ -56,7 +56,7 @@ pub fn tab_look(cx: &mut Cx) {
         .frame(|f, t| {
             // The hover colour, clear, so a fill fades in rather than
             // passing through black.
-            f.fill(transparent(t.palette.button))
+            f.fill(transparent(t.menu_hover()))
                 .radius(0.0)
                 .padding(UiRect::axes(
                     px(t.space.tab_padding),
@@ -67,16 +67,14 @@ pub fn tab_look(cx: &mut Cx) {
         .label(|l, t| l.size(t.text.small).bold(true))
         .tone(Tone::Dim)
         .hovered(|s| {
-            s.fill(|t: &HamletTheme| t.palette.button)
-                .tone(Tone::Body)
+            s.fill(|t: &HamletTheme| t.menu_hover()).tone(Tone::Body)
         })
         .pressed(|s| {
-            s.fill(|t: &HamletTheme| t.palette.button_hover)
-                .tone(Tone::Faint)
+            s.fill(|t: &HamletTheme| t.pressed()).tone(Tone::Faint)
         })
         // The light its underglow lays on it is its fill.
         .when::<Shown>(|s| {
-            s.fill(|t: &HamletTheme| transparent(t.palette.button))
+            s.fill(|t: &HamletTheme| transparent(t.menu_hover()))
                 .tone(Tone::Body)
         })
         .transition(HamletTheme::interact)

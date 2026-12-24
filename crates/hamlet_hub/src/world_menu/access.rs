@@ -19,7 +19,6 @@ use hamlet_core::fynix::{
 use hamlet_core::ui::styles::{
     ICON, description, link_row, small_rules,
 };
-use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, with_cx};
 use hamlet_society::words;
@@ -119,7 +118,6 @@ fn level(agent: Entity, access: Access, now: Access) -> AnyView {
     )
     .padding(UiRect::axes(px(8.0), px(6.0)))
     .rules(link_row)
-    .tagged(Variant::Text)
     .on_activate(move |world| {
         if access != of(world, agent) {
             set(world, agent, access);

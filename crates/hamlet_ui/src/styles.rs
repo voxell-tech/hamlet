@@ -8,7 +8,9 @@ use bevy::ui::{
     AlignItems, InteractionDisabled, JustifyContent, Overflow,
     OverflowAxis, PositionType, UiRect, percent, px,
 };
-use bevy_fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
+use bevy_fynix::tokens::{
+    MotionTokens, SpacingTokens, SurfaceTokens, Tone,
+};
 use bevy_fynix::views::{
     self, BehaviorExt, Frame, FrameProps, Label, Stack, TooltipExt,
     column, frame, label, menu_item, row, scroll, tinted_icon,
@@ -432,11 +434,11 @@ pub fn rail_rules(
             if chosen {
                 s.tone(Tone::Accent)
             } else {
-                s.fill(|t| t.palette.button_hover).tone(Tone::Body)
+                s.fill(SurfaceTokens::menu_hover).tone(Tone::Body)
             }
         })
         .when::<Focused>(|s| {
-            s.fill(|t| t.palette.button_hover).tone(Tone::Body)
+            s.fill(SurfaceTokens::menu_hover).tone(Tone::Body)
         })
         .transition(HamletTheme::interact)
         .bundle()
@@ -1069,7 +1071,10 @@ pub fn look(
         Variant::Danger => danger_button(cx),
         Variant::Text => back_link(cx),
         Variant::Tinted(kind) => tinted_button(cx, kind),
-        Variant::Default | Variant::Subtle | Variant::Input => {
+        Variant::Default
+        | Variant::Row
+        | Variant::Subtle
+        | Variant::Input => {
             button(cx);
         }
     }
@@ -1266,14 +1271,13 @@ pub fn choice(
         })
     } else {
         base.frame(|f, t| {
-            f.fill(transparent(t.palette.button_hover))
+            f.fill(transparent(t.menu_hover()))
                 .border_color(Color::NONE)
         })
         .tone(Tone::Faint)
         .hovered(|s| {
             s.frame(|f, t| {
-                f.fill(t.palette.button_hover)
-                    .border_color(Color::NONE)
+                f.fill(t.menu_hover()).border_color(Color::NONE)
             })
             .tone(Tone::Body)
         })
@@ -1421,17 +1425,21 @@ pub fn bad_action(
 pub fn link_row(cx: &mut Cx) {
     style::<HamletTheme>()
         .frame(|f, t| {
-            f.fill(transparent(t.palette.button)).radius(0.0)
+            f.fill(transparent(t.menu_hover()))
+                .radius(t.menu_item_radius())
         })
         .label(|l, t| {
             l.tone(Tone::Faint).size(t.text.small).bold(true)
         })
         .icon(|i, _| i.tone(Tone::Faint))
         .hovered(|s| {
-            s.frame(|f, t| f.fill(t.palette.button)).tone(Tone::Body)
+            s.frame(|f, t| f.fill(t.menu_hover())).tone(Tone::Body)
         })
         .pressed(|s| {
             s.frame(|f, t| f.fill(t.pressed())).tone(Tone::Body)
+        })
+        .when::<Focused>(|s| {
+            s.fill(SurfaceTokens::menu_hover).tone(Tone::Body)
         })
         .transition(HamletTheme::interact)
         .apply(cx);
@@ -1507,7 +1515,7 @@ fn nav_item(
             px(space.card_padding_y),
         ))
         .rules(rules)
-        .tagged(Variant::Default)
+        .tagged(Variant::Row)
         .on_activate(act)
     })
 }
