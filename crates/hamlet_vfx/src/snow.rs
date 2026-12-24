@@ -2,10 +2,15 @@
 //! [`Snow`], which its owner keeps over the view. A world whose
 //! [`Density`] is 0 has none.
 
+use std::borrow::Cow;
+
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
-use bevy_hanabi::Gradient;
 use bevy_hanabi::prelude::*;
+use bevy_hanabi::{
+    BoxedModifier, Gradient, Modifier, ModifierContext,
+    RenderContext, ShaderWriter,
+};
 
 use crate::{Density, VfxSystems};
 
@@ -20,6 +25,84 @@ const HEIGHT: f32 = 24.0;
 const FALL: f32 = 3.2;
 /// The side of a flake, in metres.
 const SIZE: f32 = 0.18;
+
+/// Flakes are clearest up to the first of these and gone by the
+/// second, as shares of the camera's distance to where the snow
+/// falls, so the fade looks alike at every zoom.
+const CLEAR: f32 = 0.7;
+const GONE: f32 = 1.35;
+
+/// Fades each flake by how far it is from the camera.
+#[derive(Debug, Clone, Copy, Reflect)]
+struct FadeAway;
+
+impl Modifier for FadeAway {
+    fn context(&self) -> ModifierContext {
+        ModifierContext::Render
+    }
+
+    fn as_render(&self) -> Option<&dyn RenderModifier> {
+        Some(self)
+    }
+
+    fn as_render_mut(&mut self) -> Option<&mut dyn RenderModifier> {
+        Some(self)
+    }
+
+    fn into_boxed_render(
+        self: Box<Self>,
+    ) -> Option<Box<dyn RenderModifier>> {
+        Some(self)
+    }
+
+    fn attributes(&self) -> Cow<'_, [Attribute]> {
+        Cow::Borrowed(&[Attribute::POSITION])
+    }
+
+    fn boxed_clone(&self) -> BoxedModifier {
+        Box::new(*self)
+    }
+
+    fn apply(
+        &self,
+        _: &mut Module,
+        writer: &mut ShaderWriter,
+    ) -> Result<(), ExprError> {
+        Err(ExprError::InvalidModifierContext(
+            writer.modifier_context(),
+            ModifierContext::Render,
+            "",
+        ))
+    }
+}
+
+impl RenderModifier for FadeAway {
+    fn apply_render(
+        &self,
+        _: &mut Module,
+        context: &mut RenderContext,
+    ) -> Result<(), ExprError> {
+        context.vertex_code += &format!(
+            "let eye = view.world_from_view[3].xyz;
+            let flake = transform_position_simulation_to_world(
+                particle.position).xyz;
+            let middle = transform_position_simulation_to_world(
+                vec3<f32>(0.0)).xyz;
+            let far = distance(eye, flake) / distance(eye, middle);
+            color.a *= 1.0 - smoothstep({CLEAR:?}, {GONE:?}, far);
+"
+        );
+        Ok(())
+    }
+
+    fn boxed_render_clone(&self) -> Box<dyn RenderModifier> {
+        Box::new(*self)
+    }
+
+    fn as_modifier(&self) -> &dyn Modifier {
+        self
+    }
+}
 
 /// Where snow falls.
 #[derive(Component, Default)]
@@ -55,8 +138,8 @@ fn flakes(rate: f32) -> EffectAsset {
     );
     let mut colour = Gradient::<Vec4>::new();
     colour.add_key(0.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
-    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.9));
-    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.9));
+    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.32));
+    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.32));
     colour.add_key(1.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
     let mut module = w.finish();
     let round = RoundModifier::ellipse(&mut module);
@@ -82,6 +165,7 @@ fn flakes(rate: f32) -> EffectAsset {
     })
     .render(OrientModifier::new(OrientMode::FaceCameraPosition))
     .render(round)
+    .render(FadeAway)
 }
 
 fn fall(
