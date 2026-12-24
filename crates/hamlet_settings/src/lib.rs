@@ -4,6 +4,7 @@
 //! [`pages::SettingsAppExt::add_settings_page`]. It also owns the
 //! models, plans and limits those pages show.
 
+mod devices;
 pub mod limits;
 pub mod mcp;
 pub mod models;
@@ -105,7 +106,12 @@ pub fn plugin(app: &mut App) {
         })
         .keys(KEYS),
     )
-    .add_plugins((mcp::plugin, visits::plugin, workspace::plugin))
+    .add_plugins((
+        mcp::plugin,
+        visits::plugin,
+        workspace::plugin,
+        devices::plugin,
+    ))
     .init_resource::<Charter>()
     .init_resource::<CharterRequests>()
     .add_observer(charter_received)

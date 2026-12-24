@@ -4,7 +4,6 @@
 //! refuses or will run out before it resets.
 
 mod reading;
-
 use std::collections::{HashMap, HashSet};
 
 use bevy::app::{App, PreUpdate};
@@ -40,6 +39,7 @@ use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, with_cx};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+pub(crate) use reading::ago;
 
 pub use self::reading::{CHATGPT_USAGE, Mood, Reading, Row};
 use crate::models::mark;
@@ -595,11 +595,8 @@ pub fn part() -> AnyView {
             if let Some(oldest) = oldest {
                 let now = Timestamp::now().as_millisecond();
                 title.push(
-                    note(format!(
-                        "checked {}",
-                        reading::ago(now - oldest)
-                    ))
-                    .boxed(),
+                    note(format!("checked {}", ago(now - oldest)))
+                        .boxed(),
                 );
             }
             title.push(
