@@ -17,6 +17,7 @@ use crate::generator::society::{Claim, Ground, Society};
 use crate::lantern::NightLight;
 use crate::palette::Palette;
 use crate::pick::{self, Footprint, Named, hit_box};
+use crate::skin::Worn;
 use crate::terrace::LIBRARY;
 use crate::{Clock, RealmSystems, Sky, Stock};
 
@@ -54,6 +55,7 @@ fn raise(
     land: Res<Land>,
     pal: Res<Palette>,
     stock: Res<Stock>,
+    skin: Option<Res<Worn>>,
     mut society: ResMut<Society>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -185,9 +187,13 @@ fn raise(
         &stock.matte,
         (wick, flame),
     );
-    let dressed = mascot::parts(&pal, LOOK)
-        .each()
-        .map(|meshing| meshes.add(meshing.build()));
+    let dressed = mascot::parts(
+        &pal,
+        LOOK,
+        skin.as_deref().and_then(Worn::hat),
+    )
+    .each()
+    .map(|meshing| meshes.add(meshing.build()));
     for (entity, which) in rig.dressed() {
         commands
             .entity(entity)

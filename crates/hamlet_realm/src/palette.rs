@@ -2,16 +2,26 @@
 //! `assets/palette.toml`.
 
 use bevy::prelude::*;
-use hamlet_core::assets::{File, Tuning, TuningPlugin, follow, tint};
+use hamlet_core::assets::{File, Tuning, TuningPlugin, tint};
+use hamlet_core::remember::RememberAppExt;
 
-/// The palette, kept in step with its file.
+use crate::skin::{SkinChoice, Worn, today};
+
+/// The palette, kept in step with its file, under the skin of the
+/// day or of the chief's choice.
 pub fn plugin(app: &mut App) {
     app.add_plugins(TuningPlugin::<Palette>::default())
-        .init_resource::<Palette>();
+        .remember::<SkinChoice>("skin");
+    let choice = app.world().resource::<SkinChoice>();
+    let worn = Worn(choice.skin(&today()));
+    app.insert_resource(worn.paint(Palette::designed()))
+        .insert_resource(worn);
 }
 
 /// The roof colours a town's houses share, and its banner.
-#[derive(Clone, Copy, PartialEq, Debug, serde::Deserialize)]
+#[derive(
+    Clone, Copy, PartialEq, Debug, Reflect, serde::Deserialize,
+)]
 #[serde(deny_unknown_fields)]
 pub struct TownStyle {
     #[serde(with = "tint::linear")]
@@ -27,10 +37,10 @@ pub struct TownStyle {
 #[derive(
     Resource,
     Asset,
-    TypePath,
     Clone,
     PartialEq,
     Debug,
+    Reflect,
     serde::Deserialize,
 )]
 #[serde(deny_unknown_fields)]
@@ -219,7 +229,13 @@ impl Tuning for Palette {
     /// A colour baked into a mesh that is already built stays as it
     /// is.
     fn apply(&self, was: &Self, world: &mut World) {
-        follow(world, was, self);
+        if was != self {
+            let worn = world
+                .get_resource::<Worn>()
+                .cloned()
+                .unwrap_or_default();
+            world.insert_resource(worn.paint(self.clone()));
+        }
     }
 }
 

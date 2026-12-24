@@ -182,7 +182,7 @@ fn raise(
         commands,
         head,
         Vec3::Y * HAT_AT,
-        [(&worn.0, paint), (&worn.1, &kit.brass)],
+        [(&worn.0, paint), (&worn.1, &kit.hat_trim)],
     );
     let flag = who.lead.then(|| {
         commands

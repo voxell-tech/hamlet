@@ -34,6 +34,7 @@ use super::{
     DistanceFogSettings, Quality, SkySettings, VolumetricFogSettings,
 };
 use crate::pick::Orbit;
+use crate::skin::SkinChoice;
 use crate::world_view::{NorthTarget, TimeOfDay};
 use crate::{North, Sky};
 
@@ -107,6 +108,39 @@ fn frame_cap() -> impl View {
             .max_width(percent(100.0)),
         )
     })
+}
+
+/// The choice of the world's skin.
+fn skin() -> impl View {
+    column((
+        built(|cx| {
+            cx.build(
+                pick(
+                    SkinChoice::offered(),
+                    Binding::new(
+                        resource::<SkinChoice, _>(|choice| {
+                            SkinChoice::offered()
+                                .iter()
+                                .position(|name| *name == choice.0)
+                                .unwrap_or_default()
+                        }),
+                        |world, at: usize| {
+                            if let Some(name) =
+                                SkinChoice::offered().get(at)
+                            {
+                                world
+                                    .resource_mut::<SkinChoice>()
+                                    .0 = name.clone();
+                            }
+                        },
+                    ),
+                )
+                .width(percent(100.0))
+                .max_width(percent(100.0)),
+            )
+        }),
+        note("Changes when Hamlet next opens."),
+    ))
 }
 
 /// The dial of the sky's hour, held while it follows the clock, over
@@ -362,6 +396,7 @@ fn volumetric_fog() -> impl View {
 pub(super) fn page() -> impl View {
     parts((
         field("Visual quality", alone(quality())),
+        field("Skin", alone(skin())),
         field(
             "Screen sync",
             alone(labelled_switch(

@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use super::Piece;
+use crate::decor::santa_hat;
 use crate::keeper::Hat;
 use crate::meshes::Meshing;
 use crate::palette::Palette;
@@ -184,6 +185,25 @@ pub(super) fn hat(which: Hat, pal: &Palette) -> Piece {
             brim(&mut p.wood, 0.14, 0.31, 0.0, felt * 0.9);
             band(&mut p.brass, 0.04, 0.155);
         }
+    }
+    p
+}
+
+/// A Santa hat for whoever wears `which`, all of it cloth and so in
+/// the second half. The lead's keeps its spire for the pennant.
+pub(super) fn santa(which: Hat, pal: &Palette) -> Piece {
+    let mut p = Piece::default();
+    santa_hat(&mut p.brass);
+    if which == Hat::Dome {
+        p.brass.tube(
+            Vec3::Y * 0.22,
+            Vec3::Y * SPIRE,
+            0.008,
+            0.006,
+            6,
+            pal.brass,
+            true,
+        );
     }
     p
 }

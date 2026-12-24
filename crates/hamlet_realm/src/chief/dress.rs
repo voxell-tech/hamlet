@@ -11,6 +11,7 @@ use crate::generator::glow;
 use crate::generator::land::Land;
 use crate::meshes::smoothstep;
 use crate::palette::Palette;
+use crate::skin::Worn;
 use crate::{Clock, Sky};
 
 /// A light of its own colour that no shading dims.
@@ -33,6 +34,7 @@ pub(super) fn dress(
     land: Res<Land>,
     set: Res<ChiefSettings>,
     pal: Res<Palette>,
+    skin: Option<Res<Worn>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     chiefs: Query<
@@ -69,9 +71,13 @@ pub(super) fn dress(
         let Ok((mascot, rig)) = mascots.get(settled.mascot) else {
             continue;
         };
-        let handles = mascot::parts(&pal, *look)
-            .each()
-            .map(|meshing| meshes.add(meshing.build()));
+        let handles = mascot::parts(
+            &pal,
+            *look,
+            skin.as_deref().and_then(Worn::hat),
+        )
+        .each()
+        .map(|meshing| meshes.add(meshing.build()));
         for (entity, which) in rig.dressed() {
             commands
                 .entity(entity)

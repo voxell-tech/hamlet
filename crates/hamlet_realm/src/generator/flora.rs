@@ -412,7 +412,8 @@ fn scatter(
             }
             let conifer = roll(3) < high.max(0.12 * land.forest(p));
             let kind = if conifer {
-                let snowy = y > 22.0 && roll(4) < 0.6;
+                let snowy = land.set.land.snowbound
+                    || y > 22.0 && roll(4) < 0.6;
                 if snowy {
                     KINDS - 1
                 } else {

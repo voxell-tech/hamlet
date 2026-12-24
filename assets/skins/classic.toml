@@ -1,0 +1,6 @@
+# The everyday look, a skin like any other: Auto wears it on the days
+# no other skin claims. Its colours are those of ../palette.toml; a
+# [palette] table here paints over them. It may also name a `hat`,
+# `effects` and `decorations`, as winter.toml does.
+
+name = "Classic"

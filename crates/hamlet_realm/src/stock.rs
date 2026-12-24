@@ -7,6 +7,7 @@ use crate::chief::mascot;
 use crate::generator::flora;
 use crate::keeper::Kit;
 use crate::palette::Palette;
+use crate::skin::Worn;
 
 /// Builds the shared materials and meshes and the robots' kit from
 /// the world's palette. Add it after `palette::plugin`.
@@ -17,13 +18,19 @@ pub fn plugin(app: &mut App) {
 /// Builds the shared materials and meshes and the kit in `world`.
 pub(crate) fn stock(world: &mut World) {
     let pal = world.get_resource_or_init::<Palette>().clone();
+    let hat = world.get_resource::<Worn>().and_then(Worn::hat);
     let (stock, kit) = world.resource_scope(
         |world, mut meshes: Mut<Assets<Mesh>>| {
             let mut materials =
                 world.resource_mut::<Assets<StandardMaterial>>();
             let stock = Stock::new(&mut meshes, &mut materials, &pal);
-            let kit =
-                Kit::new(&mut meshes, &mut materials, &stock, &pal);
+            let kit = Kit::new(
+                &mut meshes,
+                &mut materials,
+                &stock,
+                &pal,
+                hat,
+            );
             (stock, kit)
         },
     );
