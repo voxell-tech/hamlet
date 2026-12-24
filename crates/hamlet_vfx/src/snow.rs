@@ -10,7 +10,7 @@ use bevy_hanabi::prelude::*;
 use crate::{Density, VfxSystems};
 
 /// The flakes born each second at full density.
-const RATE: f32 = 260.0;
+const RATE: f32 = 600.0;
 /// The seconds a flake falls for.
 const LIFE: f32 = 8.0;
 /// The metres about the entity the flakes fall in, the height they
@@ -19,7 +19,7 @@ const REACH: f32 = 48.0;
 const HEIGHT: f32 = 24.0;
 const FALL: f32 = 3.2;
 /// The side of a flake, in metres.
-const SIZE: f32 = 0.11;
+const SIZE: f32 = 0.18;
 
 /// Where snow falls.
 #[derive(Component, Default)]
@@ -55,13 +55,15 @@ fn flakes(rate: f32) -> EffectAsset {
     );
     let mut colour = Gradient::<Vec4>::new();
     colour.add_key(0.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
-    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.7));
-    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.7));
+    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.9));
+    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.9));
     colour.add_key(1.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
+    let mut module = w.finish();
+    let round = RoundModifier::ellipse(&mut module);
     EffectAsset::new(
         (rate * LIFE).ceil() as u32 + 16,
         SpawnerSettings::rate(rate.into()),
-        w.finish(),
+        module,
     )
     .with_name("snow")
     .with_simulation_space(SimulationSpace::Local)
@@ -79,6 +81,7 @@ fn flakes(rate: f32) -> EffectAsset {
         screen_space_size: false,
     })
     .render(OrientModifier::new(OrientMode::FaceCameraPosition))
+    .render(round)
 }
 
 fn fall(
