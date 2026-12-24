@@ -18,8 +18,8 @@ const LIFE: f32 = 8.0;
 const REACH: f32 = 48.0;
 const HEIGHT: f32 = 24.0;
 const FALL: f32 = 3.2;
-/// The side of a flake, in pixels.
-const SIZE: f32 = 3.0;
+/// The side of a flake, in metres.
+const SIZE: f32 = 0.14;
 
 /// Where snow falls.
 #[derive(Component, Default)]
@@ -76,8 +76,9 @@ fn flakes(rate: f32) -> EffectAsset {
     })
     .render(SizeOverLifetimeModifier {
         gradient: Gradient::constant(Vec3::splat(SIZE)),
-        screen_space_size: true,
+        screen_space_size: false,
     })
+    .render(OrientModifier::new(OrientMode::FaceCameraPosition))
 }
 
 fn fall(
