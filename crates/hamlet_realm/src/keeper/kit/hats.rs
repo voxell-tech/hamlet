@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use super::Piece;
+use crate::decor::santa_hat;
 use crate::keeper::Hat;
 use crate::meshes::Meshing;
 use crate::palette::Palette;
@@ -192,35 +193,9 @@ pub(super) fn hat(which: Hat, pal: &Palette) -> Piece {
 /// the second half. The lead's keeps its spire for the pennant.
 pub(super) fn santa(which: Hat, pal: &Palette) -> Piece {
     let mut p = Piece::default();
-    let red = Vec3::new(0.55, 0.022, 0.018);
-    let fur = Vec3::splat(0.86);
-    let cloth = &mut p.brass;
-    let cone = [
-        (0.182, 0.02),
-        (0.158, 0.09),
-        (0.115, 0.165),
-        (0.07, 0.225),
-        (0.0, 0.245),
-    ];
-    cloth.lathe(Vec3::ZERO, &cone, 16, |_, _| red);
-    let band = [
-        (0.17, -0.006),
-        (0.21, 0.0),
-        (0.218, 0.03),
-        (0.205, 0.058),
-        (0.165, 0.064),
-    ];
-    cloth.lathe(Vec3::ZERO, &band, 18, |_, s| {
-        fur * if s % 2 == 0 { 1.0 } else { 0.93 }
-    });
-    // The point, flopped to one side.
-    let bend = Vec3::new(0.1, 0.27, -0.01);
-    let end = Vec3::new(0.235, 0.18, -0.02);
-    cloth.tube(Vec3::Y * 0.2, bend, 0.082, 0.047, 10, red, false);
-    cloth.tube(bend, end, 0.047, 0.02, 10, red, false);
-    cloth.blob(end, Vec3::splat(0.056), 5, 0.1, 3.0, |_| fur);
+    santa_hat(&mut p.brass);
     if which == Hat::Dome {
-        cloth.tube(
+        p.brass.tube(
             Vec3::Y * 0.22,
             Vec3::Y * SPIRE,
             0.008,

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use hamlet_core::assets::{File, SKINS};
 use serde::{Deserialize, Serialize};
 
+use crate::decor::Decoration;
 use crate::palette::Palette;
 
 /// One `assets/skins/` file.
@@ -14,13 +15,18 @@ use crate::palette::Palette;
 #[serde(deny_unknown_fields)]
 pub struct Skin {
     pub name: String,
-    /// The first and last day it is worn on its own, as `MM-DD`.
-    pub from: String,
-    pub to: String,
+    /// The first and last day it is worn on its own, as `MM-DD`. One
+    /// without them is worn only by choice.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
     #[serde(default)]
     pub hat: Option<SkinHat>,
     #[serde(default)]
     pub effects: Vec<SkinEffect>,
+    #[serde(default)]
+    pub decorations: Vec<Decoration>,
     /// The keys of `palette.toml` it replaces.
     #[serde(default)]
     pub palette: toml::Table,
@@ -52,7 +58,10 @@ impl Skin {
 
     /// Whether its days hold `day`, a `MM-DD`.
     fn holds(&self, day: &str) -> bool {
-        let (from, to) = (self.from.as_str(), self.to.as_str());
+        let (Some(from), Some(to)) = (&self.from, &self.to) else {
+            return false;
+        };
+        let (from, to) = (from.as_str(), to.as_str());
         if from <= to {
             (from..=to).contains(&day)
         } else {
@@ -69,7 +78,7 @@ impl Skin {
     }
 }
 
-/// The chief's choice of skin: `auto`, `off` or a skin's name.
+/// The chief's choice of skin: `Auto` or a skin's name.
 #[derive(
     Resource, Clone, PartialEq, Debug, Serialize, Deserialize,
 )]
@@ -77,24 +86,28 @@ impl Skin {
 pub struct SkinChoice(pub String);
 
 impl SkinChoice {
-    /// The skin of each file's days.
+    /// The skin whose days hold today, else the everyday one.
     pub const AUTO: &str = "Auto";
-    pub const OFF: &str = "Off";
+    /// The name in `skins/classic.toml`.
+    pub const CLASSIC: &str = "Classic";
 
     /// The skin worn on `day`, a `MM-DD`, if any.
     pub fn skin(&self, day: &str) -> Option<Skin> {
-        let mut all = Skin::all().into_iter();
+        let all = Skin::all();
+        let named = |name: &str| all.iter().find(|s| s.name == name);
         match self.0.as_str() {
-            Self::AUTO => all.find(|skin| skin.holds(day)),
-            name => all.find(|skin| skin.name == name),
+            Self::AUTO => all
+                .iter()
+                .find(|skin| skin.holds(day))
+                .or_else(|| named(Self::CLASSIC)),
+            name => named(name),
         }
+        .cloned()
     }
 
     /// Every choice, in the order offered.
     pub fn offered() -> Vec<String> {
-        [Self::AUTO, Self::OFF]
-            .into_iter()
-            .map(String::from)
+        std::iter::once(Self::AUTO.to_owned())
             .chain(Skin::all().into_iter().map(|skin| skin.name))
             .collect()
     }
@@ -115,6 +128,10 @@ impl Worn {
         self.0.as_ref().and_then(|skin| skin.hat)
     }
 
+    pub fn decorations(&self) -> &[Decoration] {
+        self.0.as_ref().map_or(&[], |skin| &skin.decorations)
+    }
+
     pub fn has(&self, effect: SkinEffect) -> bool {
         self.0
             .as_ref()
@@ -123,7 +140,11 @@ impl Worn {
 
     /// `palette` as the worn skin paints it.
     pub fn paint(&self, palette: Palette) -> Palette {
-        let Some(skin) = &self.0 else {
+        // One with no colours of its own leaves the palette as its
+        // file has it, saved changes and all.
+        let Some(skin) =
+            self.0.as_ref().filter(|skin| !skin.palette.is_empty())
+        else {
             return palette;
         };
         skin.paint().unwrap_or_else(|e| {
@@ -153,12 +174,13 @@ mod tests {
     #[test]
     fn a_skin_is_worn_on_its_days_or_by_choice() {
         let auto = SkinChoice::default();
-        assert!(auto.skin("12-23").is_none());
-        assert_eq!(auto.skin("12-24").unwrap().name, "Winter");
-        assert_eq!(auto.skin("12-31").unwrap().name, "Winter");
-        assert!(auto.skin("01-01").is_none());
-        let off = SkinChoice(SkinChoice::OFF.into());
-        assert!(off.skin("12-25").is_none());
+        let worn = |day| auto.skin(day).unwrap().name;
+        assert_eq!(worn("12-23"), "Classic");
+        assert_eq!(worn("12-24"), "Winter");
+        assert_eq!(worn("12-31"), "Winter");
+        assert_eq!(worn("01-01"), "Classic");
+        let classic = SkinChoice(SkinChoice::CLASSIC.into());
+        assert_eq!(classic.skin("12-25").unwrap().name, "Classic");
         let named = SkinChoice("Winter".into());
         assert!(named.skin("06-01").is_some());
     }

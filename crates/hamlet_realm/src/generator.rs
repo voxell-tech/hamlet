@@ -102,6 +102,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<MagicSettings>();
     let pal = app.world().resource::<Palette>().clone();
     let mut origin = app.world().resource::<Origin>().clone();
+    app.add_plugins(crate::decor::plugin);
     let snows = app
         .world()
         .get_resource::<Worn>()

@@ -8,6 +8,8 @@ from = "12-24"
 to = "12-31"
 hat = "santa"
 effects = ["snow"]
+# What stands on every hamlet's common. Take any out, or none.
+decorations = ["tree", "lights", "presents", "snowman"]
 
 # Colours of ../palette.toml the skin paints over.
 [palette]

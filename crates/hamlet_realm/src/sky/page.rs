@@ -111,7 +111,7 @@ fn frame_cap() -> impl View {
 }
 
 /// The choice of the world's skin.
-fn season() -> impl View {
+fn skin() -> impl View {
     column((
         built(|cx| {
             cx.build(
@@ -396,7 +396,7 @@ fn volumetric_fog() -> impl View {
 pub(super) fn page() -> impl View {
     parts((
         field("Visual quality", alone(quality())),
-        field("Season", alone(season())),
+        field("Skin", alone(skin())),
         field(
             "Screen sync",
             alone(labelled_switch(

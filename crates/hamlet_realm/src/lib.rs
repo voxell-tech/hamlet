@@ -6,6 +6,7 @@ pub mod beacon;
 pub mod bubble;
 pub mod chief;
 pub mod debug;
+pub mod decor;
 pub mod generator;
 pub mod hamlet;
 pub mod hand;

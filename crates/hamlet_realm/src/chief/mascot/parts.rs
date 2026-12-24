@@ -6,8 +6,10 @@ use bevy::math::Affine3A;
 use bevy::prelude::*;
 
 use crate::chief::look::{Hat, Holds, Look};
+use crate::decor::santa_hat;
 use crate::meshes::Meshing;
 use crate::palette::Palette;
+use crate::skin::SkinHat;
 
 /// The meshes of a mascot, each about its own joint.
 pub struct Parts {
@@ -50,8 +52,19 @@ fn hair(meshing: &mut Meshing, pal: &Palette) {
     );
 }
 
-fn hat(pal: &Palette, look: Look) -> Meshing {
+fn hat(pal: &Palette, look: Look, santa: bool) -> Meshing {
     let mut meshing = Meshing::new();
+    if santa {
+        hair(&mut meshing, pal);
+        meshing.at(Affine3A::from_scale_rotation_translation(
+            Vec3::splat(1.35),
+            Quat::from_rotation_x(-0.12),
+            Vec3::new(0.0, 0.19, -0.02),
+        ));
+        santa_hat(&mut meshing);
+        meshing.at(Affine3A::IDENTITY);
+        return meshing;
+    }
     let cloth = look.cloak.colour(pal);
     let trim = pal.mantle.lerp(cloth, 0.25);
     match look.hat {
@@ -314,7 +327,11 @@ fn item(pal: &Palette, holds: Holds) -> Meshing {
 }
 
 /// The meshes of a mascot that looks like `look`.
-pub fn parts(pal: &Palette, look: Look) -> Parts {
+pub fn parts(
+    pal: &Palette,
+    look: Look,
+    worn: Option<SkinHat>,
+) -> Parts {
     let cloth = look.cloak.colour(pal);
     let trim = pal.mantle.lerp(cloth, 0.25);
 
@@ -411,7 +428,7 @@ pub fn parts(pal: &Palette, look: Look) -> Parts {
         cloak,
         head,
         eyes,
-        hat: hat(pal, look),
+        hat: hat(pal, look, worn == Some(SkinHat::Santa)),
         hand,
         foot,
         item: item(pal, look.holds),
