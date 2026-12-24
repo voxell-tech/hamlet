@@ -153,10 +153,8 @@ impl Reader {
                 self.links.push(address(&dest_url, self.addresses.0));
             }
             Tag::Image { dest_url, .. } => {
-                let target = address(&dest_url, self.addresses.0)
-                    .filter(|target| {
-                        !matches!(target, Target::Agent(_))
-                    });
+                // A picture is never of an agent.
+                let target = address(&dest_url, no_address);
                 // A cell of a table holds words alone.
                 let alone =
                     self.table.is_none() && self.picture.is_none();

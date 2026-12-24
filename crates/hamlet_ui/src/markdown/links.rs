@@ -179,8 +179,12 @@ pub(super) fn address(
     address: &str,
     is_address: IsAddress,
 ) -> Option<Target> {
+    // What is written as a file is one: a `hamlet.agent` name has a
+    // dot, as a file's name does.
+    let file = address.contains(['/', '\\'])
+        || is_path(sans_place(address), Paths::Any);
     if let Some(target) = web(address)
-        .or_else(|| agent(address, is_address))
+        .or_else(|| (!file).then(|| agent(address, is_address))?)
         .or_else(|| bare_site(address))
     {
         return Some(target);
