@@ -19,7 +19,9 @@ pub fn plugin(app: &mut App) {
 }
 
 /// The roof colours a town's houses share, and its banner.
-#[derive(Clone, Copy, PartialEq, Debug, serde::Deserialize)]
+#[derive(
+    Clone, Copy, PartialEq, Debug, Reflect, serde::Deserialize,
+)]
 #[serde(deny_unknown_fields)]
 pub struct TownStyle {
     #[serde(with = "tint::linear")]
@@ -35,10 +37,10 @@ pub struct TownStyle {
 #[derive(
     Resource,
     Asset,
-    TypePath,
     Clone,
     PartialEq,
     Debug,
+    Reflect,
     serde::Deserialize,
 )]
 #[serde(deny_unknown_fields)]

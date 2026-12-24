@@ -4,6 +4,7 @@
 //! made, since colours and hats are built into its meshes.
 
 use bevy::prelude::*;
+use bevy::reflect::structs::Struct;
 use hamlet_core::assets::{File, SKINS};
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +77,22 @@ impl Skin {
         table.extend(self.palette.clone());
         table.try_into()
     }
+
+    /// `palette` with the colours the skin replaces.
+    fn paint_over(
+        &self,
+        mut palette: Palette,
+    ) -> Result<Palette, toml::de::Error> {
+        let painted = self.paint()?;
+        for key in self.palette.keys() {
+            if let (Some(to), Some(from)) =
+                (palette.field_mut(key), painted.field(key))
+            {
+                to.apply(from);
+            }
+        }
+        Ok(palette)
+    }
 }
 
 /// The chief's choice of skin: `Auto` or a skin's name.
@@ -91,18 +108,15 @@ impl SkinChoice {
     /// The name in `skins/classic.toml`.
     pub const CLASSIC: &str = "Classic";
 
-    /// The skin worn on `day`, a `MM-DD`, if any.
+    /// The skin worn on `day`, a `MM-DD`, if any. A name no skin
+    /// has any more counts as `Auto`.
     pub fn skin(&self, day: &str) -> Option<Skin> {
         let all = Skin::all();
         let named = |name: &str| all.iter().find(|s| s.name == name);
-        match self.0.as_str() {
-            Self::AUTO => all
-                .iter()
-                .find(|skin| skin.holds(day))
-                .or_else(|| named(Self::CLASSIC)),
-            name => named(name),
-        }
-        .cloned()
+        named(&self.0)
+            .or_else(|| all.iter().find(|skin| skin.holds(day)))
+            .or_else(|| named(Self::CLASSIC))
+            .cloned()
     }
 
     /// Every choice, in the order offered.
@@ -140,14 +154,10 @@ impl Worn {
 
     /// `palette` as the worn skin paints it.
     pub fn paint(&self, palette: Palette) -> Palette {
-        // One with no colours of its own leaves the palette as its
-        // file has it, saved changes and all.
-        let Some(skin) =
-            self.0.as_ref().filter(|skin| !skin.palette.is_empty())
-        else {
+        let Some(skin) = &self.0 else {
             return palette;
         };
-        skin.paint().unwrap_or_else(|e| {
+        skin.paint_over(palette.clone()).unwrap_or_else(|e| {
             warn!("skin {}: {e}", skin.name);
             palette
         })
@@ -161,6 +171,8 @@ pub fn today() -> String {
 
 #[cfg(test)]
 mod tests {
+    use hamlet_core::assets::Tuning;
+
     use super::*;
 
     #[test]
@@ -183,5 +195,22 @@ mod tests {
         assert_eq!(classic.skin("12-25").unwrap().name, "Classic");
         let named = SkinChoice("Winter".into());
         assert!(named.skin("06-01").is_some());
+        let gone = SkinChoice("Gone".into());
+        assert_eq!(gone.skin("12-25").unwrap().name, "Winter");
+        assert_eq!(gone.skin("06-01").unwrap().name, "Classic");
+    }
+
+    #[test]
+    fn a_skin_keeps_the_colours_it_does_not_replace() {
+        let winter = SkinChoice("Winter".into()).skin("06-01");
+        let mut saved = Palette::designed();
+        saved.glass_lit = Color::BLACK;
+        saved.limestone = Vec3::ZERO;
+        let worn = Worn(winter).paint(saved);
+        assert_eq!(worn.glass_lit, Color::BLACK);
+        assert_eq!(worn.limestone, Vec3::ZERO);
+        let painted = Worn(SkinChoice("Winter".into()).skin("06-01"))
+            .paint(Palette::designed());
+        assert_ne!(painted, Palette::designed());
     }
 }

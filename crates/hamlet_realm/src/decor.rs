@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::generator::Common;
+use crate::generator::land::Land;
 use crate::meshes::{Meshing, Rng};
 use crate::skin::Worn;
 use crate::stock::Stock;
@@ -26,8 +27,11 @@ pub enum Decoration {
 
 /// Where the tree and the snowman stand on a common, clear of its
 /// board, its lantern and the way to the hall.
-const TREE: Vec3 = Vec3::new(2.5, 0.1, 1.7);
-const SNOWMAN: Vec3 = Vec3::new(-1.7, 0.1, 3.1);
+/// The height of the ground everything here is modelled on.
+const GROUND: f32 = 0.1;
+
+const TREE: Vec3 = Vec3::new(2.5, GROUND, 1.7);
+const SNOWMAN: Vec3 = Vec3::new(-1.7, GROUND, 3.1);
 
 /// The radius of the ring of posts, and how high they are.
 const RING: f32 = 4.9;
@@ -143,7 +147,7 @@ fn string_lights(m: &mut Meshing, glow: &mut Meshing) {
     const POSTS: usize = 8;
     let post = |i: usize| {
         let a = (i as f32 + 0.5) / POSTS as f32 * TAU;
-        Vec3::new(a.cos() * RING, 0.1, a.sin() * RING)
+        Vec3::new(a.cos() * RING, GROUND, a.sin() * RING)
     };
     for i in 0..POSTS {
         let (a, b) = (post(i), post((i + 1) % POSTS));
@@ -285,12 +289,16 @@ fn dress(
     mut commands: Commands,
     dressing: Res<Dressing>,
     stock: Res<Stock>,
+    land: Res<Land>,
     commons: Query<Entity, Added<Common>>,
 ) {
+    let paving = land.set.town.plaza_lift - GROUND;
+    let at = Transform::from_xyz(0.0, paving, 0.0);
     for common in &commons {
         commands.spawn((
             Mesh3d(dressing.solid.clone()),
             MeshMaterial3d(stock.matte.clone()),
+            at,
             ChildOf(common),
         ));
         if let Some((mesh, shine)) = &dressing.glow {
@@ -298,6 +306,7 @@ fn dress(
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(shine.clone()),
                 NotShadowCaster,
+                at,
                 ChildOf(common),
             ));
         }

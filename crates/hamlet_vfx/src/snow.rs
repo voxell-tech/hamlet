@@ -181,7 +181,10 @@ fn fall(
         let mut entity = commands.entity(entity);
         if density.0 > 0.0 {
             let effect = effects.add(flakes(RATE * density.0));
-            entity.insert(ParticleEffect::new(effect));
+            // A spawner keeps the rate it started with.
+            entity
+                .remove::<EffectSpawner>()
+                .insert(ParticleEffect::new(effect));
         } else {
             entity.remove::<ParticleEffect>();
         }
