@@ -190,7 +190,9 @@ mod tests {
         assert_eq!(worn("12-23"), "Classic");
         assert_eq!(worn("12-24"), "Winter");
         assert_eq!(worn("12-31"), "Winter");
-        assert_eq!(worn("01-01"), "Classic");
+        assert_eq!(worn("01-01"), "Winter");
+        assert_eq!(worn("01-31"), "Winter");
+        assert_eq!(worn("02-01"), "Classic");
         let classic = SkinChoice(SkinChoice::CLASSIC.into());
         assert_eq!(classic.skin("12-25").unwrap().name, "Classic");
         let named = SkinChoice("Winter".into());

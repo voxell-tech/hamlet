@@ -5,7 +5,7 @@
 name = "Winter"
 # Month and day, both included. A skin may run over the new year.
 from = "12-24"
-to = "12-31"
+to = "01-31"
 hat = "santa"
 effects = ["snow"]
 # What stands on every hamlet's common. Take any out, or none.
