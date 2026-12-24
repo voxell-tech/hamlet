@@ -2,24 +2,33 @@
 //! its level and when it was last seen, renamed or revoked, and the
 //! pairing of one more (S31).
 
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bevy::app::Update;
+use bevy::ecs::change_detection::{Res, ResMut};
+use bevy::ecs::observer::On;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::IntoScheduleConfigs;
+use bevy::ecs::schedule::common_conditions::resource_changed;
 use bevy::ecs::world::World;
 use bevy::ui::AlignItems;
 use hamlet_core::client::devices::{
     self, Devices, Invitations, ThisDevice, pairing_link,
 };
+use hamlet_core::client::messages::{Reconnected, Response};
 use hamlet_core::desktop::clipboard::CopyRich;
 use hamlet_core::fynix::tokens::Tone;
 use hamlet_core::fynix::views::{
     FrameProps, column, label, row, text_field,
 };
 use hamlet_core::fynix::{
-    Binding, Prop, ScopedExt, ViewExt, derived, every_frame, keyed,
-    resource,
+    Binding, Prop, ScopedExt, ViewExt, derived, each, every_frame,
+    keyed, resource,
 };
-use hamlet_core::protocol::client::{Device, DeviceId, DeviceLevel};
+use hamlet_core::protocol::client::{
+    Device, DeviceId, DeviceLevel, RequestId,
+};
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::styles::{
     action, bad_action, bare, description, good_action, note, parts,
@@ -29,7 +38,7 @@ use hamlet_core::ui::widgets::icons::Glyph;
 use hamlet_core::ui::{AnyView, View};
 
 use crate::pages::{
-    SettingsAppExt, SettingsPage, alone, field, shown,
+    SettingsAppExt, SettingsPage, SettingsPane, alone, field, shown,
 };
 use crate::plans::ago;
 
@@ -53,7 +62,24 @@ pub(crate) struct Ui {
     confirming: Option<DeviceId>,
     /// The device being renamed, and the name typed so far.
     renaming: Option<(DeviceId, String)>,
+    /// The requests sent and not yet answered, by where their errors
+    /// show.
+    asked: HashMap<RequestId, Part>,
+    /// The error of the last rejected request.
+    problem: Option<(Part, String)>,
 }
+
+/// A part of the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Part {
+    List,
+    Pairing,
+}
+
+/// The time presence is worded against, in milliseconds since the
+/// Unix epoch.
+#[derive(Resource, Default)]
+struct Clock(u64);
 
 impl Default for Ui {
     fn default() -> Self {
@@ -61,17 +87,92 @@ impl Default for Ui {
             level: DeviceLevel::Chat,
             confirming: None,
             renaming: None,
+            asked: HashMap::new(),
+            problem: None,
         }
     }
 }
 
 pub(super) fn plugin(app: &mut bevy::app::App) {
-    app.init_resource::<Ui>().add_settings_page(
-        SettingsPage::new(DEVICES, "Devices", Glyph::Key, 80, || {
-            page().boxed()
+    app.init_resource::<Ui>()
+        .init_resource::<Clock>()
+        .add_observer(answered)
+        .add_observer(lost)
+        .add_systems(
+            Update,
+            (tick, left.run_if(resource_changed::<SettingsPane>)),
+        )
+        .add_settings_page(
+            SettingsPage::new(
+                DEVICES,
+                "Devices",
+                Glyph::Key,
+                80,
+                || page().boxed(),
+            )
+            .now(now),
+        );
+}
+
+// Presence is worded in minutes, so a coarse step is enough.
+fn tick(mut clock: ResMut<Clock>) {
+    let now = now_ms();
+    if now.saturating_sub(clock.0) >= 30_000 {
+        clock.0 = now;
+    }
+}
+
+/// Drops what waits on the chief once the page is left.
+fn left(pane: Res<SettingsPane>, mut ui: ResMut<Ui>) {
+    if pane.0 != Some(DEVICES) {
+        ui.confirming = None;
+        ui.renaming = None;
+        ui.problem = None;
+    }
+}
+
+/// Awaits the answer to the request `id`.
+fn ask(world: &mut World, id: RequestId, part: Part) {
+    let mut ui = world.resource_mut::<Ui>();
+    ui.asked.insert(id, part);
+    ui.problem = None;
+}
+
+fn answered(response: On<Response>, mut ui: ResMut<Ui>) {
+    if !ui.asked.contains_key(&response.to) {
+        return;
+    }
+    if let Some(part) = ui.asked.remove(&response.to)
+        && let Some(text) = devices::rejection(&response.message)
+    {
+        ui.problem = Some((part, text.to_string()));
+    }
+}
+
+// The answers to requests sent before the loss never arrive.
+fn lost(_: On<Reconnected>, mut ui: ResMut<Ui>) {
+    ui.asked.clear();
+}
+
+/// The error of `part`'s last rejected request.
+fn problem(part: Part) -> AnyView {
+    keyed(
+        derived(move |world: &World| {
+            world
+                .resource::<Ui>()
+                .problem
+                .as_ref()
+                .filter(|(at, _)| *at == part)
+                .map(|(_, text)| text.clone())
         })
-        .now(now),
-    );
+        .when(moved::<Ui>()),
+        |problem| match problem {
+            Some(problem) => note(problem.clone()).boxed(),
+            None => frame_none(),
+        },
+    )
+    .within(bare())
+    .boxed()
 }
 
 /// What the index shows beside the page's name.
@@ -84,7 +185,10 @@ fn now() -> Prop<String> {
 
 fn page() -> impl View {
     parts((
-        field("Paired", list()),
+        field(
+            "Paired",
+            column((list(), problem(Part::List))).gap(8.0),
+        ),
         field("Pair a Device", pairing()),
     ))
 }
@@ -114,89 +218,141 @@ fn level_about(level: DeviceLevel) -> &'static str {
 
 /// The paired devices, each in a row.
 fn list() -> AnyView {
-    let shown = derived(|world: &World| {
-        (
-            world.resource::<Devices>().0.clone(),
-            world.resource::<Ui>().clone(),
-            ThisDevice::can_full(world),
-            world.get_resource::<ThisDevice>().map(|d| d.id),
-        )
+    let none = derived(|world: &World| {
+        world.resource::<Devices>().0.is_empty()
     })
-    .when(either(moved::<Devices>(), moved::<Ui>()));
-    keyed(shown, |(devices, ui, full, this)| {
-        if devices.is_empty() {
+    .when(moved::<Devices>());
+    keyed(none, |&none| {
+        if none {
             return description("No device is paired yet.").boxed();
         }
-        column(
-            devices
-                .iter()
-                .map(|device| {
-                    device_row(
-                        device,
-                        ui,
-                        Viewer {
-                            full: *full,
-                            is: *this == Some(device.id),
-                        },
-                    )
-                })
-                .collect::<Vec<_>>(),
-        )
-        .gap(8.0)
-        .boxed()
+        // A row is kept by its device, so that a field in it keeps
+        // what is typed while the list changes.
+        let ids = derived(|world: &World| {
+            let devices = &world.resource::<Devices>().0;
+            devices.iter().map(|d| d.id).collect::<Vec<_>>()
+        })
+        .when(moved::<Devices>());
+        each(ids, |&id| id, |&id| device_row(id))
+            .within(column(()).gap(8.0))
+            .boxed()
     })
     .within(bare())
     .boxed()
 }
 
+/// The device `id`, if it is paired.
+fn paired(world: &World, id: DeviceId) -> Option<&Device> {
+    world.resource::<Devices>().0.iter().find(|d| d.id == id)
+}
+
+/// Whether the device `id` is this one.
+fn is_this(world: &World, id: DeviceId) -> bool {
+    world
+        .get_resource::<ThisDevice>()
+        .is_some_and(|this| this.id == id)
+}
+
 /// When `device` was last there, in words.
-fn presence(device: &Device, viewer: Viewer) -> String {
-    if viewer.is {
+fn presence(device: &Device, this: bool, now: u64) -> String {
+    if this {
         "This device".into()
     } else if device.online {
         "Online".into()
     } else {
         match device.last_seen {
             Some(at) => {
-                format!(
-                    "Seen {}",
-                    ago(now_ms().saturating_sub(at) as i64)
-                )
+                format!("Seen {}", ago(now.saturating_sub(at) as i64))
             }
             None => "Never connected".into(),
         }
     }
 }
 
-/// Who looks at the list: whether this device may do everything, and
-/// whether the row is this device.
-#[derive(Clone, Copy)]
-struct Viewer {
-    full: bool,
-    is: bool,
+/// What a row's first line shows.
+#[derive(Clone, PartialEq)]
+struct Head {
+    name: String,
+    level: DeviceLevel,
+    presence: String,
 }
 
-fn device_row(device: &Device, ui: &Ui, viewer: Viewer) -> AnyView {
-    let id = device.id;
-    let name = if device.local && !viewer.is {
+/// What a row offers to do.
+#[derive(Clone, PartialEq)]
+enum Acts {
+    None,
+    Idle(String),
+    Confirming,
+    Renaming,
+}
+
+fn head_of(world: &World, id: DeviceId) -> Option<Head> {
+    let device = paired(world, id)?;
+    let this = is_this(world, id);
+    let name = if device.local && !this {
         format!("{} (this computer)", device.name)
     } else {
         device.name.clone()
     };
-    let head = row((
-        label(name).bold(true).wrap(false),
-        pill(level_words(device.level)),
-        note(presence(device, viewer)),
+    Some(Head {
+        name,
+        level: device.level,
+        presence: presence(device, this, world.resource::<Clock>().0),
+    })
+}
+
+fn acts_of(world: &World, id: DeviceId) -> Acts {
+    let ui = world.resource::<Ui>();
+    let Some(device) = paired(world, id) else {
+        return Acts::None;
+    };
+    if !ThisDevice::can_full(world) || device.local {
+        Acts::None
+    } else if ui.renaming.as_ref().is_some_and(|(at, _)| *at == id) {
+        Acts::Renaming
+    } else if ui.confirming == Some(id) {
+        Acts::Confirming
+    } else {
+        Acts::Idle(device.name.clone())
+    }
+}
+
+fn device_row(id: DeviceId) -> AnyView {
+    let head = derived(move |world: &World| head_of(world, id)).when(
+        either(
+            either(moved::<Devices>(), moved::<ThisDevice>()),
+            moved::<Clock>(),
+        ),
+    );
+    let acts = derived(move |world: &World| acts_of(world, id)).when(
+        either(
+            either(moved::<Devices>(), moved::<ThisDevice>()),
+            moved::<Ui>(),
+        ),
+    );
+    column((
+        keyed(head, |head| match head {
+            Some(head) => row((
+                label(head.name.clone()).bold(true).wrap(false),
+                pill(level_words(head.level)),
+                note(head.presence.clone()),
+            ))
+            .gap(8.0)
+            .align(AlignItems::Center)
+            .boxed(),
+            None => frame_none(),
+        })
+        .within(bare()),
+        keyed(acts, move |acts| buttons_of(id, acts)).within(bare()),
     ))
-    .gap(8.0)
-    .align(AlignItems::Center);
-    let acts: Vec<AnyView> = if !viewer.full || device.local {
-        Vec::new()
-    } else if let Some((renaming, text)) = &ui.renaming
-        && *renaming == id
-    {
-        let _ = text;
-        vec![
+    .gap(4.0)
+    .boxed()
+}
+
+fn buttons_of(id: DeviceId, acts: &Acts) -> AnyView {
+    let acts: Vec<AnyView> = match acts {
+        Acts::None => return frame_none(),
+        Acts::Renaming => vec![
             text_field(Binding::new(
                 resource::<Ui, _>(move |ui| {
                     ui.renaming
@@ -222,42 +378,38 @@ fn device_row(device: &Device, ui: &Ui, viewer: Viewer) -> AnyView {
                     .map(|(_, text)| text.trim().to_string())
                     .filter(|text| !text.is_empty());
                 if let Some(named) = named {
-                    devices::rename(world, id, named);
+                    let sent = devices::rename(world, id, named);
+                    ask(world, sent, Part::List);
                 }
             }),
             action(Glyph::Gone, "Cancel", |world| {
                 world.resource_mut::<Ui>().renaming = None;
             }),
-        ]
-    } else if ui.confirming == Some(id) {
-        vec![
+        ],
+        Acts::Confirming => vec![
             bad_action(Glyph::Gone, "Revoke It", move |world| {
                 world.resource_mut::<Ui>().confirming = None;
-                devices::revoke(world, id);
+                let sent = devices::revoke(world, id);
+                ask(world, sent, Part::List);
             }),
             action(Glyph::Check, "Keep It", |world| {
                 world.resource_mut::<Ui>().confirming = None;
             }),
-        ]
-    } else {
-        let current = device.name.clone();
-        vec![
-            action(Glyph::Tag, "Rename", move |world| {
-                world.resource_mut::<Ui>().renaming =
-                    Some((id, current.clone()));
-            }),
-            bad_action(Glyph::Gone, "Revoke", move |world| {
-                world.resource_mut::<Ui>().confirming = Some(id);
-            }),
-        ]
+        ],
+        Acts::Idle(name) => {
+            let current = name.clone();
+            vec![
+                action(Glyph::Tag, "Rename", move |world| {
+                    world.resource_mut::<Ui>().renaming =
+                        Some((id, current.clone()));
+                }),
+                bad_action(Glyph::Gone, "Revoke", move |world| {
+                    world.resource_mut::<Ui>().confirming = Some(id);
+                }),
+            ]
+        }
     };
-    let mut parts = vec![head.boxed()];
-    if !acts.is_empty() {
-        parts.push(
-            row(acts).gap(8.0).align(AlignItems::Center).boxed(),
-        );
-    }
-    column(parts).gap(4.0).boxed()
+    row(acts).gap(8.0).align(AlignItems::Center).boxed()
 }
 
 /// The pairing, for a device that may pair.
@@ -304,13 +456,19 @@ fn pair_here() -> AnyView {
         .boxed()
     })
     .within(bare());
-    let ask = good_action(Glyph::Plus, "Pair a Device", |world| {
+    let button = good_action(Glyph::Plus, "Pair a Device", |world| {
         let level = world.resource::<Ui>().level;
-        devices::invite(world, level);
+        let sent = devices::invite(world, level);
+        ask(world, sent, Part::Pairing);
     });
-    column((alone(picked), alone(ask), invitation()))
-        .gap(8.0)
-        .boxed()
+    column((
+        alone(picked),
+        alone(button),
+        problem(Part::Pairing),
+        invitation(),
+    ))
+    .gap(8.0)
+    .boxed()
 }
 
 /// The code, its countdown and its link, once the server sent them.
@@ -406,8 +564,13 @@ fn copy(world: &mut World, text: &str) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::app::App;
+    use bevy::ecs::entity::Entity;
+    use bevy::ecs::query::With;
+    use bevy::input_focus::{FocusCause, FocusGained, FocusLost};
+    use bevy::text::EditableText;
     use hamlet_core::testing::{
-        all_words, press_and_update, requests,
+        all_words, incoming, press_and_update, requests, sent,
     };
 
     use super::*;
@@ -463,7 +626,7 @@ mod tests {
         press_and_update(&mut app, "Pair a Device");
         let asked = requests(&mut app);
         assert_eq!(asked[0]["kind"], "invite");
-        let to = hamlet_core::client::outbox::RequestId::new();
+        let to = RequestId::new();
         app.world_mut().resource_mut::<Invitations>().asked =
             Some(to.clone());
         hamlet_core::client::receive(
@@ -508,5 +671,104 @@ mod tests {
             shown.contains("Only a device with Full access"),
             "{shown}"
         );
+    }
+
+    /// The page of a device with full access, with one other device.
+    fn full_page() -> App {
+        let mut app = settings_page(Some(DEVICES));
+        app.world_mut().resource_mut::<Devices>().0 =
+            vec![device(2, "iPhone", false)];
+        app.update();
+        app
+    }
+
+    /// Takes the request sent last and answers it with a fault.
+    fn refuse(app: &mut App, text: &str) {
+        let sent = sent(app).pop().unwrap();
+        incoming(
+            app,
+            serde_json::json!({
+                "type": "fault", "to": sent["id"], "text": text
+            }),
+        );
+    }
+
+    #[test]
+    fn typed_text_outlasts_a_device_update_and_is_sent() {
+        let mut app = full_page();
+        press_and_update(&mut app, "Rename");
+        let input = app
+            .world_mut()
+            .query_filtered::<Entity, With<EditableText>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().trigger(FocusGained {
+            entity: input,
+            cause: FocusCause::Pressed,
+        });
+        app.world_mut().flush();
+        app.world_mut()
+            .get_mut::<EditableText>(input)
+            .unwrap()
+            .editor_mut()
+            .set_text("Pocket");
+        app.world_mut().resource_mut::<Devices>().0[0].online = true;
+        app.update();
+        assert!(all_words(&mut app).contains("Online"));
+        app.world_mut().trigger(FocusLost { entity: input });
+        app.world_mut().flush();
+        app.update();
+        assert!(app.world().get_entity(input).is_ok());
+        press_and_update(&mut app, "Rename");
+        assert_eq!(
+            requests(&mut app),
+            vec![serde_json::json!({
+                "type": "device", "kind": "rename", "device": 2,
+                "name": "Pocket"
+            })]
+        );
+    }
+
+    #[test]
+    fn presence_is_worded_again_as_time_passes() {
+        let mut app = full_page();
+        let seen = now_ms();
+        app.world_mut().resource_mut::<Devices>().0[0].last_seen =
+            Some(seen);
+        app.update();
+        assert!(all_words(&mut app).contains("Seen just now"));
+        app.world_mut().resource_mut::<Clock>().0 = seen + 5 * 60_000;
+        app.update();
+        let shown = all_words(&mut app);
+        assert!(shown.contains("Seen 5 min ago"), "{shown}");
+    }
+
+    #[test]
+    fn leaving_the_page_disarms_revoke() {
+        let mut app = full_page();
+        press_and_update(&mut app, "Revoke");
+        app.world_mut().resource_mut::<SettingsPane>().0 = None;
+        app.update();
+        app.world_mut().resource_mut::<SettingsPane>().0 =
+            Some(DEVICES);
+        app.update();
+        let shown = all_words(&mut app);
+        assert!(!shown.contains("Revoke It"), "{shown}");
+    }
+
+    #[test]
+    fn a_rejected_request_shows_its_error() {
+        let mut app = full_page();
+        press_and_update(&mut app, "Revoke");
+        press_and_update(&mut app, "Revoke It");
+        refuse(&mut app, "No such device.");
+        let shown = all_words(&mut app);
+        assert!(shown.contains("No such device."), "{shown}");
+
+        press_and_update(&mut app, "Pair a Device");
+        refuse(&mut app, "No code.");
+        let shown = all_words(&mut app);
+        assert!(shown.contains("No code."), "{shown}");
+        assert!(!shown.contains("Asking the server"), "{shown}");
     }
 }

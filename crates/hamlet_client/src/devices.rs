@@ -7,6 +7,7 @@ use protocol::{
     Device, DeviceId, DeviceLevel, Invitation, RequestId,
 };
 
+use crate::messages::{Reconnected, Response};
 use crate::outbox::Outbox;
 
 /// The paired devices, the local one first.
@@ -53,7 +54,40 @@ pub struct Invitations {
 
 pub(crate) fn plugin(app: &mut bevy_app::App) {
     app.init_resource::<Devices>()
-        .init_resource::<Invitations>();
+        .init_resource::<Invitations>()
+        .add_observer(refused)
+        .add_observer(lost);
+}
+
+/// The error text of a `message` that rejects its request.
+pub fn rejection(message: &protocol::ServerMessage) -> Option<&str> {
+    match message {
+        protocol::ServerMessage::Fault(fault) => Some(&fault.text),
+        protocol::ServerMessage::Reply(reply)
+            if reply.kind == protocol::ReplyKind::Error =>
+        {
+            Some(&reply.text)
+        }
+        _ => None,
+    }
+}
+
+fn refused(
+    response: On<Response>,
+    mut invitations: ResMut<Invitations>,
+) {
+    if invitations.asked.as_ref() == Some(&response.to)
+        && rejection(&response.message).is_some()
+    {
+        invitations.asked = None;
+    }
+}
+
+// The answer to a request sent before the loss never arrives.
+fn lost(_: On<Reconnected>, mut invitations: ResMut<Invitations>) {
+    if invitations.asked.is_some() {
+        invitations.asked = None;
+    }
 }
 
 /// Replaces the list with the state's.
@@ -99,7 +133,7 @@ pub(crate) fn invited(world: &mut World, invitation: Invitation) {
 }
 
 /// Asks for an invitation to pair a device at `level`.
-pub fn invite(world: &mut World, level: DeviceLevel) {
+pub fn invite(world: &mut World, level: DeviceLevel) -> RequestId {
     let id = world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Device(
             protocol::DeviceRequest::Invite {
@@ -110,26 +144,31 @@ pub fn invite(world: &mut World, level: DeviceLevel) {
         )
     });
     let mut invitations = world.resource_mut::<Invitations>();
-    invitations.asked = Some(id);
+    invitations.asked = Some(id.clone());
     invitations.latest = None;
+    id
 }
 
 /// Revokes `device`.
-pub fn revoke(world: &mut World, device: DeviceId) {
+pub fn revoke(world: &mut World, device: DeviceId) -> RequestId {
     world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Device(
             protocol::DeviceRequest::Revoke { device, id },
         )
-    });
+    })
 }
 
 /// Gives `device` the name `name`.
-pub fn rename(world: &mut World, device: DeviceId, name: String) {
+pub fn rename(
+    world: &mut World,
+    device: DeviceId,
+    name: String,
+) -> RequestId {
     world.resource_mut::<Outbox>().send(|id| {
         protocol::ClientMessage::Device(
             protocol::DeviceRequest::Rename { device, id, name },
         )
-    });
+    })
 }
 
 /// The link that pairs a device with `invitation`:
@@ -245,5 +284,34 @@ mod tests {
         );
         assert_eq!(parse_link("https://example.com"), None);
         assert_eq!(parse_link("hamlet://pair?c=ABCD"), None);
+    }
+
+    fn asked() -> (bevy_app::App, RequestId) {
+        let mut app = bevy_app::App::new();
+        app.init_resource::<Outbox>().add_plugins(plugin);
+        let id = invite(app.world_mut(), DeviceLevel::Chat);
+        (app, id)
+    }
+
+    #[test]
+    fn a_refused_invite_is_no_longer_waited_for() {
+        let (mut app, id) = asked();
+        app.world_mut().trigger(Response {
+            to: id.clone(),
+            message: protocol::ServerMessage::Fault(
+                protocol::Fault {
+                    text: "no code".into(),
+                    to: Some(id),
+                },
+            ),
+        });
+        assert_eq!(app.world().resource::<Invitations>().asked, None);
+    }
+
+    #[test]
+    fn a_reconnection_ends_the_wait_for_an_invitation() {
+        let (mut app, _) = asked();
+        app.world_mut().trigger(Reconnected);
+        assert_eq!(app.world().resource::<Invitations>().asked, None);
     }
 }
