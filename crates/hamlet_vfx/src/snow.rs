@@ -1,5 +1,6 @@
 //! Falling snow: one effect on the GPU about whatever entity wears
-//! [`Snow`], which its owner keeps over the view. A world whose
+//! [`Snow`], which its owner keeps over the view. The flakes fall in
+//! the world, so a view that moves passes among them. A world whose
 //! [`Density`] is 0 has none.
 
 use std::borrow::Cow;
@@ -25,6 +26,10 @@ const HEIGHT: f32 = 24.0;
 const FALL: f32 = 3.2;
 /// The side of a flake, in metres.
 const SIZE: f32 = 0.18;
+/// The camera's distance at which the entity's scale is 1, and the
+/// least that scale is, as its owner sets it.
+const VIEW: f32 = 80.0;
+const LEAST: f32 = 0.35;
 
 /// Flakes are clearest up to the first of these and gone by the
 /// second, as shares of the camera's distance to where the snow
@@ -32,7 +37,49 @@ const SIZE: f32 = 0.18;
 const CLEAR: f32 = 0.7;
 const GONE: f32 = 1.35;
 
-/// Fades each flake by how far it is from the camera.
+/// Brings a flake left behind by the entity back in at the other
+/// side, so the snow covers wherever it goes while each flake stays
+/// where it is in the world.
+#[derive(Debug, Clone, Copy, Reflect)]
+struct Wrap;
+
+impl Modifier for Wrap {
+    fn context(&self) -> ModifierContext {
+        ModifierContext::Update
+    }
+
+    fn attributes(&self) -> Cow<'_, [Attribute]> {
+        Cow::Borrowed(&[Attribute::POSITION])
+    }
+
+    fn boxed_clone(&self) -> BoxedModifier {
+        Box::new(*self)
+    }
+
+    fn apply(
+        &self,
+        _: &mut Module,
+        writer: &mut ShaderWriter,
+    ) -> Result<(), ExprError> {
+        let side = 2.0 * REACH;
+        // The emitter's transform is stored by rows, and is never
+        // turned.
+        writer.main_code += &format!(
+            "let rows = spawners[spawner_index].transform;
+            let centre = vec2<f32>(rows[0].w, rows[2].w);
+            let side = {side:?} * length(rows[0].xyz);
+            let off = (particle.position.xz - centre) / side + 0.5;
+            let wrapped = centre + (fract(off) - 0.5) * side;
+            particle.position.x = wrapped.x;
+            particle.position.z = wrapped.y;
+"
+        );
+        Ok(())
+    }
+}
+
+/// Fades each flake by how far it is from the camera, and sizes it to
+/// the zoom.
 #[derive(Debug, Clone, Copy, Reflect)]
 struct FadeAway;
 
@@ -82,14 +129,15 @@ impl RenderModifier for FadeAway {
         _: &mut Module,
         context: &mut RenderContext,
     ) -> Result<(), ExprError> {
+        // `reach` is how far along the camera's sight the ground is.
         context.vertex_code += &format!(
             "let eye = view.world_from_view[3].xyz;
             let flake = transform_position_simulation_to_world(
                 particle.position).xyz;
-            let middle = transform_position_simulation_to_world(
-                vec3<f32>(0.0)).xyz;
-            let far = distance(eye, flake) / distance(eye, middle);
+            let reach = eye.y / max(view.world_from_view[2].y, 0.05);
+            let far = distance(eye, flake) / reach;
             color.a *= 1.0 - smoothstep({CLEAR:?}, {GONE:?}, far);
+            size *= max(reach / {VIEW:?}, {LEAST:?});
 "
         );
         Ok(())
@@ -149,11 +197,12 @@ fn flakes(rate: f32) -> EffectAsset {
         module,
     )
     .with_name("snow")
-    .with_simulation_space(SimulationSpace::Local)
+    .with_simulation_space(SimulationSpace::Global)
     .init(place)
     .init(speed)
     .init(age)
     .init(life)
+    .update(Wrap)
     .render(ColorOverLifetimeModifier {
         gradient: colour,
         blend: ColorBlendMode::Overwrite,
