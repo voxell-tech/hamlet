@@ -8,7 +8,7 @@ exclude = ["vendor", "xtask"]
 # need no flags.
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.99"
@@ -210,11 +210,8 @@ ref_as_ptr = "warn"
 [profile.dev]
 opt-level = 1
 
-# What ships is optimized as one program and holds no symbols, which
-# halves its size and doubles the time of its build.
+# What ships holds no symbols, which makes it much smaller.
 [profile.release]
-lto = "fat"
-codegen-units = 1
 strip = "symbols"
 
 # Dependencies are optimized, and carry no debug info: with it, the
