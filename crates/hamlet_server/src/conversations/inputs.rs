@@ -491,7 +491,9 @@ pub(crate) fn steer(
     Ok(())
 }
 
-/// Whether an input of `task` is neither dropped nor ended.
+/// Whether a chief's line or retry of `task` is neither dropped nor
+/// ended. What else the task caused, such as an errand or a message
+/// to another agent, does not hold it open.
 pub(crate) fn task_is_open(
     db: &mut Db,
     task: TaskId,
@@ -499,7 +501,9 @@ pub(crate) fn task_is_open(
     Ok(input::table
         .filter(input::task.eq(task))
         .filter(input::state.ne(State::Dropped))
-        .filter(input::kind.ne_all(NOT_TURNS))
+        .filter(
+            input::kind.eq_any([InputKind::Chief, InputKind::Retry]),
+        )
         .filter(
             input::status.is_null().or(input::status
                 .ne(Status::Done)

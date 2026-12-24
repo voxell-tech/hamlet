@@ -1,4 +1,4 @@
-use hamlet_store::ids::{Actor, AgentId, ConversationId};
+use hamlet_store::ids::{Actor, AgentId, ConversationId, TaskId};
 use hamlet_store::schema::{
     decision, input as input_table, tool_call,
 };
@@ -7,7 +7,7 @@ use super::*;
 use crate::conversations::inputs::{Input, Resend, Status};
 use crate::conversations::marks::From;
 use crate::conversations::messages::{self, MessageKind, Send};
-use crate::conversations::{briefs, completion};
+use crate::conversations::{briefs, completion, items, tasks};
 use crate::realm::settings::{Overrides, Settings};
 use crate::society::oversight;
 use crate::society::record::DecisionKind;
@@ -1515,4 +1515,114 @@ fn an_errand_for_an_agent_does_not_make_it_busy_but_a_turn_does() {
     assert!(!inputs::is_agent_busy(realm.db(), lead).unwrap());
     say_to(&mut realm, lead, "r1");
     assert!(inputs::is_agent_busy(realm.db(), lead).unwrap());
+}
+
+/// Ends the input `request` as done and follows it, as its runtime's
+/// word does.
+fn finish(
+    realm: &mut Realm,
+    conversation: ConversationId,
+    request: &str,
+) {
+    settle(realm, conversation, request, Status::Done, None);
+    let env = env();
+    realm
+        .chief(|cx| {
+            completion::follow(cx, &env, conversation, request)?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+}
+
+fn is_answered(realm: &mut Realm, task: TaskId) -> bool {
+    tasks::get(realm.db(), task).unwrap().done_at.is_some()
+}
+
+#[test]
+fn a_review_that_ends_after_the_turn_leaves_the_task_answered() {
+    use crate::conversations::errands::{self, Errand};
+
+    let (mut realm, lead, bo) = two_agents();
+    let said = say_to(&mut realm, bo, "r1");
+    run(&mut realm, &said);
+    let (env, owner) = (env(), format!("review:{}", said.task));
+    let review = realm
+        .by(Actor::Agent(lead), |cx| {
+            Ok(Ok(errands::run(
+                cx,
+                &env,
+                Errand {
+                    kind: "review",
+                    owner: &owner,
+                    agent: lead,
+                    instructions: "Review it.",
+                    content: "The chief told bo: go.",
+                    task: Some(said.task),
+                },
+            )?))
+        })
+        .unwrap();
+    // The turn ends while its parent still reviews the instruction.
+    finish(&mut realm, said.conversation, &said.request);
+    assert!(is_answered(&mut realm, said.task));
+    let at = realm.at;
+    assert!(!tasks::protects(realm.db(), bo, at, 0).unwrap());
+
+    // The objection that then comes too late is dropped.
+    let request = format!("errand:{owner}");
+    for (entry, body) in [
+        (
+            "e1",
+            serde_json::json!({"kind": "user", "request": request}),
+        ),
+        ("e2", serde_json::json!({"kind": "assistant"})),
+    ] {
+        let mut body = body;
+        body["at"] = 2.into();
+        body["entry"] = entry.into();
+        body["text"] = "OBJECT: too late".into();
+        body["blocks"] = serde_json::json!(
+            [{"type": "text", "text": "OBJECT: too late"}]
+        );
+        let item = serde_json::from_value(body).unwrap();
+        items::keep(realm.db(), review, &item).unwrap();
+    }
+    finish(&mut realm, review, &request);
+    assert!(
+        oversight::views(realm.db()).unwrap().is_empty(),
+        "no chief is asked about finished work"
+    );
+}
+
+#[test]
+fn a_message_sent_in_the_turn_leaves_the_task_answered_when_it_ends()
+{
+    let (mut realm, lead, bo) = two_agents();
+    let said = say_to(&mut realm, lead, "r1");
+    run(&mut realm, &said);
+    realm
+        .by(Actor::Agent(lead), |cx| {
+            messages::send(
+                cx,
+                &env(),
+                Send {
+                    kind: MessageKind::Notification,
+                    runtime: "pi",
+                    key: "k1",
+                    sender: lead,
+                    receiver: bo,
+                    from: said.conversation,
+                    address: "bo",
+                    task: said.task,
+                    text: "Look at it.",
+                    images: &[],
+                    steer: false,
+                },
+            )?;
+            Ok(Ok(()))
+        })
+        .unwrap();
+    // bo has not taken the message yet when the chief's turn ends.
+    finish(&mut realm, said.conversation, &said.request);
+    assert!(is_answered(&mut realm, said.task));
 }
