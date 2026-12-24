@@ -331,7 +331,9 @@ fn waiting(hub: Entity, line: &Waiting) -> AnyView {
         // A rejection of the cancel is left unsaid too: the line was
         // placed first, and is in the transcript now.
         let cancel = match can_withdraw {
-            true => rewind::withdraw(chat, id.clone()).boxed(),
+            true => {
+                first_line(rewind::withdraw(chat, id.clone())).boxed()
+            }
             false => frame().boxed(),
         };
         // Not offered again while its answer is awaited.
@@ -656,6 +658,90 @@ mod tests {
             draft.notice,
             "That message is not yours to take back."
         );
+    }
+
+    /// The cross is shorter than the button beside it, and the row
+    /// sits at its top.
+    #[test]
+    fn the_cross_is_level_with_the_words_beside_it() {
+        use bevy::asset::{AssetApp, AssetPlugin};
+        use bevy::camera::{
+            Camera, Camera2d, ComputedCameraValues, RenderTargetInfo,
+        };
+        use bevy::image::{Image, TextureAtlasLayout};
+        use bevy::math::UVec2;
+        use bevy::text::TextPlugin;
+        use bevy::ui::widget::{ImageNode, Text};
+        use bevy::ui::{UiGlobalTransform, UiPlugin};
+        use hamlet_core::ui::widgets::platform::install_fonts;
+
+        use crate::testing::{convo, hub, panel_app};
+
+        let mut app = panel_app();
+        app.add_plugins((
+            AssetPlugin::default(),
+            bevy::transform::TransformPlugin,
+            bevy::input::InputPlugin,
+            bevy::picking::PickingPlugin,
+            bevy::picking::InteractionPlugin,
+            TextPlugin,
+            UiPlugin,
+            plugin,
+        ))
+        .init_asset::<Image>()
+        .init_asset::<TextureAtlasLayout>();
+        install_fonts(app.world_mut());
+        app.world_mut().spawn((
+            Camera2d,
+            Camera {
+                computed: ComputedCameraValues {
+                    target_info: Some(RenderTargetInfo {
+                        physical_size: UVec2::splat(1000),
+                        scale_factor: 1.0,
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ));
+        let hub = hub(&mut app);
+        let chat = convo(&app).chat;
+        app.world_mut().entity_mut(chat).insert(
+            Transcript::from_items(vec![Item {
+                id: "line".into(),
+                at: 0,
+                queued: true,
+                steering: true,
+                entry: Entry::Chief {
+                    name: "chief".into(),
+                    text: "go on".into(),
+                    images: Vec::new(),
+                    files: Vec::new(),
+                },
+            }]),
+        );
+        app.update();
+        hamlet_core::testing::mount(&mut app, strip(hub));
+        app.update();
+        app.update();
+        let world = app.world_mut();
+        let words = world
+            .query::<(&Text, &UiGlobalTransform)>()
+            .iter(world)
+            .find(|(text, at)| {
+                // The hidden Steer button has the word too.
+                text.0 == "Steer" && at.translation.y > 0.0
+            })
+            .map(|(_, at)| at.translation.y);
+        let cross = world
+            .query::<(&ImageNode, &UiGlobalTransform)>()
+            .iter(world)
+            .find(|(image, _)| {
+                image.image == Glyph::Cross.image(ICON)
+            })
+            .map(|(_, at)| at.translation.y);
+        let (words, cross) = (words.unwrap(), cross.unwrap());
+        assert!((words - cross).abs() <= 1.0, "{words} {cross}");
     }
 
     #[test]
