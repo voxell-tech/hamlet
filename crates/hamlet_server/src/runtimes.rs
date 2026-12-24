@@ -300,8 +300,8 @@ impl Runtimes<'_, '_> {
         self.generation(received.runtime) == Some(received.generation)
     }
 
-    /// Checks the hello of `runtime` against what it began with,
-    /// keeping its versions the first time. Returns the words of its
+    /// Checks the hello of `runtime` against the versions it last
+    /// ran, and stores those it runs now. Returns the words of its
     /// rejection.
     pub fn hello(
         &mut self,
@@ -319,6 +319,8 @@ impl Runtimes<'_, '_> {
                 runtime::version,
             ))
             .first::<(bool, Option<String>, Option<String>)>(db)?;
+        let adapter = adapter.unwrap_or_default();
+        let version = version.unwrap_or_default();
         let rejection = if !hello
             .versions
             .iter()
@@ -348,12 +350,14 @@ impl Runtimes<'_, '_> {
                  Hamlet needs."
             ))
         } else if begun
-            && (adapter.as_deref() != Some(&hello.adapter)
-                || version.as_deref() != Some(&hello.harness))
+            && !(can_continue(&adapter, &hello.adapter)
+                && can_continue(&version, &hello.harness))
         {
             Some(format!(
-                "The runtime {id} reports other versions than it \
-                 began with."
+                "The runtime {id} last ran on {adapter} and \
+                 {version}. {} and {} cannot continue its \
+                 conversations.",
+                hello.adapter, hello.harness
             ))
         } else {
             None
@@ -363,15 +367,13 @@ impl Runtimes<'_, '_> {
                 found.phase = Phase::Rejected(words.clone());
             }
             None => {
-                if !begun {
-                    diesel::update(runtime::table.find(&id))
-                        .set((
-                            runtime::begun.eq(true),
-                            runtime::adapter.eq(&hello.adapter),
-                            runtime::version.eq(&hello.harness),
-                        ))
-                        .execute(db)?;
-                }
+                diesel::update(runtime::table.find(&id))
+                    .set((
+                        runtime::begun.eq(true),
+                        runtime::adapter.eq(&hello.adapter),
+                        runtime::version.eq(&hello.harness),
+                    ))
+                    .execute(db)?;
                 found.phase = Phase::Ready;
                 found.ready_at = Some(Instant::now());
             }
@@ -379,7 +381,7 @@ impl Runtimes<'_, '_> {
         Ok(rejection)
     }
 
-    /// The adapter and harness versions `runtime` began with.
+    /// The adapter and harness versions `runtime` runs.
     pub fn versions(
         &self,
         db: &mut Db,
@@ -623,6 +625,23 @@ impl Runtimes<'_, '_> {
     }
 }
 
+/// Whether the program `now` can continue the conversations of the
+/// program `before`, each a name and a version such as
+/// `pi-durable 1.2.0`: the same program, no older, and compatible by
+/// semver's caret.
+fn can_continue(before: &str, now: &str) -> bool {
+    fn parse(program: &str) -> Option<(&str, Version)> {
+        let (name, version) = program.rsplit_once(' ')?;
+        Some((name, version.parse().ok()?))
+    }
+    match (parse(before), parse(now)) {
+        (Some((name, old)), Some((same, new))) => {
+            name == same && new >= old && old.is_compatible(&new)
+        }
+        _ => before == now,
+    }
+}
+
 /// Starts `runtime`'s process, whose lines come tagged with `entity`.
 fn launch(
     harness: &Harness,
@@ -649,4 +668,20 @@ fn launch(
     runtime.process = Some(process);
     runtime.phase = Phase::Starting;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_harness_continues_what_an_older_compatible_one_ran() {
+        let began = "pi-durable 1.2.0";
+        assert!(can_continue(began, began));
+        assert!(can_continue(began, "pi-durable 1.11.0"));
+        assert!(!can_continue("pi-durable 1.11.0", began));
+        assert!(!can_continue(began, "pi-durable 2.0.0"));
+        assert!(!can_continue(began, "other 1.2.0"));
+        assert!(!can_continue("", began));
+    }
 }

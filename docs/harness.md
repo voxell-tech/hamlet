@@ -15,8 +15,10 @@ which only it opens (ADR 0012).
   harness's one runtime. An agent is not a process.
 - A conversation has a binding: its runtime, the runtime's ID for the
   conversation, and the adapter and harness versions it began with. It
-  never moves to another runtime (S17), and a runtime that reports other
-  versions than it began with is refused.
+  never moves to another runtime (S17). An update of Hamlet may bring a
+  newer adapter or harness: the runtime carries on with it while its
+  version is compatible with the last one by semver's caret, and an older
+  or incompatible one is refused.
 - A conversation has a kind, told to the runtime at creation: `chat`,
   `worker`, `errand` or `dream`.
 
@@ -42,9 +44,10 @@ connections.
 2. The runtime says `hello`: its protocol and harness versions, the
    runtime ID its store records, the store's state and its capabilities.
 3. The server rejects an unknown protocol version, a missing store, a
-   store that records another runtime or none, changed versions, and a
-   missing capability. The rejection is in words for a chief, with no
-   fallback, and the runtime is not started again.
+   store that records another runtime or none, an adapter or harness that
+   cannot continue the last one's conversations, and a missing
+   capability. The rejection is in words for a chief, with no fallback,
+   and the runtime is not started again.
 4. Otherwise the server answers `welcome`, then creates and submits what
    it owes.
 
