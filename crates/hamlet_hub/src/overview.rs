@@ -197,7 +197,7 @@ fn start_card(
             .align(AlignItems::Center),
         )
         .rules(card_button)
-        .tagged(Variant::Default)
+        .tagged(Variant::Row)
         .on_activate(act.clone())
     })
     .boxed()

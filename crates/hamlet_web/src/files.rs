@@ -255,7 +255,7 @@ fn quiet_link(cx: &mut Cx) {
         })
         .icon(|i, _| i.tone(Tone::Dim))
         .hovered(|s| {
-            s.frame(|f, t| f.fill(t.palette.button)).tone(Tone::Body)
+            s.frame(|f, t| f.fill(t.menu_hover())).tone(Tone::Body)
         })
         .pressed(|s| {
             s.frame(|f, t| f.fill(t.pressed())).tone(Tone::Body)

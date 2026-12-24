@@ -369,7 +369,7 @@ fn person(hub: Entity, row_of: &AgentRow, branch: Branch) -> AnyView {
             .grow(1.0)
             .min_width(px(0.0))
             .rules(row_look)
-            .tagged(Variant::Default)
+            .tagged(Variant::Row)
             .tagged(world_menu::Asks(thing))
             .on_activate(move |world| {
                 if gone {
@@ -394,10 +394,9 @@ fn person(hub: Entity, row_of: &AgentRow, branch: Branch) -> AnyView {
 fn row_look(cx: &mut Cx) {
     style::<HamletTheme>()
         .frame(|f, t| {
-            f.fill(transparent(t.palette.button))
-                .radius(t.space.round)
+            f.fill(transparent(t.menu_hover())).radius(t.space.round)
         })
-        .hovered(|s| s.frame(|f, t| f.fill(t.palette.button)))
+        .hovered(|s| s.frame(|f, t| f.fill(t.menu_hover())))
         .pressed(|s| s.frame(|f, t| f.fill(t.pressed())))
         .transition(HamletTheme::interact)
         .apply(cx);

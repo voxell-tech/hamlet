@@ -300,7 +300,7 @@ pub(super) fn pressable(
             .align(AlignItems::Center),
         )
         .rules(card_button)
-        .tagged(Variant::Default)
+        .tagged(Variant::Row)
         .tagged(world_menu::Asks(thing))
         .on_activate(act)
     })

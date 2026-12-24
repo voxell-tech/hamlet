@@ -15,7 +15,7 @@ use bevy::window::Window;
 use hamlet_core::fynix::shortcut::{
     Chord, CommandId, CommandSpec, GLOBAL, Scope, ShortcutAppExt,
 };
-use hamlet_core::fynix::tokens::{MotionTokens, Tone};
+use hamlet_core::fynix::tokens::{MotionTokens, SurfaceTokens, Tone};
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, POPUP, button, frame, label, menu_item,
     overlay, popup, row,
@@ -171,8 +171,7 @@ pub fn nav(cx: &mut Cx) {
             l.tone(Tone::Faint).size(t.text.heading).bold(true)
         })
         .hovered(|s| {
-            s.fill(|t: &HamletTheme| t.palette.button_hover)
-                .tone(Tone::Body)
+            s.fill(|t: &HamletTheme| t.menu_hover()).tone(Tone::Body)
         })
         .pressed(|s| {
             s.fill(|t: &HamletTheme| t.palette.selected)

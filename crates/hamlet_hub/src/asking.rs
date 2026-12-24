@@ -173,7 +173,7 @@ fn option(cx: &mut Cx) {
                 .border_color(Color::NONE)
                 .radius(t.space.round)
         })
-        .hovered(|s| s.frame(|f, t| f.fill(t.palette.button_hover)))
+        .hovered(|s| s.frame(|f, t| f.fill(t.menu_hover())))
         .pressed(|s| s.frame(|f, t| f.fill(t.pressed())))
         .transition(HamletTheme::interact)
         .apply(cx);

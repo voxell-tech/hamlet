@@ -2229,7 +2229,7 @@ fn expanded(
         .grow(1.0)
         .min_width(px(0.0))
         .rules(row_rules)
-        .tagged(Variant::Default)
+        .tagged(Variant::Row)
         .on_activate(move |world| go(world, hub, target));
     let pressed = match target.thing() {
         Some(thing) => pressed.tagged(Asks(thing)).boxed(),
@@ -2421,7 +2421,7 @@ fn header(hub: Entity, section: &Section, above: f32) -> AnyView {
                         .grow(1.0)
                         .min_width(px(0.0))
                         .rules(row_rules)
-                        .tagged(Variant::Default)
+                        .tagged(Variant::Row)
                         .on_activate(move |world| {
                             go(world, hub, target);
                         });

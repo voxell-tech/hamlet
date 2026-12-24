@@ -7,7 +7,6 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::query::Has;
 use bevy::ecs::system::{Commands, Query, Res};
-use bevy::picking::hover::Hovered;
 use bevy::time::Time;
 use bevy::ui::{
     BackgroundGradient, ColorStop, Gradient, RadialGradient,
@@ -42,9 +41,9 @@ const LAMP_PERIOD: f32 = 4.0;
 /// How much of its pool a held title or tab keeps under the wash.
 const HELD_POOL: f32 = 0.5;
 
-/// A title or a tab that glows from below under the pointer, at a
-/// press, and for as long as it is `held`, when it is also washed
-/// with light from its bottom edge under the glow.
+/// A title or a tab that glows from below at a press, and for as
+/// long as it is `held`, when it is also washed with light from its
+/// bottom edge under the glow.
 #[derive(Component, Default)]
 pub struct Underglow {
     pub held: bool,
@@ -82,14 +81,12 @@ impl Underglow {
 type Glowing<'a> = (
     Entity,
     &'a mut Underglow,
-    Option<&'a Hovered>,
     Option<&'a ControlEffect>,
     Has<BackgroundGradient>,
 );
 
-/// Eases each underglow toward the pointer and its hold, and
-/// flares it at a press. The glow is a pool from under the middle
-/// of the word.
+/// Eases each underglow toward its hold, and flares it at a press.
+/// The glow is a pool from under the middle of the word.
 pub(super) fn update_underglow(
     mut commands: Commands,
     time: Res<Time>,
@@ -100,13 +97,12 @@ pub(super) fn update_underglow(
 ) {
     let colors = EffectColors::of(&theme);
     let dt = time.delta_secs();
-    for (node, mut glow, hovered, effect, shown) in &mut glows {
-        let over = hovered.is_some_and(|h| h.0);
+    for (node, mut glow, effect, shown) in &mut glows {
         let want = if glow.lamp {
             let turn = time.elapsed_secs() / LAMP_PERIOD * TAU;
             LAMP_LEVEL + LAMP_SWING * turn.sin()
         } else {
-            f32::from(over || glow.held)
+            f32::from(glow.held)
         };
         let level = ease(glow.level, want, set.glow_rate, dt);
         let flare = effect.map_or(0.0, |effect| effect.pulse);

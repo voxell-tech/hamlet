@@ -18,7 +18,6 @@ use hamlet_core::fynix::views::{
 use hamlet_core::fynix::{ScopedExt, ViewExt, derived, keyed};
 use hamlet_core::roll::{either, moved};
 use hamlet_core::ui::styles::{ICON, Tipped, bare, link_row, note};
-use hamlet_core::ui::widgets::effects::Variant;
 use hamlet_core::ui::widgets::ellipsis::one_line;
 use hamlet_core::ui::widgets::icons::{Glyph, glyph};
 use hamlet_core::ui::{AnyView, View, built};
@@ -141,7 +140,6 @@ fn closed(
     )
     .padding(UiRect::axes(px(8.0), px(4.0)))
     .rules(link_row)
-    .tagged(Variant::Text)
     .tip("Change the model")
     .on_activate(move |world| open(world, key))
     .boxed()
@@ -185,7 +183,6 @@ fn opened(
                     views::button(label(blank).tone(Tone::Dim))
                         .padding(UiRect::axes(px(8.0), px(4.0)))
                         .rules(link_row)
-                        .tagged(Variant::Text)
                         .on_activate(move |world| {
                             write(world, "");
                             close(world);

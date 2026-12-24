@@ -652,7 +652,6 @@ fn commit_row(
         .grow(1.0)
         .min_width(px(0.0))
         .rules(hamlet_core::ui::styles::link_row)
-        .tagged(Variant::Text)
         .on_activate(move |world| {
             let of = protocol::DiffOf::Commit(id.clone());
             let open_now =

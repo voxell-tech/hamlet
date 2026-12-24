@@ -99,6 +99,9 @@ pub enum Variant {
     Subtle,
     /// A standard lettered button.
     Default,
+    /// A row of a list or a card pressed whole: heard under the
+    /// pointer, lit by its fill alone.
+    Row,
     /// Text with no fill, such as a way back: glows as a default
     /// button does, around its words and its icon alone.
     Text,
@@ -119,6 +122,7 @@ impl Variant {
         matches!(
             self,
             Self::Default
+                | Self::Row
                 | Self::Text
                 | Self::Primary
                 | Self::Danger
