@@ -1672,27 +1672,13 @@ fn card_fill(theme: &HamletTheme, picked: bool) -> Color {
 
 /// A ring, filled while it is the one chosen, as a radio button's.
 pub fn radio(on: bool) -> impl View {
-    with_cx(move |cx| {
-        let palette = &cx.theme().palette;
-        let dot = frame()
-            .width(px(6.0))
-            .height(px(6.0))
-            .radius(3.0)
-            .fill(if on { palette.accent } else { Color::NONE });
-        column((dot,))
-            .width(px(14.0))
-            .height(px(14.0))
-            .shrink(0.0)
-            .radius(7.0)
-            .border(1.5)
-            .border_color(if on {
-                palette.accent
-            } else {
-                palette.mark
-            })
-            .align(AlignItems::Center)
-            .justify(JustifyContent::Center)
-    })
+    // One drawing, so that no rounding can move the dot off the
+    // middle of its ring.
+    let (which, tone) = match on {
+        true => (Glyph::RadioPicked, Tone::Accent),
+        false => (Glyph::Radio, Tone::Neutral),
+    };
+    glyph(which, ICON).tone(tone)
 }
 
 /// A word that marks a state, such as "Edited" or "Default": small
