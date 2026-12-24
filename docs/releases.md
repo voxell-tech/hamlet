@@ -142,7 +142,7 @@ A copy follows one of three channels:
 |---|---|---|
 | Stable | tags with a version alone, as `v0.2.0` | GitHub's latest release |
 | Beta | tags of a beta, as `v0.2.0-beta.1` | the release `beta` |
-| Nightly | `main`'s newest commit to pass CI, at most every six hours | the release `nightly` |
+| Nightly | `main`'s newest commit to pass CI, at most every six hours, or one published by hand | the release `nightly` |
 
 A copy follows the channel it was built for, `HAMLET_CHANNEL`, until the
 chief picks another, which the window keeps in `view.toml`. It reads its
@@ -228,8 +228,11 @@ order as they were published. Its files replace the last nightly's on
 the release `nightly`, whose tag moves to its commit. Running the
 workflow from the Actions tab with **nightly** ticked does the same
 without waiting the six hours; it still publishes nothing when the last
-nightly is already that commit. A run by hand without it only uploads
-workflow artifacts.
+nightly is already that commit. A run by hand with **skip_ci** ticked
+publishes `main`'s newest commit as a nightly at once, whether or not
+it passed CI; its build must still succeed on every platform. Until a
+later commit passes CI, the hourly runs warn and publish nothing. A run
+by hand without either only uploads workflow artifacts.
 
 hamlet.gg reads the releases when it is built. Once a release or a
 nightly is published, the workflow sends `voxell-tech/hamlet_site` the
@@ -244,7 +247,7 @@ the latest.
 
 `latest.json` is uploaded after the files, so installed copies find
 the update only once every file it names is there. Pushing a tag or
-running with **nightly** ticked is a publishing action, not a local
+running with **nightly** or **skip_ci** ticked is a publishing action, not a local
 packaging check.
 
 After a stable release, raise `Cargo.toml`'s version on `main`: a

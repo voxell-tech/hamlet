@@ -17,7 +17,9 @@
 #   passed CI and the last nightly is NIGHTLY_HOURS old.
 # - A run by hand with `nightly` does the same without waiting
 #   NIGHTLY_HOURS.
-# - A run by hand without it only keeps its files as the run's
+# - A run by hand with `skip_ci` publishes main's newest commit as a
+#   nightly at once, whether or not it passed CI.
+# - A run by hand without either only keeps its files as the run's
 #   artifacts.
 #
 # Signing waits on the repository's secrets, and is skipped without
@@ -53,6 +55,10 @@ on:
         description: Publish main's newest commit to pass CI as a nightly now
         type: boolean
         default: false
+      skip_ci:
+        description: Publish main's newest commit as a nightly now, even if CI has not passed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,8 +70,8 @@ permissions:
 # publishes nothing.
 concurrency:
   group: >-
-    release-${{ (github.event_name == 'schedule' || inputs.nightly) &&
-    'nightly' || github.ref }}
+    release-${{ (github.event_name == 'schedule' || inputs.nightly ||
+    inputs.skip_ci) && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -77,7 +83,7 @@ env:
 jobs:
   # Whether the run builds, and what: the commit, its version, the
   # channel its programs follow and the release it publishes to, none
-  # for a run by hand without `nightly`.
+  # for a run by hand without `nightly` or `skip_ci`.
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -93,16 +99,17 @@ jobs:
       channel: ${{ steps.plan.outputs.channel }}
       release: ${{ steps.plan.outputs.release }}
     steps:
-      # A nightly builds main's newest commit to pass CI on a push, once
-      # it is newer than the last nightly's and, unless run by hand,
-      # that one is old enough.
+      # A nightly builds main's newest commit to pass CI on a push, or
+      # with `skip_ci` main's newest commit, once it is newer than the
+      # last nightly's and, unless run by hand, that one is old enough.
       - name: Choose the commit
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly }}
+          NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly || inputs.skip_ci }}
+          SKIP_CI: ${{ inputs.skip_ci }}
         run: |
           set -euo pipefail
           skip() {
@@ -114,13 +121,17 @@ jobs:
             nightly=
           fi
           if [ "$NIGHTLY" = true ]; then
-            sha=$(gh api "repos/$REPO/actions/workflows/rust.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // empty')
-            [ -n "$sha" ] || skip "No commit on main has passed CI."
+            if [ "$SKIP_CI" = true ]; then
+              sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
+            else
+              sha=$(gh api "repos/$REPO/actions/workflows/rust.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                --jq '.workflow_runs[0].head_sha // empty')
+              [ -n "$sha" ] || skip "No commit on main has passed CI."
+            fi
             if [ -n "$nightly" ]; then
               case $(gh api "repos/$REPO/compare/$nightly...$sha" --jq .status) in
                 ahead) ;;
-                identical) skip "The nightly is main's newest commit to pass CI." ;;
+                identical) skip "The nightly is already $sha." ;;
                 *) skip "::warning::$sha is not after the nightly's commit $nightly." ;;
               esac
               last=$(gh release view nightly --repo "$REPO" --json assets \
@@ -149,7 +160,7 @@ jobs:
         if: steps.commit.outputs.build == 'true'
         shell: bash
         env:
-          NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly }}
+          NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly || inputs.skip_ci }}
           REF_TYPE: ${{ github.ref_type }}
           TAG: ${{ github.ref_name }}
         run: |
