@@ -67,7 +67,7 @@ const RAIL: f32 = 40.0;
 const LIST: f32 = 230.0;
 
 /// The width of the efforts and the tier.
-const LEVELS: f32 = 150.0;
+const LEVELS: f32 = 190.0;
 
 /// The room between the popup's parts, and about them.
 const GAP: f32 = 8.0;
@@ -1478,6 +1478,107 @@ mod tests {
             up.push(parent.parent());
         }
         assert!(scrolls(world, &up), "the levels scroll");
+    }
+
+    /// The efforts' column fits its widest row, the tagged default,
+    /// and a model's name.
+    #[test]
+    fn the_efforts_column_fits_its_tag_and_the_models_name() {
+        use bevy::asset::{AssetApp, AssetPlugin};
+        use bevy::camera::{
+            Camera, Camera2d, ComputedCameraValues, RenderTargetInfo,
+        };
+        use bevy::image::{Image, TextureAtlasLayout};
+        use bevy::math::UVec2;
+        use bevy::text::TextPlugin;
+        use bevy::ui::widget::Text;
+        use bevy::ui::{
+            ComputedNode, Node, UiGlobalTransform, UiPlugin,
+        };
+        use hamlet_core::ui::widgets::platform::install_fonts;
+
+        let mut app = panel_app();
+        app.add_plugins((
+            AssetPlugin::default(),
+            bevy::transform::TransformPlugin,
+            bevy::input::InputPlugin,
+            bevy::picking::PickingPlugin,
+            bevy::picking::InteractionPlugin,
+            TextPlugin,
+            UiPlugin,
+        ))
+        .init_asset::<Image>()
+        .init_asset::<TextureAtlasLayout>()
+        .init_resource::<Shelf>();
+        install_fonts(app.world_mut());
+        app.world_mut().spawn((
+            Camera2d,
+            Camera {
+                computed: ComputedCameraValues {
+                    target_info: Some(RenderTargetInfo {
+                        physical_size: UVec2::splat(1000),
+                        scale_factor: 1.0,
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ));
+        let name = "claude::claude-sonnet-5-6";
+        app.world_mut().resource_mut::<Shelf>().models =
+            vec![protocol::Listed {
+                context: None,
+                default_effort: Some(Effort::XHigh),
+                efforts: EFFORTS.to_vec(),
+                fast: false,
+                images: None,
+                name: name.into(),
+                note: String::new(),
+                price: None,
+                priced: protocol::ListedPriced::Unknown,
+                title: "Claude Sonnet 5.6".into(),
+            }];
+        let ada = realm::named(app.world_mut(), "agent#2").unwrap();
+        app.world_mut().get_mut::<Account>(ada).unwrap().model =
+            name.into();
+        let column = app
+            .world_mut()
+            .spawn(Node {
+                width: px(LEVELS),
+                flex_direction: bevy::ui::FlexDirection::Column,
+                ..Node::default()
+            })
+            .id();
+        let view =
+            hamlet_core::testing::mount(&mut app, reasoning(ada));
+        app.world_mut().entity_mut(view).insert(ChildOf(column));
+        for _ in 0..3 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let texts = world
+            .query::<(&Text, &ComputedNode, &UiGlobalTransform)>()
+            .iter(world)
+            .map(|(text, node, at)| {
+                let end = at.translation.x + node.size.x / 2.0;
+                let clipped = node.content_size.x > node.size.x + 0.5;
+                (text.0.clone(), end, clipped)
+            })
+            .collect::<Vec<_>>();
+        let found = |start: &str| {
+            texts
+                .iter()
+                .find(|(text, ..)| text.starts_with(start))
+                .unwrap_or_else(|| panic!("{start}: {texts:?}"))
+        };
+        for start in ["Default", "for Claude"] {
+            let (text, end, clipped) = found(start);
+            assert!(
+                *end + 8.0 <= LEVELS && !clipped,
+                "{text}: {end} {clipped}"
+            );
+        }
+        assert_eq!(found("for ").0, "for Claude Sonnet 5.6");
     }
 
     /// The popup of `agent#2`'s model over a catalogue of two.

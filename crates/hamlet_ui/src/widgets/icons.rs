@@ -300,6 +300,10 @@ pub enum Glyph {
     Unfold,
     /// A microphone: speech to be dictated.
     Mic,
+    /// An empty circle: a choice of one that is not taken.
+    Radio,
+    /// The circle with a dot in it: the choice taken.
+    RadioPicked,
 }
 
 /// A part of an icon, in the units of its square, y downward. Angles
@@ -328,7 +332,7 @@ enum Shape {
 
 impl Glyph {
     /// Every icon.
-    pub const ALL: [Glyph; 91] = [
+    pub const ALL: [Glyph; 93] = [
         Glyph::Plus,
         Glyph::Cross,
         Glyph::Check,
@@ -420,6 +424,8 @@ impl Glyph {
         Glyph::Filter,
         Glyph::Unfold,
         Glyph::Mic,
+        Glyph::Radio,
+        Glyph::RadioPicked,
     ];
 
     /// Its image for a side of `size`, to be tinted.
@@ -1002,6 +1008,10 @@ impl Glyph {
                 Path(&[[5.0, 5.5], [8.0, 2.5], [11.0, 5.5]]),
                 Path(&[[5.0, 10.5], [8.0, 13.5], [11.0, 10.5]]),
             ],
+            Glyph::Radio => &[Ring(8.0, 8.0, 7.0)],
+            Glyph::RadioPicked => {
+                &[Ring(8.0, 8.0, 7.0), Dot(8.0, 8.0, 3.5)]
+            }
             Glyph::Mic => &[
                 Round(6.0, 1.75, 10.0, 9.0, 2.0),
                 Arc(8.0, 7.0, 4.75, 0.0, 180.0),
