@@ -19,7 +19,7 @@ const REACH: f32 = 48.0;
 const HEIGHT: f32 = 24.0;
 const FALL: f32 = 3.2;
 /// The side of a flake, in metres.
-const SIZE: f32 = 0.14;
+const SIZE: f32 = 0.11;
 
 /// Where snow falls.
 #[derive(Component, Default)]
@@ -55,8 +55,8 @@ fn flakes(rate: f32) -> EffectAsset {
     );
     let mut colour = Gradient::<Vec4>::new();
     colour.add_key(0.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
-    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.9));
-    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.9));
+    colour.add_key(0.15, Vec4::new(1.0, 1.0, 1.0, 0.7));
+    colour.add_key(0.85, Vec4::new(1.0, 1.0, 1.0, 0.7));
     colour.add_key(1.0, Vec4::new(1.0, 1.0, 1.0, 0.0));
     EffectAsset::new(
         (rate * LIFE).ceil() as u32 + 16,
