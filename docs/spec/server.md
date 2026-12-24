@@ -152,8 +152,9 @@ An agent's conversations run in a harness, apart from the server that keeps
 the rules (ADR 0001).
 
 **S17.** An agent has a harness for its new conversations. A conversation
-stays with the harness, and the version of it, it began in, for as long as
-it is kept. Changing an agent's harness changes only its later
+stays with the harness it began in for as long as it is kept, and is
+continued only by the version it last ran or a newer one compatible with it
+by semver's caret. Changing an agent's harness changes only its later
 conversations, and keeps its identity, worktree and permissions.
 
 **S18.** The server allows every tool call and every change to the record
