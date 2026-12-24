@@ -419,8 +419,8 @@ pub enum Quality {
     /// shadows and none from the trees, the least grass, a coarser
     /// sea that mirrors only the sky.
     Low,
-    /// Fewer particles, middling shadows, half the steps through the
-    /// volumetric fog and the water's reflection, and less grass.
+    /// Fewer particles, half the steps through the volumetric fog and
+    /// the water's reflection, and less grass.
     Medium,
     #[default]
     High,
@@ -449,9 +449,8 @@ impl Quality {
     /// The share of the full shadow map's side it uses.
     pub fn shadows(self) -> f32 {
         match self {
-            Self::Low => 0.25,
-            Self::Medium => 0.5,
-            Self::High => 1.0,
+            Self::Low => 0.5,
+            Self::Medium | Self::High => 1.0,
         }
     }
 
