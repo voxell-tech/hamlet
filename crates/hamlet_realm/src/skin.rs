@@ -1,0 +1,165 @@
+//! Skins: what the world wears for a while, one file each under
+//! `assets/skins/`. A skin paints over the palette, may give every
+//! robot a hat and may turn on effects. It is picked as the world is
+//! made, since colours and hats are built into its meshes.
+
+use bevy::prelude::*;
+use hamlet_core::assets::{File, SKINS};
+use serde::{Deserialize, Serialize};
+
+use crate::palette::Palette;
+
+/// One `assets/skins/` file.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Skin {
+    pub name: String,
+    /// The first and last day it is worn on its own, as `MM-DD`.
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub hat: Option<SkinHat>,
+    #[serde(default)]
+    pub effects: Vec<SkinEffect>,
+    /// The keys of `palette.toml` it replaces.
+    #[serde(default)]
+    pub palette: toml::Table,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkinHat {
+    Santa,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkinEffect {
+    /// Snow falls, and every conifer carries it.
+    Snow,
+}
+
+impl Skin {
+    fn read(file: &File) -> Self {
+        toml::from_str(file.text())
+            .unwrap_or_else(|e| panic!("assets/{}: {e}", file.name))
+    }
+
+    /// Every skin there is.
+    pub fn all() -> Vec<Self> {
+        SKINS.iter().map(Self::read).collect()
+    }
+
+    /// Whether its days hold `day`, a `MM-DD`.
+    fn holds(&self, day: &str) -> bool {
+        let (from, to) = (self.from.as_str(), self.to.as_str());
+        if from <= to {
+            (from..=to).contains(&day)
+        } else {
+            day >= from || day <= to
+        }
+    }
+
+    /// The palette file's colours with the skin's over them.
+    pub fn paint(&self) -> Result<Palette, toml::de::Error> {
+        let file = hamlet_core::assets::PALETTE.text();
+        let mut table: toml::Table = toml::from_str(file)?;
+        table.extend(self.palette.clone());
+        table.try_into()
+    }
+}
+
+/// The chief's choice of skin: `auto`, `off` or a skin's name.
+#[derive(
+    Resource, Clone, PartialEq, Debug, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct SkinChoice(pub String);
+
+impl SkinChoice {
+    /// The skin of each file's days.
+    pub const AUTO: &str = "Auto";
+    pub const OFF: &str = "Off";
+
+    /// The skin worn on `day`, a `MM-DD`, if any.
+    pub fn skin(&self, day: &str) -> Option<Skin> {
+        let mut all = Skin::all().into_iter();
+        match self.0.as_str() {
+            Self::AUTO => all.find(|skin| skin.holds(day)),
+            name => all.find(|skin| skin.name == name),
+        }
+    }
+
+    /// Every choice, in the order offered.
+    pub fn offered() -> Vec<String> {
+        [Self::AUTO, Self::OFF]
+            .into_iter()
+            .map(String::from)
+            .chain(Skin::all().into_iter().map(|skin| skin.name))
+            .collect()
+    }
+}
+
+impl Default for SkinChoice {
+    fn default() -> Self {
+        Self(Self::AUTO.into())
+    }
+}
+
+/// The skin this run's world was made in.
+#[derive(Resource, Clone, Default)]
+pub struct Worn(pub Option<Skin>);
+
+impl Worn {
+    pub fn hat(&self) -> Option<SkinHat> {
+        self.0.as_ref().and_then(|skin| skin.hat)
+    }
+
+    pub fn has(&self, effect: SkinEffect) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|skin| skin.effects.contains(&effect))
+    }
+
+    /// `palette` as the worn skin paints it.
+    pub fn paint(&self, palette: Palette) -> Palette {
+        let Some(skin) = &self.0 else {
+            return palette;
+        };
+        skin.paint().unwrap_or_else(|e| {
+            warn!("skin {}: {e}", skin.name);
+            palette
+        })
+    }
+}
+
+/// Today's month and day where the window runs.
+pub fn today() -> String {
+    jiff::Zoned::now().strftime("%m-%d").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_skin_paints_the_palette() {
+        for skin in Skin::all() {
+            skin.paint()
+                .unwrap_or_else(|e| panic!("{}: {e}", skin.name));
+        }
+    }
+
+    #[test]
+    fn a_skin_is_worn_on_its_days_or_by_choice() {
+        let auto = SkinChoice::default();
+        assert!(auto.skin("12-23").is_none());
+        assert_eq!(auto.skin("12-24").unwrap().name, "Winter");
+        assert_eq!(auto.skin("12-31").unwrap().name, "Winter");
+        assert!(auto.skin("01-01").is_none());
+        let off = SkinChoice(SkinChoice::OFF.into());
+        assert!(off.skin("12-25").is_none());
+        let named = SkinChoice("Winter".into());
+        assert!(named.skin("06-01").is_some());
+    }
+}

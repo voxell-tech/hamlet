@@ -35,6 +35,7 @@ pub mod yard;
 use bevy::prelude::*;
 use hamlet_vfx::magic::MagicSettings;
 pub(crate) use hamlet_vfx::magic::glow;
+use hamlet_vfx::snow::Snow;
 use hamlet_vfx::water::WaterSettings;
 use hamlet_vfx::{
     Density, Now, NowOffset, Tints, VfxPlugin, VfxSystems,
@@ -70,6 +71,7 @@ use self::yard::YardSettings;
 use super::debug::shown;
 use super::palette::Palette;
 use super::{Clock, Sky, Step};
+use crate::skin::{SkinEffect, Worn};
 use crate::sky::{Quality, SkySettings};
 
 /// What the land is grown from. Insert it before [`plugin`] to choose
@@ -99,7 +101,15 @@ pub fn plugin(app: &mut App) {
         .init_resource::<HouseMotion>()
         .init_resource::<MagicSettings>();
     let pal = app.world().resource::<Palette>().clone();
-    let origin = app.world().resource::<Origin>().clone();
+    let mut origin = app.world().resource::<Origin>().clone();
+    let snows = app
+        .world()
+        .get_resource::<Worn>()
+        .is_some_and(|worn| worn.has(SkinEffect::Snow));
+    origin.settings.land.snowbound = snows;
+    if snows {
+        app.add_systems(Update, snowfall.in_set(Step::Scene));
+    }
     app.insert_resource(tints(&pal));
     app.add_plugins((
         // It makes its materials at startup, from the tints above.
@@ -218,6 +228,27 @@ fn settle(society: Res<Society>, mut land: ResMut<Land>) {
     let settled = society.settled(&land);
     if land.settled() != settled {
         land.settle(&settled);
+    }
+}
+
+/// Keeps the snow over what the view looks at, and as wide as it
+/// sees.
+fn snowfall(
+    mut commands: Commands,
+    view: Res<GeneratorView>,
+    land: Res<Land>,
+    mut snow: Query<&mut Transform, With<Snow>>,
+) {
+    let ground = view.focus.extend(land.surface(view.focus)).xzy();
+    let at = Transform::from_translation(ground)
+        .with_scale(Vec3::splat((view.dist / 80.0).max(0.35)));
+    match snow.single_mut() {
+        Ok(mut snow) => {
+            snow.set_if_neq(at);
+        }
+        Err(_) => {
+            commands.spawn((Snow, at));
+        }
     }
 }
 
@@ -433,7 +464,13 @@ mod tests {
             &mut materials,
             &land.pal,
         );
-        Kit::new(&mut meshes, &mut materials, &stock, &land.pal);
+        Kit::new(
+            &mut meshes,
+            &mut materials,
+            &stock,
+            &land.pal,
+            None,
+        );
         let kit =
             meshes.iter().map(|(_, m)| mesh_bytes(m)).sum::<usize>();
         println!(

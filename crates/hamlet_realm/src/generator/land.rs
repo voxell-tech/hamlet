@@ -23,6 +23,9 @@ use crate::palette::Palette;
 #[derive(Clone, PartialEq, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LandSettings {
+    /// Every conifer carries snow, as a skin may have it.
+    #[serde(skip)]
+    pub snowbound: bool,
     pub water_y: f32,
     /// Ground height of every town's centre.
     pub site_y: f32,

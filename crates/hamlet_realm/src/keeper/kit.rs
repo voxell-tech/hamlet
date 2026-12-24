@@ -10,13 +10,14 @@ use self::body::{
     arm, emblem, eye, head, key, lamp, leg, mantle, pennant, pole,
     torso, wheels,
 };
-use self::hats::hat;
+use self::hats::{hat, santa};
 pub(super) use self::props::KITE;
 use self::props::{glint, prop};
 use super::pose::Prop;
 use super::{Emblem, Hat, Paint};
 use crate::meshes::Meshing;
 use crate::palette::Palette;
+use crate::skin::SkinHat;
 use crate::{Stock, lantern};
 
 /// A part made of up to two meshes: paint or wood, and brass.
@@ -51,6 +52,8 @@ pub struct Kit {
     pub(super) glass: Handle<Mesh>,
     pub(super) eye: Handle<Mesh>,
     pub(super) hats: [Pair; 7],
+    /// What the second half of a hat is made of.
+    pub(super) hat_trim: Handle<StandardMaterial>,
     pub(super) emblems: [Handle<Mesh>; 6],
     pub(super) pole: Pair,
     pub(super) lamp: Handle<Mesh>,
@@ -72,9 +75,16 @@ impl Kit {
         materials: &mut Assets<StandardMaterial>,
         stock: &Stock,
         pal: &Palette,
+        worn: Option<SkinHat>,
     ) -> Self {
         let hat = |meshes: &mut Assets<Mesh>, h: Hat| {
-            pair(meshes, hat(h, pal))
+            pair(
+                meshes,
+                match worn {
+                    Some(SkinHat::Santa) => santa(h, pal),
+                    None => hat(h, pal),
+                },
+            )
         };
         let mut ring = Meshing::new();
         ring.torus(Vec3::ZERO, Vec3::Y, 0.125, 0.009, 24, Vec3::ONE);
@@ -101,6 +111,10 @@ impl Kit {
                 hat(meshes, Hat::Knit),
                 hat(meshes, Hat::Straw),
             ],
+            hat_trim: match worn {
+                Some(SkinHat::Santa) => stock.matte.clone(),
+                None => stock.brass.clone(),
+            },
             emblems: [
                 Emblem::Keyhole,
                 Emblem::Dot,

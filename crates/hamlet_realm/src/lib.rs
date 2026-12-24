@@ -23,6 +23,7 @@ pub mod pick;
 pub mod play;
 pub mod scene;
 pub mod settings;
+pub mod skin;
 pub mod sky;
 pub mod sound;
 pub mod stage;

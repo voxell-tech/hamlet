@@ -12,6 +12,7 @@ pub mod magic;
 pub mod mark;
 pub mod pads;
 pub mod patch;
+pub mod snow;
 pub mod sparks;
 pub mod water;
 pub mod wind;
@@ -42,6 +43,7 @@ impl Plugin for VfxPlugin {
         app.add_plugins((
             TuningPlugin::<VfxTuning>::default(),
             sparks::plugin,
+            snow::plugin,
             magic::plugin,
             mark::plugin,
             wind::plugin,

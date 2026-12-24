@@ -28,6 +28,7 @@ use hamlet_realm::generator::society::Society;
 use hamlet_realm::generator::{
     self, GeneratorView, Loading, Origin, Phase, Tally,
 };
+use hamlet_realm::skin::SkinChoice;
 use hamlet_realm::sound::SoundSettings;
 use hamlet_realm::{RealmSystems, scene};
 
@@ -79,6 +80,9 @@ fn main() {
     let (sky, fog) =
         effects(&std::env::var("TOWN_FX").unwrap_or_default());
     let mut app = App::new();
+    if let Ok(skin) = std::env::var("TOWN_SKIN") {
+        app.insert_resource(SkinChoice(skin));
+    }
     app.insert_resource(Origin { seed, ..default() })
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {

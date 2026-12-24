@@ -70,6 +70,10 @@ pub const THEMES: &[File] = &[
     file!("themes/tokyonight.toml"),
 ];
 
+/// The skins the world can wear, one a file.
+pub const SKINS: &[File] =
+    include!(concat!(env!("OUT_DIR"), "/skins.rs"));
+
 /// The typefaces. Their licences are beside them in `assets/fonts/`.
 pub mod fonts {
     use super::File;

@@ -1,0 +1,49 @@
+# A skin: what the world wears between two days of every year. A new
+# file here is a new skin; it needs no code unless it brings a new
+# hat or effect.
+
+name = "Winter"
+# Month and day, both included. A skin may run over the new year.
+from = "12-24"
+to = "12-31"
+hat = "santa"
+effects = ["snow"]
+
+# Colours of ../palette.toml the skin paints over.
+[palette]
+grass = "#e3ebef"
+grass_shade = "#b9cbd6"
+grass_sun = "#eef3f5"
+grass_tip = "#f6f8f9"
+grass_high = "#d5dfe4"
+moss = "#c3d1d3"
+reed = "#c2bfa4"
+lily_pad = "#a9c2bd"
+foliage = "#cbdcda"
+foliage_shade = "#7f9d97"
+autumn = "#d9d3c6"
+autumn_shade = "#a89a8a"
+blossom = "#f2f5f7"
+blossom_shade = "#b9c9d3"
+dirt = "#c2b4a0"
+dirt_shade = "#9d907f"
+rock = "#aab0ae"
+rock_warm = "#bbb8b0"
+terracotta = "#dde6ea"
+tile_drift = "#f0f4f5"
+slate_roof = "#c3d2da"
+water = "#6f98a6"
+water_shade = "#24637f"
+flowers = ["#eef2f4", "#d5e2ea", "#f7f8f6", "#e6ecef", "#dfe6ea"]
+flower_heart = "#c9d8e0"
+# Every town's roofs under snow; the banners keep their colours.
+towns = [
+    { roof = "#e6edf0", drift = "#c9806c", banner = "#f4f0e2" },
+    { roof = "#dce7ec", drift = "#8ba3b0", banner = "#34486b" },
+    { roof = "#ece9dc", drift = "#d3bc82", banner = "#7a5470" },
+    { roof = "#e6e2ea", drift = "#a98ba3", banner = "#efe2c0" },
+    { roof = "#dbe8e6", drift = "#78a39c", banner = "#ebd9a8" },
+    { roof = "#d9dee3", drift = "#8a8a96", banner = "#d98ba8" },
+    { roof = "#eae4de", drift = "#b98d6c", banner = "#5b8a4c" },
+    { roof = "#eef2f4", drift = "#b9cbd4", banner = "#8a3b45" },
+]
