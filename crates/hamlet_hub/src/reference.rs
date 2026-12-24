@@ -187,6 +187,39 @@ mod tests {
     use super::*;
     use crate::testing::panel_app;
 
+    /// A file's name has a dot, as a `hamlet.agent` mention does.
+    #[test]
+    fn a_picture_or_file_written_with_a_dot_is_no_mention() {
+        use hamlet_core::ui::markdown::{Kind, Target, parse};
+
+        for path in
+            ["/repo/target/day.png", "<a b/day.png>", "day.png"]
+        {
+            let blocks = parse(
+                &format!("**Day**\n![Town by day]({path})"),
+                links().is_address,
+            );
+            assert!(
+                matches!(
+                    &blocks.last().unwrap().kind,
+                    Kind::Picture { .. }
+                ),
+                "{path}: {blocks:?}"
+            );
+        }
+        for path in ["/repo/src/main.rs", "main.rs"] {
+            let blocks =
+                parse(&format!("[it]({path})"), links().is_address);
+            let Kind::Paragraph(spans) = &blocks[0].kind else {
+                panic!("{blocks:?}");
+            };
+            assert_eq!(
+                spans[0].link,
+                Some(Target::Path(path.into()))
+            );
+        }
+    }
+
     #[test]
     fn a_mention_alias_resolves_to_its_agents_address_and_name() {
         let mut app = panel_app();
