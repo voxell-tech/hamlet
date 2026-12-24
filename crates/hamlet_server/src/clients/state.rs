@@ -7,12 +7,13 @@ use diesel::prelude::*;
 use hamlet_git::{MAIN, Repository};
 use hamlet_protocol::client as protocol;
 use hamlet_store::Db;
-use hamlet_store::ids::{AgentId, ProfileId};
-use hamlet_store::schema::{agent, message, permission_grant};
+use hamlet_store::ids::{AgentId, HamletId, ProfileId};
+use hamlet_store::schema::{
+    agent, hamlet_agent, message, permission_grant,
+};
 
 use crate::conversations::activity::{self, Activity};
 use crate::conversations::{errands, inputs, models};
-use crate::knowledge;
 use crate::realm::layout::Layout;
 use crate::realm::settings::EffectiveSettings;
 use crate::society::access::Access;
@@ -24,9 +25,10 @@ use crate::society::hamlets::{self, Hamlet};
 use crate::society::limits::{
     self, Limits, Period, RealmLimits, Review,
 };
+use crate::society::spend::{self, Amount, Counted, Ledger};
 use crate::society::ways::{self, Way};
 use crate::society::workers::Worker;
-use crate::society::{chiefs, hamlet_agents, hand, spend, workers};
+use crate::society::{chiefs, hamlet_agents, hand, tree, workers};
 
 /// What composing an agent's view reads besides the database.
 pub(crate) struct AgentSources<'a> {
@@ -66,11 +68,90 @@ struct RepositoryView {
     versions: Vec<protocol::VersionView>,
 }
 
+/// What several agents' views read, each found once for a state.
+struct Shared<'a> {
+    at: i64,
+    ledger: &'a mut Ledger,
+    hand: AgentId,
+    places: BTreeMap<HamletId, Place>,
+    /// What counts as spent by an agent whose turns the realm pays.
+    realm: Option<Counted>,
+}
+
+/// What an agent's view reads of its hamlet.
+struct Place {
+    lead: AgentId,
+    /// The model it names for its agents.
+    model: Option<String>,
+    counted: Counted,
+}
+
+impl<'a> Shared<'a> {
+    fn new(
+        db: &mut Db,
+        ledger: &'a mut Ledger,
+        at: i64,
+    ) -> Result<Self> {
+        ledger.catch_up(db)?;
+        Ok(Self {
+            at,
+            ledger,
+            hand: hand::id(db)?,
+            places: BTreeMap::new(),
+            realm: None,
+        })
+    }
+
+    fn place(
+        &mut self,
+        db: &mut Db,
+        hamlet: &HamletId,
+    ) -> Result<&Place> {
+        if !self.places.contains_key(hamlet) {
+            let own = limits::of(db, hamlet)?;
+            let period = own.budget.period;
+            let place = Place {
+                lead: tree::lead(db, hamlet)?,
+                model: own.model,
+                counted: Counted::of(
+                    db,
+                    Some(hamlet),
+                    period,
+                    self.at,
+                )?,
+            };
+            self.places.insert(hamlet.clone(), place);
+        }
+        Ok(&self.places[hamlet])
+    }
+
+    /// What `agent` spent in its period, whose turns `payer` pays.
+    fn spent(
+        &mut self,
+        db: &mut Db,
+        agent: AgentId,
+        payer: Option<&HamletId>,
+    ) -> Result<Amount> {
+        let counted = match (payer, self.realm) {
+            (Some(hamlet), _) => self.place(db, hamlet)?.counted,
+            (None, Some(counted)) => counted,
+            (None, None) => {
+                let period = limits::realm(db)?.budget.period;
+                let counted = Counted::of(db, None, period, self.at)?;
+                self.realm = Some(counted);
+                counted
+            }
+        };
+        self.ledger.of_agent(db, agent, counted)
+    }
+}
+
 /// The whole state at `at`.
 pub(crate) fn compose(
     db: &mut Db,
     sources: &Sources<'_>,
     repositories: &mut RepositoryViews,
+    ledger: &mut Ledger,
     epoch: i64,
     revision: i64,
     at: i64,
@@ -81,12 +162,24 @@ pub(crate) fn compose(
         .order(agent::id)
         .select(Agent::as_select())
         .load::<Agent>(db)?;
+    let mut in_hamlets = hamlet_agent::table
+        .select(HamletAgent::as_select())
+        .load::<HamletAgent>(db)?
+        .into_iter()
+        .map(|placed| (placed.agent, placed))
+        .collect::<BTreeMap<_, _>>();
+    let mut shared = Shared::new(db, ledger, at)?;
     for found in &kept {
+        let row = match in_hamlets.remove(&found.id) {
+            Some(placed) => KindRow::Hamlet(placed),
+            None => KindRow::of(db, found)?,
+        };
         agents_shown.push(agent_view(
             db,
             &sources.agents,
+            &mut shared,
             found,
-            at,
+            row,
         )?);
     }
     let mut hamlets_shown = Vec::new();
@@ -161,6 +254,7 @@ pub(crate) fn compose(
 pub(crate) fn compose_agent(
     db: &mut Db,
     sources: &AgentSources<'_>,
+    ledger: &mut Ledger,
     id: AgentId,
     at: i64,
 ) -> Result<Option<protocol::Agent>> {
@@ -170,9 +264,12 @@ pub(crate) fn compose_agent(
         .select(Agent::as_select())
         .first::<Agent>(db)
         .optional()?;
-    found
-        .map(|found| agent_view(db, sources, &found, at))
-        .transpose()
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    let row = KindRow::of(db, &found)?;
+    let mut shared = Shared::new(db, ledger, at)?;
+    agent_view(db, sources, &mut shared, &found, row).map(Some)
 }
 
 fn wire_time(at: i64) -> u64 {
@@ -186,32 +283,46 @@ enum KindRow {
     Worker(Worker),
 }
 
+impl KindRow {
+    fn of(db: &mut Db, found: &Agent) -> Result<Self> {
+        Ok(match found.kind {
+            AgentKind::Hand => Self::Hand,
+            AgentKind::Hamlet => {
+                Self::Hamlet(hamlet_agents::get(db, found.id)?)
+            }
+            AgentKind::Worker => {
+                Self::Worker(workers::get(db, found.id)?)
+            }
+        })
+    }
+
+    /// The hamlet that pays for its turns, none when the realm does.
+    fn payer(&self) -> Option<&HamletId> {
+        match self {
+            Self::Hand => None,
+            Self::Hamlet(agent) => Some(&agent.hamlet),
+            Self::Worker(worker) => worker.hamlet.as_ref(),
+        }
+    }
+}
+
 fn agent_view(
     db: &mut Db,
     sources: &AgentSources<'_>,
+    shared: &mut Shared<'_>,
     found: &Agent,
-    at: i64,
+    row: KindRow,
 ) -> Result<protocol::Agent> {
     let id = found.id;
-    let address = addresses::address_of(db, id)?;
-    let row = match found.kind {
-        AgentKind::Hand => KindRow::Hand,
-        AgentKind::Hamlet => {
-            KindRow::Hamlet(hamlet_agents::get(db, id)?)
-        }
-        AgentKind::Worker => KindRow::Worker(workers::get(db, id)?),
-    };
+    let address = addresses::address_of_kind(id, found.kind);
     let (hamlet, profile, parent, purpose, lead) = match &row {
         KindRow::Hand => {
             let profile = hand::profile(db)?;
             (None, Some(profile), None, String::new(), false)
         }
         KindRow::Hamlet(agent) => {
-            let lead = hamlet_agents::is_lead(db, id)?;
-            let parent = match agent.parent {
-                Some(parent) => Some(parent),
-                None => Some(hand::id(db)?),
-            };
+            let lead = shared.place(db, &agent.hamlet)?.lead == id;
+            let parent = Some(agent.parent.unwrap_or(shared.hand));
             (
                 Some(agent.hamlet.to_string()),
                 Some(agent.profile),
@@ -228,20 +339,26 @@ fn agent_view(
             false,
         ),
     };
-    let model = models::choose(
-        db,
-        &sources.env.settings,
-        &sources.env.overrides,
-        id,
-    )
+    let (settings, overrides) =
+        (&sources.env.settings, &sources.env.overrides);
+    let model = match &row {
+        KindRow::Hamlet(agent) => Some(models::of_hamlet_agent(
+            settings,
+            overrides,
+            agent,
+            shared.place(db, &agent.hamlet)?.model.as_deref(),
+        )),
+        _ => models::choose(db, settings, overrides, id)
+            .ok()
+            .map(|choice| choice.model),
+    };
     // Empty while no model is set up for it.
-    .map(|choice| match (choice.model.provider, choice.model.id) {
-        (provider, id) if provider.is_empty() || id.is_empty() => {
-            String::new()
-        }
-        (provider, id) => format!("{provider}::{id}"),
-    })
-    .unwrap_or_default();
+    let model = model
+        .filter(|model| {
+            !model.provider.is_empty() && !model.id.is_empty()
+        })
+        .map(|model| format!("{}::{}", model.provider, model.id))
+        .unwrap_or_default();
     let shown = sources.activity.get(&id);
     // A conversation shown for its failed turn does nothing now.
     let mut doing = shown
@@ -262,7 +379,7 @@ fn agent_view(
             addresses::name_of(db, awaited)?
         );
     }
-    let spent = spend::of_agent(db, id, at)?;
+    let spent = shared.spent(db, id, row.payer())?;
     let left = match (found.ended_at, found.ended_how) {
         (Some(ended), Some(how)) => Some(protocol::Left {
             at: wire_time(ended),
@@ -298,6 +415,16 @@ fn agent_view(
         }
         KindRow::Worker(worker) => worker.model.clone(),
     };
+    let worktree = match &row {
+        KindRow::Hand => Some(sources.layout.hand()),
+        KindRow::Hamlet(agent) => {
+            Some(sources.layout.worktree(&agent.hamlet, id))
+        }
+        KindRow::Worker(_) => None,
+    };
+    let skills = worktree
+        .map(|worktree| worktree_skills(&worktree))
+        .unwrap_or_default();
     let (pin, name, allowance) = match row {
         KindRow::Hamlet(agent) => (
             agent.pin,
@@ -306,12 +433,6 @@ fn agent_view(
         ),
         KindRow::Worker(worker) => (None, worker.name, None),
         KindRow::Hand => (None, None, None),
-    };
-    let skills = match found.kind {
-        AgentKind::Worker => Vec::new(),
-        _ => knowledge::worktree(db, sources.layout, id)
-            .map(|worktree| worktree_skills(&worktree.path))
-            .unwrap_or_default(),
     };
     Ok(protocol::Agent {
         activity: protocol::AgentActivity {
@@ -618,7 +739,6 @@ fn profile_view(
 
 /// The agents of `profile` not erased.
 fn agents_of(db: &mut Db, profile: &Profile) -> Result<Vec<AgentId>> {
-    use hamlet_store::schema::hamlet_agent;
     Ok(hamlet_agent::table
         .inner_join(agent::table)
         .filter(hamlet_agent::profile.eq(profile.id))

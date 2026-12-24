@@ -17,6 +17,8 @@ use hamlet_desktop::color_scheme::ColorScheme;
 use hamlet_protocol::client::discovery::{self, Chosen};
 use hamlet_realm::RealmPlugin;
 use hamlet_realm::chief::Kept;
+use hamlet_ui::nodes::NodesPlugin;
+use hamlet_window::engine;
 
 const USAGE: &str = "\
 usage: hamlet_app [-h]
@@ -80,7 +82,12 @@ fn main() -> Result<()> {
     let window = hamlet_window::window::window_plugin(&view)?;
     let remembered = Remembered::read(&view)?;
     let kept = Kept::read(&view)?;
-    let rt = tokio::runtime::Runtime::new()?;
+    // It carries the one connection and what is fetched, and does no
+    // work of its own.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
     let scheme = rt.block_on(ColorScheme::ask());
     let mut app = App::new();
     app.insert_resource(Tokio(rt.handle().clone()))
@@ -88,13 +95,21 @@ fn main() -> Result<()> {
         .insert_resource(ViewFolder(view))
         .insert_resource(remembered)
         .insert_resource(kept)
-        .add_plugins(DefaultPlugins.set(window).set(log_plugin()));
+        .add_plugins((
+            NodesPlugin,
+            DefaultPlugins
+                .set(window)
+                .set(engine::render_plugin())
+                .set(engine::task_pools())
+                .set(log_plugin()),
+        ));
     client(&mut app, |key| std::env::var(key).ok());
     let exit = app
         .add_plugins((
             RealmPlugin,
             UiPlugin,
             DesktopPlugin { window: true },
+            engine::InTurn,
         ))
         .run();
     rt.shutdown_background();

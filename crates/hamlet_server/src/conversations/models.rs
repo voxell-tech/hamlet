@@ -8,7 +8,8 @@ use hamlet_store::ids::AgentId;
 
 use crate::realm::settings::{self, Overrides, Settings};
 use crate::society::agents::{self, AgentKind, Effort};
-use crate::society::{hamlet_agents, hand, limits, workers};
+use crate::society::hamlet_agents::{self, HamletAgent};
+use crate::society::{hand, limits, workers};
 
 /// The model an agent's next call runs, its effort and its tier.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,6 +77,41 @@ pub(crate) fn effort_of(
     Ok(settings.effort)
 }
 
+/// The model the agent `found` of a hamlet runs, whose hamlet names
+/// `own` for its agents.
+pub(crate) fn of_hamlet_agent(
+    settings: &Settings,
+    overrides: &Overrides,
+    found: &HamletAgent,
+    own: Option<&str>,
+) -> ModelRef {
+    if overrides.faux {
+        settings::faux_model()
+    } else {
+        settings::model_ref(
+            settings,
+            &named_in_hamlet(settings, found, own),
+        )
+    }
+}
+
+/// Its own choice, else its hamlet's model, else the default of its
+/// office it kept, else the realm's now.
+fn named_in_hamlet(
+    settings: &Settings,
+    found: &HamletAgent,
+    own: Option<&str>,
+) -> String {
+    found
+        .chosen_model()
+        .or(own)
+        .or(found.model.as_deref())
+        .unwrap_or_else(|| {
+            settings.new_agent_model(found.parent.is_none())
+        })
+        .to_owned()
+}
+
 fn named(
     db: &mut Db,
     settings: &Settings,
@@ -86,20 +122,9 @@ fn named(
             hand::model(db)?.unwrap_or_else(|| settings.model.clone())
         }
         AgentKind::Hamlet => {
-            // Its own choice, else its hamlet's model, else the
-            // default of its office it kept, else the realm's now.
             let found = hamlet_agents::get(db, agent)?;
-            if let Some(model) = found.chosen_model() {
-                return Ok(model.to_owned());
-            }
-            match limits::of(db, &found.hamlet)?.model {
-                Some(model) => model,
-                None => found.model.unwrap_or_else(|| {
-                    settings
-                        .new_agent_model(found.parent.is_none())
-                        .to_owned()
-                }),
-            }
+            let own = limits::of(db, &found.hamlet)?.model;
+            named_in_hamlet(settings, &found, own.as_deref())
         }
         AgentKind::Worker => {
             let worker = workers::get(db, agent)?;

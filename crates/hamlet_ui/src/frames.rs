@@ -16,6 +16,7 @@ pub fn plugin(app: &mut App) {
 pub struct FrameNeed {
     now: AtomicBool,
     later: AtomicBool,
+    seen: AtomicBool,
 }
 
 impl Default for FrameNeed {
@@ -23,6 +24,7 @@ impl Default for FrameNeed {
         Self {
             now: AtomicBool::new(false),
             later: AtomicBool::new(false),
+            seen: AtomicBool::new(false),
         }
     }
 }
@@ -38,6 +40,12 @@ impl FrameNeed {
         self.later.store(true, Ordering::Release);
     }
 
+    /// Asks for a low-power wake for slight motion, which nobody
+    /// misses while the window is covered.
+    pub fn later_if_seen(&self) {
+        self.seen.store(true, Ordering::Release);
+    }
+
     /// Takes the immediate-frame request for the frame just run.
     pub fn take(&self) -> bool {
         self.now.swap(false, Ordering::AcqRel)
@@ -46,5 +54,10 @@ impl FrameNeed {
     /// Takes the timed-wake request for the frame just run.
     pub fn take_later(&self) -> bool {
         self.later.swap(false, Ordering::AcqRel)
+    }
+
+    /// Takes the request of slight motion for the frame just run.
+    pub fn take_later_if_seen(&self) -> bool {
+        self.seen.swap(false, Ordering::AcqRel)
     }
 }

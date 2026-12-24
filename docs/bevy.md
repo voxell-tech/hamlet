@@ -63,6 +63,38 @@ that runs every frame also keeps the app from resting.
 6. **Ask for a frame only for what is seen.** Something that moves on its
    own writes `RequestRedraw` while it is in view (`ViewVisibility`),
    not while it exists (`flag::keep_waving`).
+7. **Compare what Bevy marks.** `&mut *value` passed to a function
+   marks a component changed on every call, and one changed node runs the
+   whole layout again (`hamlet_ui/src/still.rs`).
+
+### How the window runs
+
+- **A frame's systems run one after another** (`InTurn` in
+  `hamlet_window/src/engine.rs`), the main world on the main thread and
+  the renderer beside it on its own. Most systems take microseconds, and
+  waking a thread for each took more time than all their work. Heavy work
+  goes to `AsyncComputeTaskPool`, never to `par_iter`.
+- **The panels are laid out only when they change**
+  (`hamlet_ui/src/still.rs`, `fields.rs`). When Bevy moves, check that the
+  conditions there still name everything its systems read.
+- **Only the parts of a panel that change are drawn up again.**
+  `hamlet_ui/src/points.rs` replaces Bevy's `prepare_uinodes`, and keeps
+  the corners of every other part on the GPU. When Bevy moves, check it
+  against that system, `UiPipeline`'s vertex layout and `DrawUi`.
+- **The root of a UI is absolute** (`hamlet_window/src/root.rs`). Bevy
+  puts a root in a grid cell fitted to its content, so any other root has
+  every text measured at its narrowest and its widest on each change.
+- **A render pass costs the processor as much however little it draws**:
+  on Metal each is a command buffer handed to the kernel. The bloom is one
+  compute pass and one draw (`hamlet_vfx/src/bloom.rs`), and the world's
+  few lamps and meshes are sorted on the CPU, which takes no pass.
+- **The window's camera takes no multisampling and no depth texture**, as
+  the panels smooth their own edges and read no depth. A texture as large
+  as the window takes 30 MB on a dense screen, so measure there.
+- **A node is made with what it ends up with** (`hamlet_ui/src/nodes.rs`).
+  Bevy keeps a table for every set of components a node ever had, so one
+  added later to all of them leaves the last table behind, empty and
+  never freed.
 
 ## Order
 

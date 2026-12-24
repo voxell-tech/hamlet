@@ -9,7 +9,10 @@ use bevy::ecs::schedule::common_conditions::on_message;
 use bevy::ecs::system::Commands;
 use bevy::ecs::world::World;
 use bevy::input_focus::tab_navigation::TabGroup;
-use bevy::ui::{AlignItems, IsDefaultUiCamera, UiRect, percent, px};
+use bevy::render::view::Msaa;
+use bevy::ui::{
+    AlignItems, IsDefaultUiCamera, PositionType, UiRect, percent, px,
+};
 use hamlet_core::fynix::dock::dock;
 use hamlet_core::fynix::views::{
     BehaviorExt, FrameProps, column, frame, row,
@@ -60,6 +63,11 @@ fn root() -> impl View {
         parts.extend(overlays(cx));
         cx.build(
             column(parts)
+                // Bevy lays a root out in a grid cell fitted to its
+                // content, which measures every text at its narrowest
+                // and its widest. An absolute one is as large as the
+                // window.
+                .position(PositionType::Absolute)
                 .width(percent(100.0))
                 .height(percent(100.0))
                 .min_width(px(0.0))
@@ -124,7 +132,8 @@ fn toolbar(cx: &Cx) -> impl View {
     .gap(0.0)
 }
 
-/// The window's own camera.
+/// The window's own camera. It draws only the panels, which smooth
+/// their own edges, so it takes no more samples of them.
 fn open(mut commands: Commands) {
-    commands.spawn((Camera2d, IsDefaultUiCamera));
+    commands.spawn((Camera2d, IsDefaultUiCamera, Msaa::Off));
 }

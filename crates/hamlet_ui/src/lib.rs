@@ -6,7 +6,10 @@ pub mod fields;
 pub mod frames;
 pub mod kinds;
 pub mod markdown;
+pub mod nodes;
+pub mod points;
 pub mod rules;
+pub mod still;
 pub mod styles;
 pub mod theme;
 pub mod widgets;
@@ -28,6 +31,8 @@ pub fn plugin(app: &mut App) {
         widgets::plugin,
         fields::plugin,
         markdown::plugin,
+        still::StillPlugin,
+        points::PointsPlugin,
     ));
 }
 

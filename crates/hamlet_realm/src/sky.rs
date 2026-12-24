@@ -7,28 +7,34 @@ use std::f32::consts::PI;
 
 use bevy::anti_alias::smaa::Smaa;
 use bevy::asset::RenderAssetUsages;
+use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
 use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::image::{
     ImageAddressMode, ImageSampler, ImageSamplerDescriptor,
 };
 use bevy::light::atmosphere::ScatteringMedium;
+use bevy::light::cluster::GlobalClusterSettings;
 use bevy::light::{
     Atmosphere, CascadeShadowConfig, DirectionalLightShadowMap,
-    FogVolume, ShadowFilteringMethod, VolumetricFog, VolumetricLight,
+    FogVolume, PointLightShadowMap, ShadowFilteringMethod,
+    VolumetricFog, VolumetricLight,
 };
 use bevy::pbr::{
     AtmosphereSettings, ScreenSpaceAmbientOcclusion,
     ScreenSpaceTransmission,
 };
-use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat,
 };
-use bevy::render::view::{ColorGrading, ColorGradingGlobal};
+use bevy::render::renderer::RenderAdapter;
+use bevy::render::view::{
+    ColorGrading, ColorGradingGlobal, NoIndirectDrawing,
+};
 use hamlet_core::assets::tint;
 use hamlet_core::remember::RememberAppExt;
+use hamlet_vfx::bloom::Bloom;
 use hamlet_vfx::inlay::{self, EMBER, InlayPlugin};
 use hamlet_vfx::wind::WindChoice;
 
@@ -52,7 +58,7 @@ pub fn plugin(app: &mut App) {
         .init_state::<DayPart>()
         .add_computed_state::<Dark>()
         .add_computed_state::<LowSun>()
-        .add_systems(Startup, spawn)
+        .add_systems(Startup, (spawn, cluster_lights))
         .add_systems(
             Update,
             (
@@ -72,6 +78,8 @@ pub fn plugin(app: &mut App) {
                     (occlude, sky_dome)
                         .run_if(resource_changed::<SkySettings>),
                     spend.run_if(resource_changed::<Quality>),
+                    fit_shadows,
+                    fit_samples,
                     (raise_fog, fit_fog)
                         .chain()
                         .run_if(
@@ -98,6 +106,9 @@ pub fn plugin(app: &mut App) {
     world.insert_resource(sky);
     let size = world.resource::<CameraSettings>().shadow_map;
     world.insert_resource(DirectionalLightShadowMap { size });
+    // The engine always keeps a cube of this size, and no lamp here
+    // casts shadows.
+    world.insert_resource(PointLightShadowMap { size: 1 });
 }
 
 /// One time of day: lights, sky and how strongly the fittings burn.
@@ -408,8 +419,8 @@ pub enum Quality {
     /// shadows and none from the trees, the least grass, a coarser
     /// sea that mirrors only the sky.
     Low,
-    /// Fewer particles, middling shadows, half the steps through the
-    /// volumetric fog and the water's reflection, and less grass.
+    /// Fewer particles, half the steps through the volumetric fog and
+    /// the water's reflection, and less grass.
     Medium,
     #[default]
     High,
@@ -438,9 +449,8 @@ impl Quality {
     /// The share of the full shadow map's side it uses.
     pub fn shadows(self) -> f32 {
         match self {
-            Self::Low => 0.25,
-            Self::Medium => 0.5,
-            Self::High => 1.0,
+            Self::Low => 0.5,
+            Self::Medium | Self::High => 1.0,
         }
     }
 
@@ -739,6 +749,9 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         // The water is seen through, so what is drawn before it is
         // copied for it to look at.
         ScreenSpaceTransmission::default(),
+        // Few enough meshes that finding those in view on the GPU
+        // takes more passes than it spares draws.
+        NoIndirectDrawing,
         Projection::Perspective(PerspectiveProjection {
             fov: settings.fov.to_radians(),
             near: settings.near,
@@ -747,7 +760,7 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         }),
         Msaa::Sample4,
         Tonemapping::TonyMcMapface,
-        Bloom::NATURAL,
+        Bloom,
         ShadowFilteringMethod::Gaussian,
         DistanceFog::default(),
         ColorGrading::default(),
@@ -769,6 +782,14 @@ pub fn spawn(mut commands: Commands, settings: Res<CameraSettings>) {
         },
         Transform::default(),
     ));
+}
+
+/// Has the engine sort the lamps in view on the CPU: there are few,
+/// and on the GPU they take seven passes a frame.
+fn cluster_lights(settings: Option<ResMut<GlobalClusterSettings>>) {
+    if let Some(mut settings) = settings {
+        settings.gpu_clustering = None;
+    }
 }
 
 /// Sets the lights, the sky and the grading for the hour.
@@ -829,24 +850,47 @@ pub(crate) fn light_windows(
     }
 }
 
-/// Fits the camera's bloom and the size of the shadows to the
-/// quality the world is set to.
-pub(crate) fn spend(
-    mut commands: Commands,
+/// Fits the size of the sun's shadows to the quality the world is set
+/// to and to the picture they are seen in: none are kept while the
+/// world is out of sight.
+pub(crate) fn fit_shadows(
     quality: Res<Quality>,
     set: Res<CameraSettings>,
-    camera: Single<Entity, With<WorldCamera>>,
+    camera: Single<&Camera, With<WorldCamera>>,
     mut shadows: ResMut<DirectionalLightShadowMap>,
 ) {
-    let side = (set.shadow_map as f32 * quality.shadows()) as usize;
+    let most = (set.shadow_map as f32 * quality.shadows()) as usize;
+    let side = if camera.is_active {
+        // With no size yet, as before the first layout, the most.
+        camera.physical_target_size().map_or(most, |picture| {
+            most.min(shadow_side(picture.max_element()))
+        })
+    } else {
+        1
+    };
     if shadows.size != side {
         shadows.size = side;
     }
+}
+
+/// The side of the shadow map for a picture `longest` pixels along
+/// its longer side: at least a texel and a half to a pixel, past
+/// which the shadows look no finer.
+fn shadow_side(longest: u32) -> usize {
+    (longest as usize * 3 / 2).next_power_of_two()
+}
+
+/// Fits the camera's bloom to the quality the world is set to.
+pub(crate) fn spend(
+    mut commands: Commands,
+    quality: Res<Quality>,
+    camera: Single<Entity, With<WorldCamera>>,
+) {
     let mut camera = commands.entity(*camera);
     if *quality == Quality::Low {
         camera.remove::<Bloom>();
     } else {
-        camera.insert(Bloom::NATURAL);
+        camera.insert(Bloom);
     }
 }
 
@@ -860,15 +904,47 @@ pub(crate) fn occlude(
     let mut camera = commands.entity(*camera);
     if set.occlusion {
         camera.insert((
-            Msaa::Off,
             ScreenSpaceAmbientOcclusion::default(),
             Smaa::default(),
         ));
     } else {
-        camera
-            .remove::<(ScreenSpaceAmbientOcclusion, Smaa)>()
-            .insert(Msaa::Sample4);
+        camera.remove::<(ScreenSpaceAmbientOcclusion, Smaa)>();
     }
+}
+
+/// Smooths the edges of the world with four samples to a pixel, or
+/// two where the pixels are half as wide: still twice as many to the
+/// same width, for half the memory. The darkening of [`occlude`]
+/// takes no more than one.
+fn fit_samples(
+    set: Res<SkySettings>,
+    adapter: Option<Res<RenderAdapter>>,
+    camera: Single<(&Camera, &mut Msaa), With<WorldCamera>>,
+) {
+    let (camera, mut samples) = camera.into_inner();
+    let is_dense = camera
+        .target_scaling_factor()
+        .is_some_and(|scale| scale >= 2.0);
+    // Every GPU takes four, not every one two.
+    let takes_two = || {
+        adapter.is_some_and(|adapter| {
+            [TextureFormat::Rgba16Float, CORE_3D_DEPTH_FORMAT]
+                .into_iter()
+                .all(|format| {
+                    adapter
+                        .get_texture_format_features(format)
+                        .flags
+                        .sample_count_supported(2)
+                })
+        })
+    };
+    samples.set_if_neq(if set.occlusion {
+        Msaa::Off
+    } else if is_dense && takes_two() {
+        Msaa::Sample2
+    } else {
+        Msaa::Sample4
+    });
 }
 
 /// Inserts the engine's sky behind the world or removes it.

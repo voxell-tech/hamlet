@@ -203,13 +203,20 @@ pub(crate) fn actor_address(
 
 /// The address of `id`: `hand`, `agent#id` or `worker#id` (C30).
 pub(crate) fn address_of(db: &mut Db, id: AgentId) -> Result<String> {
-    let kind = agents::get(db, id)?.kind;
-    Ok(match kind {
+    Ok(address_of_kind(id, agents::get(db, id)?.kind))
+}
+
+/// The address of agent `id`, which is of `kind`.
+pub(crate) fn address_of_kind(
+    id: AgentId,
+    kind: AgentKind,
+) -> String {
+    match kind {
         AgentKind::Hand => Address::Hand,
         AgentKind::Hamlet => Address::Agent(wire_agent(id)),
         AgentKind::Worker => Address::Worker(wire_agent(id)),
     }
-    .to_string())
+    .to_string()
 }
 
 /// How `id` is shown to chiefs and agents, as in `agent#3 (Mira)`.

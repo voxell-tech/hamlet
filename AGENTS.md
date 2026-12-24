@@ -80,8 +80,9 @@ them by name:
 `cargo xtask fmt` formats Rust and pi. Plain `cargo` runs the stable
 toolchain `rust-toolchain.toml` names (`rustup update stable` if it is
 too old). With `CI` set, the steps pass `--locked`. `vendor/fynix` is a
-git submodule that nothing changes: `cargo xtask` fetches it, or run
-`git submodule update --init vendor/fynix` once.
+git submodule that nothing changes: `cargo xtask` fetches it when it is
+missing. Run `git submodule update --init vendor/fynix` to fetch it
+yourself, and again after pulling a commit that moves it.
 
 ```sh
 cargo +nightly fmt

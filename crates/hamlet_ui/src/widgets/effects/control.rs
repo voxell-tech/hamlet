@@ -315,7 +315,7 @@ pub(super) fn animate(
         if !still {
             frames.need();
         } else if steady > 0.0 && set.flicker > 0.0 {
-            frames.later();
+            frames.later_if_seen();
         }
         // A refusal shakes it side to side as it dies away.
         let slide =
@@ -333,6 +333,7 @@ pub(super) fn animate(
         let covered = steady * (1.0 - set.press_dim * press);
         let lit = covered + (1.0 - covered) * done;
         let seed = id.index_u32() as f32 * 1.618;
+        let now = (now * FLICKERS).floor() / FLICKERS;
         let brightness = 1.0 + set.flicker * flicker(now, seed);
         *effect = ControlEffect {
             heat,
@@ -346,6 +347,10 @@ pub(super) fn animate(
         };
     }
 }
+
+/// The times a second a glow flickers: each has the panels drawn up
+/// again, and it is too faint for more to show.
+const FLICKERS: f32 = 10.0;
 
 /// The colour of a control's glow and of the core of that glow.
 fn hues(variant: Variant, colors: &EffectColors) -> (Color, Color) {

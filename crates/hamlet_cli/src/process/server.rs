@@ -20,10 +20,10 @@ use std::time::Duration;
 use anyhow::Result;
 #[cfg(unix)]
 use rustix::process::Signal;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 
-use super::{Found, inspect, is_answering, running};
-use crate::client::ServerAddress;
+use super::{ANSWERS_WITHIN, Found, inspect, running};
+use crate::client::{self, ServerAddress};
 
 /// How a held server fares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,13 +104,15 @@ impl Held {
         Ok(self.process.has_ended(within)?)
     }
 
-    /// How the server fares: by its record, and a client it answers
-    /// or not.
+    /// How the server fares: by its record, and whether it answers.
+    /// Its process is held, so who answers needs no proof again.
     pub async fn condition(&self) -> Condition {
         if matches!(running(&self.home), Ok(None)) {
             return Condition::Stopping;
         }
-        if is_answering(&self.address).await {
+        let answer =
+            timeout(ANSWERS_WITHIN, client::knock(&self.address));
+        if matches!(answer.await, Ok(Ok(()))) {
             Condition::Answering
         } else {
             Condition::Silent

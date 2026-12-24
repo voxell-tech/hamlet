@@ -20,8 +20,9 @@ use bevy::state::state::{NextState, OnEnter, State};
 use bevy::time::Time;
 use bevy::window::{
     CursorMoved, ExitCondition, Ime, PresentMode, PrimaryWindow,
-    RequestRedraw, Window, WindowCloseRequested, WindowPlugin,
-    WindowResizeConstraints, WindowResized, WindowResolution,
+    RequestRedraw, Window, WindowCloseRequested, WindowOccluded,
+    WindowPlugin, WindowResizeConstraints, WindowResized,
+    WindowResolution,
 };
 use bevy::winit::{
     EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent,
@@ -59,6 +60,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<MouseWheel>()
         .add_message::<CursorMoved>()
         .add_message::<WindowResized>()
+        .add_message::<WindowOccluded>()
         .add_message::<RequestRedraw>()
         .add_systems(
             Startup,
@@ -132,23 +134,47 @@ fn frame_interval(cap: FrameCap, pacing: Pacing) -> Duration {
     cap.interval().max(pace).max(sixty)
 }
 
+/// How far past its time a thread's sleep has lately woken: by
+/// milliseconds on some systems, by microseconds on others.
+struct Overslept(Duration);
+
+impl Overslept {
+    /// The most of a wait that is spun through rather than slept.
+    const MOST: Duration = Duration::from_millis(2);
+
+    /// Counts a sleep that woke `late`: a later one at once, an
+    /// earlier one little by little.
+    fn count(&mut self, late: Duration) {
+        const EASE: Duration = Duration::from_micros(20);
+        self.0 =
+            late.max(self.0.saturating_sub(EASE)).min(Self::MOST);
+    }
+}
+
+impl Default for Overslept {
+    fn default() -> Self {
+        Self(Self::MOST)
+    }
+}
+
 /// Delays the end of a frame until the active cap's interval has
 /// passed since the last one.
 fn limit_frames(
     cap: Res<FrameCap>,
     pacing: Res<State<Pacing>>,
     mut last: Local<Option<Instant>>,
+    mut overslept: Local<Overslept>,
 ) {
     let interval = frame_interval(*cap, *pacing.get());
     let now = Instant::now();
     // Behind, as after an idle wait, there are no frames to catch up.
     let start = frame_start(*last, now, interval);
     if start > now {
-        // The thread's sleep can overshoot by milliseconds, notably
-        // on Windows, so the last of the wait is a spin-wait.
-        const SPIN: Duration = Duration::from_millis(2);
-        if let Some(rest) = (start - now).checked_sub(SPIN) {
+        // The last of the wait, as much as a sleep may overshoot, is
+        // a spin-wait.
+        if let Some(rest) = (start - now).checked_sub(overslept.0) {
             std::thread::sleep(rest);
+            overslept.count(now.elapsed().saturating_sub(rest));
         }
         while Instant::now() < start {
             std::hint::spin_loop();
@@ -327,11 +353,20 @@ fn choose_focus(
 fn evaluate_ui_pace(
     frames: Res<FrameNeed>,
     pace: Res<State<UiPace>>,
+    windows: Query<(), With<PrimaryWindow>>,
+    mut occlusions: MessageReader<WindowOccluded>,
+    mut covered: Local<bool>,
     mut next: ResMut<NextState<UiPace>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
+    for occlusion in occlusions.read() {
+        if windows.contains(occlusion.window) {
+            *covered = occlusion.occluded;
+        }
+    }
     let busy = frames.take();
-    let waiting = frames.take_later();
+    let glows = frames.take_later_if_seen();
+    let waiting = frames.take_later() || glows && !*covered;
     let want = if busy {
         UiPace::Busy
     } else if waiting {
@@ -643,6 +678,28 @@ mod tests {
         );
         let asleep = UpdateMode::reactive_low_power(Duration::MAX);
         assert_eq!(modes(&app), (asleep, asleep));
+    }
+
+    #[test]
+    fn a_glow_wakes_only_a_window_that_is_seen() {
+        let (mut app, _dir) = app("window-glow");
+        let window = app
+            .world_mut()
+            .query_filtered::<bevy::ecs::entity::Entity, With<PrimaryWindow>>()
+            .single(app.world())
+            .unwrap();
+        for (occluded, want) in
+            [(true, Pacing::Sleeping), (false, Pacing::Waiting)]
+        {
+            app.world_mut()
+                .write_message(WindowOccluded { window, occluded });
+            for _ in 0..3 {
+                app.world().resource::<FrameNeed>().later_if_seen();
+                app.update();
+            }
+            let pacing = app.world().resource::<State<Pacing>>();
+            assert_eq!(pacing.get(), &want);
+        }
     }
 
     #[test]
